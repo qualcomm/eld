@@ -34,7 +34,7 @@ Driver flavor selection is implemented in `lib/LinkerWrapper/Driver.cpp`:
 
 - First tries to infer a target from the program name (e.g. `arm-link`,
   `aarch64-link`, `hexagon-link`).
-- Otherwise inspects early arguments like `-m <emulation>` or `-march` to
+- Otherwise inspects early arguments like `-m <emulation>` or `-mcpu` to
   select a target-specific driver.
 
 Environment hooks that affect arguments:
