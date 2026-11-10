@@ -139,9 +139,9 @@ jobs:
         if: matrix.enabled == 1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           ref: ${{ github.ref_name }}
           path: llvm-project/llvm/tools/eld
+          persist-credentials: false
 
       - name: Configure workflow environment variables
         if: matrix.enabled == 1

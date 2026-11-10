@@ -103,6 +103,7 @@ jobs:
           repository: llvm/llvm-project
           path: llvm-project
           ref: ${{ env.LLVM_REF }}
+          persist-credentials: false
 
       - name: Checkout eld
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -111,6 +112,7 @@ jobs:
           repository: ${{ env.ELD_REPO }}
           ref: ${{ env.ELD_REF }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Checkout workflow scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
