@@ -109,8 +109,8 @@ jobs:
       - name: Checkout eld
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           path: llvm-project/llvm/tools/eld
+          persist-credentials: false
 
       - name: Prepare ccache dir
         run: |
@@ -230,10 +230,10 @@ jobs:
       - name: Clone Zephyr
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           repository: zephyrproject-rtos/zephyr
           ref: ${{ needs.resolve-zephyr-revision.outputs.sha }}
           path: zephyr
+          persist-credentials: false
 
       - name: Set safe.directory
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE/zephyr"
