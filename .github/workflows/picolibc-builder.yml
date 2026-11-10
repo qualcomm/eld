@@ -6,6 +6,10 @@ on:
     # Runs after the nightly toolchain build ("Nightly check" =
     # nightly.yml) finishes, so we always consume a freshly built
     # install-eld-toolchain-main.tar.xz artifact.
+    # zizmor: ignore[dangerous-triggers] -- Nightly check only runs on a
+    # schedule or manual dispatch (never PR-triggered); this job only
+    # downloads a named artifact from it, it never checks out or executes
+    # the triggering run's code.
     workflows: ["Nightly check"]
     types: [completed]
   workflow_call:
