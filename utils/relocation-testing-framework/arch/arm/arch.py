@@ -40,6 +40,7 @@ ARCH = {
           "name": "default",
           "category": "address",
           "usage": "ldr {{reg}}, ={{var}}",
+          "static_usage": ".word {{var}} + 4",
         },
       ],
     },
