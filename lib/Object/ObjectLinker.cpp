@@ -1017,18 +1017,25 @@ void addEhFrameTerminator(GNULDBackend &Backend, ObjectBuilder &Builder,
     Builder.updateSectionFlags(OutSect, Terminator);
 }
 
-// Return the common destination of the merged .eh_frame inputs.
-OutputSectionEntry *
-findEhFrameOutput(llvm::ArrayRef<EhFrameFragment *> EhFrames) {
+// Final-link CIE deduplication requires one output section for all .eh_frame
+// inputs. An input with no output section was not merged, so it is skipped.
+// Returns that output section, or nullptr if no input was merged. Reports an
+// error and returns std::nullopt if the inputs went to more than one output.
+std::optional<OutputSectionEntry *>
+findEhFrameOutput(LinkerConfig &Config,
+                  llvm::ArrayRef<EhFrameFragment *> EhFrames) {
   OutputSectionEntry *First = nullptr;
   for (const EhFrameFragment *F : EhFrames) {
     OutputSectionEntry *Output = F->getOwningSection()->getOutputSection();
     if (!Output)
       continue;
-    if (!First)
+    if (!First) {
       First = Output;
-    else if (Output != First)
-      return nullptr;
+    } else if (Output != First) {
+      Config.raise(Diag::error_multiple_eh_frame_output_sections)
+          << First->name() << Output->name();
+      return std::nullopt;
+    }
   }
   return First;
 }
@@ -1037,7 +1044,8 @@ findEhFrameOutput(llvm::ArrayRef<EhFrameFragment *> EhFrames) {
 bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
                                       std::vector<Section *> &Sections) {
   bool IsPartialLink = ThisConfig.isLinkPartial();
-  // Final-link .eh_frame inputs for output terminator placement.
+  // Final-link .eh_frame inputs for relocation cleanup, output destination
+  // validation, and terminator placement.
   std::vector<EhFrameFragment *> EhFrameFragments;
   for (auto &Section : Sections) {
     if (Section->isBitcode())
@@ -1071,7 +1079,8 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
         auto *EhFrame = llvm::cast<eld::EhFrameSection>(Sect);
         if (!EhFrame->splitEhFrameSection())
           return false;
-        if (!EhFrame->createCIEAndFDEFragments())
+        // Only a final link deduplicates CIEs. A partial link keeps them all.
+        if (!EhFrame->createCIEAndFDEFragments(!IsPartialLink))
           return false;
         EhFrame->finishAddingFragments(*ThisModule);
         if (!IsPartialLink && EhFrame->getEhFrameFragment()) {
@@ -1111,8 +1120,16 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
     }
     } // end of switch
   } // for each section
+  if (IsPartialLink)
+    return true;
+  EhFrameSection::removeRedundantRelocations(EhFrameFragments,
+                                             *getTargetBackend().getRelaDyn());
+  std::optional<OutputSectionEntry *> EhFrameOutput =
+      findEhFrameOutput(ThisConfig, EhFrameFragments);
+  if (!EhFrameOutput)
+    return false;
   addEhFrameTerminator(getTargetBackend(), Builder, EhFrameFragments,
-                       findEhFrameOutput(EhFrameFragments));
+                       *EhFrameOutput);
   return true;
 }
 

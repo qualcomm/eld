@@ -40,9 +40,15 @@ public:
 
   llvm::ArrayRef<uint8_t> getData() const;
 
-  bool createCIEAndFDEFragments();
+  bool createCIEAndFDEFragments(bool DeduplicateCIEs);
 
-  EhFrameCIE *addCie(EhFramePiece &P);
+  // Remove relocations of deduplicated CIEs from the input and dynamic
+  // relocation sections after merging all final-link .eh_frame inputs.
+  static void
+  removeRedundantRelocations(llvm::ArrayRef<EhFrameFragment *> EhFrames,
+                             ELFSection &DynamicRelocations);
+
+  EhFrameCIE *addCie(EhFramePiece &P, bool DeduplicateCIEs);
 
   bool isFdeLive(EhFramePiece &P);
 

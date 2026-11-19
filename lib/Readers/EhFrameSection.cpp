@@ -10,14 +10,15 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "eld/Readers/EhFrameSection.h"
 #include "eld/Core/Module.h"
 #include "eld/Diagnostics/DiagnosticPrinter.h"
 #include "eld/Diagnostics/MsgHandler.h"
 #include "eld/Fragment/EhFrameFragment.h"
 #include "eld/Fragment/RegionFragment.h"
-#include "eld/Readers/EhFrameSection.h"
 #include "eld/Readers/Relocation.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/Endian.h"
 
 using namespace eld;
@@ -110,19 +111,23 @@ Relocation *EhFrameSection::getReloc(size_t Off, size_t Size) {
   return nullptr;
 }
 
-bool EhFrameSection::createCIEAndFDEFragments() {
+bool EhFrameSection::createCIEAndFDEFragments(bool DeduplicateCIEs) {
+  // Maps an input offset to its CIE. An FDE names its CIE by a backward offset
+  // within this input section, so the map is per input section.
   llvm::DenseMap<size_t, EhFrameCIE *> OffsetToCie;
   if (!m_EhFrame)
     return true;
   llvm::StringRef Region = m_EhFrame->getRegion();
   for (auto &Piece : m_EhFrame->getPieces()) {
     if (Piece.isTerminator())
-      return true;
+      break;
     size_t Offset = Piece.getOffset();
+    // A zero ID denotes a CIE. For an FDE, ID is the backward distance from
+    // the ID field to its CIE.
     uint32_t ID =
         llvm::support::endian::read32le(Piece.getData(Region).data() + 4);
     if (ID == 0) {
-      OffsetToCie[Offset] = addCie(Piece);
+      OffsetToCie[Offset] = addCie(Piece, DeduplicateCIEs);
       continue;
     }
 
@@ -146,22 +151,52 @@ bool EhFrameSection::createCIEAndFDEFragments() {
     if (getDiagPrinter()->isVerbose())
       m_DiagEngine->raise(Diag::verbose_ehframe_read_fde)
           << "Reading FDE of size " + std::to_string(Piece.getSize());
-    Cie->appendFDE(make<eld::FDEPiece>(Piece));
+    Cie->appendFDE(make<eld::FDEPiece>(Piece, *m_EhFrame));
   }
   return true;
 }
 
-EhFrameCIE *EhFrameSection::addCie(EhFramePiece &P) {
-  ResolveInfo *R = nullptr;
-  if (P.getRelocation())
-    R = P.getRelocation()->symInfo();
-  EhFrameCIE *E = CieMap[{P.getData(m_EhFrame->getRegion()), R}];
+void EhFrameSection::removeRedundantRelocations(
+    llvm::ArrayRef<EhFrameFragment *> EhFrames,
+    ELFSection &DynamicRelocations) {
+  llvm::DenseSet<std::pair<Fragment *, uint64_t>> RedundantTargets;
+  for (const EhFrameFragment *F : EhFrames)
+    for (const EhFrameCIE *CIE : F->getCIEs())
+      for (const EhFramePiece *Alias : CIE->getAliases())
+        if (const Relocation *R = Alias->getRelocation()) {
+          const FragmentRef *Ref = R->targetRef();
+          RedundantTargets.insert({Ref->frag(), Ref->offset()});
+        }
+
+  if (RedundantTargets.empty())
+    return;
+  // Dynamic relocations copy the input write location during the scan.
+  auto IsRedundant = [&](Relocation *R) {
+    const FragmentRef *Ref = R->targetRef();
+    return RedundantTargets.contains({Ref->frag(), Ref->offset()});
+  };
+  for (const EhFrameFragment *F : EhFrames)
+    F->getOwningSection()->removeRelocationsIf(IsRedundant);
+  DynamicRelocations.removeRelocationsIf(IsRedundant);
+}
+
+EhFrameCIE *EhFrameSection::addCie(EhFramePiece &P, bool DeduplicateCIEs) {
+  Relocation *R = P.getRelocation();
+  auto Key = std::make_pair(P.getData(m_EhFrame->getRegion()),
+                            R ? R->symInfo() : nullptr);
+  EhFrameCIE *E = nullptr;
+  if (DeduplicateCIEs)
+    E = CieMap[Key];
   if (!E) {
     if (getDiagPrinter()->isVerbose())
       m_DiagEngine->raise(Diag::verbose_ehframe_read_cie)
           << "Reading CIE of size " + std::to_string(P.getSize());
     E = make<eld::EhFrameCIE>(P);
     m_EhFrame->getCIEs().push_back(E);
+    if (DeduplicateCIEs)
+      CieMap[Key] = E;
+  } else {
+    E->addAlias(P);
   }
   return E;
 }
