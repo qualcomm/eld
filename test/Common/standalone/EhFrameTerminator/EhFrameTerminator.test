@@ -1,0 +1,29 @@
+UNSUPPORTED: arm
+# An input end marker must resolve to the final output zero record whether or
+# not the optional .eh_frame_hdr section is requested.
+RUN: %clang %clangopts -funwind-tables -c %p/Inputs/foo.c -o %t.foo.o
+RUN: %clang %clangopts -c %p/Inputs/terminator.s -o %t.terminator.o
+RUN: %link %linkopts -e foo %t.foo.o %t.terminator.o -o %t.nohdr.out
+RUN: %readelf -Ss %t.nohdr.out > %t.nohdr.dump
+RUN: %dwarfdump --eh-frame %t.nohdr.out >> %t.nohdr.dump
+RUN: %filecheck %s --input-file=%t.nohdr.dump
+RUN: %link %linkopts --eh-frame-hdr -e foo %t.foo.o %t.terminator.o -o %t.hdr.out
+RUN: %readelf -Ss %t.hdr.out > %t.hdr.dump
+RUN: %dwarfdump --eh-frame %t.hdr.out >> %t.hdr.dump
+RUN: %filecheck %s --input-file=%t.hdr.dump
+
+# The zero record follows the last input rule in a custom-named output.
+RUN: %link %linkopts -T %p/Inputs/custom-output.t -e foo %t.foo.o %t.terminator.o -o %t.custom.out
+RUN: %readelf -Ss %t.custom.out > %t.custom.dump
+# Rename a copy so dwarfdump can decode the custom section's records.
+RUN: %objcopy --rename-section .frames=.eh_frame %t.custom.out %t.custom.eh.out
+RUN: %dwarfdump --eh-frame %t.custom.eh.out >> %t.custom.dump
+RUN: %filecheck %s --input-file=%t.custom.dump --check-prefix=CUSTOM
+
+# CHECK: .eh_frame {{(PROGBITS|X86_64_UNWIND)}} [[#%x,EH_FRAME:]] {{[0-9a-f]+}} [[#%x,EH_FRAME_SIZE:]]
+# CHECK-DAG: [[#EH_FRAME + EH_FRAME_SIZE - 4]] {{.*}} __FRAME_END__
+# CHECK: ZERO terminator
+
+# CUSTOM: .frames {{(PROGBITS|X86_64_UNWIND)}} [[#%x,FRAMES:]] {{[0-9a-f]+}} [[#%x,FRAMES_SIZE:]]
+# CUSTOM-DAG: [[#FRAMES + FRAMES_SIZE - 4]] {{.*}} __FRAME_END__
+# CUSTOM: ZERO terminator
