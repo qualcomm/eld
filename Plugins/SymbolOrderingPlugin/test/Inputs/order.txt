@@ -1,0 +1,11 @@
+# Symbols are matched by name, not by section name.
+  alias_bbb  # Shares bbb's custom-named section.
+
+ccc
+local
+data_second
+aaa
+bbb
+ccc
+missing_symbol
+data_first

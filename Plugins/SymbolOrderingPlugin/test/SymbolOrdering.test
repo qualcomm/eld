@@ -1,0 +1,51 @@
+#---SymbolOrdering.test------------------------ Executable --------------------#
+#BEGIN_COMMENT
+# Check default and requested symbol ordering, aliases and local symbols,
+# repeated options, garbage collection, serial and parallel links, empty
+# ordering files, and quoted paths containing spaces.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/symbols.c -ffunction-sections -fdata-sections -o %t.o
+RUN: %clang %clangopts -c %p/Inputs/extra.c -ffunction-sections -o %t.extra.o
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --fatal-warnings -MapStyle txt -Map %t.default.map
+RUN: %filecheck %s --check-prefix=DEFAULT < %t.default.map
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%p/Inputs/order.txt --fatal-warnings -MapStyle txt -Map %t.ordered.map --plugin-activity-file=%t.activity.json
+RUN: %filecheck %s --check-prefix=ORDERED < %t.ordered.map
+RUN: %filecheck %s --check-prefix=LOG < %t.activity.json
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%t.missing --symbol-ordering-file=%p/Inputs/order.txt --gc-sections --thread-count=1 -MapStyle txt -Map %t.serial.map
+RUN: %filecheck %s --check-prefix=ORDERED < %t.serial.map
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%p/Inputs/order.txt --thread-count=4 --print-timing-stats -MapStyle txt -Map %t.parallel.map > %t.stats
+RUN: %filecheck %s --check-prefix=ORDERED < %t.parallel.map
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%p/Inputs/empty.txt -MapStyle txt -Map %t.empty.map
+RUN: %filecheck %s --check-prefix=DEFAULT < %t.empty.map
+RUN: printf ' alias_bbb\r\nccc\r\n local \r\ndata_second\r\naaa\r\ndata_first\r\n' > "%t.order file.txt"
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml "--symbol-ordering-file=%t.order file.txt" -MapStyle txt -Map %t.spaces.map
+RUN: %filecheck %s --check-prefix=ORDERED < %t.spaces.map
+#END_TEST
+
+DEFAULT: Output Section and Layout
+DEFAULT: .text.aaa
+DEFAULT: .text.custom
+DEFAULT: .text.ccc
+DEFAULT: .text.unlisted_first
+DEFAULT: .text.unlisted_second
+
+ORDERED: Output Section and Layout
+ORDERED: .text.custom
+ORDERED: .text.ccc
+ORDERED: .text.local
+ORDERED: .text.aaa
+ORDERED: .text.unlisted_first
+ORDERED: .text.unlisted_second
+ORDERED: .text.main
+ORDERED: .text.extra
+ORDERED: .data.data_second
+ORDERED: .data.data_first
+
+LOG: "PluginActivities":
+LOG-DAG: "Annotation": "SymbolOrderingFile:
+LOG-DAG: "Plugin": "SymbolOrderingPlugin"
+LOG-DAG: "Type": "SortInputSectionsForMerging"
+
+TIMING: {{^  Plugins +}}
+TIMING: SymbolOrderingPlugin/ActBeforeSectionMerging
