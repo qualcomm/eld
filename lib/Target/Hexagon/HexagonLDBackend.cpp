@@ -611,10 +611,9 @@ bool HexagonLDBackend::finalizeLayout() {
   return true;
 }
 
-uint64_t
-HexagonLDBackend::getValueForDiscardedRelocations(const Relocation *R) const {
+uint64_t HexagonLDBackend::getDefaultTombstoneValue(const Relocation *R) const {
   if (!m_pEndOfImage)
-    return GNULDBackend::getValueForDiscardedRelocations(R);
+    return GNULDBackend::getDefaultTombstoneValue(R);
   return m_pEndOfImage->value();
 }
 
