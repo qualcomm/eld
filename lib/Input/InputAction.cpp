@@ -21,8 +21,9 @@
 #include "eld/Support/FileSystem.h"
 #include "eld/Support/MsgHandling.h"
 #include "eld/Support/ReproduceTarReader.h"
+#include "llvm/Support/Error.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/raw_ostream.h"
-#include <fstream>
 
 using namespace eld;
 
@@ -52,14 +53,14 @@ bool InputFileAction::activate(InputBuilder &PBuilder) {
       Name, Config.directories(), *Config.getDiagEngine());
 
   std::string CheckPath = Config.applyChroot(ExpandedName);
-  std::ifstream Is;
-  Is.open(CheckPath.c_str(), std::ifstream::in);
-  if (!Is.good()) {
+  auto File = llvm::sys::fs::openNativeFileForRead(CheckPath);
+  if (!File) {
+    llvm::consumeError(File.takeError());
     PBuilder.getDiagEngine()->raise(Diag::fatal_cannot_read_input)
         << ExpandedName;
     return false;
   }
-  Is.close();
+  llvm::sys::fs::closeFile(*File);
   I = PBuilder.createInputNode(Name);
   return true;
 }
