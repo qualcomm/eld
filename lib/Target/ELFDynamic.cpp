@@ -239,8 +239,10 @@ void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
 
   // Reserve versioning dynamic tags only when symbol versioning is enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (pBackend.getGNUVerSymSection())
-    reserveOne(llvm::ELF::DT_VERSYM);
+  if (auto verSym = pBackend.getGNUVerSymSection()) {
+    if (verSym->size())
+      reserveOne(llvm::ELF::DT_VERSYM);
+  }
 
   if (auto verDef = pBackend.getGNUVerDefSection()) {
     if (verDef->size()) {
@@ -446,7 +448,8 @@ void ELFDynamic::applyEntries(GNULDBackend &pBackend,
   // Apply versioning dynamic tags only when symbol versioning is enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   if (ELFSection *S = pBackend.getGNUVerSymSection()) {
-    applyOne(llvm::ELF::DT_VERSYM, S->addr());
+    if (S->size())
+      applyOne(llvm::ELF::DT_VERSYM, S->addr());
   }
 
   if (ELFSection *S = pBackend.getGNUVerDefSection()) {
