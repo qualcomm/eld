@@ -40,6 +40,7 @@
 #include "eld/SymbolResolver/NamePool.h"
 #include "eld/SymbolResolver/SymbolResolutionInfo.h"
 #include "eld/Target/GNULDBackend.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/Object/ELFTypes.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
@@ -1019,8 +1020,15 @@ bool Linker::initializeTarget(uint16_t machine, bool is64bit) {
   // driver is first created, treat any exit code as an error here. All
   // driver-specific options must be parsed here without saving to the Options
   // object.
+  const auto PendingUnknownOptions = ThisConfig->options().getUnknownOptions();
   if (Driver->parseOptions(ThisConfig->options().args(), ArgList))
     return false;
+
+  std::vector<std::string> RemainingUnknownOptions;
+  for (const auto &Option : ThisConfig->options().getUnknownOptions())
+    if (llvm::is_contained(PendingUnknownOptions, Option))
+      RemainingUnknownOptions.push_back(Option);
+  ThisConfig->options().setUnknownOptions(RemainingUnknownOptions);
 
   Backend->setOptions();
   Backend->initRelocator();
