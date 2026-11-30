@@ -179,6 +179,10 @@ jobs:
             -DCLANG_ENABLE_CIR=OFF \
             -DLLVM_ENABLE_RUNTIMES="compiler-rt;libcxx;libcxxabi;libunwind" \
             -DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF \
+            -DLIBUNWIND_INSTALL_HEADERS=ON \
+            -DLIBUNWIND_INSTALL_LIBRARY=ON \
+            -DLIBUNWIND_INSTALL_STATIC_LIBRARY=ON \
+            -DLIBUNWIND_INSTALL_SHARED_LIBRARY=ON \
             -DLLVM_ENABLE_LIBEDIT=OFF \
             -DLLVM_ENABLE_LIBXML2=OFF \
             -DCMAKE_C_COMPILER:STRING="$(command -v clang)" \
