@@ -189,8 +189,7 @@ bool ObjectLinker::initStdSections() {
   // Initialize symbol versioning sections only for dynamic artifacts when
   // enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (ThisConfig.shouldBuildDynamicArtifact() &&
-      getTargetBackend().shouldEmitVersioningSections())
+  if (ThisConfig.shouldBuildDynamicArtifact())
     getTargetBackend().initSymbolVersioningSections();
 #endif
 
