@@ -51,14 +51,12 @@ jobs:
             lld-${LLVM_VER} ninja-build cmake time hyperfine
           echo "LLVM_DIR=/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" >> $GITHUB_ENV
           echo "LD_LIBRARY_PATH=/usr/lib/llvm-${LLVM_VER}/lib" >> $GITHUB_ENV
-          printf 'PATH=/usr/lib/llvm-%s/bin:%s
-' "${LLVM_VER}" "$PATH" >> $GITHUB_ENV
+          printf 'PATH=/usr/lib/llvm-%s/bin:%s\n' "${LLVM_VER}" "$PATH" >> $GITHUB_ENV
 
       - name: Build reproducers
         run: |
           mkdir -p reproducers/hello-hexagon
-          printf 'void _start(void){}
-' > /tmp/hello.c
+          printf 'void _start(void){}\n' > /tmp/hello.c
           clang-${LLVM_VER} --target hexagon-unknown-elf -O2 -c /tmp/hello.c -o /tmp/hello.o
           echo "/tmp/hello.o" > reproducers/hello-hexagon/response.txt
           echo "-nostdlib" >> reproducers/hello-hexagon/response.txt
@@ -114,7 +112,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          # Warn if workloads.txt changed in this PR — different workloads = baseline not comparable
+          # Warn if workloads.txt changed in this PR
           NOTICE=""
           if ! git -C eld diff --quiet origin/main...HEAD -- utils/benchmark/workloads.txt; then
             NOTICE="> ⚠️ **workloads.txt changed in this PR** — baseline results used different workloads and are not directly comparable. A new baseline will be established after merge."
@@ -134,14 +132,10 @@ jobs:
               > comment.md || REGRESSION=$?
           fi
 
-          # Prepend LLVM version notice if present
           if [ -n "$NOTICE" ]; then
-            echo -e "${NOTICE}
-
-$(cat comment.md)" > comment.md
+            echo -e "${NOTICE}\n\n$(cat comment.md)" > comment.md
           fi
 
-          # Always append which LLVM version was used
           echo "" >> comment.md
           echo "_Benchmarked with LLVM ${LLVM_VER}_" >> comment.md
 
