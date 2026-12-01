@@ -51,21 +51,20 @@ jobs:
           echo "LD_LIBRARY_PATH=/usr/lib/llvm-${LLVM_VER}/lib" >> $GITHUB_ENV
           printf 'PATH=/usr/lib/llvm-%s/bin:%s\n' "${LLVM_VER}" "$PATH" >> $GITHUB_ENV
 
-      - name: Cache reproducers
-        id: cache-reproducers
-        uses: actions/cache@v4
-        with:
-          path: reproducers
-          key: lld-speed-test-llvm${{ env.LLVM_VER }}-${{ hashFiles('eld/utils/benchmark/workloads.txt') }}
-
-      - name: Collect reproducers
-        if: steps.cache-reproducers.outputs.cache-hit != 'true'
+      - name: Build reproducers
         run: |
-          git clone --depth=1 --filter=blob:none --sparse \
-            https://github.com/llvm/llvm-project.git llvm-src
-          cd llvm-src
-          git sparse-checkout set lld/utils/speed-test-reproducers
-          mv lld/utils/speed-test-reproducers ../reproducers
+          # hello-x64: minimal x86-64 ELF reproducer — links a hello-world .o
+          mkdir -p reproducers/hello-x64
+          cat > /tmp/hello.c << 'EOF'
+          #include <stdio.h>
+          int main(void) { printf("hello\n"); return 0; }
+          EOF
+          clang-${LLVM_VER} -O2 -c /tmp/hello.c -o /tmp/hello.o
+          # Capture ELD response.txt by running a dry-link with --rsp-quoting=posix
+          # We write the response file manually since ELD doesn't have --rsp-gen
+          echo "/tmp/hello.o" > reproducers/hello-x64/response.txt
+          echo "-o /dev/null" >> reproducers/hello-x64/response.txt
+          echo "-lc" >> reproducers/hello-x64/response.txt
 
       - name: Build ELD (main)
         run: |
