@@ -180,7 +180,7 @@ jobs:
             -DCMAKE_CXX_COMPILER="$(command -v clang++)" \
             -DCMAKE_C_FLAGS="--ld-path=$ELD_BIN" \
             -DCMAKE_CXX_FLAGS="--ld-path=$ELD_BIN -stdlib=libc++" \
-            -DCMAKE_EXE_LINKER_FLAGS="--ld-path=$ELD_BIN -stdlib=libc++ -Wl,-rpath,$LIB_DIR -Wl,-rpath,$RT_LIB_DIR" \
+            -DCMAKE_EXE_LINKER_FLAGS="--ld-path=$ELD_BIN -stdlib=libc++ -L$LIB_DIR -Wl,-rpath,$LIB_DIR -Wl,-rpath,$RT_LIB_DIR" \
             -DTEST_SUITE_RUN_TYPE=nightly
 
       - name: Build test suite
