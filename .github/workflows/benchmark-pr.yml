@@ -97,7 +97,7 @@ jobs:
       - name: Run benchmark (PR branch)
         run: |
           bash eld/utils/benchmark/run_benchmark.sh \
-            --eld build/bin/ld.eld \
+            --eld $PWD/build/bin/ld.eld \
             --reproducers reproducers-filtered \
             > results-pr.json
 
