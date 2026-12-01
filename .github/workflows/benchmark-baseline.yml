@@ -98,7 +98,7 @@ jobs:
       - name: Run benchmark (main baseline)
         run: |
           bash eld/utils/benchmark/run_benchmark.sh \
-            --eld build/bin/ld.eld \
+            --eld $PWD/build/bin/ld.eld \
             --reproducers reproducers-filtered \
             > baseline.json
 
