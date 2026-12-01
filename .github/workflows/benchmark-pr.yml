@@ -56,13 +56,10 @@ jobs:
       - name: Build reproducers
         run: |
           mkdir -p reproducers/hello-x64
-          cat > /tmp/hello.c << 'EOF'
-          #include <stdio.h>
-          int main(void) { printf("hello\n"); return 0; }
-          EOF
+          printf 'void _start(void){}\n' > /tmp/hello.c
           clang-${LLVM_VER} -O2 -c /tmp/hello.c -o /tmp/hello.o
           echo "/tmp/hello.o" > reproducers/hello-x64/response.txt
-          echo "-lc" >> reproducers/hello-x64/response.txt
+          echo "-nostdlib" >> reproducers/hello-x64/response.txt
 
       - name: Build ELD (PR branch)
         run: |
