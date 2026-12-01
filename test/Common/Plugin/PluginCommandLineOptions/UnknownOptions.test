@@ -1,0 +1,19 @@
+#---UnknownOptions.test--------------------------------- Executable,LS --------------------#
+#BEGIN_COMMENT
+# Consumed plugin options remain recognized when target inference reparses the
+# command line. Truly unknown options still warn and fail with --fatal-warnings.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -ffunction-sections -o %t.o
+RUN: %link %linkopts %t.o -e foo -o %t.out -L%libsdir/test --plugin-config %p/Inputs/PluginConfig.yaml --optA=foobar --optB=barfoo --flagA --fatal-warnings > %t.log 2>&1
+RUN: %filecheck %s --check-prefix=PLUGIN --implicit-check-not="Unrecognized option" < %t.log
+RUN: %link %linkopts %t.o -e foo -o %t.out -L%libsdir/test --plugin-config %p/Inputs/PluginConfig.yaml --optA=foobar --optB=barfoo --flagA --badoption > %t.unknown.log 2>&1
+RUN: %filecheck %s --check-prefixes=PLUGIN,UNKNOWN --implicit-check-not="Unrecognized option {{.*}}--opt" --implicit-check-not="Unrecognized option {{.*}}--flag" < %t.unknown.log
+RUN: %not %link %linkopts %t.o -e foo -o %t.out -L%libsdir/test --plugin-config %p/Inputs/PluginConfig.yaml --optA=foobar --optB=barfoo --flagA --badoption --fatal-warnings > %t.fatal.log 2>&1
+RUN: %filecheck %s --check-prefixes=PLUGIN,UNKNOWN --implicit-check-not="Unrecognized option {{.*}}--opt" --implicit-check-not="Unrecognized option {{.*}}--flag" < %t.fatal.log
+#END_TEST
+
+PLUGIN-DAG: option: --optA, value: foobar
+PLUGIN-DAG: option: --optB, value: barfoo
+PLUGIN-DAG: option: --flagA
+UNKNOWN-DAG: Unrecognized option `--badoption'
