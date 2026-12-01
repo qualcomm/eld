@@ -49,15 +49,13 @@ jobs:
             lld-${LLVM_VER} ninja-build cmake time hyperfine
           echo "LLVM_DIR=/usr/lib/llvm-${LLVM_VER}/lib/cmake/llvm" >> $GITHUB_ENV
           echo "LD_LIBRARY_PATH=/usr/lib/llvm-${LLVM_VER}/lib" >> $GITHUB_ENV
-          printf 'PATH=/usr/lib/llvm-%s/bin:%s
-' "${LLVM_VER}" "$PATH" >> $GITHUB_ENV
+          printf 'PATH=/usr/lib/llvm-%s/bin:%s\n' "${LLVM_VER}" "$PATH" >> $GITHUB_ENV
 
       - name: Build reproducers
         run: |
           # hello-hexagon: minimal Hexagon ELF reproducer
           mkdir -p reproducers/hello-hexagon
-          printf 'void _start(void){}
-' > /tmp/hello.c
+          printf 'void _start(void){}\n' > /tmp/hello.c
           clang-${LLVM_VER} --target hexagon-unknown-elf -O2 -c /tmp/hello.c -o /tmp/hello.o
           echo "/tmp/hello.o" > reproducers/hello-hexagon/response.txt
           echo "-nostdlib" >> reproducers/hello-hexagon/response.txt
