@@ -90,7 +90,7 @@ the manual dispatch inputs. Provide the pull request number, its current head
 SHA, and one or more commands above separated by spaces. Use
 `check-all-workflows` by itself.
 
-## Pull request approvals
+## Pull request approvals banana
 
 For this workflow, configure the protected branch to require two approving
 reviews. A repository admin can request one automated approval from
