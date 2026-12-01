@@ -63,7 +63,6 @@ jobs:
           # Capture ELD response.txt by running a dry-link with --rsp-quoting=posix
           # We write the response file manually since ELD doesn't have --rsp-gen
           echo "/tmp/hello.o" > reproducers/hello-x64/response.txt
-          echo "-o /dev/null" >> reproducers/hello-x64/response.txt
           echo "-lc" >> reproducers/hello-x64/response.txt
 
       - name: Build ELD (main)
