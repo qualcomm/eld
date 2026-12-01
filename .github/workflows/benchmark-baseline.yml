@@ -53,17 +53,12 @@ jobs:
 
       - name: Build reproducers
         run: |
-          # hello-x64: minimal x86-64 ELF reproducer — links a hello-world .o
+          # hello-x64: minimal x86-64 ELF reproducer (no libc, avoids sysroot issues)
           mkdir -p reproducers/hello-x64
-          cat > /tmp/hello.c << 'EOF'
-          #include <stdio.h>
-          int main(void) { printf("hello\n"); return 0; }
-          EOF
+          printf 'void _start(void){}\n' > /tmp/hello.c
           clang-${LLVM_VER} -O2 -c /tmp/hello.c -o /tmp/hello.o
-          # Capture ELD response.txt by running a dry-link with --rsp-quoting=posix
-          # We write the response file manually since ELD doesn't have --rsp-gen
           echo "/tmp/hello.o" > reproducers/hello-x64/response.txt
-          echo "-lc" >> reproducers/hello-x64/response.txt
+          echo "-nostdlib" >> reproducers/hello-x64/response.txt
 
       - name: Build ELD (main)
         run: |
