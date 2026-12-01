@@ -1,4 +1,4 @@
-hello-x64
+hello-hexagon
 # firefox-x64     # needs 14.5 GB — enable when larger runners available
 # llvm-x64        # needs Nix-collected reproducer — enable when available
 # llvm-riscv64    # needs 21.9 GB — enable when larger runners available
