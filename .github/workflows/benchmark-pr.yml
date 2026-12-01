@@ -62,7 +62,6 @@ jobs:
           EOF
           clang-${LLVM_VER} -O2 -c /tmp/hello.c -o /tmp/hello.o
           echo "/tmp/hello.o" > reproducers/hello-x64/response.txt
-          echo "-o /dev/null" >> reproducers/hello-x64/response.txt
           echo "-lc" >> reproducers/hello-x64/response.txt
 
       - name: Build ELD (PR branch)
