@@ -1,0 +1,155 @@
+name: Automated PR approval
+
+on:
+  issue_comment:
+    types:
+      - created
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-approve-pr-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  auto-approve:
+    name: Submit requested PR approval
+    if: >-
+      github.event.issue.pull_request &&
+      contains(fromJSON('["/auto-approve", "/reviewer-auto-approve"]'), github.event.comment.body)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      statuses: read
+    steps:
+      - name: Validate request and submit approval
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pullNumber = context.payload.issue.number;
+            const actor = context.payload.comment.user.login;
+            const command = context.payload.comment.body;
+            const ownerCommand = '/auto-approve';
+            const reviewerCommand = '/reviewer-auto-approve';
+
+            const fail = message => {
+              core.setFailed(message);
+            };
+
+            const getPull = async () => {
+              const { data } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              });
+              return data;
+            };
+
+            const requireAdmin = async () => {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner,
+                repo,
+                username: actor,
+              });
+              if (data.permission !== 'admin') {
+                fail('Automated approvals are available only to repository admins.');
+                return false;
+              }
+              return true;
+            };
+
+            const getCheckRollup = async () => {
+              const result = await github.graphql(
+                `query($owner: String!, $repo: String!, $number: Int!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      statusCheckRollup {
+                        state
+                        contexts(first: 1) {
+                          totalCount
+                        }
+                      }
+                    }
+                  }
+                }`,
+                { owner, repo, number: pullNumber },
+              );
+              return result.repository.pullRequest?.statusCheckRollup;
+            };
+
+            const pull = await getPull();
+            if (command !== ownerCommand && command !== reviewerCommand) {
+              fail('Unrecognized automated approval command.');
+              return;
+            }
+            if (!(await requireAdmin())) {
+              return;
+            }
+            if (command === ownerCommand && actor.toLowerCase() !== pull.user.login.toLowerCase()) {
+              fail('Only the pull request author can use /auto-approve.');
+              return;
+            }
+            if (command === reviewerCommand && actor.toLowerCase() === pull.user.login.toLowerCase()) {
+              fail('The pull request author cannot use /reviewer-auto-approve.');
+              return;
+            }
+            if (pull.state !== 'open' || pull.draft) {
+              fail('Automated approval is only available for open, ready-for-review pull requests.');
+              return;
+            }
+
+            const headSha = pull.head.sha;
+            if (command === ownerCommand) {
+              const rollup = await getCheckRollup();
+              if (!rollup || rollup.state !== 'SUCCESS' || rollup.contexts.totalCount === 0) {
+                fail('The current head commit does not have a completed, successful check run.');
+                return;
+              }
+            }
+
+            const reviews = await github.paginate(
+              github.rest.pulls.listReviews,
+              { owner, repo, pull_number: pullNumber, per_page: 100 },
+            );
+            const alreadyApproved = reviews.some(review =>
+              review.user?.login === 'github-actions[bot]' &&
+              review.state === 'APPROVED' &&
+              review.commit_id === headSha,
+            );
+            if (alreadyApproved) {
+              core.info(`github-actions[bot] has already approved ${headSha}.`);
+              return;
+            }
+
+            // Recheck the head immediately before posting the review. The owner
+            // path also rechecks its required checks to avoid approving stale results.
+            const latestPull = await getPull();
+            if (latestPull.state !== 'open' || latestPull.draft || latestPull.head.sha !== headSha) {
+              fail('The pull request changed while the request was being verified. Run the command again for the latest commit.');
+              return;
+            }
+            if (command === ownerCommand) {
+              const latestRollup = await getCheckRollup();
+              if (!latestRollup || latestRollup.state !== 'SUCCESS' || latestRollup.contexts.totalCount === 0) {
+                fail('Checks are no longer successful for the current head commit.');
+                return;
+              }
+            }
+
+            const approvalReason = command === ownerCommand
+              ? `All reported checks passed for ${headSha}.`
+              : 'Requested by an authorized reviewer; this mode does not wait for CI or other checks.';
+
+            await github.rest.pulls.createReview({
+              owner,
+              repo,
+              pull_number: pullNumber,
+              commit_id: headSha,
+              event: 'APPROVE',
+              body: `Automated approval requested by @${actor} using ${command}. ${approvalReason}\n\nThis is an automated approval and does not replace a human code review.`,
+            });
+            core.info(`Approved ${headSha} after validating ${command} from @${actor}.`);

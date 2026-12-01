@@ -90,6 +90,23 @@ the manual dispatch inputs. Provide the pull request number, its current head
 SHA, and one or more commands above separated by spaces. Use
 `check-all-workflows` by itself.
 
+## Pull request approvals
+
+For this workflow, configure the protected branch to require two approving
+reviews. A repository admin can request one automated approval from
+`github-actions[bot]` using either of these commands:
+
+| Who can use it | Comment | Approval condition |
+| --- | --- | --- |
+| PR author with repository admin access | `/auto-approve` | The PR is open and ready for review, and all checks in the current head commit's combined check rollup succeed. This includes checks requested through the PR comment router when their statuses are published on that commit. |
+| Reviewer with repository admin access (not the PR author) | `/reviewer-auto-approve` | No CI or check result is required. The PR must be open and ready for review. |
+
+The automated approval counts as one approval. A separate reviewer approval is
+still required to meet the two-approval rule. Both modes target the current
+head commit. The workflow rechecks that the head has not changed before
+submitting approval; if it has, rerun the command for the latest commit. If the
+workflow is unavailable, two reviewer approvals can satisfy the branch rule.
+
 Here are a few things you can do that will increase the likelihood of your pull request to be accepted:
 
 - Use GitHub issues to report bugs, propose features, suggest architecture adjustments, or make modifications to the core codebase.
