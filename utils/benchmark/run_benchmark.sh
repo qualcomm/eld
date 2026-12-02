@@ -33,6 +33,7 @@ done
 [[ -z "$ELD_BINARY" || -z "$REPRODUCERS_DIR" ]] && usage
 [[ ! -x "$ELD_BINARY" ]]    && { echo "Error: $ELD_BINARY not executable" >&2; exit 1; }
 [[ ! -d "$REPRODUCERS_DIR" ]] && { echo "Error: $REPRODUCERS_DIR not a directory" >&2; exit 1; }
+REPRODUCERS_DIR="$(cd "$REPRODUCERS_DIR" && pwd)"
 
 TMPDIR_BENCH="/tmp/eld-benchmark-work"
 rm -rf "$TMPDIR_BENCH"
