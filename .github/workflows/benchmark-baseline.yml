@@ -58,62 +58,82 @@ jobs:
           printf 'void _start(void){}\n' > /tmp/hello.c
           clang-${LLVM_VER} -target hexagon-unknown-elf -O2 -c /tmp/hello.c -o /tmp/hello.o
           echo "/tmp/hello.o" > reproducers/hello-hexagon/response.txt
-          echo "-nostdlib" >> reproducers/hello-hexagon/response.txt
+          echo "-nostdlib"   >> reproducers/hello-hexagon/response.txt
 
-          # heavy-link: 50 Hexagon objects each with 100 MB .data (~5 GB total input)
-          # Designed to exceed the 7 GB RAM limit on ubuntu-latest runners,
-          # demonstrating that large workloads require a bigger runner or self-hosted.
-          mkdir -p reproducers/heavy-link/objs
-          python3 - "$PWD/reproducers/heavy-link" "${LLVM_VER}" <<'PYEOF'
+          # Synthetic reproducers — each workload is N assembly objects with large .data
+          # sections, compiled inline on the runner (no Nix, no pre-built tarballs needed).
+          # Sizes are scaled to match the relative memory pressure of the real workloads.
+          #
+          # Workload         target              files  MB/file  total    real peak
+          # heavy-link       hexagon-unknown-elf   50    100     ~5 GB    (synthetic)
+          # llvm-x64         x86_64-linux-gnu      30     50    ~1.5 GB  real: 4 GB
+          # firefox-x64      x86_64-linux-gnu      50     50    ~2.5 GB  real: 14.5 GB
+          # llvm-riscv64     riscv64-linux-gnu     30     50    ~1.5 GB  real: 22 GB
+          # firefox-riscv64  riscv64-linux-gnu     50     50    ~2.5 GB  real: 42 GB
+          python3 - "$PWD/reproducers" "${LLVM_VER}" <<'PYEOF'
           import sys, os, subprocess, concurrent.futures
 
-          out_dir  = sys.argv[1]
-          llvm_ver = sys.argv[2]
-          n_files  = 50
-          size     = 100 * 1024 * 1024  # 100 MB per file
+          repro_root = sys.argv[1]
+          llvm_ver   = sys.argv[2]
 
-          src_dir = "/tmp/heavy-link-src"
-          obj_dir = os.path.join(out_dir, "objs")
-          os.makedirs(src_dir, exist_ok=True)
-          os.makedirs(obj_dir, exist_ok=True)
+          # (name, triple, ret_insn, emulation, n_files, mb_per_file)
+          WORKLOADS = [
+              ("heavy-link",       "hexagon-unknown-elf", "jumpr r31", None,          50, 100),
+              ("llvm-x64",         "x86_64-linux-gnu",    "ret",       "elf_x86_64",  30,  50),
+              ("firefox-x64",      "x86_64-linux-gnu",    "ret",       "elf_x86_64",  50,  50),
+              ("llvm-riscv64",     "riscv64-linux-gnu",   "ret",       "elf64lriscv", 30,  50),
+              ("firefox-riscv64",  "riscv64-linux-gnu",   "ret",       "elf64lriscv", 50,  50),
+          ]
 
-          def make_one(i):
-              asm = f"{src_dir}/hv_{i}.s"
-              obj = f"{obj_dir}/hv_{i}.o"
-              with open(asm, "w") as f:
-                  f.write("\t.section .data\n")
-                  f.write(f"\t.global hv_data_{i}\n")
-                  f.write(f"hv_data_{i}:\n")
-                  f.write(f"\t.fill {size}, 1, {i & 0xff}\n")
-                  f.write("\t.section .text\n")
-                  f.write(f"\t.global hv_fn_{i}\n")
-                  f.write(f"hv_fn_{i}:\n")
-                  f.write("\tnop\n")
-                  f.write("\tjumpr r31\n")
-              r = subprocess.run(
-                  [f"clang-{llvm_ver}", "-target", "hexagon-unknown-elf", "-c", asm, "-o", obj],
-                  capture_output=True, text=True
-              )
-              if r.returncode != 0:
-                  print(f"  ERROR hv_{i}: {r.stderr[:300]}", flush=True)
-                  return None
-              return obj
+          def build_workload(name, triple, ret_insn, emulation, n_files, mb_per_file):
+              out_dir = os.path.join(repro_root, name)
+              obj_dir = os.path.join(out_dir, "objs")
+              src_dir = f"/tmp/repro-{name}"
+              os.makedirs(obj_dir, exist_ok=True)
+              os.makedirs(src_dir, exist_ok=True)
 
-          print(f"Generating {n_files} files x {size // 1024 // 1024} MB each ...", flush=True)
-          with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
-              results = list(ex.map(make_one, range(n_files)))
+              size   = mb_per_file * 1024 * 1024
+              prefix = name.replace("-", "_")
 
-          objs = [o for o in results if o]
-          print(f"Compiled {len(objs)}/{n_files} objects", flush=True)
+              def make_one(i):
+                  asm = f"{src_dir}/{prefix}_{i}.s"
+                  obj = f"{obj_dir}/{prefix}_{i}.o"
+                  with open(asm, "w") as f:
+                      f.write(f"\t.section .data\n")
+                      f.write(f"\t.global {prefix}_data_{i}\n")
+                      f.write(f"{prefix}_data_{i}:\n")
+                      f.write(f"\t.fill {size}, 1, {i & 0xff}\n")
+                      f.write(f"\t.section .text\n")
+                      f.write(f"\t.global {prefix}_fn_{i}\n")
+                      f.write(f"{prefix}_fn_{i}:\n")
+                      f.write(f"\t{ret_insn}\n")
+                  r = subprocess.run(
+                      [f"clang-{llvm_ver}", "-target", triple, "-c", asm, "-o", obj],
+                      capture_output=True, text=True
+                  )
+                  if r.returncode != 0:
+                      print(f"  ERROR {name}/{i}: {r.stderr[:200]}", flush=True)
+                      return None
+                  return obj
 
-          rsp = os.path.join(out_dir, "response.txt")
-          with open(rsp, "w") as f:
-              for o in objs:
-                  f.write(o + "\n")
-              f.write("-nostdlib\n")
+              print(f"[{name}] {n_files} x {mb_per_file} MB ({triple}) ...", flush=True)
+              with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+                  results = list(ex.map(make_one, range(n_files)))
 
-          total_gb = len(objs) * size / 1024**3
-          print(f"heavy-link reproducer ready: {len(objs)} objects, {total_gb:.1f} GB total input")
+              objs = [o for o in results if o]
+              rsp  = os.path.join(out_dir, "response.txt")
+              with open(rsp, "w") as f:
+                  for o in objs:
+                      f.write(o + "\n")
+                  f.write("-nostdlib\n")
+                  if emulation:
+                      f.write(f"-m {emulation}\n")
+
+              total_gb = len(objs) * size / 1024 ** 3
+              print(f"[{name}] done: {len(objs)} objects, {total_gb:.1f} GB total", flush=True)
+
+          for w in WORKLOADS:
+              build_workload(*w)
           PYEOF
 
       - name: Build ELD (main)
