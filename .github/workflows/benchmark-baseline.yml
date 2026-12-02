@@ -65,7 +65,6 @@ jobs:
           # cross-file calls (relocations), and -g debug info. Scaled by file count:
           #
           # Workload         target               files
-          # heavy-link       hexagon-unknown-elf   50 asm x 100 MB  (OOM stress test)
           # llvm-x64         x86_64-linux-gnu      300
           # firefox-x64      x86_64-linux-gnu      600
           # llvm-riscv64     riscv64-linux-gnu     300

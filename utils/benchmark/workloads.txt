@@ -1,5 +1,4 @@
 hello-hexagon
-heavy-link
 firefox-x64
 llvm-x64
 llvm-riscv64
