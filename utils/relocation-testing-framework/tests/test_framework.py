@@ -212,8 +212,16 @@ class RunMatrixTests(unittest.TestCase):
             # A stale list must not control which targets are generated.
             "address_targets": ["stale"],
             "relocs": [
-                {"name": "R_ARM_ABS32", "category": "address"},
-                {"name": "R_ARM_CALL", "category": "branch"},
+                {"name": "R_ARM_ABS32", "cases": [{
+                    "name": "default",
+                    "category": "address",
+                    "usage": "address usage",
+                }]},
+                {"name": "R_ARM_CALL", "cases": [{
+                    "name": "default",
+                    "category": "branch",
+                    "usage": "branch usage",
+                }]},
             ],
         }
 
@@ -233,8 +241,129 @@ class RunMatrixTests(unittest.TestCase):
         self.assertEqual(len(branch_combinations), 6)
         self.assertTrue(all("address_target" not in combination
                             for combination in branch_combinations))
+        self.assertEqual(
+            run_analysis.relocation_case_name(
+                branch_combinations[0]["relocation"],
+                branch_combinations[0]),
+            "R_ARM_CALL (default)",
+        )
 
-    def test_missing_relocation_category_does_not_crash_matrix(self):
+    def test_relocation_cases_select_usages_and_address_targets(self):
+        arch_info = {
+            "config": {
+                "address_target_templates": {
+                    "data": "address.s.in",
+                    "interworking": {
+                        "template": "address-interworking.s.in",
+                    },
+                },
+            },
+            "relocs": [{
+                "name": "R_ARM_PREL31",
+                "cases": [
+                    {
+                        "name": "backward",
+                        "category": "address",
+                        "usage": "backward usage",
+                        "address_targets": ["data"],
+                    },
+                    {
+                        "name": "forward",
+                        "category": "address",
+                        "usage": "forward usage",
+                    },
+                    {
+                        "name": "branch case",
+                        "category": "branch",
+                        "usage": "branch usage",
+                    },
+                ],
+            }],
+        }
+
+        combinations = list(framework.build_run_matrix(arch_info))
+        backward = [
+            combination for combination in combinations
+            if combination["relocation"]["case_name"] == "backward"
+        ]
+        forward = [
+            combination for combination in combinations
+            if combination["relocation"]["case_name"] == "forward"
+        ]
+        branch_case = [
+            combination for combination in combinations
+            if combination["relocation"]["case_name"] == "branch case"
+        ]
+
+        self.assertEqual(len(backward), 6)
+        self.assertEqual(len(forward), 12)
+        self.assertEqual(len(branch_case), 6)
+        self.assertEqual(
+            {combination["address_target"] for combination in backward},
+            {"data"},
+        )
+        self.assertEqual(
+            {combination["address_target"] for combination in forward},
+            {"data", "interworking"},
+        )
+        self.assertEqual(
+            {combination["relocation"]["usage"] for combination in backward},
+            {"backward usage"},
+        )
+        self.assertEqual(
+            {combination["relocation"]["usage"] for combination in forward},
+            {"forward usage"},
+        )
+        self.assertTrue(all("address_target" not in combination
+                            for combination in branch_case))
+        self.assertEqual(
+            run_analysis.relocation_case_name(
+                backward[0]["relocation"], backward[0]),
+            "R_ARM_PREL31 (backward)",
+        )
+        forward_interworking = next(
+            combination for combination in forward
+            if combination["address_target"] == "interworking"
+        )
+        self.assertEqual(
+            run_analysis.relocation_case_name(
+                forward_interworking["relocation"], forward_interworking),
+            "R_ARM_PREL31 (forward, Interworking target)",
+        )
+
+    def test_invalid_relocation_case_config_is_reported(self):
+        cases = [
+            (None, "'cases' must be a non-empty list"),
+            ([], "'cases' must be a non-empty list"),
+            ([None], "relocation cases must be mappings"),
+            ([{"usage": "test"}], "missing a non-empty name"),
+            ([{"name": "backward", "category": "address",
+               "usage": ""}],
+             "case 'backward' missing a non-empty usage"),
+            ([{"name": "backward", "category": "address",
+               "usage": "test",
+               "address_targets": "data"}],
+             "case 'backward' has invalid 'address_targets'"),
+        ]
+        for relocation_cases, message in cases:
+            with self.subTest(cases=relocation_cases):
+                self.assertIn(
+                    message,
+                    run_analysis.check_reloc_description({
+                        "name": "R_ARM_PREL31",
+                        "category": "address",
+                        "cases": relocation_cases,
+                    }),
+                )
+        self.assertIn(
+            "case 'forward' has missing or unknown category",
+            run_analysis.check_reloc_description({
+                "name": "R_ARM_PREL31",
+                "cases": [{"name": "forward", "usage": "test"}],
+            }),
+        )
+
+    def test_missing_relocation_cases_do_not_crash_matrix(self):
         arch_info = {
             "config": {},
             "relocs": [{"name": "R_ARM_ABS32", "usage": "ldr"}],
@@ -246,7 +375,7 @@ class RunMatrixTests(unittest.TestCase):
         self.assertEqual(
             run_analysis.check_reloc_description(
                 combinations[0]["relocation"]),
-            "missing category",
+            "'cases' must be a non-empty list",
         )
 
 

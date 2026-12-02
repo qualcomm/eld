@@ -142,12 +142,35 @@ def validate_relocation(arch_name, config, reloc, parameters, report_name,
 def check_reloc_description(reloc):
     if "name" not in reloc:
         return "missing name"
-    if "category" not in reloc:
-        return "missing category"
-    if reloc["category"] not in ("address", "branch"):
-        return "unknown category"
-    if "usage" not in reloc:
-        return "missing usage"
+    cases = reloc.get("cases")
+    if not isinstance(cases, list) or not cases:
+        return "'cases' must be a non-empty list"
+    names = set()
+    for case in cases:
+        if not isinstance(case, dict):
+            return "relocation cases must be mappings"
+        name = case.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return "relocation case missing a non-empty name"
+        if name in names:
+            return f"duplicate relocation case name: {name}"
+        names.add(name)
+        category = case.get("category")
+        if category not in ("address", "branch"):
+            return (f"relocation case '{name}' has missing or unknown "
+                    "category")
+        usage = case.get("usage")
+        if not isinstance(usage, str) or not usage.strip():
+            return f"relocation case '{name}' missing a non-empty usage"
+        targets = case.get("address_targets")
+        if (targets is not None
+                and (category != "address"
+                     or not isinstance(targets, list)
+                     or not targets
+                     or any(not isinstance(target, str) or not target
+                            for target in targets))):
+            return (f"relocation case '{name}' has invalid "
+                    "'address_targets'")
     return ""
 
 
@@ -431,9 +454,15 @@ def make_result(parameters, report_name, reloc, build_status):
 
 def relocation_case_name(reloc, parameters):
     name = reloc.get("name", "<unknown>")
+    suffixes = []
+    case_name = reloc.get("case_name")
+    if case_name:
+        suffixes.append(case_name)
     address_target = parameters.get("address_target")
     if address_target not in (None, "data"):
-        return f"{name} ({address_target.title()} target)"
+        suffixes.append(f"{address_target.title()} target")
+    if suffixes:
+        return f"{name} ({', '.join(suffixes)})"
     return name
 
 
