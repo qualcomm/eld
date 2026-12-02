@@ -60,6 +60,62 @@ jobs:
           echo "/tmp/hello.o" > reproducers/hello-hexagon/response.txt
           echo "-nostdlib" >> reproducers/hello-hexagon/response.txt
 
+          # heavy-link: 50 Hexagon objects each with 100 MB .data (~5 GB total input)
+          # Designed to exceed the 7 GB RAM limit on ubuntu-latest runners,
+          # demonstrating that large workloads require a bigger runner or self-hosted.
+          mkdir -p reproducers/heavy-link/objs
+          python3 - "$PWD/reproducers/heavy-link" "${LLVM_VER}" <<'PYEOF'
+          import sys, os, subprocess, concurrent.futures
+
+          out_dir  = sys.argv[1]
+          llvm_ver = sys.argv[2]
+          n_files  = 50
+          size     = 100 * 1024 * 1024  # 100 MB per file
+
+          src_dir = "/tmp/heavy-link-src"
+          obj_dir = os.path.join(out_dir, "objs")
+          os.makedirs(src_dir, exist_ok=True)
+          os.makedirs(obj_dir, exist_ok=True)
+
+          def make_one(i):
+              asm = f"{src_dir}/hv_{i}.s"
+              obj = f"{obj_dir}/hv_{i}.o"
+              with open(asm, "w") as f:
+                  f.write("\t.section .data\n")
+                  f.write(f"\t.global hv_data_{i}\n")
+                  f.write(f"hv_data_{i}:\n")
+                  f.write(f"\t.fill {size}, 1, {i & 0xff}\n")
+                  f.write("\t.section .text\n")
+                  f.write(f"\t.global hv_fn_{i}\n")
+                  f.write(f"hv_fn_{i}:\n")
+                  f.write("\tnop\n")
+                  f.write("\tjumpr r31\n")
+              r = subprocess.run(
+                  [f"clang-{llvm_ver}", "-target", "hexagon-unknown-elf", "-c", asm, "-o", obj],
+                  capture_output=True, text=True
+              )
+              if r.returncode != 0:
+                  print(f"  ERROR hv_{i}: {r.stderr[:300]}", flush=True)
+                  return None
+              return obj
+
+          print(f"Generating {n_files} files x {size // 1024 // 1024} MB each ...", flush=True)
+          with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+              results = list(ex.map(make_one, range(n_files)))
+
+          objs = [o for o in results if o]
+          print(f"Compiled {len(objs)}/{n_files} objects", flush=True)
+
+          rsp = os.path.join(out_dir, "response.txt")
+          with open(rsp, "w") as f:
+              for o in objs:
+                  f.write(o + "\n")
+              f.write("-nostdlib\n")
+
+          total_gb = len(objs) * size / 1024**3
+          print(f"heavy-link reproducer ready: {len(objs)} objects, {total_gb:.1f} GB total input")
+          PYEOF
+
       - name: Build ELD (main)
         run: |
           sudo apt-get install -y libc++-${LLVM_VER}-dev libc++abi-${LLVM_VER}-dev lld-${LLVM_VER}
