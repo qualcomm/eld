@@ -497,6 +497,7 @@ jobs:
       statuses: write
     steps:
       - name: Report PR check results
+        id: report
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #v9.0.0
         env:
           COMMAND: ${{ needs.validate.outputs.command }}
@@ -555,15 +556,171 @@ jobs:
               }
             }
 
-            // Post all selected results together so each request produces one report comment.
+            // Pass eligibility to a separate step so reporting and approval stay independent.
+            const checksPassed = results.every(result => result.passed);
+            core.setOutput('checks_passed', String(checksPassed));
+            const approvalEligible = checksPassed && reportingErrors.length === 0;
+            core.setOutput('approval_eligible', String(approvalEligible));
+
+            // Report selected test results; the next step handles any eligible approval.
+            const statusWarning = reportingErrors.length
+              ? `\n\nCould not publish commit statuses for: ${reportingErrors.join(', ')}. Automated approval was skipped.`
+              : '';
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: Number(process.env.PR_NUMBER),
-              body: `${results.map(result => `${result.passed ? '✅' : '❌'} ${result.detail}`).join('\n')}\n\n[View workflow run](${process.env.RUN_URL}).`,
+              body: `${results.map(result => `${result.passed ? '✅' : '❌'} ${result.detail}`).join('\n')}${statusWarning}\n\n[View workflow run](${process.env.RUN_URL}).`,
             });
+
             if (reportingErrors.length) {
               core.setFailed(`Failed to report check statuses: ${reportingErrors.join(', ')}.`);
+              return;
+            }
+
+      - name: Dismiss automated approval after failed checks
+        if: always() && steps.report.outputs.checks_passed == 'false'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #v9.0.0
+        env:
+          PR_NUMBER: ${{ needs.validate.outputs.pr_number }}
+          PR_SHA: ${{ needs.validate.outputs.pr_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pullNumber = Number(process.env.PR_NUMBER);
+            const headSha = process.env.PR_SHA;
+
+            try {
+              const pull = (await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              })).data;
+              if (pull.state !== 'open' || pull.head.sha !== headSha) {
+                core.info('Checks failed for an older or closed PR revision; leaving current approvals unchanged.');
+                return;
+              }
+
+              const reviews = await github.paginate(
+                github.rest.pulls.listReviews,
+                { owner, repo, pull_number: pullNumber, per_page: 100 },
+              );
+              const botReviews = reviews.filter(review => review.user?.login === 'github-actions[bot]');
+              const latestBotReview = botReviews[botReviews.length - 1];
+              if (latestBotReview?.state !== 'APPROVED') {
+                core.info(`No active github-actions[bot] approval to dismiss for PR #${pullNumber}.`);
+                return;
+              }
+
+              await github.rest.pulls.dismissReview({
+                owner,
+                repo,
+                pull_number: pullNumber,
+                review_id: latestBotReview.id,
+                message: 'Automated approval dismissed because one or more PR comment-router checks failed.',
+                event: 'DISMISS',
+              });
+              core.info(`Dismissed the automated approval for PR #${pullNumber} at ${headSha}.`);
+            } catch (error) {
+              core.error(`Could not dismiss automated approval: ${error.message}`);
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pullNumber,
+                body: `One or more PR comment-router checks failed for \`${headSha}\`, but the automated approval could not be dismissed. See the [workflow run](${process.env.RUN_URL}) for details. The approval may still count toward the review requirement.`,
+              });
+              core.warning(`Could not dismiss automated approval: ${error.message}`);
+            }
+
+      - name: Submit automated approval
+        if: success() && steps.report.outputs.approval_eligible == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #v9.0.0
+        env:
+          PR_NUMBER: ${{ needs.validate.outputs.pr_number }}
+          PR_SHA: ${{ needs.validate.outputs.pr_sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pullNumber = Number(process.env.PR_NUMBER);
+            const headSha = process.env.PR_SHA;
+
+            try {
+              const pull = (await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              })).data;
+              if (pull.state !== 'open' || pull.draft || pull.head.sha !== headSha) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: pullNumber,
+                  body: `The requested checks passed for \`${headSha}\`, but no automated approval was submitted because the PR is closed, a draft, or has moved to a different commit. Run the checks again for the latest commit.`,
+                });
+                core.info('Skipping approval. Checks passed, but the PR is closed, a draft, or has moved to another commit.');
+                return;
+              }
+
+              const reviews = await github.paginate(
+                github.rest.pulls.listReviews,
+                {
+                  owner,
+                  repo,
+                  pull_number: pullNumber,
+                  per_page: 100,
+                },
+              );
+              const alreadyApproved = reviews.some(review =>
+                review.user?.login === 'github-actions[bot]' &&
+                review.state === 'APPROVED' &&
+                review.commit_id === headSha,
+              );
+              if (alreadyApproved) {
+                core.info(`github-actions[bot] has already approved ${headSha}.`);
+                return;
+              }
+
+              // Recheck the head immediately before submitting the approval.
+              const latestPull = (await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              })).data;
+              if (latestPull.state !== 'open' || latestPull.draft || latestPull.head.sha !== headSha) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: pullNumber,
+                  body: `The requested checks passed for \`${headSha}\`, but no automated approval was submitted because the PR changed while approval was being prepared. Run the checks again for the latest commit.`,
+                });
+                core.info('Skipped approval because the PR head changed before submission.');
+                return;
+              }
+
+              await github.rest.pulls.createReview({
+                owner,
+                repo,
+                pull_number: pullNumber,
+                commit_id: headSha,
+                event: 'APPROVE',
+                body: `Automated approval after all requested PR comment-router checks passed for ${headSha}. This approval does not replace a human code review.`,
+              });
+              core.info(`Approved PR #${pullNumber} at ${headSha} after router checks passed.`);
+            } catch (error) {
+              core.error(`Could not submit automated approval: ${error.message}`);
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: pullNumber,
+                body: `All PR comment-router checks passed for \`${headSha}\`, but GitHub did not accept the automated approval. See the [workflow run](${process.env.RUN_URL}) for details.`,
+              });
+              core.setFailed(`Could not submit automated approval: ${error.message}`);
             }
 
   # Delete uploaded test outputs here so the PR code jobs can keep read-only tokens.

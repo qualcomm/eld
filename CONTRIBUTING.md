@@ -90,6 +90,32 @@ the manual dispatch inputs. Provide the pull request number, its current head
 SHA, and one or more commands above separated by spaces. Use
 `check-all-workflows` by itself.
 
+## Pull request approvals
+
+When requested PR comment-router checks complete successfully, the router
+automatically submits one approval from `github-actions[bot]`. The approval is
+created only when all requested checks in that run pass, their commit statuses
+are reported successfully, and the PR is still open, ready for review, and at
+that commit. Checks that were not requested are not required. If a requested
+check fails, the router dismisses its active automated approval if one exists;
+human approvals are left alone.
+
+The router accepts check requests from users with GitHub author association
+`COLLABORATOR`, `MEMBER`, or `OWNER`. There is no separate approval command. The
+automated approval counts as one review; a separate human approval is still
+required to meet the two-review rule. If the PR head changes while checks are
+running, rerun the checks for the latest commit.
+
+Configure branch protection to require two approvals and the normal CI checks
+that must pass before merging. The router-based approval is based on the
+PR comment-router checks; branch protection remains responsible for gating
+other CI. Enable GitHub Actions reviews to count toward required approvals,
+dismiss stale approvals when new commits are pushed, and require Code Owner
+reviews. Keep the PR comment-router workflow protected by `CODEOWNERS`.
+For protected branches, GitHub requires the workflow actor to be a repository
+administrator or an allowed reviewer to dismiss reviews. If GitHub rejects the
+dismissal, the router comments on the PR so the approval can be removed manually.
+
 Here are a few things you can do that will increase the likelihood of your pull request to be accepted:
 
 - Use GitHub issues to report bugs, propose features, suggest architecture adjustments, or make modifications to the core codebase.
