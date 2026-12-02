@@ -55,11 +55,88 @@ jobs:
 
       - name: Build reproducers
         run: |
+          # hello-hexagon: minimal Hexagon ELF reproducer
           mkdir -p reproducers/hello-hexagon
           printf 'void _start(void){}\n' > /tmp/hello.c
           clang-${LLVM_VER} -target hexagon-unknown-elf -O2 -c /tmp/hello.c -o /tmp/hello.o
           echo "/tmp/hello.o" > reproducers/hello-hexagon/response.txt
-          echo "-nostdlib" >> reproducers/hello-hexagon/response.txt
+          echo "-nostdlib"   >> reproducers/hello-hexagon/response.txt
+
+          # C-based reproducers — same approach as hello-hexagon: compile real C source
+          # with clang, link with ELD. Each file has a unique struct (DWARF type info),
+          # cross-file calls (relocations), and -g debug info. Scaled by file count:
+          #
+          # Workload         target               files
+          # llvm-x64         x86_64-linux-gnu      300
+          # firefox-x64      x86_64-linux-gnu      600
+          # llvm-riscv64     riscv64-linux-gnu     300
+          # firefox-riscv64  riscv64-linux-gnu     600
+          python3 - "$PWD/reproducers" "${LLVM_VER}" <<'PYEOF'
+          import sys, os, subprocess, concurrent.futures
+
+          repro_root = sys.argv[1]
+          llvm_ver   = sys.argv[2]
+
+          # (name, triple, emulation, n_files)
+          WORKLOADS = [
+              ("llvm-x64",        "x86_64-linux-gnu",  "elf_x86_64",  300),
+              ("firefox-x64",     "x86_64-linux-gnu",  "elf_x86_64",  600),
+              ("llvm-riscv64",    "riscv64-linux-gnu", "elf64lriscv", 300),
+              ("firefox-riscv64", "riscv64-linux-gnu", "elf64lriscv", 600),
+          ]
+
+          def build_workload(name, triple, emulation, n_files):
+              out_dir = os.path.join(repro_root, name)
+              obj_dir = os.path.join(out_dir, "objs")
+              src_dir = f"/tmp/repro-{name}"
+              os.makedirs(obj_dir, exist_ok=True)
+              os.makedirs(src_dir, exist_ok=True)
+
+              def make_one(i):
+                  next_i = (i + 1) % n_files
+                  src = f"{src_dir}/f_{i}.c"
+                  obj = f"{obj_dir}/f_{i}.o"
+                  with open(src, "w") as f:
+                      f.write(f"struct Node_{i} {{\n")
+                      f.write(f"    int id;\n")
+                      f.write(f"    int data[256];\n")
+                      f.write(f"    int counts[64];\n")
+                      f.write(f"    char name[32];\n")
+                      f.write(f"}};\n\n")
+                      f.write(f"static struct Node_{i} rec_{i} = {{ {i} }};\n\n")
+                      f.write(f"int process_{next_i}(int x);\n\n")
+                      f.write(f"int process_{i}(int x) {{\n")
+                      f.write(f"    int r = rec_{i}.id + x;\n")
+                      f.write(f"    for (int j = 0; j < 256; j++) r += rec_{i}.data[j] ^ j;\n")
+                      f.write(f"    for (int j = 0; j < 64; j++)  r += rec_{i}.counts[j] + j;\n")
+                      f.write(f"    return r + process_{next_i}(r & 0xff);\n")
+                      f.write(f"}}\n")
+                  r = subprocess.run(
+                      [f"clang-{llvm_ver}", "-target", triple,
+                       "-g", "-O0", "-ffreestanding", "-c", src, "-o", obj],
+                      capture_output=True, text=True
+                  )
+                  if r.returncode != 0:
+                      print(f"  ERROR {name}/f_{i}: {r.stderr[:200]}", flush=True)
+                      return None
+                  return obj
+
+              print(f"[{name}] compiling {n_files} C files ({triple}) ...", flush=True)
+              with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+                  results = list(ex.map(make_one, range(n_files)))
+
+              objs = [o for o in results if o]
+              rsp  = os.path.join(out_dir, "response.txt")
+              with open(rsp, "w") as f:
+                  for o in objs:
+                      f.write(o + "\n")
+                  f.write("-nostdlib\n")
+                  f.write(f"-m {emulation}\n")
+              print(f"[{name}] done: {len(objs)} objects", flush=True)
+
+          for w in WORKLOADS:
+              build_workload(*w)
+          PYEOF
 
       - name: Build ELD (PR branch)
         run: |
