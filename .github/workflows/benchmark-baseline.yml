@@ -60,63 +60,69 @@ jobs:
           echo "/tmp/hello.o" > reproducers/hello-hexagon/response.txt
           echo "-nostdlib"   >> reproducers/hello-hexagon/response.txt
 
-          # Synthetic reproducers — each workload is N assembly objects with large .data
-          # sections, compiled inline on the runner (no Nix, no pre-built tarballs needed).
-          # Sizes are scaled to match the relative memory pressure of the real workloads.
+          # C-based reproducers — same approach as hello-hexagon: compile real C source
+          # with clang, link with ELD. Each file has a unique struct (DWARF type info),
+          # cross-file calls (relocations), and -g debug info. Scaled by file count:
           #
-          # Workload         target              files  MB/file  total    real peak
-          # heavy-link       hexagon-unknown-elf   50    100     ~5 GB    (synthetic)
-          # llvm-x64         x86_64-linux-gnu      30     50    ~1.5 GB  real: 4 GB
-          # firefox-x64      x86_64-linux-gnu      50     50    ~2.5 GB  real: 14.5 GB
-          # llvm-riscv64     riscv64-linux-gnu     30     50    ~1.5 GB  real: 22 GB
-          # firefox-riscv64  riscv64-linux-gnu     50     50    ~2.5 GB  real: 42 GB
+          # Workload         target               files
+          # heavy-link       hexagon-unknown-elf   50 asm x 100 MB  (OOM stress test)
+          # llvm-x64         x86_64-linux-gnu      300
+          # firefox-x64      x86_64-linux-gnu      600
+          # llvm-riscv64     riscv64-linux-gnu     300
+          # firefox-riscv64  riscv64-linux-gnu     600
           python3 - "$PWD/reproducers" "${LLVM_VER}" <<'PYEOF'
           import sys, os, subprocess, concurrent.futures
 
           repro_root = sys.argv[1]
           llvm_ver   = sys.argv[2]
 
-          # (name, triple, ret_insn, emulation, n_files, mb_per_file)
+          # (name, triple, emulation, n_files)
           WORKLOADS = [
-              ("heavy-link",       "hexagon-unknown-elf", "jumpr r31", None,          50, 100),
-              ("llvm-x64",         "x86_64-linux-gnu",    "ret",       "elf_x86_64",  30,  50),
-              ("firefox-x64",      "x86_64-linux-gnu",    "ret",       "elf_x86_64",  50,  50),
-              ("llvm-riscv64",     "riscv64-linux-gnu",   "ret",       "elf64lriscv", 30,  50),
-              ("firefox-riscv64",  "riscv64-linux-gnu",   "ret",       "elf64lriscv", 50,  50),
+              ("llvm-x64",        "x86_64-linux-gnu",  "elf_x86_64",  300),
+              ("firefox-x64",     "x86_64-linux-gnu",  "elf_x86_64",  600),
+              ("llvm-riscv64",    "riscv64-linux-gnu", "elf64lriscv", 300),
+              ("firefox-riscv64", "riscv64-linux-gnu", "elf64lriscv", 600),
           ]
 
-          def build_workload(name, triple, ret_insn, emulation, n_files, mb_per_file):
+          def build_workload(name, triple, emulation, n_files):
               out_dir = os.path.join(repro_root, name)
               obj_dir = os.path.join(out_dir, "objs")
               src_dir = f"/tmp/repro-{name}"
               os.makedirs(obj_dir, exist_ok=True)
               os.makedirs(src_dir, exist_ok=True)
 
-              size   = mb_per_file * 1024 * 1024
-              prefix = name.replace("-", "_")
-
               def make_one(i):
-                  asm = f"{src_dir}/{prefix}_{i}.s"
-                  obj = f"{obj_dir}/{prefix}_{i}.o"
-                  with open(asm, "w") as f:
-                      f.write(f"\t.section .data\n")
-                      f.write(f"\t.global {prefix}_data_{i}\n")
-                      f.write(f"{prefix}_data_{i}:\n")
-                      f.write(f"\t.fill {size}, 1, {i & 0xff}\n")
-                      f.write(f"\t.section .text\n")
-                      f.write(f"\t.global {prefix}_fn_{i}\n")
-                      f.write(f"{prefix}_fn_{i}:\n")
-                      f.write(f"\t{ret_insn}\n")
+                  next_i = (i + 1) % n_files
+                  src = f"{src_dir}/f_{i}.c"
+                  obj = f"{obj_dir}/f_{i}.o"
+                  with open(src, "w") as f:
+                      # Unique struct per file — exercises DWARF type generation
+                      f.write(f"struct Node_{i} {{\n")
+                      f.write(f"    int id;\n")
+                      f.write(f"    int data[256];\n")
+                      f.write(f"    int counts[64];\n")
+                      f.write(f"    char name[32];\n")
+                      f.write(f"}};\n\n")
+                      f.write(f"static struct Node_{i} rec_{i} = {{ {i} }};\n\n")
+                      # Cross-file call — exercises relocation processing
+                      f.write(f"int process_{next_i}(int x);\n\n")
+                      f.write(f"int process_{i}(int x) {{\n")
+                      f.write(f"    int r = rec_{i}.id + x;\n")
+                      f.write(f"    for (int j = 0; j < 256; j++) r += rec_{i}.data[j] ^ j;\n")
+                      f.write(f"    for (int j = 0; j < 64; j++)  r += rec_{i}.counts[j] + j;\n")
+                      f.write(f"    return r + process_{next_i}(r & 0xff);\n")
+                      f.write(f"}}\n")
                   r = subprocess.run(
-                      [f"clang-{llvm_ver}", "-target", triple, "-c", asm, "-o", obj],
+                      [f"clang-{llvm_ver}", "-target", triple,
+                       "-g", "-O0", "-ffreestanding", "-c", src, "-o", obj],
                       capture_output=True, text=True
                   )
                   if r.returncode != 0:
-                      print(f"  ERROR {name}/{i}: {r.stderr[:200]}", flush=True)
+                      print(f"  ERROR {name}/f_{i}: {r.stderr[:200]}", flush=True)
                       return None
                   return obj
 
-              print(f"[{name}] {n_files} x {mb_per_file} MB ({triple}) ...", flush=True)
+              print(f"[{name}] compiling {n_files} C files ({triple}) ...", flush=True)
               with concurrent.futures.ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
                   results = list(ex.map(make_one, range(n_files)))
 
@@ -126,11 +132,8 @@ jobs:
                   for o in objs:
                       f.write(o + "\n")
                   f.write("-nostdlib\n")
-                  if emulation:
-                      f.write(f"-m {emulation}\n")
-
-              total_gb = len(objs) * size / 1024 ** 3
-              print(f"[{name}] done: {len(objs)} objects, {total_gb:.1f} GB total", flush=True)
+                  f.write(f"-m {emulation}\n")
+              print(f"[{name}] done: {len(objs)} objects", flush=True)
 
           for w in WORKLOADS:
               build_workload(*w)
