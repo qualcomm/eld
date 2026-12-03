@@ -232,6 +232,24 @@ jobs:
         shell: bash
         run: cmake --build . --config Release
 
+      - name: Install Windows ELD toolset and LLVM SDK
+        working-directory: nightly
+        shell: pwsh
+        run: |
+          cmake --install obj --config Release --prefix "$PWD/inst"
+          if ($LASTEXITCODE -ne 0) {
+            throw 'Installing the Windows ELD toolset and LLVM SDK failed.'
+          }
+          Compress-Archive -Path inst -DestinationPath install-windows-toolset.zip
+
+      - name: Upload Windows ELD toolset
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: eld-toolset-${{ matrix.name }}${{ inputs.pr_sha && format('-pr-{0}-{1}', inputs.pr_number, inputs.pr_sha) || '' }}
+          retention-days: 7
+          path: nightly/install-windows-toolset.zip
+          if-no-files-found: error
+
       - name: Show ccache statistics
         if: always() && steps.install_ccache.outcome == 'success'
         shell: bash
