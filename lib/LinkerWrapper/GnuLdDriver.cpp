@@ -1794,23 +1794,36 @@ bool GnuLdDriver::processReproduceOption(
   };
 
   const bool IsWindows = utility::isHostWindows();
-  auto serializeResponseArgument = [&](llvm::StringRef value) {
+  auto serializeResponseArgument = [&](llvm::StringRef value,
+                                       bool forceSerialization = false) {
+    if (!forceSerialization && !value.empty() &&
+        value.find_first_of(" \t\n\r\v\f\\\"'#") == llvm::StringRef::npos)
+      return value.str();
     return IsWindows ? utility::serializeWindowsResponseFileArgument(value)
                      : utility::serializeGNUResponseFileArgument(value);
+  };
+
+  // Write one logical argument in a form the host response-file tokenizer can
+  // read back as the same argument.
+  auto writeResponseArgument = [&](llvm::StringRef Value) {
+    os << serializeResponseArgument(Value) << ' ';
   };
 
   // Keep the option spelling and joined/separate form from the parsed
   // argument while replacing its value with the path stored in the tarball.
   auto appendArgWithValue = [&](const llvm::opt::Arg *arg,
-                                llvm::StringRef value) {
+                                llvm::StringRef value,
+                                bool forceValueSerialization = false) {
     std::string rendered = arg->getAsString(Args);
     llvm::StringRef originalValue = arg->getValue();
     llvm::StringRef renderedRef(rendered);
     if (renderedRef.ends_with(originalValue)) {
-      os << renderedRef.drop_back(originalValue.size()) << value << ' ';
+      os << renderedRef.drop_back(originalValue.size())
+         << serializeResponseArgument(value, forceValueSerialization) << ' ';
       return;
     }
-    os << arg->getSpelling() << ' ' << value << ' ';
+    writeResponseArgument(arg->getSpelling());
+    os << serializeResponseArgument(value, forceValueSerialization) << ' ';
   };
 
   // Preserve unresolved arguments exactly as they appeared on the command
@@ -1818,13 +1831,11 @@ bool GnuLdDriver::processReproduceOption(
   auto appendOriginalArg = [&](const llvm::opt::Arg *arg) {
     const llvm::opt::Arg *spelledArg = arg->getAlias() ? arg->getAlias() : arg;
     llvm::StringRef originalSpelling = Args.getArgString(arg->getIndex());
-    os << originalSpelling;
+    writeResponseArgument(originalSpelling);
     if (originalSpelling == spelledArg->getSpelling())
       for (const char *value : spelledArg->getValues())
-        os << ' ' << value;
-    os << ' ';
+        writeResponseArgument(value);
   };
-
   auto zArgsRange = Args.filtered(T::dash_z);
   auto zArgIt = zArgsRange.begin();
 
@@ -1860,7 +1871,7 @@ bool GnuLdDriver::processReproduceOption(
           std::string key = ipt->getInputFile()
                                 ? ipt->getInputFile()->getMappedPath()
                                 : ipt->getName();
-          os << outputTar->rewritePath(key) << ' ';
+          writeResponseArgument(outputTar->rewritePath(key));
           break;
         }
       }
@@ -1875,7 +1886,7 @@ bool GnuLdDriver::processReproduceOption(
                                               lastInputFileId, arg->getValue());
       if (!path)
         return false;
-      os << *path << ' ';
+      writeResponseArgument(*path);
       break;
     }
     case T::plugin_config: {
@@ -1932,7 +1943,8 @@ bool GnuLdDriver::processReproduceOption(
       break;
     }
     case T::remap_inputs:
-      appendArgWithValue(arg, serializeResponseArgument(arg->getValue()));
+      appendArgWithValue(arg, arg->getValue(),
+                         /*forceValueSerialization=*/true);
       break;
     case T::remap_inputs_file: {
       const eld::sys::fs::Path *P = Config.directories().findFile(
@@ -1948,19 +1960,28 @@ bool GnuLdDriver::processReproduceOption(
       ++zArgIt;
       break;
     }
-    default:
-      os << arg->getAsString(Args) << ' ';
+    default: {
+      llvm::opt::ArgStringList RenderedArgs;
+      const llvm::opt::Arg *RenderArg = arg->getAlias() ? arg->getAlias() : arg;
+      RenderArg->render(Args, RenderedArgs);
+      for (const char *RenderedArg : RenderedArgs)
+        writeResponseArgument(RenderedArg);
       break;
+    }
     }
   }
   if (!outputTar->getLTOObjects().empty()) {
-    os << "--flto-options=lto-output-file=";
+    std::string LTOOptions = "--flto-options=lto-output-file=";
     auto &LTOObjects = outputTar->getLTOObjects();
     for (size_t i = 0; i < LTOObjects.size() - 1; ++i)
-      os << outputTar->rewritePath(LTOObjects[i]) << ",";
-    os << outputTar->rewritePath(LTOObjects.back()) << " ";
+      LTOOptions += outputTar->rewritePath(LTOObjects[i]) + ",";
+    LTOOptions += outputTar->rewritePath(LTOObjects.back());
+    writeResponseArgument(LTOOptions);
   }
-  os << "--mapping-file=" << outputTar->getMappingFileName() << "\n";
+  std::string MappingFileArg = "--mapping-file=";
+  MappingFileArg += outputTar->getMappingFileName();
+  writeResponseArgument(MappingFileArg);
+  os << '\n';
   outputTar->createResponseFile(responseData.str());
   if (Config.options().getDumpResponse())
     writeDump(Config.options().getResponseDumpFile(), responseData.str());
