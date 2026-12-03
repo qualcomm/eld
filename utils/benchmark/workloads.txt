@@ -1,0 +1,5 @@
+hello-hexagon
+firefox-x64
+llvm-x64
+llvm-riscv64
+firefox-riscv64
