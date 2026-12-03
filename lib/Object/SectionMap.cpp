@@ -359,7 +359,9 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
   }
 
   if (IsArchive && PInput.spec().hasFile()) {
-    MatchedArchiveMember = matched(PInput.spec().file(), Name, NameHash);
+    const WildcardPattern &FilePattern = PInput.spec().file();
+    if (PInput.spec().isArchive() || FilePattern.hasGlob())
+      MatchedArchiveMember = matched(FilePattern, Name, NameHash);
   }
 
   if (!MatchedArchiveMember && PInput.spec().hasFile()) {
@@ -389,7 +391,9 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
       if (!EF.empty() && DoOnce && MatchedRule)
         return false;
 
-      if (EF.empty() && PInput.spec().hasFile() &&
+      // Reject matches against the archive itself but allow
+      // a pattern that matches the archive member name.
+      if (!MatchedArchiveMember && EF.empty() && PInput.spec().hasFile() &&
           PInput.spec().file().name() != "*" && IsArchive &&
           !PInput.spec().isArchive())
         return false;
