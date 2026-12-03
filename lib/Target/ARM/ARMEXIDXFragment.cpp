@@ -51,6 +51,16 @@ bool EXIDXFragment::getUnwindWord(const EXIDXPiece &Piece,
   return true;
 }
 
+void EXIDXFragment::addDeduplicatedPiece(EXIDXPiece Piece,
+                                         const EXIDXFragment *KeptFragment,
+                                         uint32_t KeptInputOffset,
+                                         uint32_t UnwindWord,
+                                         const ResolveInfo *Symbol,
+                                         int64_t Addend) {
+  DeduplicatedPieces.push_back(
+      {Piece, KeptFragment, KeptInputOffset, UnwindWord, Symbol, Addend});
+}
+
 uint32_t EXIDXFragment::getRelocationInputOffset(Relocation *R) {
   auto It = RelocationInputOffsets.find(R);
   if (It != RelocationInputOffsets.end())
@@ -88,7 +98,7 @@ size_t EXIDXFragment::size() const {
 ///   #P[i]   off=0x<input_offset>  addr=0x<output_addr>  sz=0x<size>  [<GC>]
 ///   #R      sym=<name>  add=0x<addend>  [<GC>]   (once per reloc in piece)
 void EXIDXFragment::dump(llvm::raw_ostream &OS) {
-  if (Pieces.empty())
+  if (Pieces.empty() && DeduplicatedPieces.empty())
     return;
 
   ELFSection *S = getOwningSection();
@@ -105,6 +115,7 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
   OS << "\tsz=0x";
   OS.write_hex(size());
   OS << "\tn=" << Pieces.size();
+  OS << "\tdedup=" << DeduplicatedPieces.size();
   if (IsGC)
     OS << "\t<GC>";
   OS << "\n";
@@ -152,6 +163,36 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
       OS << "\n";
     }
     PieceOutputOffset += Piece.Size;
+  }
+
+  for (size_t I = 0; I < DeduplicatedPieces.size(); ++I) {
+    const DeduplicatedPiece &Dedup = DeduplicatedPieces[I];
+    OS << "#D[" << I << "]";
+    OS << "\toff=0x";
+    OS.write_hex(Dedup.Piece.InputOffset);
+    OS << "\tsz=0x";
+    OS.write_hex(Dedup.Piece.Size);
+    OS << "\tunwind=0x";
+    OS.write_hex(Dedup.UnwindWord);
+    if (Dedup.Symbol) {
+      OS << "\tsym=" << Dedup.Symbol->name();
+      OS << "\tadd=0x";
+      OS.write_hex(Dedup.Addend);
+    }
+    OS << "\tkept=";
+    const ELFSection *KeptSection =
+        Dedup.KeptFragment ? Dedup.KeptFragment->getOutputELFSection()
+                           : nullptr;
+    if (KeptSection && Dedup.KeptFragment->hasOffset()) {
+      const uint64_t KeptAddress =
+          KeptSection->addr() + Dedup.KeptFragment->getOffset() +
+          Dedup.KeptFragment->translateInputOffset(Dedup.KeptInputOffset);
+      OS << "0x";
+      OS.write_hex(KeptAddress);
+    } else {
+      OS << "<unassigned>";
+    }
+    OS << "\n";
   }
 }
 
