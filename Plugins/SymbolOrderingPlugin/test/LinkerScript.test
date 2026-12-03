@@ -1,0 +1,22 @@
+#---LinkerScript.test-------------------------- Executable,LS -----------------#
+#BEGIN_COMMENT
+# Check that symbol ordering respects explicit linker-script matching rules
+# while ordering sections within each rule.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/symbols.c -ffunction-sections -fdata-sections -o %t.o
+RUN: %clang %clangopts -c %p/Inputs/extra.c -ffunction-sections -o %t.extra.o
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out -T %p/Inputs/script.t --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%p/Inputs/order.txt -MapStyle txt -Map %t.map
+RUN: %filecheck %s < %t.map
+#END_TEST
+
+CHECK: Output Section and Layout
+CHECK: .text.aaa
+CHECK: .text.custom
+CHECK: .text.ccc
+CHECK: .text.local
+CHECK: .text.unlisted_first
+CHECK: .text.unlisted_second
+CHECK: .text.extra
+CHECK: .data.data_second
+CHECK: .data.data_first
