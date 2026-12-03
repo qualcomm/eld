@@ -91,9 +91,10 @@ your tools version. Remember that only non-zero stats are displayed.
 ### Archive Member Information
 
 'Archive Member Information' tells which archive members were included in the
-link and due to which symbol. Archive members are only included in the link
-if they satisfy an undefined symbol reference. The format of each entry of
-'Archive Member Information' is:
+link and due to which symbol. Automatic extraction can be caused by a non-weak
+undefined reference or by an eligible regular data definition for a common
+symbol. See [Archive Member Extraction](archive_member_extraction.md) for the
+rules. The format of each entry of 'Archive Member Information' is:
 
 ```
 <ArchiveFile> (<ArchiveMember>)

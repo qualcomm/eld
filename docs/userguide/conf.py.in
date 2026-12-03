@@ -66,6 +66,7 @@ targets = os.environ.get("LLVM_TARGETS_TO_BUILD", "ARM;AArch64;Hexagon;RISCV")
 
 html_theme = os.environ.get("SPHINX_HTML_THEME", "sphinx_rtd_theme")
 html_static_path = ["_static"]
+html_css_files = ["css/archive_member_extraction.css"]
 html_meta = {
     "description": "ELD embedded linker documentation",
     "keywords": ", ".join(

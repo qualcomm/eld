@@ -29,6 +29,7 @@ documentation/getting_image_details
 documentation/options/options
 documentation/target_specific_features
 documentation/sframe_support
+documentation/archive_member_extraction
 documentation/editor_support
 documentation/linker_faq
 documentation/symbol_resolution_inspector.md
