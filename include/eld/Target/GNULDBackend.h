@@ -1137,10 +1137,10 @@ private:
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   void assignOutputVersionIDs();
 
-  /// Validates that dynamic symbols have valid versions. It reports an error
-  /// if: 1) A defined non-shared library dynamic symbol has a version not
-  /// present in version script. 2) An undefined dynamic symbol has a version.
-  bool validateVersionedSymbols();
+  /// Validates versioned dynamic symbols and adds missing version nodes for
+  /// executable-defined exports. Reports undefined versioned symbols and
+  /// missing version nodes for shared-library output.
+  bool validateVersionedSymbolsAndAddImplicitNodes();
 
   void setSymbolVersionID(const ResolveInfo *R, uint16_t VerID) {
     OutputVersionIDs[R] = VerID;

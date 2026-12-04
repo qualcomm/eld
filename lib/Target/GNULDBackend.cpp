@@ -1021,7 +1021,7 @@ void GNULDBackend::sizeDynNamePools() {
   }
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (!validateVersionedSymbols())
+  if (!validateVersionedSymbolsAndAddImplicitNodes())
     return;
 
   if (!shouldEmitVersioningSections())
@@ -5640,7 +5640,7 @@ void GNULDBackend::assignOutputVersionIDs() {
     uint16_t VernID = 0;
     VersionSymbol *VernSymbol = getSymbolScope(R);
     auto Pos = FullName.find('@');
-    if (!VernSymbol) {
+    if (!VernSymbol || !R->getVersionName().empty()) {
       llvm::StringRef VerName = R->getVersionName();
       auto it = VerNameToID.find(VerName.str());
       ASSERT(it != VerNameToID.end(), "We should not reach here if the link "
@@ -5694,7 +5694,7 @@ void GNULDBackend::assignOutputVersionIDs() {
   }
 }
 
-bool GNULDBackend::validateVersionedSymbols() {
+bool GNULDBackend::validateVersionedSymbolsAndAddImplicitNodes() {
   if (DynamicSymbols.empty())
     return true;
 
@@ -5706,6 +5706,7 @@ bool GNULDBackend::validateVersionedSymbols() {
     if (!VSNode->isAnonymous())
       DefinedVersions.insert(VSNode->getName());
   }
+  VersionScript *ImplicitVersions = nullptr;
   bool hasError = false;
   for (std::size_t i = 1, e = DynamicSymbols.size(); i < e; ++i) {
     ResolveInfo *R = DynamicSymbols[i];
@@ -5723,10 +5724,26 @@ bool GNULDBackend::validateVersionedSymbols() {
           << origin->getInput()->decoratedPath() << R->name();
       hasError = true;
     } else if (!DefinedVersions.contains(VerName)) {
-      config().raise(Diag::error_missing_version_node)
-          << origin->getInput()->decoratedPath() << R->getNonVersionedName()
-          << VerName;
-      hasError = true;
+      if (!config().isBuildingExecutable()) {
+        config().raise(Diag::error_missing_version_node)
+            << origin->getInput()->decoratedPath() << R->getNonVersionedName()
+            << VerName;
+        hasError = true;
+        continue;
+      }
+
+      // Only dynamic exports reach this point. Reuse one node per version name,
+      // in deterministic dynamic-symbol order, just as for explicit nodes.
+      if (!ImplicitVersions) {
+        ImplicitVersions = make<VersionScript>(m_Module.getInternalInput(
+            Module::InternalInputType::SymbolVersioning));
+        m_Module.addVersionScript(ImplicitVersions);
+      }
+      VersionScriptNode *Node = ImplicitVersions->createVersionScriptNode();
+      Node->setName(make<StrToken>(VerName.str()));
+      m_Module.addVersionScriptNode(Node);
+      DefinedVersions.insert(VerName);
+      setShouldEmitVersioningSections(true);
     }
   }
   return !hasError;
