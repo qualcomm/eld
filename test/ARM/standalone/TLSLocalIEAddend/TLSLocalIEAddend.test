@@ -1,0 +1,41 @@
+#---TLSLocalIEAddend.test---------------- TLS ----------------#
+#BEGIN_COMMENT
+# This test verifies that the local IE REL addends are final TLS offsets,
+# without the static TLS bias.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o %p/Inputs/tls.c -c \
+RUN:   -fPIC -ftls-model=initial-exec
+RUN: %readelf -rW %t1.1.o | %filecheck %s --check-prefix=INPUT
+RUN: %link %linkopts -o %t1.1.so %t1.1.o -shared
+RUN: %readelf -rW %t1.1.so | %filecheck %s --check-prefix=REL
+RUN: %readelf -sW %t1.1.so | %filecheck %s --check-prefix=SYMS
+RUN: %readelf -x .got %t1.1.so | %filecheck %s --check-prefix=GOT
+RUN: %link %linkopts -o %t1.1.out %t1.1.o -static --defsym __aeabi_read_tp=0
+RUN: %readelf -rW %t1.1.out | %filecheck %s --check-prefix=STATIC-REL
+RUN: %readelf -x .got %t1.1.out | %filecheck %s --check-prefix=STATIC-GOT
+RUN: %link %linkopts -o %t1.1.pie %t1.1.o -pie --defsym __aeabi_read_tp=0
+RUN: %readelf -rW %t1.1.pie | %filecheck %s --check-prefix=STATIC-REL
+RUN: %readelf -x .got %t1.1.pie | %filecheck %s --check-prefix=STATIC-GOT
+#END_TEST
+
+INPUT: R_ARM_TLS_IE32 {{.*}} local_initialized
+INPUT: R_ARM_TLS_IE32 {{.*}} local_zero
+INPUT: R_ARM_TLS_IE32 {{.*}} exported_tls
+INPUT: R_ARM_TLS_IE32 {{.*}} local_initialized
+
+REL: Relocation section '.rel.dyn' {{.*}} contains 3 entries:
+REL: {{[0-9a-f]+}} 00000013 R_ARM_TLS_TPOFF32
+REL-NEXT: {{[0-9a-f]+}} 00000013 R_ARM_TLS_TPOFF32
+REL-NEXT: {{[0-9a-f]+}} {{[0-9a-f]+}} R_ARM_TLS_TPOFF32 00000020 exported_tls
+
+SYMS-DAG: 00000004 {{.*}} TLS LOCAL DEFAULT {{[0-9]+}} local_initialized
+SYMS-DAG: 0000001c {{.*}} TLS LOCAL DEFAULT {{[0-9]+}} local_zero
+SYMS-DAG: 00000020 {{.*}} TLS GLOBAL DEFAULT {{[0-9]+}} exported_tls
+
+GOT: Hex dump of section '.got':
+GOT-NEXT: 0x{{[0-9a-f]+}} 04000000 1c000000 00000000
+
+STATIC-REL: There are no relocations in this file.
+STATIC-GOT: Hex dump of section '.got':
+STATIC-GOT-NEXT: 0x{{[0-9a-f]+}} 0c000000 24000000 28000000

@@ -485,6 +485,8 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
+    // The symbol-zero REL relocation needs the TLS offset as its GOT addend.
+    G->setValueType(GOT::SymbolValue);
     helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0, llvm::ELF::R_ARM_TLS_TPOFF32,
                        m_Target);
     m_Target.setHasStaticTLS();
