@@ -2545,6 +2545,10 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
                                 E->type() == llvm::ELF::PT_GNU_RELRO))
       continue;
 
+    // Dont count empty sections.
+    if (!cur->size())
+      continue;
+
     // For PT_TLS, .tbss is SHT_NOBITS and its sh_offset is inherited from
     // a preceding non-NOBITS section (it occupies no file space).  Exclude
     // .tbss from all file-offset tracking so it doesn't corrupt lower_offset
@@ -2558,10 +2562,6 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
         upper = cur->addr() + cur->size();
       continue;
     }
-
-    // Dont count empty sections.
-    if (!cur->size())
-      continue;
 
     // All PT_LOAD segments should be compliant to ELF standard.
     bool isELFCompliant =
