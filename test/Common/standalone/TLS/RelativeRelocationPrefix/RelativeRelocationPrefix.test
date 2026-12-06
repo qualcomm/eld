@@ -1,0 +1,25 @@
+#---RelativeRelocationPrefix.test------------ TLS ----------------#
+#BEGIN_COMMENT
+# Local TLS relocations can have symbol index zero without being RELATIVE.
+# Put the TLS GOT before the local pointer so address sorting alone is wrong.
+# The count tag must describe a prefix containing only ordinary RELATIVE.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o -c %p/Inputs/tls.c -fPIC \
+RUN:   -ftls-model=initial-exec
+RUN: %link %linkopts -o %t1.1.so %t1.1.o -shared -T %p/Inputs/layout.t
+RUN: %readelf -d -rW %t1.1.so | %filecheck %s --check-prefixes=COUNT,IE
+RUN: %clang %clangopts -o %t2.1.o -c %p/Inputs/tls.c -fPIC \
+RUN:   -ftls-model=local-dynamic
+RUN: %link %linkopts -o %t2.1.so %t2.1.o -shared -T %p/Inputs/layout.t
+RUN: %readelf -d -rW %t2.1.so | %filecheck %s --check-prefixes=COUNT,LD
+#END_TEST
+COUNT: ({{RELA?COUNT}}){{ +}}1{{$}}
+COUNT: Relocation section '.{{rela?}}.dyn'
+COUNT-NEXT: {{.*}}Offset{{.*}}Info{{.*}}Type
+COUNT-NEXT: {{[0-9a-f]+}} {{[0-9a-f]+}} R_{{.*}}_RELATIVE
+IE-NEXT: {{[0-9a-f]+}} {{0+[0-9a-f]+}} R_{{.*}}TP{{(REL|OFF)_?[0-9]+}}
+IE-NOT: R_{{.*}}_RELATIVE
+LD-NOT: R_{{.*}}_RELATIVE
+LD: {{[0-9a-f]+}} {{0+[0-9a-f]+}} R_{{.*}}{{DTPMOD_?[0-9]+|TLSDESC}}
+LD-NOT: R_{{.*}}_RELATIVE

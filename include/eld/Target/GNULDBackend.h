@@ -426,6 +426,10 @@ public:
   /// process relocations more efficiently
   virtual void sortRelocation(ELFSection &pSection);
 
+  /// Whether the relocation belongs in the DT_REL[A]COUNT prefix, not
+  /// IRELATIVE.
+  virtual bool isRelativeReloc(const Relocation *R) const;
+
   virtual bool maySkipRelocProcessing(Relocation *Reloc) const;
 
   virtual int64_t getPLTAddr(ResolveInfo *pInfo) const;
