@@ -444,9 +444,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   if (llvm::opt::Arg *arg = Args.getLastArg(T::fini))
     Config.options().setDtFini(arg->getValue());
 
-  // --no-undefined.
-  Config.options().setNoUndefined(Args.hasArg(T::no_undefined));
-
   // --allow-multiple-definition
   Config.options().setMulDefs(Args.hasArg(T::allow_multiple_definition));
 
@@ -1153,13 +1150,21 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.options().setSymDef(false);
   }
 
-  // --unresolved-symbols=ignore-all,report-all,ignore-in-object-files,
-  //                      ignore-in-shared-libs
-  if (llvm::opt::Arg *arg = Args.getLastArg(T::unresolved_symbols)) {
-    if (!Config.options().setUnresolvedSymbolPolicy(arg->getValue())) {
-      errs() << "Invalid value for" << arg->getOption().getPrefixedName()
-             << ": " << arg->getValue() << "\n";
-      return false;
+  // These options override the object-file undefined policy in argument order.
+  Config.options().setNoUndefined(false);
+  for (auto *Arg :
+       Args.filtered(T::no_undefined, T::dash_z, T::unresolved_symbols)) {
+    if (Arg->getOption().matches(T::no_undefined) ||
+        (Arg->getOption().matches(T::dash_z) &&
+         StringRef(Arg->getValue()) == "defs")) {
+      Config.options().setNoUndefined(true);
+    } else if (Arg->getOption().matches(T::unresolved_symbols)) {
+      if (!Config.options().setUnresolvedSymbolPolicy(Arg->getValue())) {
+        errs() << "Invalid value for" << Arg->getOption().getPrefixedName()
+               << ": " << Arg->getValue() << "\n";
+        return false;
+      }
+      Config.options().setNoUndefined(false);
     }
   }
 

@@ -1,0 +1,28 @@
+#---UndefinedPolicyOrder.test----------- Shared Library -----------------#
+#BEGIN_COMMENT
+# Later undefined-symbol options override earlier object-file policies.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o %p/Inputs/1.c -c -fPIC
+RUN: %link %linkopts -o %t1.1.so %t1.1.o -shared -z defs \
+RUN:   --unresolved-symbols=ignore-all
+RUN: %readelf --dyn-syms %t1.1.so | %filecheck %s --check-prefix=IMPORT
+RUN: %not %link %linkopts -o %t1.2.so %t1.1.o -shared \
+RUN:   --unresolved-symbols=ignore-all -z defs 2>&1 | %filecheck %s
+RUN: %link %linkopts -o %t1.3.so %t1.1.o -shared --no-undefined \
+RUN:   --unresolved-symbols=ignore-in-object-files
+RUN: %readelf --dyn-syms %t1.3.so | %filecheck %s --check-prefix=IMPORT
+RUN: %not %link %linkopts -o %t1.4.so %t1.1.o -shared \
+RUN:   --unresolved-symbols=ignore-in-object-files --no-undefined 2>&1 \
+RUN:   | %filecheck %s
+RUN: %not %link %linkopts -o %t1.5.so %t1.1.o -shared -z defs \
+RUN:   --unresolved-symbols=ignore-in-shared-libs 2>&1 | %filecheck %s
+RUN: %not %link %linkopts -o %t1.6.so %t1.1.o -shared \
+RUN:   --unresolved-symbols=ignore-all --unresolved-symbols=report-all \
+RUN:   2>&1 | %filecheck %s
+RUN: %link %linkopts -o %t1.7.so %t1.1.o -shared \
+RUN:   --unresolved-symbols=report-all --unresolved-symbols=ignore-all
+#END_TEST
+
+IMPORT: UND undefined_function
+CHECK: undefined reference to `undefined_function'
