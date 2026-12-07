@@ -5,6 +5,10 @@ inputs:
   tag_name:
     description: "Tag to create/attach the release to"
     required: true
+  target_commitish:
+    description: "Commit to create the release tag from"
+    required: false
+    default: ""
   release_name:
     description: "Release title shown on GitHub"
     required: true
@@ -32,6 +36,7 @@ runs:
       uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
       with:
         tag_name: ${{ inputs.tag_name }}
+        target_commitish: ${{ inputs.target_commitish }}
         name: ${{ inputs.release_name }}
         body: ${{ inputs.body }}
         generate_release_notes: ${{ inputs.generate_release_notes }}

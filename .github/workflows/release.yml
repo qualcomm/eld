@@ -1,16 +1,14 @@
 name: Release
-# owner: quic-areg
 
-# TODO:
-# This is a template workflow to test release notes via manual dispatch. This
-# must be updated for an official release.
 on:
+  schedule:
+    - cron: '17 9 * * 1'
   workflow_dispatch:
     inputs:
       tag_name:
         description: 'Tag / version to use for the test release (e.g. v23.0.0)'
         required: false
-        default: 'v23.0.0'
+        default: ''
       draft:
         description: 'Publish as draft?'
         required: false
@@ -26,9 +24,18 @@ on:
       previous_tag_name:
         description: 'Tag to start release notes from'
         required: false
-        default: 'v22.1.0-rc3'
+        default: ''
+      base_commit:
+        description: 'Optional starting commit SHA for release notes; set together with head_commit'
+        required: false
+        default: ''
+      head_commit:
+        description: 'Optional ending commit SHA for release notes; set together with base_commit'
+        required: false
+        default: ''
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -38,34 +45,178 @@ jobs:
     steps:
       # ------------------------------------------------------------------ #
       # 1. Checkout with full history so GitHub can compare against the
-      #    previous tag when generating the PR/commit list
+      #    previous weekly workflow artifact, previous tag, or selected SHAs
       # ------------------------------------------------------------------ #
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
+      - name: Download previous weekly head artifact
+        if: github.event_name == 'schedule'
+        uses: ./.github/workflows/DownloadWorkflowArtifact
+        with:
+          workflow-id: release.yml
+          artifact-name: weekly-head-commit
+          branch: ${{ github.ref_name }}
+          path: /tmp/weekly-head
+          allow-missing: true
+
+      - name: Resolve release parameters
+        id: release_parameters
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG_NAME: ${{ github.event.inputs.tag_name }}
+          INPUT_DRAFT: ${{ github.event.inputs.draft }}
+          INPUT_PRERELEASE: ${{ github.event.inputs.prerelease }}
+          INPUT_BASE_COMMIT: ${{ github.event.inputs.base_commit }}
+          INPUT_HEAD_COMMIT: ${{ github.event.inputs.head_commit }}
+        run: |
+          if [[ "$EVENT_NAME" == 'schedule' ]]; then
+            head_commit="$(git rev-parse "${GITHUB_SHA}^{commit}")"
+            target_commitish="$head_commit"
+            release_date="$(date -u '+%Y-%m-%d')"
+            tag_name="weekly-notes-${release_date}"
+            release_name="ELD weekly release notes ${release_date}"
+            draft=true
+            prerelease=false
+
+            if [[ -s /tmp/weekly-head/weekly-head-commit.txt ]]; then
+              base_commit="$(cat /tmp/weekly-head/weekly-head-commit.txt)"
+              if [[ ! "$base_commit" =~ ^[0-9a-fA-F]{40}$ ]] ||
+                 ! git cat-file -e "${base_commit}^{commit}" 2>/dev/null; then
+                echo "::error::The previous weekly workflow artifact has an invalid head commit."
+                exit 1
+              fi
+            else
+              cutoff="$(date -u -d '7 days ago' '+%Y-%m-%dT%H:%M:%SZ')"
+              base_commit="$(git rev-list --first-parent -1 --before="$cutoff" "$head_commit")"
+              if [[ -z "$base_commit" ]]; then
+                echo "::error::Could not find a first-parent commit at or before the weekly cutoff."
+                exit 1
+              fi
+            fi
+          else
+            base_commit="$INPUT_BASE_COMMIT"
+            head_commit="$INPUT_HEAD_COMMIT"
+            target_commitish="${head_commit:-$GITHUB_SHA}"
+            tag_name="$INPUT_TAG_NAME"
+            if [[ -z "$tag_name" ]]; then
+              if [[ -z "$head_commit" ]]; then
+                echo "::error::Set tag_name when generating release notes without a commit range."
+                exit 1
+              fi
+              tag_name="release-notes-${head_commit:0:12}"
+            fi
+            release_name="ELD ${tag_name}"
+            draft="$INPUT_DRAFT"
+            prerelease="$INPUT_PRERELEASE"
+          fi
+
+          {
+            echo "base_commit=$base_commit"
+            echo "head_commit=$head_commit"
+            echo "target_commitish=$target_commitish"
+            echo "tag_name=$tag_name"
+            echo "release_name=$release_name"
+            echo "draft=$draft"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
       # ------------------------------------------------------------------ #
-      # 2. Generate release notes against the explicitly selected tag
+      # 2. Generate notes from a selected commit range or previous tag
       # ------------------------------------------------------------------ #
-      - name: Generate release notes
-        id: release_notes
+      - name: Tag release notes baseline commit
+        if: steps.release_parameters.outputs.base_commit != '' || steps.release_parameters.outputs.head_commit != ''
+        id: release_notes_baseline
+        env:
+          BASE_COMMIT: ${{ steps.release_parameters.outputs.base_commit }}
+          HEAD_COMMIT: ${{ steps.release_parameters.outputs.head_commit }}
+        run: |
+          if [[ -z "$BASE_COMMIT" || -z "$HEAD_COMMIT" ]]; then
+            echo "::error::Set both base_commit and head_commit, or leave both empty."
+            exit 1
+          fi
+          if [[ ! "$BASE_COMMIT" =~ ^[0-9a-fA-F]{40}$ || ! "$HEAD_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
+            echo "::error::base_commit and head_commit must be full 40-character commit SHAs."
+            exit 1
+          fi
+          if ! git cat-file -e "${BASE_COMMIT}^{commit}" 2>/dev/null ||
+             ! git cat-file -e "${HEAD_COMMIT}^{commit}" 2>/dev/null; then
+            echo "::error::Both commits must be present in the checked-out repository history."
+            exit 1
+          fi
+          if ! git merge-base "$BASE_COMMIT" "$HEAD_COMMIT" >/dev/null; then
+            echo "::error::The selected commits do not share a common history."
+            exit 1
+          fi
+
+          baseline_tag="release-notes-baseline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git tag "$baseline_tag" "$BASE_COMMIT"
+          git push origin "refs/tags/${baseline_tag}"
+          echo "tag_name=$baseline_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes from commit range
+        if: steps.release_parameters.outputs.base_commit != '' || steps.release_parameters.outputs.head_commit != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG_NAME: ${{ github.event.inputs.tag_name }}
+          BASE_COMMIT: ${{ steps.release_parameters.outputs.base_commit }}
+          HEAD_COMMIT: ${{ steps.release_parameters.outputs.head_commit }}
+          BASELINE_TAG: ${{ steps.release_notes_baseline.outputs.tag_name }}
+          TAG_NAME: ${{ steps.release_parameters.outputs.tag_name }}
+        run: |
+          compare_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${BASE_COMMIT}...${HEAD_COMMIT}"
+          gh api --method POST \
+            "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+            -f tag_name="${TAG_NAME}" \
+            -f target_commitish="${HEAD_COMMIT}" \
+            -f previous_tag_name="${BASELINE_TAG}" \
+            -f configuration_file_path='.github/release.yml' > /tmp/release-notes.json
+          {
+            printf "**Commit range:** \`%s\` to \`%s\` ([view comparison](%s))\n\n" \
+              "$BASE_COMMIT" "$HEAD_COMMIT" "$compare_url"
+            jq -r '.body' /tmp/release-notes.json \
+              | sed "s/${BASELINE_TAG}/${BASE_COMMIT}/g"
+          } > /tmp/release-notes-body.md
+
+      - name: Generate release notes from previous tag
+        if: steps.release_parameters.outputs.base_commit == '' && steps.release_parameters.outputs.head_commit == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.release_parameters.outputs.tag_name }}
           PREVIOUS_TAG_NAME: ${{ github.event.inputs.previous_tag_name }}
         run: |
           gh api --method POST \
             "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
             -f tag_name="${TAG_NAME}" \
             -f target_commitish="${GITHUB_SHA}" \
-            -f previous_tag_name="${PREVIOUS_TAG_NAME}" > /tmp/release-notes.json
+            -f previous_tag_name="${PREVIOUS_TAG_NAME}" \
+            -f configuration_file_path='.github/release.yml' > /tmp/release-notes.json
+          jq -r '.body' /tmp/release-notes.json > /tmp/release-notes-body.md
 
+      - name: Delete temporary release notes baseline tag
+        if: always() && steps.release_notes_baseline.outputs.tag_name != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASELINE_TAG: ${{ steps.release_notes_baseline.outputs.tag_name }}
+        run: |
+          gh api --method DELETE \
+            "repos/${GITHUB_REPOSITORY}/git/refs/tags/${BASELINE_TAG}"
+
+      - name: Set release notes output
+        id: release_notes
+        run: |
+          if [[ ! -f /tmp/release-notes-body.md ]]; then
+            echo "::error::No release notes body was generated."
+            exit 1
+          fi
+          delimiter="RELEASE_NOTES_EOF_$(openssl rand -hex 16)"
           {
-            echo 'body<<RELEASE_NOTES_EOF'
-            jq -r '.body' /tmp/release-notes.json
-            echo 'RELEASE_NOTES_EOF'
-          } >> "${GITHUB_OUTPUT}"
+            printf 'body<<%s\n' "$delimiter"
+            cat /tmp/release-notes-body.md
+            printf '%s\n' "$delimiter"
+          } >> "$GITHUB_OUTPUT"
 
       # ------------------------------------------------------------------ #
       # 3. Create the GitHub Release
@@ -73,9 +224,31 @@ jobs:
       - name: Create Release
         uses: ./.github/workflows/release
         with:
-          tag_name: ${{ github.event.inputs.tag_name }}
-          release_name: 'ELD ${{ github.event.inputs.tag_name }}'
-          draft: ${{ github.event.inputs.draft }}
-          prerelease: ${{ github.event.inputs.prerelease }}
+          tag_name: ${{ steps.release_parameters.outputs.tag_name }}
+          target_commitish: ${{ steps.release_parameters.outputs.target_commitish }}
+          release_name: ${{ steps.release_parameters.outputs.release_name }}
+          draft: ${{ steps.release_parameters.outputs.draft }}
+          prerelease: ${{ steps.release_parameters.outputs.prerelease }}
           generate_release_notes: 'false'
           body: ${{ steps.release_notes.outputs.body }}
+
+      - name: Record weekly head commit in run log
+        if: github.event_name == 'schedule'
+        env:
+          HEAD_COMMIT: ${{ steps.release_parameters.outputs.head_commit }}
+        run: |
+          printf '%s\n' "$HEAD_COMMIT" > weekly-head-commit.txt
+          echo "Weekly release notes head commit: $HEAD_COMMIT"
+          {
+            echo '### Weekly release notes head commit'
+            echo
+            echo "\`$HEAD_COMMIT\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload weekly head commit artifact
+        if: github.event_name == 'schedule'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: weekly-head-commit
+          path: weekly-head-commit.txt
+          retention-days: 30

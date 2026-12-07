@@ -10,6 +10,7 @@ changelog:
   exclude:
     labels:
       - ignore-for-release-notes   # housekeeping, CI-only, or draft PRs
+      - github-workflow
     authors:
       - dependabot
   categories:
