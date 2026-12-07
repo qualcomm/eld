@@ -16,6 +16,10 @@ inputs:
   artifact-name:
     description: "Exact artifact name to download"
     required: true
+  allow-missing:
+    description: "Succeed without downloading when no matching successful run artifact exists"
+    required: false
+    default: "false"
   branch:
     description: "Branch to search for successful workflow runs"
     required: false
@@ -68,14 +72,22 @@ runs:
         WORKFLOW_ID: ${{ inputs.workflow-id }}
         ARTIFACT_NAME: ${{ inputs.artifact-name }}
         BRANCH: ${{ inputs.branch }}
+        ALLOW_MISSING: ${{ inputs.allow-missing }}
       with:
         github-token: ${{ github.token }}
         script: |
-          const { WORKFLOW_ID: workflowId, ARTIFACT_NAME: artifactName, BRANCH: branch } = process.env;
+          const {
+            WORKFLOW_ID: workflowId,
+            ARTIFACT_NAME: artifactName,
+            BRANCH: branch,
+            ALLOW_MISSING: allowMissingValue,
+          } = process.env;
+          const allowMissing = allowMissingValue === 'true';
           const { owner, repo } = context.repo;
           let selectedRun;
 
-          for (let attempt = 1; attempt <= 10 && !selectedRun; attempt++) {
+          const maxAttempts = allowMissing ? 1 : 10;
+          for (let attempt = 1; attempt <= maxAttempts && !selectedRun; attempt++) {
             const resp = await github.rest.actions.listWorkflowRuns({
               owner,
               repo,
@@ -104,13 +116,18 @@ runs:
               }
             }
 
-            if (!selectedRun && attempt < 10) {
+            if (!selectedRun && attempt < maxAttempts) {
               core.info(`No successful ${workflowId} run on ${branch} contains artifact "${artifactName}"; retrying (attempt ${attempt}).`);
               await new Promise(resolve => setTimeout(resolve, 30000));
             }
           }
 
           if (!selectedRun) {
+            if (allowMissing) {
+              core.info(`No successful ${workflowId} run on ${branch} contains artifact "${artifactName}"; continuing without it.`);
+              core.setOutput('run_id', '');
+              return;
+            }
             core.setFailed(`No successful ${workflowId} run on ${branch} contains artifact "${artifactName}".`);
             return;
           }
@@ -119,6 +136,7 @@ runs:
           core.setOutput('run_id', String(selectedRun.id));
 
     - name: Download artifact
+      if: inputs.run-id != '' || steps.resolve.outputs.run_id != ''
       uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c #v8.0.1
       with:
         name: ${{ inputs.artifact-name }}
