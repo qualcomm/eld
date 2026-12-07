@@ -20,13 +20,23 @@ ARCH = {
     "relocs": [
         {
             "name": "R_X86_64_64",
-            "category": "address",
-            "usage": "movabs ${{var}}, {{reg}}",
+            "cases": [
+                {
+                    "name": "default",
+                    "category": "address",
+                    "usage": "movabs ${{var}}, {{reg}}",
+                },
+            ],
         },
         {
             "name": "R_X86_64_PLT32",
-            "category": "branch",
-            "usage": "call {{func}}",
+            "cases": [
+                {
+                    "name": "default",
+                    "category": "branch",
+                    "usage": "call {{func}}",
+                },
+            ],
         },
     ],
 }

@@ -88,10 +88,15 @@ def main():
 
 
 def run_run_analysis(arch_name, arch_info, output_dir, verbose):
+    config = arch_info["config"]
+    try:
+        run_analysis.validate_run_config(config)
+    except ValueError as exc:
+        print(f"Invalid {arch_name} run configuration: {exc}", file=sys.stderr)
+        return False
+
     output_path = Path(output_dir) / "run"
     output_path.mkdir(parents=True, exist_ok=True)
-
-    config = arch_info["config"]
 
     results_by_report = {}
     for combination in build_run_matrix(arch_info):
@@ -115,16 +120,35 @@ def run_run_analysis(arch_name, arch_info, output_dir, verbose):
 def build_run_matrix(arch_info):
     for parameters in build_parameter_matrix(PARAMETERS):
         for reloc in arch_info["relocs"]:
-            if reloc["category"] == "address":
-                address_targets = list(arch_info["config"].get(
-                    "address_target_templates", {"data": None}))
-            else:
-                address_targets = [None]
-            for address_target in address_targets:
-                combination = {**parameters, "relocation": reloc}
-                if address_target is not None:
-                    combination["address_target"] = address_target
-                yield combination
+            cases = reloc.get("cases")
+            if not isinstance(cases, list) or not cases:
+                cases = [None]
+            for case in cases:
+                test_reloc = reloc
+                selected_targets = None
+                if isinstance(case, dict):
+                    test_reloc = {
+                        **reloc,
+                        "category": case.get("category"),
+                        "case_name": case.get("name"),
+                        "usage": case.get("usage"),
+                    }
+                    selected_targets = case.get("address_targets")
+
+                if test_reloc.get("category") == "address":
+                    if (not isinstance(selected_targets, list)
+                            or not selected_targets):
+                        address_targets = list(arch_info["config"].get(
+                            "address_target_templates", {"data": None}))
+                    else:
+                        address_targets = selected_targets
+                else:
+                    address_targets = [None]
+                for address_target in address_targets:
+                    combination = {**parameters, "relocation": test_reloc}
+                    if address_target is not None:
+                        combination["address_target"] = address_target
+                    yield combination
 
 
 def build_parameter_matrix(parameters):

@@ -15,7 +15,7 @@ concurrency:
 jobs:
   test-musl-x86_64:
     if: github.repository == 'qualcomm/eld'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: write
       contents: write
@@ -67,18 +67,28 @@ jobs:
           clang --version
           clang++ --version
 
-      - uses: ./llvm-project/llvm/tools/eld/.github/workflows/FetchNightlyToolset
+      - name: Fetch nightly toolset
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        with:
+          workflow-id: nightly-test.yml
+          artifact-name: install-nightly-toolchain.tar.xz
+          extract-archive: true
+          extract-to: inst
+          strip-components: "1"
+          add-to-path: inst/bin
 
       - name: Setup ELD Environment
         run: |
           printf 'PATH=%s\nLD_LIBRARY_PATH=%s\n' \
-            "$PWD/install/bin:$PATH" "$PWD/obj/lib:$LD_LIBRARY_PATH" \
+            "$PWD/install/bin:$PATH" "$PWD/inst/lib:$LD_LIBRARY_PATH" \
             >> "$GITHUB_ENV"
 
       - name: Download and Build musl
         run: |
           git clone --depth 1 https://git.musl-libc.org/git/musl
           cd musl
+          which clang
+          which clang++
           CC=clang CXX=clang++ ./configure --prefix="$PWD/../musl-install"
           make -j"$(nproc)"
           make install
@@ -136,7 +146,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [arm, aarch64, riscv32, riscv64]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       actions: write
       contents: write
@@ -165,7 +175,19 @@ jobs:
           arch-name: ${{ matrix.arch }}
           branch-name: "${{env.BUILD_BRANCH}}"
 
-      - uses: ./llvm-project/llvm/tools/eld/.github/workflows/FetchNightlyToolset
+      - name: Fetch nightly toolset
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        with:
+          workflow-id: nightly-test.yml
+          artifact-name: install-nightly-toolchain.tar.xz
+          extract-archive: true
+          extract-to: inst
+          strip-components: "1"
+          add-to-path: inst/bin
+
+      - name: Configure toolchain environment
+        run: |
+          echo "LD_LIBRARY_PATH=$(pwd)/inst/lib:${LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
 
       - name: Configure LLVM 23 apt repository
         run: |
