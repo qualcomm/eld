@@ -72,6 +72,7 @@ jobs:
               'check-relocation-testing',
               'check-linux-kernel',
               'check-busybox',
+              'check-picolibc',
               'check-reviter',
               'check-zephyr',
               'check-tsan',
@@ -137,6 +138,7 @@ jobs:
               ['check-relocation-testing', { job: 'relocation_test', name: 'Relocation testing framework', context: 'PR Relocation testing framework', usesToolset: true }],
               ['check-linux-kernel', { job: 'linux_test', name: 'Linux kernel boot', context: 'PR Linux kernel boot', usesToolset: true }],
               ['check-busybox', { job: 'busybox_test', name: 'BusyBox', context: 'PR BusyBox', usesToolset: true }],
+              ['check-picolibc', { job: 'picolibc_test', name: 'Picolibc', context: 'PR Picolibc', usesToolset: true }],
               ['check-reviter', { job: 'reviter_test', name: 'Reverse iterators', context: 'PR Reverse iterators', usesToolset: false }],
               ['check-zephyr', { job: 'zephyr_test', name: 'Zephyr', context: 'PR Zephyr', usesToolset: true }],
               ['check-tsan', { job: 'thread_sanitizer_test', name: 'Thread sanitizer', context: 'PR Thread Sanitizer', usesToolset: false }],
@@ -360,6 +362,27 @@ jobs:
       contents: write
       actions: write
 
+  picolibc_test:
+    needs: [validate, build]
+    if: |
+      always() &&
+      !cancelled() &&
+      needs.validate.result == 'success' &&
+      needs.validate.outputs.pr_sha != '' &&
+      (contains(needs.validate.outputs.command, 'check-picolibc') ||
+       needs.validate.outputs.command == 'check-all-workflows') &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    uses: ./.github/workflows/picolibc-builder.yml
+    with:
+      pr_number: ${{ needs.validate.outputs.pr_number }}
+      pr_sha: ${{ needs.validate.outputs.pr_sha }}
+      toolset_run_id: ${{ needs.build.outputs.artifact_run_id || needs.validate.outputs.artifact_run_id }}
+      toolset_artifact: ${{ needs.build.outputs.artifact_name || needs.validate.outputs.artifact_name }}
+      toolset_tarball: install-pr-toolset.tar.xz
+    permissions:
+      contents: write
+      actions: write
+
   zephyr_test:
     needs: [validate, build]
     if: |
@@ -486,7 +509,7 @@ jobs:
 
   report_checks:
     # Keep these direct dependencies in sync with the job IDs in validate's check definitions.
-    needs: [validate, build, llvm_test, relocation_test, linux_test, busybox_test, reviter_test, zephyr_test, thread_sanitizer_test, asan_ubsan_test, memory_sanitizer_test, windows_test, macos_test]
+    needs: [validate, build, llvm_test, relocation_test, linux_test, busybox_test, picolibc_test, reviter_test, zephyr_test, thread_sanitizer_test, asan_ubsan_test, memory_sanitizer_test, windows_test, macos_test]
     if: |
       always() &&
       !cancelled() &&

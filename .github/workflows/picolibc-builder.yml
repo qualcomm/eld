@@ -1,18 +1,41 @@
 name: nightly picolibc builder
+run-name: "Picolibc ${{ inputs.pr_number && format('PR #{0} @{1}', inputs.pr_number, inputs.pr_sha) || 'nightly' }}"
 # owner: kushpal
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/picolibc-builder.yml'
-      - '.github/workflows/scripts/BuildHexagonPicolibcBuiltins.sh'
-
   workflow_run:
     # Runs after the nightly toolchain build ("Nightly check" =
     # nightly-test.yml) finishes, so we always consume a freshly built
     # install-nightly-toolchain.tar.xz artifact.
     workflows: ["Nightly check"]
     types: [completed]
+  workflow_call:
+    inputs:
+      pr_number:
+        description: "Pull request number used to identify the PR toolset"
+        required: false
+        type: string
+        default: ""
+      pr_sha:
+        description: "Exact PR head SHA"
+        required: false
+        type: string
+        default: ""
+      toolset_run_id:
+        description: "Workflow run containing the PR ELD toolset artifact"
+        required: false
+        type: string
+        default: ""
+      toolset_artifact:
+        description: "PR ELD toolset artifact name"
+        required: false
+        type: string
+        default: ""
+      toolset_tarball:
+        description: "Tar filename inside the PR toolset artifact"
+        required: false
+        type: string
+        default: "install-pr-toolset.tar.xz"
   workflow_dispatch:     # Allows manual triggering
 
 
@@ -24,6 +47,14 @@ jobs:
     if: github.repository == 'qualcomm/eld'
     name: ${{ matrix.arch.name }}
     runs-on: ubuntu-latest
+    env:
+      CC: "ccache clang"
+      CXX: "ccache clang++"
+      CCACHE_DIR: ${{ github.workspace }}/ccache-picolibc-${{ matrix.arch.name }}
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+      CCACHE_COMPRESS: "1"
+      CCACHE_MAXSIZE: 1G
     strategy:
       fail-fast: false
       matrix:
@@ -85,6 +116,25 @@ jobs:
         run: |
           sudo apt update
           sudo apt install -y ccache cmake ninja-build make bison flex python3 m4 git libglib2.0-dev
+
+      - name: Prepare ccache directory
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --version | head -1
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: picolibc-ccache-${{ matrix.arch.name }}-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            picolibc-ccache-${{ matrix.arch.name }}-${{ runner.os }}-
+
+      - name: Configure ccache
+        run: |
+          ccache --zero-stats
+          ccache --show-config
+
       - name: Checkout LLVM Project
         run: |
           # Only needed for the compiler-rt sources used to build builtins;
@@ -126,6 +176,18 @@ jobs:
           strip-components: "1"
           add-to-path: inst/bin
 
+      - name: Overlay PR ELD toolset
+        if: inputs.pr_sha != ''
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        with:
+          run-id: ${{ inputs.toolset_run_id }}
+          artifact-name: ${{ inputs.toolset_artifact }}
+          archive-file: ${{ inputs.toolset_tarball }}
+          extract-archive: true
+          extract-to: inst
+          strip-components: "1"
+          add-to-path: inst/bin
+
       - name: Build compiler-rt builtins
         if: matrix.arch.name != 'hexagon'
         run: |
@@ -134,6 +196,8 @@ jobs:
           cmake -G Ninja \
             -DCMAKE_C_COMPILER:STRING="$(command -v clang)" \
             -DCMAKE_CXX_COMPILER:STRING="$(command -v clang++)" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
             -DCMAKE_INSTALL_PREFIX:PATH="$(clang -print-resource-dir)" \
@@ -222,6 +286,7 @@ jobs:
           ninja
 
       - name: Build Picolibc for ${{ matrix.arch.name }}, tls-ie
+        id: build_picolibc_tls_ie
         run: |
           cd ${{ github.workspace }}/picolibc
           mkdir -p build-clang-${{ matrix.arch.name }}-picolibc-tls-ie
@@ -243,7 +308,7 @@ jobs:
             git clone --depth 1 --branch hexagon-sysemu-23-apr-2026 https://github.com/qualcomm/qemu.git "${{ github.workspace }}/qemu-system-hexagon"
             QEMU_INSTALL="${{ github.workspace }}/install-qemu-system-hexagon/"
             cd "${{ github.workspace }}/qemu-system-hexagon"
-            ./configure --cc=clang --cxx=clang++ \
+            ./configure --cc="ccache clang" --cxx="ccache clang++" \
               --target-list=hexagon-softmmu \
               --prefix="$QEMU_INSTALL" \
               --extra-cflags="-Wno-misleading-indentation -Wno-unused-but-set-variable"
@@ -303,3 +368,25 @@ jobs:
           run-id: ${{github.run_id}}
           arch-name: ${{ matrix.arch.name }}
           branch-name: "${{env.BUILD_BRANCH}}"
+
+      - name: Show ccache statistics
+        if: always()
+        run: ccache --show-stats --dir="$CCACHE_DIR"
+
+      - name: Prune ccache before save
+        if: always() && steps.build_picolibc_tls_ie.outcome == 'success'
+        run: ccache --evict-older-than 7200s --dir="$CCACHE_DIR"
+
+      - name: Save ccache
+        if: always() && steps.build_picolibc_tls_ie.outcome == 'success' && inputs.pr_sha == ''
+        id: save_ccache
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: picolibc-ccache-${{ matrix.arch.name }}-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Delete older ccache entries
+        if: always() && steps.save_ccache.outcome == 'success'
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
+        with:
+          cache-key-prefixes: picolibc-ccache-${{ matrix.arch.name }}-${{ runner.os }}-
