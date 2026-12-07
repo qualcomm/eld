@@ -100,12 +100,11 @@ const RuleMatchingCase MatchingCases[] = {
     {"MultipleSections", "*(.data* .text*)", ".text.foo", AllInputs},
     {"MultipleSectionsMismatch", "*(.data* .bss*)", ".text.foo", NoInputs},
 
-    // GNU file patterns match full non-archive paths; archive selection
-    // requires
-    // an archive-qualified rule (apart from the special all-files wildcard).
+    /// Filename wildcards can match archive member names. A pattern that
+    /// matches only the archive filename does not select its sections.
     {"ExactFilePath", "dir/file.o(.text*)", ".text.foo", NonArchiveOnly},
     {"FileBasename", "file.o(.text*)", ".text.foo", NoInputs},
-    {"FileSuffix", "*file.o(.text*)", ".text.foo", NonArchiveOnly},
+    {"FileSuffix", "*file.o(.text*)", ".text.foo", AllInputs},
     {"FileDirectory", "dir/*(.text*)", ".text.foo", NonArchiveOnly},
     {"ArchiveAsFile", "*lib.a(.text*)", ".text.foo", NoInputs},
     {"FileMismatch", "*missing.o(.text*)", ".text.foo", NoInputs},
