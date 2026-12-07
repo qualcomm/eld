@@ -1,13 +1,29 @@
-name: Nightly check
-# owner: quic-seaswara
+name: Nightly branch check
 
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/nightly-test.yml'
-  schedule:
-    - cron: '0 */8 * * *'  # Runs every 8 hours
-  workflow_dispatch: {}
+  # pull_request:
+  #   paths:
+  #     - '.github/workflows/nightly-test.yml'
+  workflow_call:
+    inputs:
+      eld_branch:
+        description: ELD branch to build
+        required: true
+        type: string
+      llvm_branch:
+        description: Matching llvm-project branch to build against
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      branch_pair:
+        description: ELD and llvm-project branch pair to build
+        required: true
+        type: choice
+        options:
+          - main
+          - release/23.x
+        default: main
 
 
 permissions:
@@ -16,15 +32,32 @@ permissions:
 jobs:
   build-and-runtest-nightly:
     if: github.repository == 'qualcomm/eld'
+    name: Build and test (${{ inputs.eld_branch || inputs.branch_pair }})
     # Keep the published SDK's build platform stable instead of tracking ubuntu-latest.
     runs-on: ubuntu-24.04
     env:
-      BASE_BRANCH_NAME: ${{ github.event.pull_request.base.ref }}
-      ELD_REPO: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
-      ELD_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
+      ELD_REPO: ${{ github.repository }}
+      ELD_BRANCH: ${{ inputs.eld_branch || inputs.branch_pair }}
+      LLVM_BRANCH: ${{ inputs.llvm_branch || inputs.branch_pair }}
+      ELD_REF: ${{ inputs.eld_branch || inputs.branch_pair }}
+      LLVM_REF: ${{ inputs.llvm_branch || inputs.branch_pair }}
       SCRIPTS_DIR: ${{ github.workspace }}/llvm-project/llvm/tools/eld/.github/workflows/scripts
 
     steps:
+      - name: Validate nightly branch mapping
+        shell: bash
+        run: |
+          case "${ELD_BRANCH}:${LLVM_BRANCH}" in
+            "main:main") branch_slug="main" ;;
+            "release/23.x:release/23.x") branch_slug="release-23.x" ;;
+            *)
+              echo "::error::Unsupported nightly branch mapping: ELD '${ELD_BRANCH}', LLVM '${LLVM_BRANCH}'"
+              exit 1
+              ;;
+          esac
+          echo "BRANCH_SLUG=${branch_slug}" >> "${GITHUB_ENV}"
+          echo "TOOLCHAIN_ARTIFACT_NAME=install-eld-toolchain-${branch_slug}.tar.xz" >> "${GITHUB_ENV}"
+
       - name: Configure LLVM 23 apt repository
         run: |
           sudo install -d -m 0755 /usr/share/keyrings
@@ -69,17 +102,7 @@ jobs:
         with:
           repository: llvm/llvm-project
           path: llvm-project
-          ref: ${{ env.BASE_BRANCH_NAME }}
-
-      - name: Log PR branch info
-        if: github.event_name == 'pull_request'
-        env:
-          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
-        run: |
-          echo "::notice::Building pull request branch '${PR_HEAD_REF}' from repository '${PR_HEAD_REPO}'"
-          echo "::notice::Using base branch '${PR_BASE_REF}' for llvm-project checkout"
+          ref: ${{ env.LLVM_REF }}
 
       - name: Checkout eld
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +116,7 @@ jobs:
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/ConfigureBuildWorkflowENV
 
       - name: Restore ccache
+        if: env.ELD_BRANCH == 'main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
           path: ${{ github.workspace }}/obj/ccache
@@ -112,12 +136,13 @@ jobs:
           status: "fail"
           run-id: ${{github.run_id}}
           arch-name: "all"
-          branch-name: "${{env.BUILD_BRANCH}}"
+          branch-name: "${{ env.ELD_BRANCH }}"
 
       - name: Run CMake
         run: |
           mkdir -p obj
           cd obj
+          mkdir -p ccache
           cat > distribution-components.cmake <<'EOF'
           # Allow development headers, libraries, and CMake exports in the SDK install.
           set(LLVM_INSTALL_TOOLCHAIN_ONLY OFF CACHE BOOL "")
@@ -273,21 +298,21 @@ jobs:
           done
 
       - name: Prune ccache before save
-        if: always() && steps.build_toolchain.outcome == 'success'
+        if: always() && steps.build_toolchain.outcome == 'success' && env.ELD_BRANCH == 'main'
         env:
           CCACHE_DIR: ${{ github.workspace }}/obj/ccache
         run: ccache --evict-older-than 7200s
 
       - name: Save ccache
         id: save_ccache
-        if: always() && steps.build_toolchain.outcome == 'success'
+        if: always() && steps.build_toolchain.outcome == 'success' && env.ELD_BRANCH == 'main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
           path: ${{ github.workspace }}/obj/ccache
           key: nightly-ccache-${{ runner.os }}-${{ github.run_id }}
 
       - name: Delete old nightly ccache entries
-        if: always() && steps.save_ccache.outcome == 'success' && github.event_name != 'pull_request'
+        if: always() && steps.save_ccache.outcome == 'success' && github.event_name != 'pull_request'  && env.ELD_BRANCH == 'main'
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
         with:
           cache-key-prefixes: nightly-ccache-${{ runner.os }}-
@@ -307,9 +332,9 @@ jobs:
       - name: Pack toolchain tarball
         run: |
           tar -C ${{ github.workspace }}/ \
-              -Jcvf install-nightly-toolchain.tar.xz install-nightly-toolchain
+              -Jcvf "${TOOLCHAIN_ARTIFACT_NAME}" install-nightly-toolchain
           # Let consumers verify the downloaded SDK archive's integrity.
-          sha256sum install-nightly-toolchain.tar.xz > install-nightly-toolchain.tar.xz.sha256
+          sha256sum "${TOOLCHAIN_ARTIFACT_NAME}" > "${TOOLCHAIN_ARTIFACT_NAME}.sha256"
 
       - name: Pack ELD-only tarball
         run: |
@@ -320,13 +345,14 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: install-nightly-toolchain.tar.xz
-          path: install-nightly-toolchain.tar.xz
+          name: ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
+          path: ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
           # Keep a fallback copy in case the workflow fails before cleanup.
           retention-days: 7
 
       - name: Check if biannual release day (Jan 1 or Jul 1)
         id: release_day
+        if: env.ELD_BRANCH == 'main'
         run: |
           mmdd=$(date +%m%d)
           if [[ "${mmdd}" == "0101" || "${mmdd}" == "0701" ]]; then
@@ -336,7 +362,7 @@ jobs:
           fi
 
       - name: Upload ELD release to GitHub
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.release_day.outputs.is_release_day == 'true')
+        if: env.ELD_BRANCH == 'main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.release_day.outputs.is_release_day == 'true'))
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3
         with:
           tag_name: nightly
@@ -345,8 +371,8 @@ jobs:
           # Publish the full LLVM/ELD SDK and its checksum alongside the ELD-only package.
           files: |
             eld-unstable.tar.xz
-            install-nightly-toolchain.tar.xz
-            install-nightly-toolchain.tar.xz.sha256
+            ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
+            ${{ env.TOOLCHAIN_ARTIFACT_NAME }}.sha256
 
       - name: Run ELD extended tests
         run: |
@@ -370,11 +396,13 @@ jobs:
           status: "pass"
           run-id: ${{github.run_id}}
           arch-name: "all"
-          branch-name: "${{env.BUILD_BRANCH}}"
+          branch-name: "${{ env.ELD_BRANCH }}"
 
       - name: Delete older nightly toolchains
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && env.ELD_BRANCH == 'main'
         continue-on-error: true
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldArtifacts
         with:
-          artifact-names: install-nightly-toolchain.tar.xz
+          artifact-names: |
+            ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
+            install-eld-toolchain-release-23.x.tar.xz
