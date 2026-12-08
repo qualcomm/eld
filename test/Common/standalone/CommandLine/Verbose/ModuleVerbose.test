@@ -8,4 +8,9 @@ RUN: %link %linkopts %t.o -o %t.out --verbose 2>&1 | %filecheck %s --allow-empty
 CHECK-DAG: Created linker internal section {{.*}} with type {{.*}} alignment {{.*}} entry size {{.*}}
 CHECK-DAG: Adding symbol {{.*}}
 CHECK-DAG: Creating output section {{.*}} with type {{.*}} flag {{.*}} alignment {{.*}}
+
+COM: Linker script data commands create sections while the script is read,
+COM: possibly before the target is inferred from the input files.
+RUN: %link %linkopts -T %p/Inputs/data.t %t.o -o %t.data.out --verbose 2>&1 | %filecheck %s --check-prefix=DATA
+DATA: Created linker internal section __OutputSectData..text.Long with type SHT_PROGBITS
 #END_TEST
