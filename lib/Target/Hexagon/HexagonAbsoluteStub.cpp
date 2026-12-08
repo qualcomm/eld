@@ -17,6 +17,7 @@
 #include "eld/SymbolResolver/LDSymbol.h"
 #include "eld/SymbolResolver/ResolveInfo.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/Target/Hexagon/HexagonRelocation.h"
 
 using namespace eld;
 
@@ -83,15 +84,17 @@ bool HexagonAbsoluteStub::isRelocInRange(const Relocation *pReloc,
   case llvm::ELF::R_HEX_PLT_B22_PCREL:
   case llvm::ELF::R_HEX_GD_PLT_B22_PCREL:
   case llvm::ELF::R_HEX_LD_PLT_B22_PCREL:
-    return llvm::isInt<22>(Offset >> 2);
   case llvm::ELF::R_HEX_B15_PCREL:
-    return llvm::isInt<15>(Offset >> 2);
-    break;
   case llvm::ELF::R_HEX_B13_PCREL:
-    return llvm::isInt<13>(Offset >> 2);
-    break;
-  case llvm::ELF::R_HEX_B9_PCREL:
-    return llvm::isInt<9>(Offset >> 2);
+  case llvm::ELF::R_HEX_B9_PCREL: {
+    LLVMHexagonRelocInfo Info;
+    if (!LLVMHexagonGetRelocationInfo(pReloc->type(), &Info))
+      return false;
+    const int64_t Shifted = Offset >> Info.Shift;
+    return llvm::isInt<32>(Shifted) &&
+           LLVMHexagonVerifyRange(pReloc->type(),
+                                  static_cast<uint32_t>(Shifted));
+  }
   default:
     break;
   }
