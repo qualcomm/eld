@@ -347,9 +347,10 @@ endif()
 option(ELD_INSTALL_MAN_PAGES "Include man pages in the install" ON)
 
 if(ELD_INSTALL_MAN_PAGES)
+  add_dependencies(ld.eld eld-man)
   include(GNUInstallDirs)
   install(
-    FILES docs/man/ld.eld.1
+    FILES "${ELD_BINARY_DIR}/docs/man/ld.eld.1"
     DESTINATION "${CMAKE_INSTALL_MANDIR}/man1"
     COMPONENT ld.eld)
 endif()

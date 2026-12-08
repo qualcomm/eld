@@ -1,0 +1,39 @@
+.TH LD.ELD 1 "December 2026" "eld" "User Commands"
+.SH NAME
+ld.eld \- Embedded Linker, an ELF linker for embedded systems
+.SH SYNOPSIS
+.B ld.eld
+[\fIoptions\fR] \fIobjfile\fR ...
+.SH DESCRIPTION
+.B ld.eld
+is an ELF linker designed for embedded software projects.
+It aims to be a drop-in replacement for the GNU linker and accepts most of
+its command-line options and linker script syntax.
+It supports the Hexagon, ARM, AArch64, RISC-V and x86-64 targets and
+provides static, dynamic and partial linking, LTO, detailed map files, a
+reproduce functionality and a linker plugin API.
+.PP
+The target is selected with the \fB\-m\fR or \fB\-march\fR options;
+otherwise, it is inferred from the input files.
+The target can also be selected with the name the linker is invoked as:
+.BR aarch64-link ,
+.BR arm-link ,
+.BR hexagon-link ,
+.B riscv-link
+and
+.B x86_64-link
+may be installed alongside
+.BR ld.eld .
+.PP
+Common options are listed first, followed by target-specific options.
+Run
+.B ld.eld \-\-help
+for the options available for the selected target, including aliases.
+.SH OPTIONS
+@OPTIONS@
+.SH SEE ALSO
+.BR ld (1)
+.PP
+The ELD user guide, at
+.UR https://qualcomm.github.io/eld/
+.UE .
