@@ -388,3 +388,13 @@ if(ELD_INSTALL_YAML_MAP_PARSER)
     DESTINATION ${ELD_YAML_MAP_PARSER_DEST_DIR}
     COMPONENT ld.eld)
 endif()
+
+option(ELD_INSTALL_MAN_PAGES "Include man pages in the install" ON)
+
+if(ELD_INSTALL_MAN_PAGES)
+  include(GNUInstallDirs)
+  install(
+    FILES docs/man/ld.eld.1
+    DESTINATION "${CMAKE_INSTALL_MANDIR}/man1"
+    COMPONENT ld.eld)
+endif()
