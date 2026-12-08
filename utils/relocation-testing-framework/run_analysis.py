@@ -159,6 +159,8 @@ def check_reloc_description(reloc):
         if category not in ("address", "branch"):
             return (f"relocation case '{name}' has missing or unknown "
                     "category")
+        if case.get("static_only", False):
+            continue
         usage = case.get("usage")
         if not isinstance(usage, str) or not usage.strip():
             return f"relocation case '{name}' missing a non-empty usage"

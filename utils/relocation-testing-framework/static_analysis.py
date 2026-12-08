@@ -14,25 +14,47 @@ import run_analysis
 
 
 def run(arch_name, arch_info, output_dir):
-    if arch_name != "arm":
-        print(f"static-pass mode not yet implemented for arch '{arch_name}'",
-              file=sys.stderr)
-        return True
+    success = True
 
-    reloc = next(
-        (reloc for reloc in arch_info["relocs"]
-         if reloc.get("name") == "R_ARM_ABS32"),
-        None,
-    )
-    if reloc is None:
-        print("R_ARM_ABS32 is not configured for ARM", file=sys.stderr)
-        return False
+    # Existing ABS32 value validation.
+    if arch_name == "arm":
+        reloc = next(
+            (reloc for reloc in arch_info["relocs"]
+             if reloc.get("name") == "R_ARM_ABS32"),
+            None,
+        )
 
-    try:
-        return validate_arm_abs32(arch_name, arch_info, reloc, output_dir)
-    except Exception as exc:
-        print(f"R_ARM_ABS32 static analysis: FAIL: {exc}", file=sys.stderr)
-        return False
+        if reloc is None:
+            print("R_ARM_ABS32 is not configured for ARM",
+                  file=sys.stderr)
+            return False
+
+        try:
+            success = validate_arm_abs32(
+                arch_name, arch_info, reloc, output_dir
+            )
+        except Exception as exc:
+            print(f"R_ARM_ABS32 static analysis: FAIL: {exc}",
+                  file=sys.stderr)
+            success = False
+
+    # Generic disassembly validation.
+    for reloc in arch_info["relocs"]:
+        for case in reloc.get("cases", []):
+            if case.get("disassembly") is None:
+                continue
+
+            try:
+                passed = validate_static_disassembly(
+                    arch_name, arch_info, reloc, case, output_dir
+                )
+                success = passed and success
+            except Exception as exc:
+                print(f"{reloc['name']} ({case['name']}): "
+                      f"FAIL: {exc}", file=sys.stderr)
+                success = False
+
+    return success
 
 
 def validate_arm_abs32(arch_name, arch_info, reloc, output_dir):
@@ -236,3 +258,147 @@ def read_word(path, file_offset, bits, endianness):
         )
 
     return int.from_bytes(data, byteorder=endianness)
+
+
+def validate_disassembly(executable, reloc_site, pattern, config, log_dir):
+    """Validate the disassembly at a relocation site."""
+    if pattern is None:
+        return True
+
+    result = run_analysis.run_command(
+        config["objdump"] + [
+            "-d",
+            "--no-show-raw-insn",
+            str(executable),
+        ],
+        log_dir,
+    )
+
+    run_analysis.append_log(
+        log_dir / "objdump.log", result
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"llvm-objdump failed for {executable}"
+        )
+
+    for line in result.stdout.splitlines():
+        match = re.match(
+            r"^\s*([0-9a-fA-F]+):\s*(.+)$", line
+        )
+
+        if not match:
+            continue
+
+        if int(match.group(1), 16) != reloc_site:
+            continue
+
+        instruction = match.group(2).strip()
+        passed = re.match(pattern, instruction) is not None
+
+        report = "\n".join([
+            "# Static disassembly validation",
+            "",
+            f"- Relocation site: `0x{reloc_site:x}`",
+            f"- Expected disassembly: `{pattern}`",
+            f"- Actual disassembly: `{instruction}`",
+            f"- Result: {'PASS' if passed else 'FAIL'}",
+            "",
+        ])
+
+        (log_dir / "report.md").write_text(report)
+        print(report)
+
+        return passed
+
+    raise RuntimeError(
+        f"No instruction found at relocation site "
+        f"0x{reloc_site:x}"
+    )
+
+
+def validate_static_disassembly(
+        arch_name, arch_info, reloc, case, output_dir):
+    """Build and validate a configured disassembly case."""
+    config = arch_info["config"]
+
+    reloc_dir = (
+        Path(output_dir) / "static" /
+        reloc["name"] / case["name"]
+    )
+    reloc_dir.mkdir(parents=True, exist_ok=True)
+
+    source_path = reloc_dir / "main.s"
+    usage = run_analysis.render(
+        case["static_usage"],
+        {"func": "target_func", "var": "v"},
+    )
+
+    source = run_analysis.render(
+        run_analysis.load_template(
+            arch_name, case["static_template"]
+        ),
+        {"usage": usage},
+    )
+    source_path.write_text(source)
+
+    primary_obj = source_path.with_suffix(".o")
+
+    result = run_analysis.run_command(
+        config["compiler"] + [
+            "-c", str(source_path),
+            "-o", str(primary_obj),
+        ],
+        reloc_dir,
+    )
+    run_analysis.append_log(
+        reloc_dir / "assemble.log", result
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError("assembly failed")
+
+    reloc_offset = find_relocation_offset(
+        primary_obj, reloc["name"], config, reloc_dir
+    )
+
+    input_site = find_symbol_value(
+        primary_obj, "reloc_site", config, reloc_dir
+    )
+
+    if reloc_offset != input_site:
+        raise RuntimeError(
+            "relocation does not match reloc_site"
+        )
+
+    executable = reloc_dir / "a.out"
+
+    result = run_analysis.run_command(
+        config["linker"] + [
+            str(primary_obj),
+            "-o", str(executable),
+        ],
+        reloc_dir,
+    )
+    run_analysis.append_log(
+        reloc_dir / "link.log", result
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError("linking failed")
+
+    reloc_site = find_symbol_value(
+        executable, "reloc_site", config, reloc_dir
+    )
+
+    print(f"\n# {reloc['name']} ({case['name']}) "
+          "static disassembly")
+
+    return validate_disassembly(
+        executable,
+        reloc_site,
+        case["disassembly"],
+        config,
+        reloc_dir,
+    )

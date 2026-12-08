@@ -44,6 +44,20 @@ ARCH = {
         },
       ],
     },
+
+    {
+      "name": "R_ARM_CALL",
+      "cases": [
+        {
+          "name": "default",
+          "category": "branch",
+          "static_only": True,
+          "static_template": "branch-static.s.in",
+          "static_usage": "bl target_func",
+          "disassembly": r"bl\s+\S+\s+<target_func>(?:\s|$)",
+        },
+      ],
+    },
     # Force TARGET1 onto a literal with .reloc; the assembler does not emit it
     # directly. ELD normalizes TARGET1 to ABS32, so the literal holds v's
     # absolute address. The branch skips the literal before it is dereferenced.
