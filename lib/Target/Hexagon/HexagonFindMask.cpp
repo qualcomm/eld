@@ -108,9 +108,10 @@ bool verifyAlignment(uint32_t RelocType, uint32_t Value) {
 
 /* Check if the result will be Truncated */
 bool isTruncated(uint32_t RelocType, uint32_t Value) {
-  if (Relocs[RelocType].IsSigned)
+  if (Relocs[RelocType].IsSigned || Relocs[RelocType].EffectiveBits == 0)
     return false;
-  return Value & (~0U >> (32 - Relocs[RelocType].EffectiveBits));
+  return Value &
+         ~llvm::maskTrailingOnes<uint32_t>(Relocs[RelocType].EffectiveBits);
 }
 
 } // extern "C"
