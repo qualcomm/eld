@@ -32,6 +32,7 @@
 #include "eld/SymbolResolver/ResolveInfo.h"
 #include "eld/SymbolResolver/StaticResolver.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/Object/ELF.h"
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -40,6 +41,15 @@
 #include "llvm/Support/ThreadPool.h"
 
 using namespace eld;
+
+// The backend is only created once the target is known. When the target is
+// inferred from the input files, linker scripts read before these may already
+// create sections; name their types without a target then.
+static llvm::StringRef getSectionTypeName(const Linker *L, uint32_t Type) {
+  if (L && L->getBackend())
+    return L->getBackend()->getSectionTypeName(Type);
+  return llvm::object::getELFSectionTypeName(llvm::ELF::EM_NONE, Type);
+}
 
 //===----------------------------------------------------------------------===//
 // Module
@@ -104,7 +114,7 @@ ELFSection *Module::createOutputSection(const std::string &Name,
   addOutputSection(OutputSect);
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::creating_output_section)
-        << Name << getBackend().getSectionTypeName(Type)
+        << Name << getSectionTypeName(L, Type)
         << ELFSection::getELFPermissionsStr(PFlag) << PAlign;
   return OutputSect;
 }
@@ -296,7 +306,7 @@ ELFSection *Module::createInternalSection(InputFile &I, LinkerSectionKind K,
     InputSect->setHasNoFragments();
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::created_internal_section)
-        << Name << getBackend().getSectionTypeName(Type)
+        << Name << getSectionTypeName(L, Type)
         << ELFSection::getELFPermissionsStr(PFlag) << PAlign << EntSize;
   return InputSect;
 }
@@ -315,7 +325,7 @@ EhFrameHdrSection *Module::createEhFrameHdrSection(InternalInputType IType,
       ->addSection(InputSect);
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::created_eh_frame_hdr)
-        << Name << getBackend().getSectionTypeName(Type)
+        << Name << getSectionTypeName(L, Type)
         << ELFSection::getELFPermissionsStr(PFlag) << PAlign;
   return InputSect;
 }
