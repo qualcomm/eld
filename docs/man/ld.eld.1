@@ -1,0 +1,95 @@
+.TH LD.ELD 1 "December 2026" "eld" "User Commands"
+.SH NAME
+ld.eld \- Embedded Linker, an ELF linker for embedded systems
+.SH SYNOPSIS
+.B ld.eld
+[\fIoptions\fR] \fIobjfile\fR ...
+.SH DESCRIPTION
+.B ld.eld
+is an ELF linker designed for embedded software projects.
+It aims to be a drop-in replacement for the GNU linker and accepts most of
+its command-line options and linker script syntax.
+It supports the Hexagon, ARM, AArch64, RISC-V and x86-64 targets and
+provides static, dynamic and partial linking, LTO, detailed map files, a
+reproduce functionality and a linker plugin API.
+.PP
+The target is selected with the \fB\-m\fR or \fB\-march\fR options;
+otherwise, it is inferred from the input files.
+The target can also be selected with the name the linker is invoked as:
+.BR aarch64-link ,
+.BR arm-link ,
+.BR hexagon-link ,
+.B riscv-link
+and
+.B x86_64-link
+may be installed alongside
+.BR ld.eld .
+.PP
+This manual page only documents the most common options; run
+.B ld.eld \-\-help
+for the list of options.
+.SH OPTIONS
+.TP
+.BI \-o " file\fR, " \-\-output= file
+Write the output to \fIfile\fR.
+.TP
+.BI \-m " emulation"
+Select the target emulation, such as
+.BR elf_x86_64 ,
+.BR elf32lriscv ,
+.B elf64lriscv
+or a Hexagon architecture version such as
+.BR v75 .
+.TP
+.BI \-march " arch"
+Select the target architecture, such as
+.BR aarch64 ,
+.BR arm ,
+.BR hexagon ,
+.B riscv32
+or
+.BR riscv64 .
+.TP
+.BI \-T " script\fR, " \-\-script= script
+Use \fIscript\fR as the linker script.
+.TP
+.BI \-L " dir"
+Add \fIdir\fR to the library and linker script search path.
+.TP
+.BI \-l " name"
+Link with the library \fIname\fR.
+.TP
+.BI \-e " symbol\fR, " \-\-entry= symbol
+Use \fIsymbol\fR as the entry point.
+.TP
+.BR \-static ", " \-shared ", " \-pie ", " \-r
+Create a static executable, a shared library, a position independent
+executable or a relocatable object file.
+.TP
+.B \-\-gc\-sections
+Remove unused sections.
+.TP
+.BI \-Map " file"
+Write a map file describing the output layout to \fIfile\fR.
+.TP
+.BI \-\-MapStyle " style"
+Select the format of the map file, such as \fBtxt\fR or \fByaml\fR.
+.TP
+.BI \-\-reproduce " tarfile"
+Write a tar file with the input files and command line options, to
+inspect and re-run the link.
+.TP
+.B \-\-verbose
+Print verbose output.
+.TP
+.B \-\-help
+Print the list of options.
+.TP
+.B \-\-version
+Print the linker version.
+.SH SEE ALSO
+.BR ld (1)
+.PP
+The ELD user guide, at
+.UR https://qualcomm.github.io/eld/
+.UE .
