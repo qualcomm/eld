@@ -99,8 +99,8 @@ RUN: %readelf --file-header %t.1.out 2>&1 | %filecheck %s --check-prefix=NOPIE
 FATAL: Fatal: Linking had errors ({{.*}}1.out)
 NOFATAL-NOT: Fatal: Linking had errors
 
-CHECKSECT: section .comment file range overlaps with .text
-NOCHECKSECT-NOT: section .comment file range overlaps with .text
+CHECKSECT: section .text virtual address range overlaps with .bss
+NOCHECKSECT-NOT: range overlaps with
 
 GCSECT: # .text <GC> 0x0
 NOGCSECT-NOT: # .text <GC> 0x0
