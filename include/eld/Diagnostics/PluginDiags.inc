@@ -66,7 +66,7 @@ DIAG(error_plugin_file_does_not_exist, DiagnosticEngine::Error,
 DIAG(error_reproduce_flag_not_used, DiagnosticEngine::Error,
      "Missing reproduce flag")
 DIAG(error_nobits_unsupported, DiagnosticEngine::Error,
-     "Cannot retrive content of NOBITS section %0")
+     "Cannot retrieve content of NOBITS section %0")
 DIAG(error_plugin_opt_prefix, DiagnosticEngine::Error,
      "Invalid option '%0'. Plugin options must begin with double-dash ('--')")
 DIAG(error_plugin_opt_empty, DiagnosticEngine::Error,
