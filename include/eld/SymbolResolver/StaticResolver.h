@@ -130,7 +130,7 @@ public:
     case U_ORD:
       return "undefined";
     case w_U_ORD:
-      return "weak unefined";
+      return "weak undefined";
     case d_U_ORD:
       return "dynamic undefined";
     case wd_U_ORD:
