@@ -16,8 +16,9 @@ public:
     if (!getLinker()->isLinkStateAfterLayout())
       return;
 
-    // Create tar file in "/"
-    std::string tarFileName = "/testTar.tar";
+    // Create tar file in a directory that doesn't exist; this fails even
+    // when running as root.
+    std::string tarFileName = "non-existent-directory/testTar.tar";
     auto ExpectedTW = getLinker()->getTarWriter(tarFileName);
     if (ExpectedTW) {
       auto diagID = getLinker()->getNoteDiagID("Initialized Tar File %0");
