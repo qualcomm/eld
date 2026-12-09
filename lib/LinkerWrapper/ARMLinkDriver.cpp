@@ -70,24 +70,8 @@ std::optional<int>
 ARMLinkDriver::parseOptions(ArrayRef<const char *> Args,
                             llvm::opt::InputArgList &ArgList) {
   Table = eld::make<OPT_ARMLinkOptTable>();
-  unsigned missingIndex;
-  unsigned missingCount;
-  ArgList = Table->ParseArgs(Args.slice(1), missingIndex, missingCount);
-  if (missingCount) {
-    Config.raise(eld::Diag::error_missing_arg_value)
-        << ArgList.getArgString(missingIndex) << missingCount;
-    return LINK_FAIL;
-  }
-  if (ArgList.hasArg(OPT_ARMLinkOptTable::help)) {
-    Table->printHelp(outs(), Args[0], "ARM Linker", false,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
-  if (ArgList.hasArg(OPT_ARMLinkOptTable::help_hidden)) {
-    Table->printHelp(outs(), Args[0], "ARM Linker", true,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
+  if (auto Ret = parseArgs<OPT_ARMLinkOptTable>(Args, ArgList, "ARM Linker"))
+    return Ret;
   if (llvm::opt::Arg *Arg = ArgList.getLastArg(OPT_ARMLinkOptTable::v,
                                                OPT_ARMLinkOptTable::version)) {
     if (Arg->getOption().matches(OPT_ARMLinkOptTable::version)) {

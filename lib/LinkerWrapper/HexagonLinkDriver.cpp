@@ -52,24 +52,9 @@ std::optional<int>
 HexagonLinkDriver::parseOptions(ArrayRef<const char *> Args,
                                 llvm::opt::InputArgList &ArgList) {
   Table = eld::make<OPT_HexagonLinkOptTable>();
-  unsigned missingIndex;
-  unsigned missingCount;
-  ArgList = Table->ParseArgs(Args.slice(1), missingIndex, missingCount);
-  if (missingCount) {
-    Config.raise(eld::Diag::error_missing_arg_value)
-        << ArgList.getArgString(missingIndex) << missingCount;
-    return LINK_FAIL;
-  }
-  if (ArgList.hasArg(OPT_HexagonLinkOptTable::help)) {
-    Table->printHelp(outs(), Args[0], "Hexagon Linker", false,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
-  if (ArgList.hasArg(OPT_HexagonLinkOptTable::help_hidden)) {
-    Table->printHelp(outs(), Args[0], "Hexagon Linker", true,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
+  if (auto Ret =
+          parseArgs<OPT_HexagonLinkOptTable>(Args, ArgList, "Hexagon Linker"))
+    return Ret;
   if (llvm::opt::Arg *Arg = ArgList.getLastArg(
           OPT_HexagonLinkOptTable::v, OPT_HexagonLinkOptTable::version)) {
     if (Arg->getOption().matches(OPT_HexagonLinkOptTable::version)) {

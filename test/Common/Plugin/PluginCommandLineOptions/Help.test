@@ -1,0 +1,22 @@
+#---Help.test------------------------------------------- Executable,LS --------------------#
+#BEGIN_COMMENT
+# Help lists all registered plugin options, including options not supplied on
+# the command line, without invoking their handlers or requiring input files.
+# Unrelated invalid options and missing values do not prevent help, but normal
+# links and plugin discovery still report their errors.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t.o %p/Inputs/1.c -c -ffunction-sections
+RUN: %link %linkopts -o %t.out %t.o -L%libsdir/test --plugin-config %p/Inputs/PluginConfig.yaml --optA=foobar --optB=barfoo --flagA --trace=plugin --help > %t.help 2>&1
+RUN: %filecheck %s --check-prefix=HELP --implicit-check-not="option:" --implicit-check-not="Warning:" --implicit-check-not="Error:" --implicit-check-not="Miscellaneous Ungrouped Timers" < %t.help
+RUN: %not %link %linkopts --plugin-config %t.missing.yaml --help > %t.error 2>&1
+RUN: %filecheck %s --check-prefix=ERROR --implicit-check-not="Miscellaneous Ungrouped Timers" < %t.error
+#END_TEST
+
+HELP: Plugin Command Line Options:
+HELP-NEXT: {{ *}}--optA=<value>{{ *}}PluginCommandLineOptions
+HELP-NEXT: {{ *}}--optB=<value>{{ *}}PluginCommandLineOptions
+HELP-NEXT: {{ *}}--flagA{{ *}}PluginCommandLineOptions
+HELP-NEXT: {{ *}}--flagB{{ *}}PluginCommandLineOptions
+
+ERROR: Error: Plugin config file {{.*}}.missing.yaml not found
