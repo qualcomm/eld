@@ -186,6 +186,17 @@ ArchiveParser::readSymbolTable(const llvm::object::Archive &archiveReader,
                                ArchiveFile *archive) const {
   if (!archiveReader.hasSymbolTable()) {
     m_Module.setFailure(true);
+    // An archive whose members are themselves archives has no symbols to
+    // index, so suggesting ranlib is misleading. Report the nested member.
+    for (Input *member : archive->getAllMembers()) {
+      InputFile *memberFile = member->getInputFile();
+      if (!memberFile || !memberFile->isArchive())
+        continue;
+      return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry{
+          Diag::err_nested_archive_member,
+          {archive->getInput()->decoratedPath(),
+           llvm::cast<ArchiveMemberInput>(member)->getMemberName().str()}});
+    }
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry{
         Diag::err_no_ar_symtab, {archive->getInput()->decoratedPath()}});
   }
