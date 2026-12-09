@@ -1,0 +1,44 @@
+## The map ties merged input strings to their output location, where symbols
+## from the input string resolve.
+
+RUN: split-file %s %t
+RUN: %clang %clangopts -c %t/strings.s -o %t/strings.o
+RUN: %link %linkopts -T %t/script.t %t/strings.o -o %t/out -Map %t/map
+RUN: %filecheck %s < %t/map
+
+CHECK: .rodata.str1.0{{ *}}0x[[#%x,BASE:]]{{ *}}0x2
+CHECK: # .rodata.str1.2 0x0 {{.*}}(merged into .r at 0x[[#%x,BASE]])
+CHECK: 0x[[#%x,BASE]]{{ *}}sym_rodata_0
+CHECK: 0x[[#%x,BASE+2]]{{ *}}sym_rodata_1
+CHECK: 0x[[#%x,BASE+3]]{{ *}}sym_rodata_2
+CHECK: 0x[[#%x,BASE]]{{ *}}sym_rodata_3
+CHECK: 0x[[#%x,BASE+1]]{{ *}}sym_rodata_4
+
+#--- script.t
+SECTIONS {
+  .t : { *(.text) }
+  .r : { *(.rodata*) }
+}
+
+#--- strings.s
+.section .rodata.str1.0,"aMS",%progbits,1
+.globl sym_rodata_0
+sym_rodata_0:
+.byte 2
+.byte 0
+
+.section .rodata.str1.1,"aMS",%progbits,1
+.globl sym_rodata_1
+sym_rodata_1:
+.byte 1
+.globl sym_rodata_2
+sym_rodata_2:
+.byte 0
+
+.section .rodata.str1.2,"aMS",%progbits,1
+.globl sym_rodata_3
+sym_rodata_3:
+.byte 2
+.globl sym_rodata_4
+sym_rodata_4:
+.byte 0
