@@ -794,21 +794,72 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
   }
   // TLS symbol values are relative to the beginning of the complete TLS
   // image. PHDRS order is not necessarily virtual-address order.
-  ELFSegment *tls_seg = nullptr;
-  for (ELFSegment *seg : tls_segs) {
-    if (seg->memsz() == 0)
-      continue;
-    if (!tls_seg || seg->vaddr() < tls_seg->vaddr())
-      tls_seg = seg;
-  }
-  if (!tls_seg) {
+  std::optional<uint64_t> OptLowestTLSSegVirtualAddr =
+      getLowestTLSSegmentVirtualAddr();
+  if (!OptLowestTLSSegVirtualAddr.has_value()) {
     config().raise(Diag::error_empty_pt_tls_segment);
     return false;
   }
 
   uint64_t value = pSymbol->fragRef()->getOutputOffset(m_Module);
   uint64_t addr = pSymbol->fragRef()->getOutputELFSection()->addr();
-  return value + addr - tls_seg->vaddr();
+  return value + addr - OptLowestTLSSegVirtualAddr.value();
+}
+
+// Returns the lowest virtual address among non-empty PT_TLS segments.
+// PHDRS order is not necessarily virtual-address order, and an empty
+// PT_TLS segment does not contribute to the static TLS image. This must
+// stay consistent with the segment finalizeTLSSymbol() picks as the base
+// for TLS symbol values.
+std::optional<uint64_t> GNULDBackend::getLowestTLSSegmentVirtualAddr() const {
+  const auto &TLSSegments = elfSegmentTable().getSegments(llvm::ELF::PT_TLS);
+  std::optional<uint64_t> MinVirtualAddr;
+  for (const auto &S : TLSSegments) {
+    if (S->memsz() == 0)
+      continue;
+    if (!MinVirtualAddr || S->vaddr() < *MinVirtualAddr)
+      MinVirtualAddr = S->vaddr();
+  }
+  return MinVirtualAddr;
+}
+
+// Returns the maximum alignment among non-empty PT_TLS segments, matching
+// the set of segments getLowestTLSSegmentVirtualAddr() considers.
+std::optional<uint64_t> GNULDBackend::getMaxTLSSegmentAlign() const {
+  const auto &TLSSegments = elfSegmentTable().getSegments(llvm::ELF::PT_TLS);
+  std::optional<uint64_t> TLSAlign;
+  for (const auto &S : TLSSegments) {
+    if (S->memsz() == 0)
+      continue;
+    TLSAlign = std::max(TLSAlign.value_or(0), S->align());
+  }
+  return TLSAlign;
+}
+
+// Compute the offset from the thread pointer to the start of the
+// executable's static TLS block, for TLS variant 1 targets. The thread
+// pointer precedes the TLS block by getTCBSize() plus alignment padding.
+// This offset is congruent to the lowest non-empty PT_TLS virtual address
+// modulo the maximum alignment among non-empty PT_TLS segments.
+void GNULDBackend::computeTPToExecutableTLSBlockOffset() {
+  ASSERT(getTLSVariant() == 1,
+         "The default computeTPToExecutableTLSBlockOffset implementation "
+         "only supports TLS variant 1 currently; variant 2 targets must "
+         "override it.");
+  // Leave it unset (no PT_TLS segment) unless we can compute a real value
+  // below; callers that require a value must diagnose the absence rather
+  // than silently fall back to a bogus one.
+  m_TPToExecutableTLSBlockOffset = std::nullopt;
+  auto OptLowestTLSSegVirtualAddr = getLowestTLSSegmentVirtualAddr();
+  auto OptMaxTLSSegAlignment = getMaxTLSSegmentAlign();
+  if (!OptLowestTLSSegVirtualAddr || !OptMaxTLSSegAlignment)
+    return;
+  uint64_t LowestTLSSegVirtualAddr = OptLowestTLSSegVirtualAddr.value();
+  uint64_t MaxTLSSegAlignment = OptMaxTLSSegAlignment.value();
+  uint64_t TCBSize = getTCBSize();
+  uint64_t PaddingSize =
+      (LowestTLSSegVirtualAddr - TCBSize) & (MaxTLSSegAlignment - 1);
+  m_TPToExecutableTLSBlockOffset = TCBSize + PaddingSize;
 }
 
 /// sizeShstrtab - compute the size of .shstrtab
@@ -4890,6 +4941,15 @@ void GNULDBackend::resolveTargetDefinedSymbols() {
 
 void GNULDBackend::doPostLayout() {
   resolveTargetDefinedSymbols();
+
+  // Plugins can invoke operations that calls writeRegion() for
+  // section/fragment content, including GOT fragments, before the
+  // call to relocation(false) further down that
+  // would otherwise compute and cache this offset. ARM/AArch64
+  // initial-exec GOT entries read it (defaulting to 0 when unset) at
+  // serialization time, and syncRelocations() never revisits already
+  // serialized GOT content, so compute it here first.
+  computeTPToExecutableTLSBlockOffset();
 
   m_Module.setLinkState(LinkState::CreatingSegments);
   if (!m_Module.getLinker()

@@ -529,25 +529,6 @@ Relocation::Address Relocator::getSymValue(const Relocation *R) {
   return R->symValue(m_Module);
 }
 
-std::optional<uint64_t> Relocator::getFirstTLSSegmentVirtualAddr() const {
-  const auto &ELFSegTable = getTarget().elfSegmentTable();
-  const auto &TLSSegments = ELFSegTable.getSegments(llvm::ELF::PT_TLS);
-  if (TLSSegments.empty())
-    return std::nullopt;
-  return TLSSegments[0]->vaddr();
-}
-
-std::optional<uint64_t> Relocator::getMaxTLSSegmentAlign() const {
-  const auto &ELFSegTable = getTarget().elfSegmentTable();
-  const auto &TLSSegments = ELFSegTable.getSegments(llvm::ELF::PT_TLS);
-  if (TLSSegments.empty())
-    return std::nullopt;
-  uint64_t TLSAlign = 0;
-  for (const auto &S : TLSSegments)
-    TLSAlign = std::max(TLSAlign, S->align());
-  return TLSAlign;
-}
-
 Relocator::Result eld::checkSignedRange(Relocation &Rel, Relocator &R,
                                         int64_t Value, unsigned int Bits) {
 

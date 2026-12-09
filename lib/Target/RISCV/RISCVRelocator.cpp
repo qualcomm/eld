@@ -882,6 +882,24 @@ RISCVRelocator::Result applyAbs(Relocation &pReloc, RISCVLDBackend &Backend,
   uint64_t A = pReloc.addend();
   int64_t Result = S + A;
 
+  // Local-exec TLS: the symbol value is module-relative; add the offset
+  // from the thread pointer to the start of the executable's static TLS
+  // block to get the final TP-relative value. An undefined weak symbol
+  // needs no real TLS block to be relative to: it does not require (or
+  // get biased by) a PT_TLS segment, so a link whose only TLS reference
+  // is such a symbol stays linkable, matching how LLD handles it.
+  if ((pReloc.type() == llvm::ELF::R_RISCV_TPREL_HI20 ||
+       pReloc.type() == llvm::ELF::R_RISCV_TPREL_LO12_I ||
+       pReloc.type() == llvm::ELF::R_RISCV_TPREL_LO12_S) &&
+      !pReloc.symInfo()->isWeakUndef()) {
+    auto OptOffset = Backend.getTPToExecutableTLSBlockOffset();
+    if (!OptOffset.has_value()) {
+      Parent.config().raise(Diag::no_pt_tls_segment);
+      return RISCVRelocator::BadReloc;
+    }
+    Result += OptOffset.value();
+  }
+
   // Manual range checks, they should be replaced with the generic mechanism,
   // once it's fixed.
   switch (pReloc.type()) {

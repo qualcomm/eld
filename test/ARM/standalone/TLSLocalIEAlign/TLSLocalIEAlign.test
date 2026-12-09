@@ -1,0 +1,16 @@
+#---TLSLocalIEAlign.test----------------- TLS ----------------#
+#BEGIN_COMMENT
+# The IE GOT entry for a statically-resolved local symbol must be offset
+# from the thread pointer by the real alignment-padded TLS block offset,
+# not a fixed constant. A variable with an alignment requirement larger
+# than the thread pointer's fixed ABI header must still land at the
+# correct address.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o %p/Inputs/tls.c -c -fPIC -ftls-model=initial-exec
+RUN: %link %linkopts -o %t1.1.out %t1.1.o -static --defsym __aeabi_read_tp=0
+RUN: %readelf -x .got %t1.1.out | %filecheck %s
+#END_TEST
+
+CHECK: Hex dump of section '.got':
+CHECK-NEXT: 0x{{[0-9a-f]+}} 40000000

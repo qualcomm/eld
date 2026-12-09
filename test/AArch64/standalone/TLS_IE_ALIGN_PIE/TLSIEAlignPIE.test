@@ -1,0 +1,15 @@
+#---TLSIEAlignPIE.test------------------------------------------------------#
+#BEGIN_COMMENT
+# Check that TLS IE GOT entries account for TLS block alignment padding
+# when linking a PIE executable, not just a static one. The alignment
+# padding computation must run for every executable output, not only for
+# -static links.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -target aarch64 -c %p/Inputs/ie-align-pie.c -o %t.o -fPIC -ftls-model=initial-exec
+RUN: %link %linkopts -march aarch64 -pie %t.o -z max-page-size=0x1000 -o %t.out --no-threads
+RUN: %readelf -x .got %t.out | %filecheck %s
+#END_TEST
+
+CHECK: .got
+CHECK: 40000000 00000000

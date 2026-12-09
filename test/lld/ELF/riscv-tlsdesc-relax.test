@@ -120,7 +120,7 @@ LER-RELAX-NEXT:          R_RISCV_RELAX *ABS*
 
 LE-NEXT:         addi    a0, zero, 0x7ff
 LE-NEXT-LLD:             R_RISCV_TLSDESC_CALL .Ltlsdesc_hi0
-LER-NEXT:                R_RISCV_LO12_I b
+LER-NEXT:                R_RISCV_TPREL_LO12_I b
 LER-NEXT:                R_RISCV_RELAX *ABS*
 LE-NEXT:         c.add   a0, tp
 
@@ -141,7 +141,7 @@ LE-NEXT-LLD:             R_RISCV_TLSDESC_ADD_LO12 .Ltlsdesc_hi1
 LER-RELAX-NEXT:          R_RISCV_NONE b
 LER-RELAX-NEXT:          R_RISCV_NONE b
 LE-NEXT-LLD:             R_RISCV_TLSDESC_CALL .Ltlsdesc_hi1
-LER-NEXT:                R_RISCV_LO12_I b
+LER-NEXT:                R_RISCV_TPREL_LO12_I b
 LE-NEXT:         c.add   a0, tp
 LE-LABEL: <.Ltlsdesc_hi2>:
 LE-NEXT:         addi    zero, zero, 0x0
@@ -157,7 +157,7 @@ LER-NEXT:                R_RISCV_NONE b
 LER-NEXT:                R_RISCV_RELAX *ABS*
 LE-NEXT:         addi    a0, zero, 0x7ff
 LE-NEXT-LLD:             R_RISCV_TLSDESC_CALL .Ltlsdesc_hi2
-LER-NEXT:                R_RISCV_LO12_I b
+LER-NEXT:                R_RISCV_TPREL_LO12_I b
 LE-NEXT:         c.add   a0, tp
 
 LEA-LABEL: <foo>:

@@ -197,6 +197,7 @@ process_options_and_generate_lit_test_suite(
 
 add_subdirectory(UnitTests)
 add_subdirectory(Common)
+add_subdirectory(ARM)
 add_subdirectory(Hexagon)
 
 # Setup a legacy alias for 'check-eld'. This will likely change to be an alias

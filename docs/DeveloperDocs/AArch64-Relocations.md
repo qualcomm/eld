@@ -42,6 +42,11 @@ see also the [preemption flowchart](Relocation-Reservation-Annotations.md#visibi
   executable targets; preemptible executable and shared-library targets
   use descriptors.
   `TLSDESC_CALL` itself reserves neither GOT nor ordinary function PLT.
+- IE GOT fill, `TLSLE_ADD_TPREL_*`, and the static TLSDESC path all add
+  `TPOffset`, the offset from the thread pointer to the start of the
+  executable's static TLS block: `TCBSize + padding`, where `padding`
+  aligns the result to the PT_TLS segment's max alignment (AArch64 is
+  TLS variant 1, `TCBSize = 0x10`).
 
 Sources: [scanner](../../lib/Target/AArch64/AArch64Relocator.cpp),
 [range stub](../../lib/Target/AArch64/AArch64FarcallStub.cpp).

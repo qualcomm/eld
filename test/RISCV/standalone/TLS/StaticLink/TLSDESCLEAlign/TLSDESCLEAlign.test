@@ -1,0 +1,27 @@
+#----------TLSDESCLEAlign.test------------ Executable ------------------#
+#BEGIN_COMMENT
+# This test verifies that TLSDESC relaxation to local exec properly
+# accounts for TLS alignment requirements, for both the short (single
+# ADDI) and long (LUI+ADDI) local-exec forms.
+#END_COMMENT
+#START_TEST
+RUN: %llvm-mc -filetype=obj %p/Inputs/1.s -o %t1.o
+RUN: %link %linkopts %t1.o -T %p/Inputs/script.t -o %t.out
+RUN: %objdump -d %t.out | %filecheck %s
+#END_TEST
+
+CHECK: <foo>:
+CHECK: nop
+CHECK: nop
+CHECK: nop
+CHECK: li{{.*}}a0, 0x40
+CHECK: add{{.*}}a0, a0, tp
+CHECK: ret
+
+CHECK: <foo_long>:
+CHECK: nop
+CHECK: nop
+CHECK: lui{{.*}}a0, 0x1
+CHECK: addi{{.*}}a0, a0, -0x800
+CHECK: add{{.*}}a0, a0, tp
+CHECK: ret

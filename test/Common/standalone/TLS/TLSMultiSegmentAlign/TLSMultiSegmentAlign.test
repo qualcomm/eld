@@ -1,0 +1,70 @@
+#----------TLSMultiSegmentAlign.test------ Executable ------------------#
+#BEGIN_COMMENT
+# This test verifies that the thread-pointer offset for local-exec TLS
+# accesses is computed from the lowest-address PT_TLS segment, even when
+# PHDRS lists it after a higher-address PT_TLS segment.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t1.1.o -ftls-model=local-exec
+RUN: %if arm %{ %link %linkopts %t1.1.o -T %p/Inputs/script.t \
+RUN:   --defsym __aeabi_read_tp=0 -o %t.out %}
+RUN: %if aarch64 || riscv32 || riscv64 || x86_64 || hexagon %{ \
+RUN:   %link %linkopts %t1.1.o -T %p/Inputs/script.t -o %t.out %}
+RUN: %if riscv32 %{ %objdump -d %t.out | %filecheck %s --check-prefix=CHECK-RISCV %}
+RUN: %if riscv64 %{ %objdump -d %t.out | %filecheck %s --check-prefix=CHECK-RISCV %}
+RUN: %if arm %{ %objdump -d %t.out | %filecheck %s --check-prefix=CHECK-ARM %}
+RUN: %if aarch64 %{ %objdump -d %t.out | %filecheck %s --check-prefix=CHECK-AARCH64 %}
+RUN: %if x86_64 %{ %objdump -d %t.out | %filecheck %s --check-prefix=CHECK-X86-64 %}
+RUN: %if hexagon %{ %objdump -d %t.out | %filecheck %s --check-prefix=CHECK-HEXAGON %}
+#END_TEST
+
+# RISC-V: short-form LE (LUI is zero, omitted value shown as 0x0), the
+# "lo" variable (in the lowest-address segment) needs no bias, and the
+# "hi" variable is offset by the gap between the two segments.
+CHECK-RISCV: <bar_hi>:
+CHECK-RISCV: lui{{.*}}a0, 0x0
+CHECK-RISCV: add{{.*}}a0, a0, tp
+CHECK-RISCV: {{l[wd]}}{{.*}}a0, 0x8(a0)
+CHECK-RISCV: <bar_lo>:
+CHECK-RISCV: lui{{.*}}a0, 0x0
+CHECK-RISCV: add{{.*}}a0, a0, tp
+CHECK-RISCV: lw{{.*}}a0, 0x0(a0)
+
+# ARM: the computed offset is stored as a literal pool word, loaded
+# before the __aeabi_read_tp() call result is added to it.
+CHECK-ARM: <bar_hi>:
+CHECK-ARM: __aeabi_read_tp
+CHECK-ARM: ldr{{.*}}r0, [r0, r1]
+CHECK-ARM: .word{{.*}}0x00000048
+CHECK-ARM: <bar_lo>:
+CHECK-ARM: __aeabi_read_tp
+CHECK-ARM: ldr{{.*}}r0, [r0, r1]
+CHECK-ARM: .word{{.*}}0x00000040
+
+# AArch64: ADD_TPREL_HI12 (zero here) then ADD_TPREL_LO12_NC with the
+# computed offset.
+CHECK-AARCH64: <bar_hi>:
+CHECK-AARCH64: mrs{{.*}}x8, TPIDR_EL0
+CHECK-AARCH64: add{{.*}}x8, x8, #0x0, lsl #12
+CHECK-AARCH64: add{{.*}}x8, x8, #0x48
+CHECK-AARCH64: <bar_lo>:
+CHECK-AARCH64: mrs{{.*}}x8, TPIDR_EL0
+CHECK-AARCH64: add{{.*}}x8, x8, #0x0, lsl #12
+CHECK-AARCH64: add{{.*}}x8, x8, #0x40
+
+# x86-64: variant 2, thread pointer sits after the whole TLS image, so
+# both variables are reached via a negative %fs-relative displacement.
+CHECK-X86-64: <bar_hi>:
+CHECK-X86-64: movq{{.*}}%fs:0x0, %rax
+CHECK-X86-64: leaq{{.*}}-0x38(%rax), %rax
+CHECK-X86-64: <bar_lo>:
+CHECK-X86-64: movq{{.*}}%fs:0x0, %rax
+CHECK-X86-64: leaq{{.*}}-0x40(%rax), %rax
+
+# Hexagon: variant 2, UGP-relative access with a negative displacement.
+CHECK-HEXAGON: <bar_hi>:
+CHECK-HEXAGON: r0 = ugp
+CHECK-HEXAGON: r0 = memw(r0+##-0x4)
+CHECK-HEXAGON: <bar_lo>:
+CHECK-HEXAGON: r0 = ugp
+CHECK-HEXAGON: r0 = memw(r0+##-0xc)

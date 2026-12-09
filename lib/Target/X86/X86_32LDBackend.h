@@ -21,6 +21,13 @@ public:
   X86_32LDBackend(Module &pModule, X86_32Info *pInfo);
   ~X86_32LDBackend() override;
 
+  // i386 uses TLS variant 2 (thread pointer at the block end), matching
+  // x86-64. TLS is not currently implemented for this backend, so there is
+  // no computation to perform.
+  uint8_t getTLSVariant() const override { return 2; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
+
   bool finalizeTargetSymbols() override;
   Relocator *getRelocator() const override;
   bool initRelocator() override;
