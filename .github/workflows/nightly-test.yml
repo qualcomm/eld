@@ -2,7 +2,9 @@ name: Nightly check
 # owner: quic-seaswara
 
 on:
-  # pull_request: {} # Uncomment to build ELD PR branch.
+  pull_request:
+    paths:
+      - '.github/workflows/nightly-test.yml'
   schedule:
     - cron: '0 */8 * * *'  # Runs every 8 hours
   workflow_dispatch: {}
@@ -171,6 +173,8 @@ jobs:
           # LLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF keeps runtimes in a common lib layout.
           # LLVM_ENABLE_LIBEDIT=OFF avoids an optional line-editing dependency in the SDK.
           # LLVM_ENABLE_LIBXML2=OFF avoids an optional XML dependency for SDK consumers.
+          # Runtime sub-builds do not inherit the top-level install RPATH. Give
+          # libc++/libc++abi their own search path for bundled libunwind.
           cmake -G Ninja \
             -C distribution-components.cmake \
             -DCMAKE_BUILD_TYPE=Release \
@@ -190,6 +194,7 @@ jobs:
             -DCMAKE_CXX_FLAGS:STRING="-stdlib=libc++" \
             -DCMAKE_INSTALL_RPATH:STRING="\$ORIGIN/../lib/" \
             -DCMAKE_BUILD_WITH_INSTALL_RPATH:BOOL=ON \
+            -DRUNTIMES_CMAKE_ARGS:STRING="-DCMAKE_INSTALL_RPATH:STRING=\$ORIGIN;-DCMAKE_BUILD_WITH_INSTALL_RPATH:BOOL=ON" \
             -DLLVM_TARGETS_TO_BUILD:STRING="ARM;AArch64;RISCV;Hexagon;X86" \
             -DLLVM_CCACHE_BUILD:BOOL=ON \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/install-nightly-toolchain" \
@@ -258,6 +263,15 @@ jobs:
             fi
           done
 
+      - name: Check toolchain runs without LD_LIBRARY_PATH
+        shell: bash
+        run: |
+          for tool in clang ld.eld; do
+            BIN="${{ github.workspace }}/install-nightly-toolchain/bin/${tool}"
+            test -x "${BIN}"
+            env -u LD_LIBRARY_PATH "${BIN}" --version
+          done
+
       - name: Prune ccache before save
         if: always() && steps.build_toolchain.outcome == 'success'
         env:
@@ -273,7 +287,7 @@ jobs:
           key: nightly-ccache-${{ runner.os }}-${{ github.run_id }}
 
       - name: Delete old nightly ccache entries
-        if: always() && steps.save_ccache.outcome == 'success'
+        if: always() && steps.save_ccache.outcome == 'success' && github.event_name != 'pull_request'
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
         with:
           cache-key-prefixes: nightly-ccache-${{ runner.os }}-
