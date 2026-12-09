@@ -42,6 +42,16 @@ on:
         required: false
         type: string
         default: ""
+      busybox_run_id:
+        description: "Workflow run containing the BusyBox artifact to use"
+        required: false
+        type: string
+        default: ""
+      busybox_artifact_prefix:
+        description: "Prefix for the PR BusyBox artifact names; the architecture and PR SHA are appended"
+        required: false
+        type: string
+        default: ""
       linker_flags:
         description: "Additional linker flags to pass to ld.eld (e.g. --verbose)"
         required: false
@@ -201,12 +211,13 @@ jobs:
         run: |
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
 
-      - name: Download latest BusyBox binary
+      - name: Download BusyBox binary
         if: matrix.enabled == 1
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
         with:
           workflow-id: busybox.yml
-          artifact-name: busybox-eld-${{ matrix.arch }}
+          run-id: ${{ inputs.busybox_run_id }}
+          artifact-name: ${{ inputs.busybox_artifact_prefix != '' && format('{0}{1}-{2}', inputs.busybox_artifact_prefix, matrix.arch, inputs.pr_sha) || format('busybox-eld-{0}', matrix.arch) }}
           path: busybox-dl
 
       - name: Download clang-cross toolchain
