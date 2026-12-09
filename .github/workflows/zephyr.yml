@@ -266,6 +266,46 @@ jobs:
             --install-base /opt/toolchains \
             --personal-access-token "${{ github.token }}"
 
+      - name: Verify quarantined twister tests for ${{ matrix.target.board }}
+        if: inputs.pr_sha == ''
+        continue-on-error: true
+        shell: bash
+        env:
+          BOARD: ${{ matrix.target.board }}
+          TEST_SCOPE: ${{ inputs.pr_sha != '' && 'tests/kernel' || 'tests' }}
+          EXTRA_ARGS: ${{ matrix.target.extra_args }}
+        run: |
+          cd zephyr
+          source zephyr-env.sh
+          export ZEPHYR_SDK_INSTALL_DIR=/opt/toolchains/
+          export LLVM_TOOLCHAIN_PATH="${CPULLVM_DIR}"
+          eld_twister_args=()
+          read -r -a eld_twister_args <<< "${ELD_SELECT_TWISTER_ARGS:-}"
+          twister_extra_args=()
+          if [[ -n "${EXTRA_ARGS:-}" ]]; then
+            twister_extra_args+=("-x=${EXTRA_ARGS}")
+          fi
+          if west twister -W -p "$BOARD" \
+            -T "$TEST_SCOPE" \
+            --quarantine-list "$GITHUB_WORKSPACE/llvm-project/llvm/tools/eld/.github/zephyr-quarantine.yml" \
+            --quarantine-verify \
+            --outdir twister-out-quarantine-verify \
+            -M pass \
+            --inline-logs \
+            --timestamps \
+            -j 3 \
+            -v \
+            --retry-failed 2 \
+            --retry-interval 10 \
+            "-x=ZEPHYR_TOOLCHAIN_VARIANT=${TOOLCHAIN_VARIANT}" \
+            "${eld_twister_args[@]}" \
+            "${twister_extra_args[@]}"; then
+            echo "Quarantine verification completed successfully."
+          else
+            status=$?
+            echo "::warning::Quarantine verification reported a failure for ${BOARD} (exit status ${status}); this is informational. See the quarantine verification logs."
+          fi
+
       - name: Build hello_world for ${{ matrix.target.board }} with ELD
         id: build_hello_world
         shell: bash
@@ -347,6 +387,8 @@ jobs:
           path: |
             zephyr/twister-out/twister.log
             zephyr/twister-out/twister.json
+            zephyr/twister-out-quarantine-verify/twister.log
+            zephyr/twister-out-quarantine-verify/twister.json
 
       - name: ccache stats (after build)
         if: always()
