@@ -217,6 +217,8 @@ public:
   Relocation::Address getSymbolValuePLT(const Relocation &R);
   Relocation::Address getSymbolValuePLT(ResolveInfo &Sym);
 
+  bool relaxGOTLoadBeforeScan(Relocation &hiReloc);
+
   // Interpret a raw address as a signed value at the target's pointer width.
   // On a 32-bit target, truncate to 32 bits (applying the same wraparound the
   // processor would) and then sign-extend for range checks; on a 64-bit target

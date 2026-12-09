@@ -703,6 +703,10 @@ bool ARMGNULDBackend::finalizeScanRelocations() {
   if (auto *GOTPLT = getGOTPLT())
     if (GOTPLT->hasSectionData())
       frag = *GOTPLT->getFragmentList().begin();
+  if (!frag)
+    if (auto *got = getGOT())
+      if (got->hasSectionData())
+        frag = *got->getFragmentList().begin();
   if (frag)
     defineGOTSymbol(*frag);
 
@@ -1111,9 +1115,8 @@ bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
 ARMGOT *ARMGNULDBackend::createGOT(GOT::GOTType T, ResolveInfo *R,
                                    bool SkipPLTRef) {
   traceGOTCreation(T, R);
-  // If we are creating a GOT, always create a .got.plt.
-  if (!getGOTPLT()->hasFragments()) {
-    // TODO: This should be GOT0, not GOTPLT0.
+  if ((T == GOT::GOTPLT0 || T == GOT::GOTPLTN) &&
+      !getGOTPLT()->hasFragments()) {
     LDSymbol *Dynamic = m_Module.getNamePool().findSymbol("_DYNAMIC");
     ARMGOTPLT0::Create(getGOTPLT(), Dynamic ? Dynamic->resolveInfo() : nullptr);
   }

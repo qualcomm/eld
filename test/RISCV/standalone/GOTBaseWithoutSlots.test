@@ -1,0 +1,54 @@
+REQUIRES: riscv32 || riscv64
+## An explicit GOT-base reference needs a header even without ordinary slots.
+RUN: split-file %s %t
+RUN: %llvm-mc -triple=riscv32 -defsym=XLEN=4 -filetype=obj %t/base.s -o %t/32.o
+RUN: %llvm-mc -triple=riscv64 -defsym=XLEN=8 -filetype=obj %t/base.s -o %t/64.o
+RUN: %link %linkopts -m elf32lriscv -static --section-start=.got=0x20000 %t/32.o -o %t/32.static
+RUN: %link %linkopts -m elf64lriscv -static --section-start=.got=0x20000 %t/64.o -o %t/64.static
+RUN: %link %linkopts -m elf32lriscv -shared --section-start=.got=0x20000 %t/32.o -o %t/32.shared
+RUN: %link %linkopts -m elf64lriscv -shared --section-start=.got=0x20000 %t/64.o -o %t/64.shared
+RUN: %link %linkopts -m elf32lriscv -static -pie --section-start=.got=0x20000 %t/32.o -o %t/32.pie
+RUN: %link %linkopts -m elf64lriscv -static -pie --section-start=.got=0x20000 %t/64.o -o %t/64.pie
+RUN: %link %linkopts -m elf32lriscv -r %t/32.o -o %t/32.partial
+RUN: %link %linkopts -m elf64lriscv -r %t/64.o -o %t/64.partial
+RUN: %link %linkopts -m elf32lriscv --defsym=_GLOBAL_OFFSET_TABLE_=0x1234 %t/32.o -o %t/defined
+RUN: %not %link %linkopts -m elf32lriscv -T %t/discard.ld %t/32.o -o %t/discard 2>&1 | %filecheck %s --check-prefix=DISCARD
+RUN: %readelf -SW -s -x .data %t/32.static | %filecheck %s --check-prefixes=CHECK,SIZE32,STATIC --implicit-check-not=.got.plt --implicit-check-not='] .plt'
+RUN: %readelf -SW -s -x .data %t/64.static | %filecheck %s --check-prefixes=CHECK,SIZE64,STATIC --implicit-check-not=.got.plt --implicit-check-not='] .plt'
+RUN: %readelf -SW -s -r %t/32.shared | %filecheck %s --check-prefixes=CHECK,SIZE32,DYNAMIC --implicit-check-not=.got.plt --implicit-check-not='] .plt'
+RUN: %readelf -SW -s -r %t/64.shared | %filecheck %s --check-prefixes=CHECK,SIZE64,DYNAMIC --implicit-check-not=.got.plt --implicit-check-not='] .plt'
+RUN: %readelf -SW -s -r %t/32.pie | %filecheck %s --check-prefixes=CHECK,SIZE32,DYNAMIC --implicit-check-not=.got.plt --implicit-check-not='] .plt'
+RUN: %readelf -SW -s -r %t/64.pie | %filecheck %s --check-prefixes=CHECK,SIZE64,DYNAMIC --implicit-check-not=.got.plt --implicit-check-not='] .plt'
+RUN: %readelf -SW -s -r %t/32.partial | %filecheck %s --check-prefix=PARTIAL --implicit-check-not=.got
+RUN: %readelf -SW -s -r %t/64.partial | %filecheck %s --check-prefix=PARTIAL --implicit-check-not=.got
+RUN: %readelf -SW -s -x .data %t/defined | %filecheck %s --check-prefix=DEFINED --implicit-check-not=.got
+
+CHECK: .got PROGBITS [[BASE:0*20000]]
+SIZE32-SAME: {{[0-9a-f]+}} 000004
+SIZE64-SAME: {{[0-9a-f]+}} 000008
+DYNAMIC: R_RISCV_RELATIVE 20000
+CHECK: [[BASE]] 0 OBJECT LOCAL HIDDEN {{[0-9]+}} _GLOBAL_OFFSET_TABLE_
+STATIC: Hex dump of section '.data':
+STATIC-NEXT: 0x{{[0-9a-f]+}} 00000200
+PARTIAL: R_RISCV_{{32|64}} {{.*}} _GLOBAL_OFFSET_TABLE_
+PARTIAL: UND _GLOBAL_OFFSET_TABLE_
+DEFINED: {{0*}}1234 {{.*}} ABS _GLOBAL_OFFSET_TABLE_
+DEFINED: Hex dump of section '.data':
+DEFINED-NEXT: 0x{{[0-9a-f]+}} 34120000
+DISCARD: symbol '_GLOBAL_OFFSET_TABLE_' {{.*}} depends upon discarded .got section
+
+#--- base.s
+.data
+.globl _start
+_start:
+.if XLEN == 4
+  .word _GLOBAL_OFFSET_TABLE_
+.else
+  .8byte _GLOBAL_OFFSET_TABLE_
+.endif
+
+#--- discard.ld
+SECTIONS {
+  .data : { *(.data) }
+  /DISCARD/ : { *(.got) }
+}

@@ -7,7 +7,7 @@
 #START_TEST
 # Test 1: Discard .got section
 RUN: %clang %clangopts -o %t1.got.o %p/Inputs/got.c -c -fPIC
-RUN: %not %link %linkopts -o %t1.got.out %t1.got.o -T %p/Inputs/discard-got.t 2>&1 | %filecheck %s --check-prefix=GOT
+RUN: %not %link %linkopts --no-relax -o %t1.got.out %t1.got.o -T %p/Inputs/discard-got.t 2>&1 | %filecheck %s --check-prefix=GOT
 
 # Test 2: Discard .plt section - need shared library to trigger PLT
 RUN: %clang %clangopts -o %t1.plt.o %p/Inputs/plt.c -c -fPIC

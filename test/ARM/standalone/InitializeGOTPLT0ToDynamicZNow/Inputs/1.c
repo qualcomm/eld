@@ -1,2 +1,3 @@
 int a = 10;
-int foo() { return a; }
+extern int bar(void);
+int foo() { return a + bar(); }
