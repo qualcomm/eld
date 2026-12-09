@@ -140,6 +140,9 @@ DIAG(error_empty_pt_tls_segment, DiagnosticEngine::Error,
      "TLS segments are empty")
 DIAG(internal_error_null_expression, DiagnosticEngine::InternalError,
      "Trying to evaluate null expression")
+DIAG(internal_error_script_symbol_missing_context,
+     DiagnosticEngine::InternalError,
+     "Script symbol '%0' has no input file context")
 DIAG(warn_address_not_aligned, DiagnosticEngine::Warning,
      "address (0x%0) of section %1 is not a multiple of alignment (%2)")
 DIAG(error_overlay_not_supported_with_phdrs, DiagnosticEngine::Error,
