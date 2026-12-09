@@ -835,7 +835,7 @@ defm sort_common_val : mDashDeprEqOnlyWithOpt<"sort-common", "sort_common_val",
 //===----------------------------------------------------------------------===//
 /// Diagnostic options
 //===----------------------------------------------------------------------===//
-def grp_diagopts : OptionGroup<"opts">, HelpText<"DIAGNOSITC OPTIONS">;
+def grp_diagopts : OptionGroup<"opts">, HelpText<"DIAGNOSTIC OPTIONS">;
 defm trace
     : mDashDeprEq<
           "trace",

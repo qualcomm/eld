@@ -29,7 +29,7 @@ DIAG(idx_sect_not_found, DiagnosticEngine::Fatal,
 DIAG(file_has_error, DiagnosticEngine::Fatal,
      "Linker script %0 has errors, Please check")
 DIAG(section_does_not_have_proper_permissions, DiagnosticEngine::Warning,
-     "Section names %0 in input file %1 doesnot have right permissions")
+     "Section names %0 in input file %1 does not have right permissions")
 DIAG(corrupt_input_file, DiagnosticEngine::Fatal, "%0 : %1")
 DIAG(error_group_flags, DiagnosticEngine::Error,
      "Unsupported SHT_GROUP flags in `%0' (%1) in file %2: 0x%3")
