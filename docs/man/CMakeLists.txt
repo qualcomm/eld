@@ -7,7 +7,7 @@ set(TABLEGEN_OUTPUT)
 foreach(target Gnu ARM Hexagon RISCV x86_64)
   set(LLVM_TARGET_DEFINITIONS
       "${ELD_SOURCE_DIR}/include/eld/Driver/${target}LinkerOptions.td")
-  llvm_tablegen(${target}.json -dump-json
+  tablegen(LLVM ${target}.json -dump-json
                EXTRA_INCLUDES "${ELD_SOURCE_DIR}/include/eld/Driver")
 endforeach()
 
