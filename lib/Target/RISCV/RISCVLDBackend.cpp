@@ -126,6 +126,16 @@ void RISCVLDBackend::initTargetSymbols() {
   if (config().codeGenType() == LinkerConfig::Object)
     return;
 
+  m_pGOTSymbol = m_Module.getIRBuilder()
+                     ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
+                         m_Module.getInternalInput(Module::Script),
+                         "_GLOBAL_OFFSET_TABLE_", ResolveInfo::Object,
+                         ResolveInfo::Define, ResolveInfo::Local,
+                         /*Size=*/0, /*Value=*/0, FragmentRef::null(),
+                         ResolveInfo::Hidden);
+  if (m_pGOTSymbol)
+    m_pGOTSymbol->setShouldIgnore(false);
+
   if (TableJumpFragment) {
     // The __jvt_base$ symbol contains the Zcmt/Xqccmt jump table base address.
     std::string JvtName = "__jvt_base$";
@@ -1743,7 +1753,8 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &pFinished) {
           switch (type) {
           case llvm::ELF::R_RISCV_PCREL_HI20:
           case llvm::ELF::R_RISCV_PCREL_LO12_S:
-            doRelaxationPC(relocation, GP);
+            if (!relocWasGOTLoadRelaxed(relocation))
+              doRelaxationPC(relocation, GP);
             break;
           case llvm::ELF::R_RISCV_PCREL_LO12_I: {
             const Relocation *HIReloc = getBaseReloc(*relocation);
@@ -2472,12 +2483,13 @@ bool RISCVLDBackend::finalizeScanRelocations() {
 RISCVGOT *RISCVLDBackend::createGOT(GOT::GOTType T, ResolveInfo *R) {
 
   traceGOTCreation(T, R);
-  // If we are creating a GOT, always create a .got.plt.
-  if (!getGOTPLT()->hasFragments()) {
+  if (!getGOT()->hasFragments()) {
     LDSymbol *Dynamic = m_Module.getNamePool().findSymbol("_DYNAMIC");
-    // TODO: This should be GOT0, not GOTPLT0.
     RISCVGOT::CreateGOT0(getGOT(), Dynamic ? Dynamic->resolveInfo() : nullptr,
                          config().targets().is32Bits());
+  }
+  if ((T == GOT::GOTPLT0 || T == GOT::GOTPLTN || T == GOT::TLS_DESC) &&
+      !getGOTPLT()->hasFragments()) {
     RISCVGOT::CreateGOTPLT0(getGOTPLT(), nullptr,
                             config().targets().is32Bits());
   }
@@ -2744,6 +2756,49 @@ bool RISCVLDBackend::allGOTLOsRelaxable(const Relocation &HIReloc) const {
     return ((R->type() == llvm::ELF::R_RISCV_PCREL_LO12_I && hasRelax(*R)) ||
             relocWasGOTLoadRelaxed(R));
   });
+}
+
+bool RISCVLDBackend::relaxGOTLoadBeforeScan(Relocation &hiReloc) {
+  // RV32 PC-relative addressing reaches the entire address space, so these
+  // loads can be relaxed before layout without ever allocating a GOT slot.
+  ResolveInfo *sym = hiReloc.symInfo();
+  if (!config().targets().is32Bits() || !config().options().getRISCVRelax() ||
+      !config().options().getRISCVRelaxGOT() || !hasRelax(hiReloc) ||
+      !allGOTLOsRelaxable(hiReloc) || !sym->isDefine() || sym->isAbsolute() ||
+      sym->isIFunc() || !sym->outSymbol()->hasFragRefSection() ||
+      isSymbolPreemptible(*sym))
+    return false;
+
+  // Keep the GOT available when its base is explicitly referenced.
+  if (m_Module.getNamePool().findInfo("_GLOBAL_OFFSET_TABLE_"))
+    return false;
+
+  auto *hiRegion =
+      llvm::dyn_cast<RegionFragmentEx>(hiReloc.targetRef()->frag());
+  if (!hiRegion)
+    return false;
+  const auto *loRelocs = getBaseRelocRefs(hiReloc);
+  if (!llvm::all_of(*loRelocs, [](const Relocation *reloc) {
+        return llvm::isa<RegionFragmentEx>(reloc->targetRef()->frag()) &&
+               !reloc->addend();
+      }))
+    return false;
+
+  assert(!hiReloc.addend() && "Unexpected non-zero addend!");
+  assert((hiReloc.target() & 0x7fu) == 0x17 &&
+         "Expected an auipc instruction!");
+  hiReloc.setType(llvm::ELF::R_RISCV_PCREL_HI20);
+  setRelocGOTLoadRelaxed(&hiReloc);
+  for (const Relocation *loReloc : *loRelocs) {
+    auto *reloc = const_cast<Relocation *>(loReloc);
+    auto *region = llvm::cast<RegionFragmentEx>(reloc->targetRef()->frag());
+    uint32_t addi = (reloc->target() & 0xf8f80u) | 0x13u;
+    region->replaceInstruction(reloc->targetRef()->offset(), reloc,
+                               reinterpret_cast<uint8_t *>(&addi), 4);
+    reloc->setTargetData(addi);
+    setRelocGOTLoadRelaxed(reloc);
+  }
+  return true;
 }
 
 namespace eld {
