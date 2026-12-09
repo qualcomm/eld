@@ -18,4 +18,4 @@
 # CHECK: hello
 # CHECK-NEXT: world
 # CHECK-NEXT: aaaabbbb
-# CHECK-NEXT: Cannot retrive content of NOBITS section .buffer
+# CHECK-NEXT: Cannot retrieve content of NOBITS section .buffer

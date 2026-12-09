@@ -139,7 +139,8 @@ DIAG(created_internal_section, DiagnosticEngine::Verbose,
      "entry size %4")
 DIAG(created_eh_frame_hdr, DiagnosticEngine::Verbose,
      "Created eh frame header section %0 with type %1 flag %2 alignment %3")
-DIAG(verbose_initializing_plugin, DiagnosticEngine::Verbose, "Initalized plugin %0")
+DIAG(verbose_initializing_plugin, DiagnosticEngine::Verbose,
+     "Initialized plugin %0")
 DIAG(adding_output_section_for_plugin, DiagnosticEngine::Verbose,
      "Adding outputsection %0 for Plugin %1")
 DIAG(adding_symbol_to_fragment, DiagnosticEngine::Verbose,

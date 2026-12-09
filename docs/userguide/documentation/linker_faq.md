@@ -1422,10 +1422,19 @@ specification to do the following:
    * - :dir/subdir/init.o(.text.*)
      - Specify one or more .text. sections from an object file outside
        an archive. The file pattern may contain wildcards.
+   * - \*file.o(.text.foo)
+     - Match .text.foo in standalone inputs and archive members whose names
+       match ``*file.o``, regardless of archive.
    * - \*(.text.*)
-     - Specify one or more .text. sections from any archive or object
-       file in the entire file system
+     - Specify one or more .text. sections from any input object or archive
+       member included in the link
 ```
+
+For unqualified file patterns, a wildcard is required to match archive members
+by member name: ``foo.o(.text.foo)`` does not match an archive member named
+``foo.o``, while ``*foo.o(.text.foo)`` can match it regardless of which archive
+contains it. To constrain a member match by archive name, include an archive
+pattern and colon, such as ``*lib.a*:file.o(.text.foo)``.
 
 A leading colon restricts a file pattern to non-archive inputs. For example,
 `:*.o(.text.*)` selects sections from standalone object files but not archive

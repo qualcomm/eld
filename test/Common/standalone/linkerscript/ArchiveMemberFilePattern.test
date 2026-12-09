@@ -1,0 +1,28 @@
+## Checks that file patterns select archive member sections.
+# RUN: split-file %s %t
+# RUN: %clang %clangopts -c %t/input.c -o %t/test_file1.c.obj
+# RUN: %ar crs %t/libmembers.a %t/test_file1.c.obj
+# RUN: %link %linkopts -r --whole-archive %t/libmembers.a -T %t/script.t -MapStyle txt -Map %t/map -o %t/out.o
+# RUN: %filecheck %s < %t/map
+
+# CHECK: test_file1.c.obj(.member)
+# CHECK-NOT: .member {{.*}}libmembers.a
+# CHECK: MEMBER {{.*}} # Offset
+# CHECK: .member {{.*}}libmembers.a(test_file1.c.obj)
+# CHECK: member_marker
+# CHECK-NOT: .archive_marker {{.*}}libmembers.a
+# CHECK: REMAINDER {{.*}} # Offset
+# CHECK: .archive_marker {{.*}}libmembers.a(test_file1.c.obj)
+# CHECK: archive_marker
+
+#--- input.c
+int member_marker __attribute__((section(".member"))) = 1;
+int archive_marker __attribute__((section(".archive_marker"))) = 2;
+
+#--- script.t
+SECTIONS {
+  LITERAL_MEMBER : { test_file1.c.obj(.member) }
+  MEMBER : { *test_file1.c.obj(.member) }
+  ARCHIVE_NAME : { *libmembers.a(.archive_marker) }
+  REMAINDER : { *(.archive_marker) }
+}
