@@ -2894,8 +2894,6 @@ void ObjectLinker::writeRelocationData(Relocation &PReloc, uint64_t Data,
 
   uint8_t *TargetAddr = POutput + OutOffset;
 
-  Off = PReloc.targetRef()->getOutputOffset(*ThisModule);
-
   std::memcpy(TargetAddr, &Data,
               PReloc.size(*getTargetBackend().getRelocator()) / 8);
 }
