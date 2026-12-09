@@ -122,5 +122,5 @@ DIAG(note_empty_archive, DiagnosticEngine::Note,
      "Empty archive file: '%0'")
 DIAG(sframe_read_error, DiagnosticEngine::Error,
      "SFrame Read Error : %0 from file %1")
-DIAG(err_nested_archive_member, DiagnosticEngine::Error,
+DIAG(error_nested_archive_member, DiagnosticEngine::Error,
      "`%0': member '%1' is an archive; nested archives are not supported")
