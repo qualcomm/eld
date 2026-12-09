@@ -242,8 +242,7 @@ void AArch64LDBackend::reserveTargetDynamicEntries() {
 void AArch64LDBackend::applyTargetDynamicEntries() {
   uint32_t relaCount = 0;
   for (auto &R : getRelaDyn()->getRelocations()) {
-    if (R->type() == llvm::ELF::R_AARCH64_RELATIVE ||
-        R->type() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)
+    if (R->type() == llvm::ELF::R_AARCH64_RELATIVE)
       relaCount++;
   }
   m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);

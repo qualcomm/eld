@@ -100,8 +100,6 @@ public:
 
   void doPreLayout() override;
 
-  void sortRelocation(ELFSection &pSection) override;
-
   /// Returns true if the relocation is eligible for GOTPCRELX relaxation.
   /// Checks: type R_X86_64_GOTPCRELX, addend == -4, non-preemptible,
   /// not IFUNC, and opcode is MOV/CALL/JMP (read directly from the input

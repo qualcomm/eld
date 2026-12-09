@@ -4161,6 +4161,11 @@ void GNULDBackend::checkAndSetHasTextRel(const ELFSection &pSection) {
   m_bHasTextRel = isTargetReadOnly(pSection);
 }
 
+bool GNULDBackend::isRelativeReloc(const Relocation *R) const {
+  return R->type() ==
+         llvm::object::getELFRelativeRelocationType(getInfo().machine());
+}
+
 /// sortRelocation - sort the dynamic relocations to let dynamic linker
 /// process relocations more efficiently
 void GNULDBackend::sortRelocation(ELFSection &pSection) {
@@ -4176,6 +4181,11 @@ void GNULDBackend::sortRelocation(ELFSection &pSection) {
   std::sort(pSection.getRelocations().begin(), pSection.getRelocations().end(),
             [this](Relocation *X, Relocation *Y) {
               // 1. compare if relocation is relative
+              bool XIsRelative = isRelativeReloc(X);
+              bool YIsRelative = isRelativeReloc(Y);
+              if (XIsRelative != YIsRelative)
+                return XIsRelative;
+
               if (!hasSymInfo(X)) {
                 if (hasSymInfo(Y))
                   return true;
