@@ -1,0 +1,36 @@
+#---ThinArchiveNestedMembers.test------------------- Executable ---------------#
+#BEGIN_COMMENT
+# This test checks that eld links a GNU thin archive whose members refer to the
+# members of a regular archive ("ar rcsT outer.a inner.a" with GNU ar). Only
+# the needed member is pulled in, unless --whole-archive is used. A missing
+# regular archive is reported as an error.
+#END_COMMENT
+#START_TEST
+RUN: %rm -rf %t.dir
+RUN: mkdir -p %t.dir
+RUN: %clang %clangopts -o %t.dir/main.o -c %p/Inputs/main.c
+RUN: %clang %clangopts -o %t.dir/foo.o -c %p/Inputs/foo.c
+RUN: %clang %clangopts -o %t.dir/unused.o -c %p/Inputs/unused.c
+RUN: %ar --format=gnu crs %t.dir/inner.a %t.dir/foo.o %t.dir/unused.o
+RUN: %python %p/Inputs/make_nested_thin.py %t.dir/inner.a %t.dir/outer.a
+
+RUN: %link %linkopts -o %t.dir/out %t.dir/main.o %t.dir/outer.a
+RUN: %readelf -s %t.dir/out | %filecheck %s --check-prefix=LAZY
+
+RUN: %link %linkopts -o %t.dir/out.whole %t.dir/main.o --whole-archive \
+RUN:   %t.dir/outer.a --no-whole-archive
+RUN: %readelf -s %t.dir/out.whole | %filecheck %s --check-prefix=WHOLE
+
+RUN: %rm %t.dir/inner.a
+RUN: %not %link %linkopts -o %t.dir/out.missing %t.dir/main.o %t.dir/outer.a \
+RUN:   2>&1 | %filecheck %s --check-prefix=MISSING
+#END_TEST
+
+LAZY-NOT: unused_marker
+LAZY: foo
+LAZY-NOT: unused_marker
+
+WHOLE-DAG: foo
+WHOLE-DAG: unused_marker
+
+MISSING: Failed to read thin archive member {{.*}}outer.a(inner.a): {{.*}}inner.a
