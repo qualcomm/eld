@@ -23,6 +23,7 @@
 #include "eld/Fragment/Stub.h"
 #include "eld/Readers/ELFSection.h"
 #include "eld/Readers/EhFrameSection.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ManagedStatic.h"
@@ -134,17 +135,16 @@ FragmentRef::Offset FragmentRef::getOutputOffset(Module &M) const {
     EhFrameSection *S =
         llvm::dyn_cast<eld::EhFrameSection>(ThisFragment->getOwningSection());
     std::vector<EhFramePiece> &Pieces = S->getEhFrameFragment()->getPieces();
-    size_t I = 0;
-    while (I != Pieces.size() &&
-           Pieces[I].getOffset() + Pieces[I].getSize() <= ThisOffset)
-      ++I;
-    if (I == Pieces.size())
+    auto Piece = llvm::partition_point(Pieces, [this](const EhFramePiece &P) {
+      return P.getOffset() + P.getSize() <= ThisOffset;
+    });
+    if (Piece == Pieces.end())
       return ThisOffset + Pieces.back().getOutputOffset() -
              Pieces.back().getOffset();
 
-    if (!Pieces[I].hasOutputOffset())
+    if (!Piece->hasOutputOffset())
       return -1;
-    return ThisOffset + Pieces[I].getOutputOffset() - Pieces[I].getOffset();
+    return ThisOffset + Piece->getOutputOffset() - Piece->getOffset();
   }
   /// Correct the output offset for merged strings
   if (ThisFragment->isMergeStr()) {
