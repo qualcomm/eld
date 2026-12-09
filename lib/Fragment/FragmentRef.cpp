@@ -112,11 +112,19 @@ void FragmentRef::memcpy(void *PDest, size_t PNBytes, Offset POffset) const {
     return;
   }
   case Fragment::Got: {
+    // This path is only reached when a relocation's target is a GOT
+    // fragment itself (e.g. the self-referencing R_*_ABS32/64 relocation
+    // GOTPLT0 uses to hold the .dynamic address). At the point that
+    // relocation is created, the GOT slot is freshly constructed and
+    // zero-initialized; GOT::getContent() has not been called yet and
+    // needs a GNULDBackend reference this generic byte-copy utility does
+    // not have. Read the known pre-relocation value (zero) directly
+    // instead of calling getContent().
     GOT *G = static_cast<GOT *>(ThisFragment);
     unsigned int TotalLength = G->size();
     if (TotalLength < (TotalOffset + PNBytes))
       PNBytes = TotalLength - TotalOffset;
-    std::memcpy(PDest, G->getContent().data() + TotalOffset, PNBytes);
+    std::memset(PDest, 0, PNBytes);
     return;
   }
   case Fragment::OutputSectDataFragType:

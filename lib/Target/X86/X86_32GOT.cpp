@@ -14,7 +14,7 @@ X86_32GOTPLT0 *X86_32GOTPLT0::Create(ELFSection *pOutput, Module *pModule) {
   return make<X86_32GOTPLT0>(pOutput, pModule);
 }
 
-llvm::ArrayRef<uint8_t> X86_32GOTPLT0::getContent() const {
+llvm::ArrayRef<uint8_t> X86_32GOTPLT0::getContent(GNULDBackend &) const {
   std::memset(m_Value, 0, sizeof(m_Value));
   if (m_Module) {
     if (ELFSection *Dynamic = m_Module->getSection(".dynamic")) {

@@ -16,6 +16,7 @@
 
 namespace eld {
 
+class GNULDBackend;
 class LinkerConfig;
 class ResolveInfo;
 
@@ -44,7 +45,7 @@ public:
   virtual const std::string name() const;
 
   /// getContent - content of the stub
-  virtual llvm::ArrayRef<uint8_t> getContent() const = 0;
+  virtual llvm::ArrayRef<uint8_t> getContent(GNULDBackend &Backend) const = 0;
 
   virtual size_t size() const override;
 

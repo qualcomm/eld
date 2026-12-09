@@ -1,0 +1,20 @@
+#----------TLSLEAlign.test---------------- Executable ------------------#
+#BEGIN_COMMENT
+# RISC-V previously computed no alignment padding at all for local-exec
+# TLS relocations (R_RISCV_TPREL_HI20/LO12), relying solely on the
+# module-relative symbol offset. This is only correct when the PT_TLS
+# segment happens to start at an address already congruent to the
+# required alignment. The explicit script below places .tdata at an
+# address that is deliberately not a multiple of the 64-byte alignment
+# the variable requires, to catch the padding being dropped.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t1.1.o -ftls-model=local-exec
+RUN: %link %linkopts %t1.1.o -T %p/Inputs/script.t -o %t.out
+RUN: %objdump -d %t.out | %filecheck %s
+#END_TEST
+
+CHECK: <foo>:
+CHECK: lui{{.*}}a0, 0x0
+CHECK: add{{.*}}a0, a0, tp
+CHECK: lw{{.*}}a0, 0x40(a0)

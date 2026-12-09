@@ -441,6 +441,38 @@ public:
 
   static uint64_t getTLSTemplateSize() { return m_TLSBaseSize; }
 
+  /// Returns the thread pointer to the executable TLS block offset.
+  /// It is required for resolving local-exec / initial-exec relocations.
+  std::optional<uint64_t> getTPToExecutableTLSBlockOffset() const {
+    return m_TPToExecutableTLSBlockOffset;
+  }
+
+  /// Computes the thread pointer to the executable TLS block
+  /// offset.
+  /// For TLS variant I, the computation is:
+  ///
+  ///   ExecutableTLSBlockAddress = TLS.p_vaddr (modulo TLS.p_align)
+  ///   TP + TCBSize + padding = TLS.p_vaddr (modulo TLS.p_align)
+  ///   padding = TLS.p_vaddr - TCBSize - TP (modulo TLS.p_align)
+  /// The runtime guarantees that TP is aligned to TLS.p_align, thus,
+  /// the equation simplifies to:
+  ///   TCBSize + padding = TLS.p_vaddr (modulo TLS.p_align)
+  ///   padding = (TLS.p_vaddr - TCBSize) % TLS.p_align
+  ///   padding = (TLS.p_vaddr - TCBSize) & (TLS.p_align - 1)
+  ///
+  ///   TP + TCBSize + padding = ExecutableTLSBlockAddress
+  ///   TP + TLSBlockOffset = ExecutableTLSBlockAddress
+  ///   TLSBlockOffset = TCBSize + padding.
+  virtual void computeTPToExecutableTLSBlockOffset();
+
+  /// No default: every target must state its variant explicitly.
+  virtual uint8_t getTLSVariant() const = 0;
+
+  // Returns the gap between the thread pointer and the first TLS block for
+  // variant 1 targets (e.g. the ABI-mandated TCB header on ARM/AArch64).
+  // Defaults to 0 (thread pointer coincides with the block start).
+  virtual uint64_t getTCBSize() const { return 0; }
+
   virtual int32_t getPacketOffset(const Relocation &pReloc) const { return 0; }
 
   std::string getOutputRelocSectName(std::string baseName, uint32_t type) {
@@ -1007,6 +1039,8 @@ private:
   bool canSkipSymbolFromExport(ResolveInfo *R, bool isEntry = false) const;
 
   static uint64_t m_TLSBaseSize;
+
+  std::optional<uint64_t> m_TPToExecutableTLSBlockOffset;
 
   void changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *out);
 

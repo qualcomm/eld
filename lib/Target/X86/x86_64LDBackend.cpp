@@ -305,6 +305,41 @@ void x86_64LDBackend::reserveTargetDynamicEntries() {
   m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
 }
 
+// x86-64 uses TLS variant 2: the thread pointer is placed after the
+// complete TLS image, rounded up to the required alignment. This overrides
+// GNULDBackend's default (variant 1) computation.
+void x86_64LDBackend::computeTPToExecutableTLSBlockOffset() {
+  std::vector<ELFSegment *> tlsSegments =
+      elfSegmentTable().getSegments(llvm::ELF::PT_TLS);
+  if (tlsSegments.empty())
+    return;
+
+  // A linker script may produce more than one PT_TLS segment, so use the
+  // complete span rather than one segment's memsz. Empty PT_TLS segments do
+  // not contribute to the image.
+  bool hasNonEmptySegment = false;
+  uint64_t lo = std::numeric_limits<uint64_t>::max();
+  uint64_t hi = 0;
+  uint64_t alignment = 1;
+  for (ELFSegment *Segment : tlsSegments) {
+    if (Segment->memsz() == 0)
+      continue;
+
+    const uint64_t segmentEnd = Segment->vaddr() + Segment->memsz();
+    lo = std::min(lo, Segment->vaddr());
+    hi = std::max(hi, segmentEnd);
+    alignment = std::max(alignment, Segment->align());
+    hasNonEmptySegment = true;
+  }
+
+  if (!hasNonEmptySegment)
+    return;
+
+  const uint64_t alignedEnd = llvm::alignTo(hi, alignment);
+  const uint64_t threadPointerOffset = alignedEnd - lo;
+  GNULDBackend::setTLSTemplateSize(threadPointerOffset);
+}
+
 void x86_64LDBackend::applyTargetDynamicEntries() {
   uint32_t relaCount = 0;
   for (auto &R : getRelaDyn()->getRelocations()) {

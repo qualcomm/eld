@@ -2533,7 +2533,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
   if (EmitRelocs)
     initializeEmitRelocCounts(RelocCount);
 
-  getTargetBackend().getRelocator()->computeTLSOffsets();
+  getTargetBackend().computeTPToExecutableTLSBlockOffset();
 
   auto EmitOneReloc = [&](Relocation *Relocation) -> bool {
     if (!EmitRelocs)

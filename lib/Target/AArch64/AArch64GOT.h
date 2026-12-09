@@ -46,7 +46,7 @@ public:
 
   virtual AArch64GOT *getNext() { return nullptr; }
 
-  llvm::ArrayRef<uint8_t> getContent() const override;
+  llvm::ArrayRef<uint8_t> getContent(GNULDBackend &Backend) const override;
 
   static AArch64GOT *Create(ELFSection *O, ResolveInfo *R) {
     return (make<AArch64GOT>(GOT::Regular, O, R));
@@ -64,7 +64,7 @@ public:
   }
 
   // Consists of three GOT slots.
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t> getContent(GNULDBackend &) const override {
     return llvm::ArrayRef(Value);
   }
 
@@ -83,7 +83,7 @@ public:
   AArch64GOTPLTN(ELFSection *O, ResolveInfo *R)
       : AArch64GOT(GOT::GOTPLTN, O, R, 8, 8) {}
 
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t> getContent(GNULDBackend &) const override {
     uint64_t Val = 0;
     // Fill the value for IFUNC symbols.
     if (getValueType() == GOT::SymbolValue)

@@ -188,10 +188,6 @@ public:
 
   std::optional<uint64_t> getMaxTLSSegmentAlign() const;
 
-  /// Compute and store any offsets that are required for computing
-  /// TLS relocations.
-  virtual void computeTLSOffsets() {}
-
 private:
   enum ErrType { Undef, Invisible };
   LinkerConfig &m_Config;

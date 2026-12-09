@@ -43,9 +43,18 @@ public:
 
   enum VENEER_TYPE { VENEER_ABS, VENEER_PIC, VENEER_MOV, VENEER_THUMB1 };
 
+  // ARM uses TLS variant 1: the thread pointer sits 2 words (two 4-byte
+  // ARM GOT/TCB slots) before the first TLS variable.
+  static constexpr uint8_t TLSVariant = 1;
+  static constexpr uint64_t TCBSize = 0x8;
+
 public:
   ARMGNULDBackend(Module &pModule, TargetInfo *pInfo);
   ~ARMGNULDBackend();
+
+  uint8_t getTLSVariant() const override { return TLSVariant; }
+
+  uint64_t getTCBSize() const override { return TCBSize; }
 
 public:
   typedef std::vector<llvm::ELF::Elf32_Dyn *> ELF32DynList;

@@ -21,7 +21,7 @@ public:
       pOutput->addFragmentAndUpdateSize(this);
   }
 
-  llvm::ArrayRef<uint8_t> getContent() const override;
+  llvm::ArrayRef<uint8_t> getContent(GNULDBackend &) const override;
 
   static X86_32GOTPLT0 *Create(ELFSection *pOutput, Module *pModule);
 
