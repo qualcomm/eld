@@ -10,5 +10,5 @@ RUN: cd %t.repro
 RUN: %tar %gnutaropts -xf %t.repro.tar --strip-components=1
 RUN: %filecheck %s --check-prefix=RESPONSE < %t.repro/response.txt
 
-RESPONSE: --remap-inputs="unused=unused"
+RESPONSE: --remap-inputs=unused=unused
 #END_TEST
