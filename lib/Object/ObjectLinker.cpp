@@ -1967,12 +1967,14 @@ bool ObjectLinker::addScriptSymbols() {
   bool Ret = true;
   // go through the entire symbol assignments
   for (auto &AssignCmd : Script.assignments()) {
-    InputFile *ScriptInput = ThisModule->getInternalInput(eld::Module::Script);
-    // FIXME: Ideally, assignCmd should always have a context. We should perhaps
-    // add an internal error if the context is missing.
-    if (AssignCmd->hasInputFileInContext())
-      ScriptInput = AssignCmd->getInputFileInContext();
     llvm::StringRef SymName = AssignCmd->name();
+    InputFile *ScriptInput = AssignCmd->getInputFileInContext();
+    if (!ScriptInput) {
+      ThisConfig.raise(Diag::internal_error_script_symbol_missing_context)
+          << SymName;
+      Ret = false;
+      continue;
+    }
     ResolveInfo::Type Type = ResolveInfo::NoType;
     ResolveInfo::Visibility Vis = ResolveInfo::Default;
     size_t Size = 0;

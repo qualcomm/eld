@@ -1,0 +1,22 @@
+## Script-defined symbols retain the input file that supplied their definition.
+
+RUN: split-file %s %t
+RUN: %clang %clangopts -c %t/ref.c -o %t/ref.o
+RUN: %link %linkopts --trace-symbol=provided_from_script -T %t/script.t %t/ref.o -o %t/out 2>&1 | %filecheck %s
+
+CHECK: Note: Symbol `provided_from_script' from Input file `{{.*}}script.t' with info `(ELF)(NOTYPE)(DEFINE)[Absolute]{DEFAULT}' being added to Namepool
+CHECK: Note: Symbol `provided_from_script' from Input file `{{.*}}script.t' with info `(ELF)(NOTYPE)(DEFINE)[Absolute]{DEFAULT}' being resolved from Namepool
+
+#--- ref.c
+extern int provided_from_script;
+
+int reference(void) { return provided_from_script; }
+
+#--- script.t
+PROVIDE(provided_from_script = 1);
+_SDA_BASE_ = 0;
+
+SECTIONS {
+  .text : { *(.text*) }
+  .data : { *(.data*) }
+}

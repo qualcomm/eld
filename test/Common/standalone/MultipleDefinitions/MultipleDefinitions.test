@@ -21,6 +21,7 @@ RUN: %link %linkopts -Wlinker-script %t1.1.o --defsym v=200 -o %t2.out 2>&1 | %f
 RUN: %link %linkopts -Wlinker-script %t1.1.o --defsym v=100 -o %t2.out.2 -T %p/Inputs/s.t 2>&1 | %filecheck %s -check-prefix=DEFSYMSCRIPT
 RUN: %link %linkopts -Wlinker-script %t1.1.o --defsym v=100 -o %t2.out.3 %p/Inputs/s.t 2>&1 | %filecheck %s -check-prefix=DEFSYMSCRIPT
 #DEFSYMSCRIPT: Warning: Symbol v defined in Expression(Defsym)v=100 overrides symbol in {{.*}}1.o
+#DEFSYMSCRIPT: Warning: Symbol v defined in {{.*}}Inputs/s.t overrides symbol in Expression(Defsym)v=100
 
 
 #
