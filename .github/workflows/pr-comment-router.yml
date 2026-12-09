@@ -319,7 +319,7 @@ jobs:
       contents: write
 
   linux_test:
-    needs: [validate, build]
+    needs: [validate, build, busybox_test]
     if: |
       always() &&
       !cancelled() &&
@@ -327,6 +327,7 @@ jobs:
       needs.validate.outputs.pr_sha != '' &&
       (contains(needs.validate.outputs.command, 'check-linux-kernel') ||
        needs.validate.outputs.command == 'check-all-workflows') &&
+      needs.busybox_test.result == 'success' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped')
     uses: ./.github/workflows/linux-kernel.yml
     with:
@@ -335,6 +336,8 @@ jobs:
       toolset_run_id: ${{ needs.build.outputs.artifact_run_id || needs.validate.outputs.artifact_run_id }}
       toolset_artifact: ${{ needs.build.outputs.artifact_name || needs.validate.outputs.artifact_name }}
       toolset_tarball: install-pr-toolset.tar.xz
+      busybox_run_id: ${{ needs.busybox_test.outputs.artifact_run_id }}
+      busybox_artifact_prefix: ${{ needs.busybox_test.outputs.artifact_name_prefix }}
     permissions:
       contents: write
       actions: write
@@ -347,6 +350,7 @@ jobs:
       needs.validate.result == 'success' &&
       needs.validate.outputs.pr_sha != '' &&
       (contains(needs.validate.outputs.command, 'check-busybox') ||
+       contains(needs.validate.outputs.command, 'check-linux-kernel') ||
        needs.validate.outputs.command == 'check-all-workflows') &&
       (needs.build.result == 'success' || needs.build.result == 'skipped')
     uses: ./.github/workflows/busybox.yml

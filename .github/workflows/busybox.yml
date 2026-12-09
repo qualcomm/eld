@@ -8,6 +8,13 @@ on:
     workflows: [Nightly check]
     types: [completed]
   workflow_call:
+    outputs:
+      artifact_run_id:
+        description: "Workflow run containing the uploaded BusyBox artifacts"
+        value: ${{ jobs.busybox.outputs.artifact_run_id }}
+      artifact_name_prefix:
+        description: "Prefix for this PR's BusyBox artifact names"
+        value: ${{ jobs.busybox.outputs.artifact_name_prefix }}
     inputs:
       pr_number:
         description: "Pull request number used to scope this BusyBox check"
@@ -40,6 +47,9 @@ permissions: {}
 
 jobs:
   busybox:
+    outputs:
+      artifact_run_id: ${{ github.run_id }}
+      artifact_name_prefix: ${{ inputs.pr_sha != '' && format('busybox-eld-pr-{0}-', inputs.pr_number) || '' }}
     if: |
       github.repository == 'qualcomm/eld' &&
        ((github.event_name == 'workflow_run' &&
