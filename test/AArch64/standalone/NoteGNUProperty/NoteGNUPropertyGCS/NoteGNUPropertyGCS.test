@@ -1,0 +1,32 @@
+#---NoteGNUPropertyGCS.test----------------------- Executable --------------------#
+#BEGIN_COMMENT
+#GNU_PROPERTY_AARCH64_FEATURE_1_AND bits, including GCS, must be ANDed across
+#all inputs. An input without the bit, or without a .note.gnu.property
+#section, clears it from the output.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -target aarch64 -c %p/Inputs/gcs.s -o %t.gcs.o
+RUN: %clang %clangopts -target aarch64 -c %p/Inputs/gcsonly.s -o %t.gcsonly.o
+RUN: %clang %clangopts -target aarch64 -c %p/Inputs/btipac.s -o %t.btipac.o
+RUN: %clang %clangopts -target aarch64 -c %p/Inputs/nonote.s -o %t.nonote.o
+
+# Every input has GCS, so GCS is kept.
+RUN: %link %linkopts -march aarch64 %t.gcs.o %t.gcsonly.o -o %t.1.out
+RUN: %readelf -n %t.1.out | %filecheck --check-prefix=GCS %s
+GCS: Properties: aarch64 feature: GCS
+
+# One input has no GNU property note, so nothing is kept (both orders).
+RUN: %link %linkopts -march aarch64 %t.gcs.o %t.nonote.o -o %t.2.out
+RUN: %readelf -S -n %t.2.out | %filecheck --check-prefix=NONE %s
+RUN: %link %linkopts -march aarch64 %t.nonote.o %t.gcs.o -o %t.3.out
+RUN: %readelf -S -n %t.3.out | %filecheck --check-prefix=NONE %s
+NONE-NOT: .note.gnu.property
+NONE-NOT: aarch64 feature
+
+# One input lacks GCS but has BTI and PAC, so only BTI and PAC are kept.
+RUN: %link %linkopts -march aarch64 %t.gcs.o %t.btipac.o -o %t.4.out
+RUN: %readelf -n %t.4.out | %filecheck --check-prefix=BTIPAC %s
+RUN: %link %linkopts -march aarch64 %t.btipac.o %t.gcs.o -o %t.5.out
+RUN: %readelf -n %t.5.out | %filecheck --check-prefix=BTIPAC %s
+BTIPAC: Properties: aarch64 feature: BTI, PAC{{$}}
+#END_TEST
