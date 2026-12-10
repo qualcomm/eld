@@ -88,6 +88,11 @@ protected:
   // Process the linker options.
   template <class T> bool processOptions(llvm::opt::InputArgList &Args);
 
+  template <class T>
+  void processSearchDirectories(llvm::opt::InputArgList &Args);
+
+  template <class T> void processPluginOptions(llvm::opt::InputArgList &Args);
+
   // Process Target specific options.
   template <class T> bool processTargetOptions(llvm::opt::InputArgList &Args);
 
@@ -146,6 +151,14 @@ public:
   std::string getOutputFileName() const;
 
 protected:
+  template <class T>
+  std::optional<int> parseArgs(llvm::ArrayRef<const char *> Args,
+                               llvm::opt::InputArgList &ArgList,
+                               const char *Title);
+
+  int printHelp(llvm::ArrayRef<const char *> Args, const char *Title,
+                bool ShowHidden);
+
   int getInteger(llvm::opt::InputArgList &Args, unsigned Key,
                  int Default) const;
   uint32_t getUnsignedInteger(llvm::opt::Arg *arg, uint32_t Default) const;

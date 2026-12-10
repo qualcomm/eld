@@ -7,6 +7,26 @@ Here's the list of command-line options accepted by the ELD:
 ```{include} GnuLinkerOptions.md
 ```
 
+## Plugin command-line options
+
+`--help` and `--help-hidden` also list command-line options registered by
+linker plugins loaded through `--plugin-config` or the default plugin
+configuration directory. Use `-L` to locate plugin libraries and configuration
+files, just as for a normal link:
+
+```
+$ ld.eld -L/path/to/plugins --plugin-config PluginConfig.yaml --help
+```
+
+The linker initializes the plugins to discover their options, but does not
+invoke option handlers or perform a link. Input files are not required.
+Options that take values are displayed as `--option=<value>`; flags are
+displayed as `--flag`. Each option identifies the plugin that registered it.
+Use `--no-default-plugins` to exclude implicitly loaded plugins.
+Help requests bypass link-specific option validation, including missing values
+on unrelated linker options. Errors loading plugin configurations or libraries
+are still reported.
+
 ## Input remapping options
 
 `--remap-inputs` and `--remap-inputs-file` let you redirect input file
