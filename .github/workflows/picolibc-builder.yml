@@ -155,7 +155,7 @@ jobs:
             -DCMAKE_SYSTEM_NAME="Generic" \
             -DCMAKE_DISABLE_FIND_PACKAGE_LLVM=ON \
             -B build-${{ matrix.arch.triple }}-builtins/ \
-            -S ${{ github.workspace }}/llvm-project/compiler-rt/
+            -S ${{ github.workspace }}/llvm-project/compiler-rt/lib/builtins
           cmake --build ${{ github.workspace }}/build-${{ matrix.arch.triple }}-builtins/ -- install-builtins
 
       # Hexagon picolibc resolves -lclang_rt.builtins through the driver's
