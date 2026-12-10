@@ -61,9 +61,6 @@ public:
 
   uint64_t getValueForDiscardedRelocations(const Relocation *R) const override;
 
-  void reserveTargetDynamicEntries() override;
-  void applyTargetDynamicEntries() override;
-
   void doCreateProgramHdrs() override { return; }
 
   Stub *getBranchIslandStub(Relocation *pReloc,
