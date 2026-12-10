@@ -2417,8 +2417,8 @@ int GnuLdDriver::printHelp(llvm::ArrayRef<const char *> Args, const char *Title,
           outs() << "  " << Plugin->getPluginName() << "\n";
         }
       }
-      Success = PM.callDestroyHook();
     }
+    Success &= PM.callDestroyHook();
   }
   HelpLinker.printLayout();
   HelpLinker.unloadPlugins();
