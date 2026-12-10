@@ -146,3 +146,13 @@
   comment: >-
     The test's noinit section is 0x4020 bytes, but the board has 0x4000 bytes
     of RAM. GCC also overflows by the same amount as ELD.
+
+- scenarios:
+  - bluetooth\.init\.test_20
+  platforms:
+  - qemu_cortex_m3/ti_lm3s6965
+  comment: >-
+    FLASH overflow with both ELD and GNU ld using the same cpullvm 23.1.0
+    objects (GNU ld overflows by 7372 bytes on Zephyr fd3e8135dc0a).
+    Twister skips GNU ld's overflow diagnostic but reports ELD's different
+    wording as a build error.
