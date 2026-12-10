@@ -3,7 +3,7 @@
 #Check A2A Veneers
 #END_COMMENT
 #START_TEST
-RUN: %clang %clangopts -c -target arm %p/Inputs/1.c -o %t1.arm.1.o
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t1.arm.1.o
 RUN: %link %linkopts %t1.arm.1.o  -o %t2.a2a.1.out --defsym bar=0x80000000
 RUN: %objdump -d %t2.a2a.1.out 2>&1 | %filecheck %s -check-prefix=STATIC
 RUN: %link %linkopts %t1.arm.1.o  -o %t2.a2a.2.out --defsym bar=0x80000000 -shared

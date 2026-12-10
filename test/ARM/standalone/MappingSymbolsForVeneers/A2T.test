@@ -3,7 +3,7 @@
 #Check ARM to Thumb Veneers
 #END_COMMENT
 #START_TEST
-RUN: %clang %clangopts -c -target arm %p/Inputs/1.c -o %t1.a2t.1.o
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t1.a2t.1.o
 RUN: %link %linkopts %t1.a2t.1.o  -o %t2.a2t.1.out --defsym bar=0x80000001
 RUN: %objdump -d %t2.a2t.1.out | %filecheck %s -check-prefix=STATIC
 RUN: %link %linkopts %t1.a2t.1.o  -o %t2.a2t.2.out --defsym bar=0x80000001 -shared

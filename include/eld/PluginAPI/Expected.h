@@ -70,6 +70,13 @@ namespace eld {
 // clang-format on
 template <class T, class U = std::unique_ptr<plugin::DiagnosticEntry>>
 class Expected {
+  static_assert(!std::is_reference_v<T>,
+                "eld::Expected value type must not be a reference type");
+  static_assert(!std::is_reference_v<U>,
+                "eld::Expected error type must not be a reference type");
+  static_assert(!std::is_void_v<U>,
+                "eld::Expected error type must not be void");
+
 public:
   Expected() = default;
   Expected(const Expected &) = default;
@@ -136,6 +143,11 @@ private:
 };
 
 template <class U> class Expected<void, U> {
+  static_assert(!std::is_reference_v<U>,
+                "eld::Expected error type must not be a reference type");
+  static_assert(!std::is_void_v<U>,
+                "eld::Expected error type must not be void");
+
 public:
   Expected() = default;
   Expected(const Expected &) = default;

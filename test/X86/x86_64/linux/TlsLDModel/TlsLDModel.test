@@ -1,4 +1,5 @@
 #UNSUPPORTED: windows, darwin
+#REQUIRES: host-x86_64
 #------TlsLDModel.test-------Shared Object------#
 #BEGIN_COMMENT
 # Verifies TLS Local Dynamic (LD) model for static thread-local variables.
