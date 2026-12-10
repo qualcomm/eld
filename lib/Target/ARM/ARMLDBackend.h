@@ -79,9 +79,6 @@ public:
   /// doPostLayout -Backend can do any needed modification after layout
   void doPostLayout() override;
 
-  void reserveTargetDynamicEntries() override;
-  void applyTargetDynamicEntries() override;
-
   eld::Expected<uint64_t> emitSection(ELFSection *pSection,
                                       MemoryRegion &pRegion) const override;
 

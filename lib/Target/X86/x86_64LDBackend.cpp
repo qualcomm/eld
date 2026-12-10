@@ -301,19 +301,6 @@ void x86_64LDBackend::doPreLayout() {
   }
 }
 
-void x86_64LDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
-}
-
-void x86_64LDBackend::applyTargetDynamicEntries() {
-  uint32_t relaCount = 0;
-  for (auto &R : getRelaDyn()->getRelocations()) {
-    if (R->type() == llvm::ELF::R_X86_64_RELATIVE)
-      relaCount++;
-  }
-  m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
-}
-
 // Create GOT entry.
 x86_64GOT *x86_64LDBackend::createGOT(GOT::GOTType T, ResolveInfo *R) {
 

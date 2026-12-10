@@ -604,10 +604,10 @@ public:
   virtual ELFDynamic *dynamic() { return m_pDynamic; }
 
   /// reserveTargetDynamicEntries - reserve target-specific .dynamic entries.
-  virtual void reserveTargetDynamicEntries() {}
+  virtual void reserveTargetDynamicEntries();
 
   /// applyTargetDynamicEntries - apply target-specific .dynamic entries.
-  virtual void applyTargetDynamicEntries() {}
+  virtual void applyTargetDynamicEntries();
 
   /// relax - the relaxation pass
   virtual bool relax();
@@ -995,6 +995,9 @@ protected:
   std::string getCommonSymbolName(const CommonELFSection *commonSection) const;
 
 private:
+  // The DT_REL[A]COUNT tag to emit, if any.
+  std::optional<uint64_t> getRelativeCountDynTag() const;
+
   uint32_t getOneEhdrSize() const;
 
   uint32_t getOnePhdrSize() const;
