@@ -536,6 +536,13 @@ ArchiveParser::getNestedThinMemberData(const ArchiveFile &archiveFile,
   if (err)
     return std::make_unique<plugin::DiagnosticEntry>(
         config.getDiagEngine()->convertToDiagEntry(std::move(err)));
+  // The reader checks only that the header fits, so check that the member
+  // data also lies inside the regular archive before anything reads it.
+  llvm::Expected<uint64_t> expSize = child.getSize();
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expSize);
+  uint64_t dataOffset = child.getDataOffset();
+  if (dataOffset > contents.size() || *expSize > contents.size() - dataOffset)
+    return readError(nestedArchiveName);
   llvm::Expected<llvm::StringRef> expName = child.getName();
   LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expName);
   llvm::Expected<llvm::MemoryBufferRef> expBuf = child.getMemoryBufferRef();

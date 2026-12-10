@@ -3,7 +3,8 @@
 # This test checks that eld links a GNU thin archive whose members refer to the
 # members of a regular archive ("ar rcsT outer.a inner.a" with GNU ar). Only
 # the needed member is pulled in, unless --whole-archive is used. A missing
-# regular archive is reported as an error.
+# regular archive, or one whose member data is cut short, is reported as an
+# error.
 #END_COMMENT
 #START_TEST
 RUN: %rm -rf %t.dir
@@ -20,6 +21,11 @@ RUN: %readelf -s %t.dir/out | %filecheck %s --check-prefix=LAZY
 RUN: %link %linkopts -o %t.dir/out.whole %t.dir/main.o --whole-archive \
 RUN:   %t.dir/outer.a --no-whole-archive
 RUN: %readelf -s %t.dir/out.whole | %filecheck %s --check-prefix=WHOLE
+
+RUN: %python %p/Inputs/truncate.py %t.dir/inner.a 8
+RUN: %not %link %linkopts -o %t.dir/out.trunc %t.dir/main.o --whole-archive \
+RUN:   %t.dir/outer.a --no-whole-archive 2>&1 \
+RUN:   | %filecheck %s --check-prefix=MISSING
 
 RUN: %rm %t.dir/inner.a
 RUN: %not %link %linkopts -o %t.dir/out.missing %t.dir/main.o %t.dir/outer.a \
