@@ -126,6 +126,10 @@ jobs:
       matrix: ${{ fromJSON(needs.prepare-matrix.outputs.matrix) }}
 
     steps:
+      - name: Disable Microsoft Defender real-time scanning
+        shell: pwsh
+        run: Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+
       - name: Map Git usr/bin to a space-free drive and prepend to PATH
         shell: pwsh
         run: |
