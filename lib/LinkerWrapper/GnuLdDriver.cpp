@@ -2376,6 +2376,8 @@ std::optional<int> GnuLdDriver::parseArgs(llvm::ArrayRef<const char *> Args,
   bool ShowHelp = ArgList.hasArg(T::help);
   bool ShowHidden = ArgList.hasArg(T::help_hidden);
   if (ShowHelp || ShowHidden) {
+    if (const auto *Arg = ArgList.getLastArg(T::chroot))
+      Config.setChroot(Arg->getValue());
     processSearchDirectories<T>(ArgList);
     processPluginOptions<T>(ArgList);
     return printHelp(Args, Title, !ShowHelp && ShowHidden);
