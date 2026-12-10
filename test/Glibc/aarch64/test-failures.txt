@@ -1,0 +1,15 @@
+# No real baseline yet: this target has not had a nightly run against the
+# pinned GLIBC_COMMIT (unlike arm/test-failures.txt, no local run was
+# available to seed this file from). The placeholder below is intentionally
+# wrong so validation fails loudly and visibly on the next CI run instead of
+# silently reporting nonsense.
+#
+# To populate this file once a real run is available:
+#   1. Download the glibc-tests-aarch64 artifact from the workflow run.
+#   2. grep '^FAIL: ' tests.sum | sort -u
+#   3. Replace the CHECK-DAG lines below with one per failure, and set
+#      COUNT-COUNT-<n> to the exact number of failures, following
+#      test/Glibc/arm/test-failures.txt's format.
+CHECK-DAG: FAIL: PLACEHOLDER-no-baseline-yet-see-comment-above
+COUNT-COUNT-1: {{^FAIL: }}
+COUNT-NOT: {{^FAIL: }}
