@@ -41,6 +41,8 @@ jobs:
       contents: write
     env:
       ELD_REF: ${{ inputs.pr_sha || github.ref_name }}
+      SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_CLIENT_SIDE: "1"
       # MSVC 14.52 crashes compiling LLVM on Arm64. The runner has MSVC 14.44;
       # select it and install its matching ATL component for LLVM DIA support.
       MSVC_TOOLSET: ${{ matrix.arch == 'ARM64' && '14.44' || '' }}
@@ -95,25 +97,11 @@ jobs:
           path: nightly/llvm-project/llvm/tools/eld
           fetch-depth: 1
 
-      - name: Install ccache
-        id: install_ccache
-        shell: pwsh
-        run: |
-          choco install ccache --yes --no-progress
-          $ccachePath = Join-Path $env:ProgramData 'chocolatey\bin'
-          $ccacheDir = Join-Path $env:GITHUB_WORKSPACE 'ccache'
-          "$ccachePath" >> $env:GITHUB_PATH
-          "CCACHE_DIR=$ccacheDir" >> $env:GITHUB_ENV
-          'CCACHE_COMPILERCHECK=content' >> $env:GITHUB_ENV
-          & (Join-Path $ccachePath 'ccache.exe') --version
-
-      - name: Restore ccache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+      - name: Set up sccache
+        id: setup_sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
         with:
-          path: ${{ github.workspace }}/ccache
-          key: windows-ccache-${{ matrix.arch }}-${{ github.run_id }}
-          restore-keys: |
-            windows-ccache-${{ matrix.arch }}-
+          version: v0.19.0
 
       - name: Ensure ATL for the pinned Arm64 MSVC toolset
         if: matrix.arch == 'ARM64'
@@ -149,7 +137,7 @@ jobs:
           }
           Write-Output "Installed ATL for MSVC $env:MSVC_TOOLSET Arm64."
 
-      # Ninja needs the MSVC compiler and SDK paths in its environment. Each
+      # Ninja needs the MSVC compiler and SDK paths for sccache. Each
       # Actions step gets a fresh shell, so pass VsDevCmd's environment forward.
       - name: Load MSVC compiler and SDK paths
         shell: pwsh
@@ -193,6 +181,10 @@ jobs:
             "$name=$($line.Substring($separator + 1))" >> $env:GITHUB_ENV
           }
 
+      - name: Reset sccache statistics
+        shell: bash
+        run: sccache --zero-stats
+
       - name: Record pre-build entry
         if: github.event_name == 'schedule'
         uses: ./nightly/llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
@@ -212,16 +204,15 @@ jobs:
         shell: bash
         run: |
           mkdir -p obj
-          mkdir -p "$CCACHE_DIR"
           cd obj
-          ccache --zero-stats
           cmake -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON \
             -DLLVM_ENABLE_PROJECTS="llvm;clang;clang-tools-extra" \
             -DCLANG_ENABLE_CIR=OFF \
             -DLLVM_ENABLE_ASSERTIONS=ON \
-            -DLLVM_CCACHE_BUILD:BOOL=ON \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DLLVM_TARGETS_TO_BUILD="ARM;AArch64;RISCV;Hexagon;X86" \
             -DELD_TARGETS_TO_BUILD='ARM;AArch64;RISCV;Hexagon;X86;Template' \
             ../llvm-project/llvm
@@ -231,11 +222,6 @@ jobs:
         working-directory: nightly/obj
         shell: bash
         run: cmake --build . --config Release
-
-      - name: Show ccache statistics
-        if: always() && steps.install_ccache.outcome == 'success'
-        shell: bash
-        run: ccache --show-stats --dir="$CCACHE_DIR"
 
       - name: Install PyYAML
         shell: bash
@@ -253,18 +239,19 @@ jobs:
         shell: bash
         run: cmake --build . --config Release --target check-eld-summary
 
-      - name: Save ccache
-        if: always() && steps.build.outcome == 'success'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
-        with:
-          path: ${{ github.workspace }}/ccache
-          key: windows-ccache-${{ matrix.arch }}-${{ github.run_id }}
-
-      - name: Delete old ccache entries
-        if: always() && steps.build.outcome == 'success'
-        uses: ./nightly/llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
-        with:
-          cache-key-prefixes: windows-ccache-${{ matrix.arch }}-
+      - name: Show sccache statistics
+        if: always() && steps.setup_sccache.outcome == 'success'
+        shell: bash
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
+        run: |
+          stats=$(sccache --show-adv-stats)
+          printf '%s\n' "$stats"
+          {
+            printf '### sccache: %s\n\n```text\n' "$MATRIX_NAME"
+            printf '%s\n' "$stats"
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Update build entry
         if: github.event_name == 'schedule'
