@@ -1,0 +1,22 @@
+#---LTO.test----------------------------------- Executable,LTO ----------------#
+#BEGIN_COMMENT
+# Check symbol-based ordering of function and data sections produced by LTO.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/symbols.c -ffunction-sections -fdata-sections -flto -o %t.o
+RUN: %clang %clangopts -c %p/Inputs/extra.c -ffunction-sections -flto -o %t.extra.o
+RUN: printf 'ccc\nlocal\naaa\nbbb\ndata_second\ndata_first\n' > %t.order.txt
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%t.order.txt --flto-options=codegen=-function-sections --flto-options=codegen=-data-sections --fatal-warnings -MapStyle txt -Map %t.map
+RUN: %filecheck %s < %t.map
+#END_TEST
+
+CHECK: Output Section and Layout
+CHECK: .text.ccc
+CHECK: .text.local
+CHECK: .text.aaa
+CHECK: .text.custom
+CHECK: .text.unlisted_first
+CHECK: .text.unlisted_second
+CHECK: .text.extra
+CHECK: .data.data_second
+CHECK: .data.data_first
