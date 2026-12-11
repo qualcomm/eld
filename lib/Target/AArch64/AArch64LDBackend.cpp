@@ -657,9 +657,8 @@ AArch64GOT *AArch64LDBackend::createGOT(GOT::GOTType T, ResolveInfo *R,
                                         bool SkipPLTRef) {
 
   traceGOTCreation(T, R);
-  // If we are creating a GOT, always create a .got.plt.
-  if (!getGOTPLT()->hasFragments()) {
-    // TODO: This should be GOT0, not GOTPLT0.
+  if ((T == GOT::GOTPLT0 || T == GOT::GOTPLTN || T == GOT::TLS_DESC) &&
+      !getGOTPLT()->hasFragments()) {
     LDSymbol *Dynamic = m_Module.getNamePool().findSymbol("_DYNAMIC");
     AArch64GOTPLT0::Create(getGOTPLT(),
                            Dynamic ? Dynamic->resolveInfo() : nullptr);

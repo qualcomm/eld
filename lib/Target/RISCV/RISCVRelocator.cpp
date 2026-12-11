@@ -558,6 +558,8 @@ void RISCVRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     }
     return;
   case RelocationScanKind::GOT: {
+    if (m_Target.relaxGOTLoadBeforeScan(pReloc))
+      return;
     // Symbol needs GOT entry, reserve entry in .got
     // return if we already create GOT for this symbol
     if (rsym->reserved() & ReserveGOT)
@@ -683,6 +685,8 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
   }
 
   case RelocationScanKind::GOT: {
+    if (m_Target.relaxGOTLoadBeforeScan(pReloc))
+      return;
     // Symbol needs GOT entry, reserve entry in .got
     // return if we already create GOT for this symbol
     if (rsym->reserved() & ReserveGOT)
