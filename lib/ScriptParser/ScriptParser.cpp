@@ -138,7 +138,7 @@ void ScriptParser::readEntry() {
     EntryCmd->dump(llvm::outs());
 }
 
-eld::Expression *ScriptParser::readExpr() {
+eld::Expression *ScriptParser::readExpr(bool DeferSegmentStarts) {
   if (atEOF()) {
     Module &Module = ThisScriptFile.module();
     // We do not return nullptr here because the returned expression is
@@ -153,21 +153,23 @@ eld::Expression *ScriptParser::readExpr() {
   // they apply different tokenization rules.
   enum LexState Orig = LexState;
   LexState = LexState::Expr;
-  eld::Expression *E = readExpr1(readPrimary(), /*minPrec=*/0);
+  eld::Expression *E =
+      readExpr1(readPrimary(DeferSegmentStarts), 0, DeferSegmentStarts);
   LexState = Orig;
   return E;
 }
 
-eld::Expression *ScriptParser::readExpr1(eld::Expression *Lhs, int MinPrec) {
+eld::Expression *ScriptParser::readExpr1(eld::Expression *Lhs, int MinPrec,
+                                         bool DeferSegmentStarts) {
   while (!atEOF() && diagnose()) {
     // Read an operator and an expression.
     StringRef Op1 = peek();
     if (precedence(Op1) < MinPrec)
       break;
     if (consume("?"))
-      return readTernary(Lhs);
+      return readTernary(Lhs, DeferSegmentStarts);
     skip();
-    eld::Expression *Rhs = readPrimary();
+    eld::Expression *Rhs = readPrimary(DeferSegmentStarts);
 
     // Evaluate the remaining part of the expression first if the
     // next operator has greater precedence than the previous one.
@@ -177,7 +179,7 @@ eld::Expression *ScriptParser::readExpr1(eld::Expression *Lhs, int MinPrec) {
       StringRef Op2 = peek();
       if (precedence(Op2) <= precedence(Op1))
         break;
-      Rhs = readExpr1(Rhs, precedence(Op2));
+      Rhs = readExpr1(Rhs, precedence(Op2), DeferSegmentStarts);
     }
 
     Lhs = &combine(Op1, *Lhs, *Rhs);
@@ -249,25 +251,25 @@ eld::Expression &ScriptParser::combine(llvm::StringRef Op, eld::Expression &L,
   llvm_unreachable("invalid operator");
 }
 
-eld::Expression *ScriptParser::readPrimary() {
+eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
   if (peek() == "(")
-    return readParenExpr(/*setParen=*/true);
+    return readParenExpr(true, DeferSegmentStarts);
 
   Module &Module = ThisScriptFile.module();
   if (consume("~")) {
-    Expression *E = readPrimary();
+    Expression *E = readPrimary(DeferSegmentStarts);
     return make<UnaryOp>("~", Expression::COM, Module, *E);
   }
   if (consume("!")) {
-    Expression *E = readPrimary();
+    Expression *E = readPrimary(DeferSegmentStarts);
     return make<UnaryOp>("!", Expression::UNARYNOT, Module, *E);
   }
   if (consume("-")) {
-    Expression *E = readPrimary();
+    Expression *E = readPrimary(DeferSegmentStarts);
     return make<UnaryOp>("-", Expression::UNARYMINUS, Module, *E);
   }
   if (consume("+")) {
-    Expression *E = readPrimary();
+    Expression *E = readPrimary(DeferSegmentStarts);
     return make<UnaryOp>("+", Expression::UNARYPLUS, Module, *E);
   }
 
@@ -277,7 +279,7 @@ eld::Expression *ScriptParser::readPrimary() {
   // Built-in functions are parsed here.
   // https://sourceware.org/binutils/docs/ld/Builtin-Functions.html.
   if (Tok == "ABSOLUTE") {
-    Expression *E = readParenExpr(/*setParen=*/true);
+    Expression *E = readParenExpr(true, DeferSegmentStarts);
     return make<Absolute>(Module, *E);
   }
   if (Tok == "ADDR") {
@@ -292,14 +294,14 @@ eld::Expression *ScriptParser::readPrimary() {
   }
   if (Tok == "ALIGN") {
     expect("(");
-    Expression *E = readExpr();
+    Expression *E = readExpr(DeferSegmentStarts);
     if (consume(")")) {
       // FIXME: Location given here may be overwritten for outermost ALIGN
       // expressions.
       return make<AlignExpr>(Module, Location, *E, *make<Symbol>(Module, "."));
     }
     expect(",");
-    Expression *E2 = readExpr();
+    Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
     // FIXME: Location given here may be overwritten for outermost ALIGN
     // expressions.
@@ -311,28 +313,28 @@ eld::Expression *ScriptParser::readPrimary() {
     return make<AlignOf>(Module, Name.str());
   }
   if (Tok == "ASSERT")
-    return readAssert();
+    return readAssert(DeferSegmentStarts);
   if (Tok == "CONSTANT")
     return readConstant();
   if (Tok == "DATA_SEGMENT_ALIGN") {
     expect("(");
-    Expression *E1 = readExpr();
+    Expression *E1 = readExpr(DeferSegmentStarts);
     expect(",");
-    Expression *E2 = readExpr();
+    Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
     return make<DataSegmentAlign>(Module, *E1, *E2);
   }
   if (Tok == "DATA_SEGMENT_END") {
     expect("(");
-    Expression *E = readExpr();
+    Expression *E = readExpr(DeferSegmentStarts);
     expect(")");
     return make<DataSegmentEnd>(Module, *E);
   }
   if (Tok == "DATA_SEGMENT_RELRO_END") {
     expect("(");
-    Expression *E1 = readExpr();
+    Expression *E1 = readExpr(DeferSegmentStarts);
     expect(",");
-    Expression *E2 = readExpr();
+    Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
     return make<DataSegmentRelRoEnd>(Module, *E1, *E2);
   }
@@ -355,15 +357,15 @@ eld::Expression *ScriptParser::readPrimary() {
   }
   if (Tok == "LOG2CEIL") {
     expect("(");
-    Expression *E = readExpr();
+    Expression *E = readExpr(DeferSegmentStarts);
     expect(")");
     return make<Log2Ceil>(Module, *E);
   }
   if (Tok == "MAX" || Tok == "MIN") {
     expect("(");
-    Expression *E1 = readExpr();
+    Expression *E1 = readExpr(DeferSegmentStarts);
     expect(",");
-    Expression *E2 = readExpr();
+    Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
     if (Tok == "MIN")
       return make<BinaryOp>("MIN", Expression::MIN, Module, *E1, *E2);
@@ -377,8 +379,10 @@ eld::Expression *ScriptParser::readPrimary() {
     expect("(");
     StringRef Name = unquote(next());
     expect(",");
-    Expression *E = readExpr();
+    Expression *E = readExpr(DeferSegmentStarts);
     expect(")");
+    if (!DeferSegmentStarts)
+      Module.getConfig().options().markSegmentStartUsed(Name);
     return make<SegmentStart>(Module, Name.str(), *E);
   }
   if (Tok == "SIZEOF") {
@@ -405,9 +409,10 @@ eld::Expression *ScriptParser::readPrimary() {
   return make<Symbol>(Module, Tok.str());
 }
 
-Expression *ScriptParser::readParenExpr(bool SetParen) {
+Expression *ScriptParser::readParenExpr(bool SetParen,
+                                        bool DeferSegmentStarts) {
   expect("(");
-  Expression *E = readExpr();
+  Expression *E = readExpr(DeferSegmentStarts);
   expect(")");
   if (SetParen)
     E->setParen();
@@ -481,7 +486,9 @@ bool ScriptParser::readSymbolAssignment(StringRef Tok,
   assert(Op == "=" || Op == "*=" || Op == "/=" || Op == "+=" || Op == "-=" ||
          Op == "&=" || Op == "|=" || Op == "^=" || Op == "<<=" || Op == ">>=");
   // Note: GNU ld does not support %=.
-  Expression *E = readExpr();
+  bool DeferSegmentStarts = AssignType == Assignment::Type::PROVIDE ||
+                            AssignType == Assignment::Type::PROVIDE_HIDDEN;
+  Expression *E = readExpr(DeferSegmentStarts);
   Module &Module = ThisScriptFile.module();
   if (Op != "=") {
     Symbol *S = make<Symbol>(Module, Name.str());
@@ -525,10 +532,11 @@ bool ScriptParser::readSymbolAssignment(StringRef Tok,
   return true;
 }
 
-Expression *ScriptParser::readTernary(Expression *Cond) {
-  Expression *L = readExpr();
+Expression *ScriptParser::readTernary(Expression *Cond,
+                                      bool DeferSegmentStarts) {
+  Expression *L = readExpr(DeferSegmentStarts);
   expect(":");
-  Expression *R = readExpr();
+  Expression *R = readExpr(DeferSegmentStarts);
   return make<Ternary>(ThisScriptFile.module(), *Cond, *L, *R);
 }
 
@@ -678,9 +686,9 @@ void ScriptParser::readOverlayMemberOutputSectionDescription(
   ThisScriptFile.leaveOutputSectDesc(Epilogue);
 }
 
-Expression *ScriptParser::readAssert() {
+Expression *ScriptParser::readAssert(bool DeferSegmentStarts) {
   expect("(");
-  Expression *E = readExpr();
+  Expression *E = readExpr(DeferSegmentStarts);
   expect(",");
   StringRef Msg = unquote(next());
   expect(")");

@@ -347,6 +347,10 @@ defm Tdata : mDashCompEq<"Tdata", "Specify an address for the .data section">,
 defm Tbss : mDashCompEq<"Tbss", "Specify an address for the .bss section">,
             MetaVarName<"<address>">,
             Group<grp_scriptopts>;
+defm Ttext_segment : mDashCompEqWithOpt<"Ttext-segment", "Ttext_segment",
+                                      "Specify the base address of the text segment">,
+                    MetaVarName<"<address>">,
+                    Group<grp_scriptopts>;
 defm dynamic_list : mDashDeprEqWithOpt<"dynamic-list", "dynamic_list",
                                        "Specify a list of symbols if present "
                                        "will be exported">,
@@ -1220,11 +1224,6 @@ defm rpath_link : mDashCompEqWithOpt<"rpath-link", "rpath_link",
                                      "Specifies the path to search">,
                   MetaVarName<"<path>">,
                   Group<grp_compatorignoredopts>;
-defm Ttext_segment : mDashCompEqWithOpt<"Ttext-segment", "Ttext_segment",
-                                          "Specify an address for the "
-                                          ".text-segment segment">,
-                     MetaVarName<"<address>">,
-                     Group<grp_compatorignoredopts>;
 defm map_section : mDashEq<"map-section", "map_section",
                            "Specify a input section that maps to a output "
                            "section">,

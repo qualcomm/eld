@@ -548,7 +548,10 @@ Expressions in linker scripts are identical to C expressions
    * - ``MIN(expression1, expression2)``
      - Return the minimum of two expressions.
    * - ``SEGMENT_START(string, expression)``
-     - If the string matches a known segment, return its start address; otherwise return the expression.
+     - Return the address supplied by the command-line option for the named
+       segment. If no matching option was supplied, return the value of
+       ``expression``. See the SEGMENT_START section below for supported names
+       and examples.
    * - ``SIZEOF(string)``
      - Return the size of the symbol, section, or segment. ``NEXT_SECTION`` returns the size of the next allocated output section (only with ``ALIGNOF``/``SIZEOF``).
    * - ``SIZEOF_HEADERS``
@@ -558,6 +561,68 @@ Expressions in linker scripts are identical to C expressions
    * - ``CONSTANT(COMMONPAGESIZE)``
      - Return the ABI-defined common page size.
 ```
+
+### SEGMENT_START
+
+Syntax: `SEGMENT_START(segment_name, default_address)`
+
+This function lets a linker script use an address from the command line, with
+a default address to use when the option is absent. The segment name selects
+which option to read:
+
+| Segment name | Command-line option |
+| --- | --- |
+| `"text-segment"` | `-Ttext-segment=address` or `--image-base=address` |
+| `"text"` | `-Ttext=address` |
+| `"data"` | `-Tdata=address` |
+| `"bss"` | `-Tbss=address` |
+
+For example, `SEGMENT_START("text-segment", 0x10000)` returns `0x20000` when
+the command line includes `-Ttext-segment=0x20000`. Without that option or
+`--image-base`, it returns `0x10000`. Names not listed in the table always
+return the default address.
+
+#### Segment bases and section addresses
+
+`SEGMENT_START` returns an address; it does not place a section at that address.
+The script can use the returned value to set the location counter, for example:
+
+```text
+. = SEGMENT_START("text", 0x10000) + 0x1000;
+```
+
+With `-Ttext=0x20000`, this assignment sets the location counter to `0x21000`.
+In this case, `-Ttext` supplies the base for the expression; it does not also
+force `.text` to start at `0x20000`.
+
+The same rule applies to `-Tdata` and `.data`, and to `-Tbss` and `.bss`:
+
+- If the script contains `SEGMENT_START` for the corresponding name (`"text"`,
+  `"data"`, or `"bss"`), the option supplies the segment base and leaves section
+  placement to the script. This applies even if the expression appears only in
+  an `ASSERT` evaluated after section layout.
+- If the script does not contain such an expression, the option sets the
+  corresponding section's start address.
+- An expression inside `PROVIDE` or `PROVIDE_HIDDEN` counts only when the linker
+  actually defines the provided symbol. If the symbol is unreferenced and is
+  not defined, the expression does not change how the option places sections.
+
+To set a section address independently of `SEGMENT_START`, use
+`--section-start=section=address`. For example,
+`--section-start=.text=0x30000` places `.text` at `0x30000`, even when the script
+uses `SEGMENT_START("text", ...)`. This option does not change the value returned
+by `SEGMENT_START`.
+
+#### Scripts with PHDRS
+
+`SEGMENT_START` does not look up program headers declared in `PHDRS`.
+
+For example, declaring `my_load PT_LOAD` in `PHDRS` does not make `"my_load"`
+a recognized segment name for this function. `SEGMENT_START("my_load", 0x1234)`
+returns `0x1234`, regardless of the address assigned to that program header.
+
+The command-line options in the table still work when the script contains
+`PHDRS`.
 
 ## Symbol assignments
 
