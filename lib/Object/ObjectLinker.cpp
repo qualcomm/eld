@@ -74,6 +74,7 @@
 #include "eld/Target/GNULDBackend.h"
 #include "eld/Target/Relocator.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -993,9 +994,58 @@ void ObjectLinker::assignOutputSections(std::vector<eld::InputFile *> &Inputs) {
         << (int)std::chrono::duration<double, std::milli>(End - Start).count();
 }
 
+namespace {
+// A final .eh_frame ends with one zero record. It is created when a CIE/FDE
+// survives or an input has its own zero record. It is placed at the end of
+// Output, the output section of the .eh_frame records.
+void addEhFrameTerminator(GNULDBackend &Backend, ObjectBuilder &Builder,
+                          llvm::ArrayRef<EhFrameFragment *> EhFrames,
+                          OutputSectionEntry *Output) {
+  if (!llvm::any_of(EhFrames, [](const EhFrameFragment *F) {
+        return F->size() || F->hasTerminator();
+      }))
+    return;
+  // The merge loop skipped this section because it had no data yet, so merge
+  // it here, after every other input. That puts the zero record last.
+  ELFSection *Terminator = Backend.createEhFrameTerminator();
+  if (Output) {
+    Terminator->setOutputSection(Output);
+    Terminator->setMatchedLinkerScriptRule(Output->getLastRule());
+  }
+  if (ELFSection *OutSect = Builder.mergeSection(Backend, Terminator))
+    Builder.updateSectionFlags(OutSect, Terminator);
+}
+
+// Final-link CIE deduplication requires one output section for all .eh_frame
+// inputs. An input with no output section was not merged, so it is skipped.
+// Returns that output section, or nullptr if no input was merged. Reports an
+// error and returns std::nullopt if the inputs went to more than one output.
+std::optional<OutputSectionEntry *>
+findEhFrameOutput(LinkerConfig &Config,
+                  llvm::ArrayRef<EhFrameFragment *> EhFrames) {
+  OutputSectionEntry *First = nullptr;
+  for (const EhFrameFragment *F : EhFrames) {
+    OutputSectionEntry *Output = F->getOwningSection()->getOutputSection();
+    if (!Output)
+      continue;
+    if (!First) {
+      First = Output;
+    } else if (Output != First) {
+      Config.raise(Diag::error_multiple_eh_frame_output_sections)
+          << First->name() << Output->name();
+      return std::nullopt;
+    }
+  }
+  return First;
+}
+} // namespace
+
 bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
                                       std::vector<Section *> &Sections) {
   bool IsPartialLink = ThisConfig.isLinkPartial();
+  // Final-link .eh_frame inputs for relocation cleanup, output destination
+  // validation, and terminator placement.
+  std::vector<EhFrameFragment *> EhFrameFragments;
   for (auto &Section : Sections) {
     if (Section->isBitcode())
       continue;
@@ -1025,21 +1075,19 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
       LLVM_FALLTHROUGH;
     case LinkerSectionKind::EhFrame: {
       if (Sect->getKind() == LinkerSectionKind::EhFrame) {
-        if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)->splitEhFrameSection())
+        auto *EhFrame = llvm::cast<eld::EhFrameSection>(Sect);
+        if (!EhFrame->splitEhFrameSection())
           return false;
-        if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)
-                 ->createCIEAndFDEFragments())
+        // Only a final link deduplicates CIEs. A partial link keeps them all.
+        if (!EhFrame->createCIEAndFDEFragments(!IsPartialLink))
           return false;
-        llvm::dyn_cast<eld::EhFrameSection>(Sect)->finishAddingFragments(
-            *ThisModule);
-        if (getTargetBackend().getEhFrameHdr() &&
-            Sect->getKind() == LinkerSectionKind::EhFrame) {
-          getTargetBackend().getEhFrameHdr()->addEhFrame(
-              *llvm::dyn_cast<eld::EhFrameSection>(Sect)->getEhFrameFragment());
-          // Since we found an EhFrame section, lets go ahead and start creating
-          // the fragments necessary to create the .eh_frame_hdr section and
-          // the filler eh_frame section.
-          getTargetBackend().createEhFrameFillerAndHdrFragment();
+        EhFrame->finishAddingFragments(*ThisModule);
+        if (!IsPartialLink && EhFrame->getEhFrameFragment()) {
+          EhFrameFragments.push_back(EhFrame->getEhFrameFragment());
+          if (auto *EhFrameHdr = getTargetBackend().getEhFrameHdr()) {
+            EhFrameHdr->addEhFrame(*EhFrame->getEhFrameFragment());
+            getTargetBackend().createEhFrameHdrFragment();
+          }
         }
       }
     }
@@ -1071,6 +1119,16 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
     }
     } // end of switch
   } // for each section
+  if (IsPartialLink)
+    return true;
+  EhFrameSection::removeRedundantRelocations(EhFrameFragments,
+                                             *getTargetBackend().getRelaDyn());
+  std::optional<OutputSectionEntry *> EhFrameOutput =
+      findEhFrameOutput(ThisConfig, EhFrameFragments);
+  if (!EhFrameOutput)
+    return false;
+  addEhFrameTerminator(getTargetBackend(), Builder, EhFrameFragments,
+                       *EhFrameOutput);
   return true;
 }
 
