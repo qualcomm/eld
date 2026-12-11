@@ -43,6 +43,9 @@ jobs:
             picolibc-default-config: ""
             picolibc-no-tls: "-Dthread-local-storage=false"
             picolibc-tls-ie: "-Dtls-model=initial-exec"
+            # Clang lists no multilib targets for this triple, so picolibc would build
+            # no libc and no runtime tests. Build without multilib, as the other legs do.
+            picolibc-multilib: "-Dmultilib=false"
           - name: riscv64
             configure-script: do-clang-riscv-configure
             triple: riscv64-unknown-unknown-elf
@@ -51,6 +54,7 @@ jobs:
             picolibc-default-config: ""
             picolibc-no-tls: "-Dthread-local-storage=false"
             picolibc-tls-ie: "-Dtls-model=initial-exec"
+            picolibc-multilib: "-Dmultilib=false"
           - name: riscv32
             configure-script: do-clang-rv32imafdc-configure
             triple: riscv32-unknown-unknown-elf
@@ -69,6 +73,7 @@ jobs:
             picolibc-default-config: ""
             picolibc-no-tls: "-Dthread-local-storage=false"
             picolibc-tls-ie: "-Dtls-model=initial-exec"
+            picolibc-multilib: "-Dmultilib=false"
             extra-c-flags: "-march=armv7-a"
             extra-cxx-flags: "-march=armv7-a"
           - name: x86_64
@@ -156,7 +161,7 @@ jobs:
             -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
             -DCMAKE_DISABLE_FIND_PACKAGE_LLVM=ON \
             -B build-${{ matrix.arch.triple }}-builtins/ \
-            -S ${{ github.workspace }}/llvm-project/compiler-rt/
+            -S ${{ github.workspace }}/llvm-project/compiler-rt/lib/builtins
           cmake --build ${{ github.workspace }}/build-${{ matrix.arch.triple }}-builtins/ -- install-builtins
 
       # Hexagon picolibc resolves -lclang_rt.builtins through the driver's
@@ -203,6 +208,7 @@ jobs:
             -Dc_ld=ld.eld \
             -Dcpp_ld=ld.eld \
             ${{ matrix.arch.picolibc-default-config }} \
+            ${{ matrix.arch.picolibc-multilib }} \
             -Dc_args="${{ matrix.arch.extra-c-flags }}" \
             -Dcpp_args="-nostdinc++ ${{ matrix.arch.extra-cxx-flags }}"
           ninja
@@ -218,6 +224,7 @@ jobs:
             -Dc_ld=ld.eld \
             -Dcpp_ld=ld.eld \
             ${{ matrix.arch.picolibc-no-tls }} \
+            ${{ matrix.arch.picolibc-multilib }} \
             -Dc_args="${{ matrix.arch.extra-c-flags }}" \
             -Dcpp_args="-nostdinc++ ${{ matrix.arch.extra-cxx-flags }}"
           ninja
@@ -233,6 +240,7 @@ jobs:
             -Dc_ld=ld.eld \
             -Dcpp_ld=ld.eld \
             ${{ matrix.arch.picolibc-tls-ie }} \
+            ${{ matrix.arch.picolibc-multilib }} \
             -Dc_args="${{ matrix.arch.extra-c-flags }}" \
             -Dcpp_args="-nostdinc++ ${{ matrix.arch.extra-cxx-flags }}"
           ninja
