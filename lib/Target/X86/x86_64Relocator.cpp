@@ -80,27 +80,33 @@ bool x86_64Relocator::isRelocSupported(const Relocation &Reloc) const {
          x86_64::Relocs[Type].Handler != &x86_64::unsupported;
 }
 
-bool x86_64Relocator::needsSerialScan(const Relocation &Reloc,
-                                      const ELFSection &) const {
-  ResolveInfo *Sym = Reloc.symInfo();
-
-  switch (getRelocationScanKind(Reloc.type())) {
+Relocator::ScanAction x86_64Relocator::getScanAction(const Relocation &reloc,
+                                                     const ELFSection &) const {
+  const ResolveInfo *sym = reloc.symInfo();
+  switch (getRelocationScanKind(reloc.type())) {
   case RelocationScanKind::Absolute64:
   case RelocationScanKind::AbsoluteNarrow:
     return config().isCodeIndep() ||
-           (!Sym->isLocal() && m_Target.isSymbolPreemptible(*Sym));
+                   (!sym->isLocal() && m_Target.isSymbolPreemptible(*sym))
+               ? ScanAction::Deferred
+               : ScanAction::None;
   case RelocationScanKind::PLT:
-    return !Sym->isLocal() && ((Sym->isIFunc() && config().isCodeStatic()) ||
-                               m_Target.isSymbolPreemptible(*Sym));
+    return !sym->isLocal() && ((sym->isIFunc() && config().isCodeStatic()) ||
+                               m_Target.isSymbolPreemptible(*sym))
+               ? ScanAction::PLT
+               : ScanAction::None;
   case RelocationScanKind::GOT:
-  case RelocationScanKind::GOTPCRELX:
   case RelocationScanKind::GOTTPOFF:
+    return ScanAction::GOT;
   case RelocationScanKind::TLSGD:
+    return sym->isLocal() ? ScanAction::Deferred : ScanAction::GOT;
+  case RelocationScanKind::GOTPCRELX:
   case RelocationScanKind::TLSLD:
-    return true;
+    return ScanAction::Deferred;
   case RelocationScanKind::None:
-    return false;
+    return ScanAction::None;
   }
+  llvm_unreachable("unknown relocation scan kind");
 }
 
 x86_64Relocator::RelocationScanKind

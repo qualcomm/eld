@@ -268,54 +268,68 @@ bool HexagonRelocator::isRelocSupported(const Relocation &Reloc) const {
   return Reloc.type() < HEXAGON_MAXRELOCS;
 }
 
-bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
-                                       const ELFSection &) const {
-  ResolveInfo *Sym = Reloc.symInfo();
-  const Relocation::Type Type = Reloc.type();
-  const RelocationScanKind Kind = getRelocationScanKind(Type);
+Relocator::ScanAction
+HexagonRelocator::getScanAction(const Relocation &reloc,
+                                const ELFSection &) const {
+  const ResolveInfo *sym = reloc.symInfo();
+  const Relocation::Type type = reloc.type();
+  const RelocationScanKind kind = getRelocationScanKind(type);
 
-  if (Sym->isLocal()) {
-    if (Kind == RelocationScanKind::GOT &&
-        (Type == llvm::ELF::R_HEX_GOT_32_6_X ||
-         Type == llvm::ELF::R_HEX_GOT_11_X))
-      return true;
-    if (Sym->visibility() == ResolveInfo::Hidden)
-      return false;
-    switch (Kind) {
+  if (sym->isLocal()) {
+    if (kind == RelocationScanKind::GOT &&
+        (type == llvm::ELF::R_HEX_GOT_32_6_X ||
+         type == llvm::ELF::R_HEX_GOT_11_X))
+      return ScanAction::GOT;
+    if (sym->visibility() == ResolveInfo::Hidden)
+      return ScanAction::None;
+    switch (kind) {
     case RelocationScanKind::Absolute:
-      return Type == llvm::ELF::R_HEX_32 && config().isCodeIndep();
+      return type == llvm::ELF::R_HEX_32 && config().isCodeIndep()
+                 ? ScanAction::Deferred
+                 : ScanAction::None;
     case RelocationScanKind::GOTRelative:
     case RelocationScanKind::TLSGD:
     case RelocationScanKind::TLSLD:
     case RelocationScanKind::TLSGDPLT:
     case RelocationScanKind::TLSLDPLT:
     case RelocationScanKind::IE:
-      return true;
+      return ScanAction::Deferred;
     default:
-      return false;
+      return ScanAction::None;
     }
   }
 
-  switch (Kind) {
+  switch (kind) {
   case RelocationScanKind::Absolute:
-    return config().isCodeIndep() || m_Target.isSymbolPreemptible(*Sym);
-  case RelocationScanKind::GOTRelative:
+    return config().isCodeIndep() || m_Target.isSymbolPreemptible(*sym)
+               ? ScanAction::Deferred
+               : ScanAction::None;
   case RelocationScanKind::GOT:
+    return ScanAction::GOT;
+  case RelocationScanKind::GOTRelative:
   case RelocationScanKind::TLSGD:
   case RelocationScanKind::TLSLD:
   case RelocationScanKind::TLSGDPLT:
   case RelocationScanKind::TLSLDPLT:
   case RelocationScanKind::IE:
-    return true;
+    return ScanAction::Deferred;
   case RelocationScanKind::Branch:
   case RelocationScanKind::PCRelative:
-    if (!config().isCodeStatic())
-      return m_Target.isSymbolPreemptible(*Sym);
-    return !config().options().getDisableGuardForWeakUndefs() &&
-           Sym->isWeak() && Sym->isUndef();
+    if (config().isCodeStatic())
+      return !config().options().getDisableGuardForWeakUndefs() &&
+                     sym->isWeak() && sym->isUndef()
+                 ? ScanAction::Deferred
+                 : ScanAction::None;
+    if (!m_Target.isSymbolPreemptible(*sym))
+      return ScanAction::None;
+    return kind == RelocationScanKind::Branch ||
+                   sym->type() == ResolveInfo::Function
+               ? ScanAction::PLT
+               : ScanAction::Deferred;
   case RelocationScanKind::None:
-    return false;
+    return ScanAction::None;
   }
+  llvm_unreachable("unknown relocation scan kind");
 }
 
 HexagonRelocator::RelocationScanKind

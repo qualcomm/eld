@@ -1,5 +1,6 @@
 ## The x86 relocation scan records allocation work per input in parallel and
 ## scans the deferred relocations in input order.
+## Symbol requests are interleaved with per-site work in the same section.
 
 # RUN: split-file %s %t
 # RUN: %llvm-mc -triple=x86_64 -filetype=obj %t/a.s -o %t/a.o
@@ -7,19 +8,42 @@
 
 # RUN: %link %linkopts -shared --enable-threads=all --thread-count=4 \
 # RUN:   --trace=threads %t/a.o %t/b.o -o %t/out.so 2>&1 | %filecheck %s
+# RUN: %link %linkopts -shared --no-threads %t/a.o %t/b.o -o %t/serial.so
+# RUN: %diff %t/out.so %t/serial.so
+# RUN: %readelf --dyn-relocations %t/out.so | %filecheck %s --check-prefix=FOO
+# RUN: %readelf --dyn-relocations %t/out.so | %filecheck %s --check-prefix=BAR
+# RUN: %readelf --dyn-relocations %t/out.so | %filecheck %s --check-prefix=BAZ
 
 # CHECK: Note: Threads Enabled ScanRelocations, Number of threads = 4
+# FOO-COUNT-4: {{ }}foo
+# FOO-NOT: {{ }}foo
+# BAR-COUNT-1: GLOB_DAT {{.*}} bar
+# BAR-NOT: {{ }}bar
+# BAZ-COUNT-1: GLOB_DAT {{.*}} baz
+# BAZ-NOT: {{ }}baz
 
 #--- a.s
         .text
         .globl call_foo
 call_foo:
         callq foo@PLT
+        callq foo@PLT
+        movq foo@GOTPCREL(%rip), %rax
         movq foo@GOTPCREL(%rip), %rax
         retq
+        .data
+        .quad foo
+        .long bar@GOTPCREL
+        .quad foo
+        .long baz@GOTPCREL
 
 #--- b.s
         .text
         .globl foo
 foo:
+        retq
+        .globl bar, baz
+bar:
+        retq
+baz:
         retq

@@ -298,15 +298,13 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
     if (config().isBuildingExecutable()) {
       G->setValueType(GOT::TLSStaticSymbolValue);
-      if (rsym->reserved() == Relocator::None)
-        rsym->setReserved(rsym->reserved() | ReserveGOT);
+      rsym->setReserved(rsym->reserved() | ReserveGOT);
       return;
     }
     helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0,
                        llvm::ELF::R_AARCH64_TLS_TPREL64, m_Target);
     m_Target.setHasStaticTLS();
-    if (rsym->reserved() == Relocator::None)
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+    rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
 
@@ -325,8 +323,7 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     AArch64GOT *G = m_Target.createGOT(GOT::TLS_DESC, rsym);
     helper_DynRel_init(Obj, &pReloc, rsym, G->getFirst(), 0x0,
                        llvm::ELF::R_AARCH64_TLSDESC, m_Target);
-    if (rsym->reserved() == Relocator::None)
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+    rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
 
@@ -580,32 +577,40 @@ void AArch64Relocator::scanNonAllocReloc(Relocation &Reloc,
   m_Target.getModule().setFailure(true);
 }
 
-bool AArch64Relocator::needsSerialScan(const Relocation &Reloc,
-                                       const ELFSection &) const {
-  ResolveInfo *Sym = Reloc.symInfo();
-  const bool IsLocal = Sym->isLocal();
+Relocator::ScanAction
+AArch64Relocator::getScanAction(const Relocation &reloc,
+                                const ELFSection &) const {
+  const ResolveInfo *sym = reloc.symInfo();
+  const bool isLocal = sym->isLocal();
+  const bool isStaticIFunc = sym->isIFunc() && config().isCodeStatic();
+  if (!isLocal && isStaticIFunc)
+    return ScanAction::Deferred;
 
-  if (!IsLocal && Sym->isIFunc() && config().isCodeStatic())
-    return true;
-
-  switch (getRelocationScanKind(Reloc.type())) {
+  switch (getRelocationScanKind(reloc.type())) {
   case RelocationScanKind::Absolute:
-    if (Reloc.type() == llvm::ELF::R_AARCH64_AUTH_ABS64)
-      return true;
+    if (reloc.type() == llvm::ELF::R_AARCH64_AUTH_ABS64)
+      return ScanAction::Deferred;
     return config().isCodeIndep() ||
-           (!IsLocal && m_Target.isSymbolPreemptible(*Sym));
+                   (!isLocal && m_Target.isSymbolPreemptible(*sym))
+               ? ScanAction::Deferred
+               : ScanAction::None;
   case RelocationScanKind::Prel:
-  case RelocationScanKind::Branch:
   case RelocationScanKind::Adr:
-    return !IsLocal && m_Target.isSymbolPreemptible(*Sym);
+    return !isLocal && m_Target.isSymbolPreemptible(*sym) ? ScanAction::Deferred
+                                                          : ScanAction::None;
+  case RelocationScanKind::Branch:
+    return !isLocal && m_Target.isSymbolPreemptible(*sym) ? ScanAction::PLT
+                                                          : ScanAction::None;
   case RelocationScanKind::GOT:
   case RelocationScanKind::TLSDESC:
-    return true;
+    return isStaticIFunc ? ScanAction::Deferred : ScanAction::GOT;
   case RelocationScanKind::TLSIE:
-    return !IsLocal || !config().isCodeStatic();
+    return isLocal && config().isCodeStatic() ? ScanAction::None
+                                              : ScanAction::GOT;
   case RelocationScanKind::None:
-    return false;
+    return ScanAction::None;
   }
+  llvm_unreachable("unknown relocation scan kind");
 }
 
 AArch64Relocator::RelocationScanKind

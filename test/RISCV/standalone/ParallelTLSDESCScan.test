@@ -1,0 +1,60 @@
+## Each TLSDESC sequence needs its own base update when optimized to IE,
+## even though repeated references to the TLS symbol share one GOT slot.
+
+# RUN: split-file %s %t
+# RUN: %llvm-mc -filetype=obj %t/use.s -o %t/use.o
+# RUN: %llvm-mc -filetype=obj %t/def.s -o %t/def.o
+# RUN: %link %linkopts -shared %t/def.o -o %t/libtls.so
+# RUN: %link %linkopts -shared --no-threads %t/use.o %t/def.o -o %t/gd.serial.so
+# RUN: %link %linkopts -shared --enable-threads=all --thread-count=4 %t/use.o %t/def.o -o %t/gd.parallel.so
+# RUN: %link %linkopts -Bdynamic --no-threads %t/use.o %t/libtls.so -o %t/ie.serial
+# RUN: %link %linkopts -Bdynamic --enable-threads=all --thread-count=4 %t/use.o %t/libtls.so -o %t/ie.parallel
+
+# RUN: %diff %t/gd.serial.so %t/gd.parallel.so
+# RUN: %diff %t/ie.serial %t/ie.parallel
+# RUN: %readelf --dyn-relocations %t/gd.parallel.so | %filecheck %s --check-prefix=GD
+# RUN: %readelf --dyn-relocations %t/ie.parallel | %filecheck %s --check-prefix=IE
+# RUN: %objdump -d --no-show-raw-insn %t/ie.parallel | %filecheck %s --check-prefix=CODE
+
+# GD-COUNT-1: R_RISCV_TLSDESC {{.*}} tlsvar
+# GD-NOT: R_RISCV_TLSDESC {{.*}} tlsvar
+# IE-COUNT-1: R_RISCV_TLS_TPREL{{32|64}} {{.*}} tlsvar
+# IE-NOT: R_RISCV_TLS_TPREL{{32|64}} {{.*}} tlsvar
+# CODE: auipc a0,
+# CODE-NEXT: {{l[wd]}} a0, {{.*}}(a0)
+# CODE: auipc a0,
+# CODE-NEXT: {{l[wd]}} a0, {{.*}}(a0)
+
+#--- use.s
+.text
+.option norelax
+.globl _start
+_start:
+.Lhi0:
+  auipc a0, %tlsdesc_hi(tlsvar)
+.ifdef ELF32
+  lw a1, %tlsdesc_load_lo(.Lhi0)(a0)
+.else
+  ld a1, %tlsdesc_load_lo(.Lhi0)(a0)
+.endif
+  addi a0, a0, %tlsdesc_add_lo(.Lhi0)
+  jalr t0, 0(a1), %tlsdesc_call(.Lhi0)
+  add a0, a0, tp
+.Lhi1:
+  auipc a0, %tlsdesc_hi(tlsvar)
+.ifdef ELF32
+  lw a1, %tlsdesc_load_lo(.Lhi1)(a0)
+.else
+  ld a1, %tlsdesc_load_lo(.Lhi1)(a0)
+.endif
+  addi a0, a0, %tlsdesc_add_lo(.Lhi1)
+  jalr t0, 0(a1), %tlsdesc_call(.Lhi1)
+  add a0, a0, tp
+  ret
+
+#--- def.s
+.section .tdata,"awT",@progbits
+.globl tlsvar
+.type tlsvar,@tls_object
+tlsvar:
+  .word 1

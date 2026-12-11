@@ -131,9 +131,10 @@ bool X86_32Relocator::isRelocSupported(const Relocation &Reloc) const {
           isGOTBaseRelocation(Reloc.type()));
 }
 
-bool X86_32Relocator::needsSerialScan(const Relocation &Reloc,
-                                      const ELFSection &) const {
-  return isGOTBaseRelocation(Reloc.type());
+Relocator::ScanAction X86_32Relocator::getScanAction(const Relocation &reloc,
+                                                     const ELFSection &) const {
+  return isGOTBaseRelocation(reloc.type()) ? ScanAction::Deferred
+                                           : ScanAction::None;
 }
 
 void X86_32Relocator::scanDeferredRelocation(InputFile &, Relocation &Reloc,
