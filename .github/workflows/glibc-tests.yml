@@ -1,0 +1,285 @@
+name: glibc testsuite with ELD
+run-name: "glibc testsuite ${{ inputs.pr_number && format('PR #{0} @{1}', inputs.pr_number, inputs.pr_sha) || 'nightly' }}"
+
+# Builds glibc out-of-tree for each target in the matrix, linking its
+# testsuite executables with ld.eld, then runs the suite under qemu-user and
+# checks the resulting tests.sum against the known-failure baseline in
+# test/Glibc/<arch>/test-failures.txt.
+#
+# To add a target: add a matrix entry with the fields used below (arch,
+# gnu_triple, toolchain_url, toolchain_version, qemu_bin, elf_machine) and a
+# matching test/Glibc/<arch>/test-failures.txt baseline. x86-64 runs
+# natively, so a future x86_64 entry should leave toolchain_url/qemu_bin
+# empty and skip the toolchain-download/qemu steps (guarded below on
+# matrix.toolchain_url != '').
+
+on:
+  schedule:
+    - cron: '0 */8 * * *' # Runs every 8 hours
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      pr_number:
+        description: "Pull request number used to scope this check"
+        required: false
+        type: string
+        default: ""
+      pr_sha:
+        description: "Exact pull request head SHA"
+        required: false
+        type: string
+        default: ""
+      toolset_run_id:
+        description: "Workflow run containing the PR ELD toolset artifact"
+        required: false
+        type: string
+        default: ""
+      toolset_artifact:
+        description: "PR ELD toolset artifact name"
+        required: false
+        type: string
+        default: ""
+      toolset_tarball:
+        description: "Tar filename inside the PR toolset artifact"
+        required: false
+        type: string
+        default: "install-pr-toolset.tar.xz"
+  pull_request: {} # Uncomment only to test this WF file update.
+
+permissions: {}
+
+env:
+  # Pinned glibc revision to build and test against. Bump deliberately and
+  # refresh the test/Glibc/<arch>/test-failures.txt baselines in the same
+  # change, since known failures can shift between glibc revisions.
+  GLIBC_COMMIT: e2789c46e3bfdcd67a82bea9946b315c179e83d3
+
+jobs:
+  test-glibc:
+    if: github.repository == 'qualcomm/eld'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      actions: write
+      contents: write
+    concurrency:
+      group: ${{ inputs.pr_sha && format('glibc-tests-pr-{0}-{1}-{2}', inputs.pr_number, inputs.pr_sha, matrix.arch) || format('glibc-tests-nightly-{0}', matrix.arch) }}
+      cancel-in-progress: true
+    env:
+      ELD_SOURCE_DIR: ${{ github.workspace }}/llvm-project/llvm/tools/eld
+      GLIBC_BUILD_DIR: glibc-build-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm
+            gnu_triple: arm-none-linux-gnueabihf
+            toolchain_version: 16.2.rel1
+            toolchain_url: https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain/16.2.rel1/arm-gnu-toolchain-16.2.rel1-x86_64-arm-none-linux-gnueabihf.tar.xz
+            qemu_bin: qemu-arm
+            elf_machine: "2800" # EM_ARM, little-endian Elf32_Half
+    steps:
+      - name: Checkout eld
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: ${{ inputs.pr_sha == '' }}
+          ref: ${{ github.ref }}
+          path: llvm-project/llvm/tools/eld
+
+      - name: Configure workflow environment variables
+        if: inputs.pr_sha == ''
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/ConfigureBuildWorkflowENV
+
+      # It should be enabled once the test suite is stable.
+      # - name: Record pre-build entry
+      #   if: github.event_name == 'schedule'
+      #   uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+      #   with:
+      #     enabled: true
+      #     project: "llvm-project/llvm/tools/eld"
+      #     stage: "pre-"
+      #     workflow-name: "glibc-tests"
+      #     record-mode: "record"
+      #     status: "fail"
+      #     run-id: ${{ github.run_id }}
+      #     arch-name: "${{ matrix.arch }}"
+      #     branch-name: "${{ env.BUILD_BRANCH }}"
+
+      - name: Install build and test dependencies
+        shell: bash
+        run: |
+          sudo apt update
+          sudo apt install -y build-essential bison gawk gettext texinfo
+          if [[ -n "${{ matrix.qemu_bin }}" ]]; then
+            sudo apt install -y qemu-user
+          fi
+
+      - name: Restore cached GNU toolchain
+        if: matrix.toolchain_url != ''
+        id: toolchain_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: gnu-toolchain
+          key: gnu-toolchain-${{ matrix.gnu_triple }}-${{ matrix.toolchain_version }}
+
+      - name: Download GNU toolchain
+        if: matrix.toolchain_url != '' && steps.toolchain_cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          TOOLCHAIN_URL: ${{ matrix.toolchain_url }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o toolchain.tar.xz "${TOOLCHAIN_URL}"
+          mkdir -p gnu-toolchain
+          tar -xJf toolchain.tar.xz -C gnu-toolchain --strip-components=1
+          rm -f toolchain.tar.xz
+
+      - name: Save GNU toolchain to cache
+        if: matrix.toolchain_url != '' && steps.toolchain_cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: gnu-toolchain
+          key: gnu-toolchain-${{ matrix.gnu_triple }}-${{ matrix.toolchain_version }}
+
+      - name: Add GNU toolchain to PATH
+        if: matrix.toolchain_url != ''
+        shell: bash
+        run: echo "${{ github.workspace }}/gnu-toolchain/bin" >> "${GITHUB_PATH}"
+
+      - name: Fetch nightly ELD toolset
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        with:
+          workflow-id: nightly-test.yml
+          artifact-name: install-nightly-toolchain.tar.xz
+          extract-archive: true
+          extract-to: inst
+          strip-components: "1"
+          add-to-path: inst/bin
+
+      - name: Overlay PR ELD toolset
+        if: inputs.pr_sha != ''
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        with:
+          run-id: ${{ inputs.toolset_run_id }}
+          artifact-name: ${{ inputs.toolset_artifact }}
+          archive-file: ${{ inputs.toolset_tarball }}
+          extract-archive: true
+          extract-to: inst
+          strip-components: "1"
+          add-to-path: inst/bin
+
+      - name: Resolve ld.eld and point the target cross-compiler at it
+        shell: bash
+        env:
+          GNU_TRIPLE: ${{ matrix.gnu_triple }}
+        run: |
+          set -euo pipefail
+          command -v "${GNU_TRIPLE}-gcc"
+          "${GNU_TRIPLE}-gcc" --version | head -1
+
+          eld_bin="$(command -v ld.eld)"
+          echo "Using ld.eld: ${eld_bin}"
+          "${eld_bin}" --version | head -1
+
+          eld_ld_dir="${{ github.workspace }}/eld-ld-dir"
+          mkdir -p "${eld_ld_dir}"
+          ln -sfn "${eld_bin}" "${eld_ld_dir}/ld"
+          echo "ELD_LD_DIR=${eld_ld_dir}" >> "${GITHUB_ENV}"
+
+      - name: Clone glibc at pinned commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir glibc
+          git -C glibc init -q
+          git -C glibc remote add origin https://sourceware.org/git/glibc.git
+          git -C glibc fetch --depth 1 origin "${GLIBC_COMMIT}"
+          git -C glibc checkout -q FETCH_HEAD
+
+      - name: Configure glibc
+        shell: bash
+        env:
+          GNU_TRIPLE: ${{ matrix.gnu_triple }}
+        run: |
+          set -euo pipefail
+          mkdir -p "${GLIBC_BUILD_DIR}"
+          cd "${GLIBC_BUILD_DIR}"
+          ../glibc/configure \
+            --build=x86_64-pc-linux-gnu \
+            --host="${GNU_TRIPLE}" \
+            --prefix=/usr \
+            CC="${GNU_TRIPLE}-gcc" \
+            CXX="${GNU_TRIPLE}-g++" \
+            BUILD_CC=gcc \
+            TEST_CC="${GNU_TRIPLE}-gcc -B${ELD_LD_DIR}/" \
+            TEST_CXX="${GNU_TRIPLE}-g++ -B${ELD_LD_DIR}/"
+
+      - name: Build glibc
+        shell: bash
+        run: make -C "${GLIBC_BUILD_DIR}" -j"$(nproc)"
+
+      - name: Run glibc testsuite under QEMU
+        id: run_tests
+        shell: bash
+        continue-on-error: true
+        env:
+          GNU_TRIPLE: ${{ matrix.gnu_triple }}
+          QEMU_BIN: ${{ matrix.qemu_bin }}
+          ELF_MACHINE: ${{ matrix.elf_machine }}
+        run: |
+          set -euo pipefail
+          sysroot="${{ github.workspace }}/gnu-toolchain/${GNU_TRIPLE}/libc"
+          export QEMU_LD_PREFIX="${sysroot}"
+          export TIMEOUTFACTOR=10
+          export QEMU_SYSROOT="${sysroot}"
+          export TEST_WRAPPER="python3 ${ELD_SOURCE_DIR}/.github/workflows/scripts/glibc-test-wrapper.py"
+          # -k (keep-going) so one failing test doesn't abort the rest of the
+          # suite before tests.sum is fully populated. make check's own exit
+          # code reflects any FAIL, which we evaluate below against the
+          # known-failure baseline instead, so this step is allowed to
+          # "fail" without failing the job.
+          make -C "${GLIBC_BUILD_DIR}" -k -j"$(nproc)" check
+
+      - name: Upload glibc test summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: glibc-tests${{ inputs.pr_sha && format('-pr-{0}', inputs.pr_number) || '' }}-${{ matrix.arch }}${{ inputs.pr_sha && format('-{0}', inputs.pr_sha) || '' }}
+          # Keep a fallback copy in case the workflow fails before cleanup.
+          retention-days: 7
+          path: |
+            ${{ env.GLIBC_BUILD_DIR }}/tests.sum
+            ${{ env.GLIBC_BUILD_DIR }}/subdir-tests.sum
+          if-no-files-found: warn
+
+      - name: Validate test results with FileCheck
+        shell: bash
+        env:
+          TEST_FAILURES: ${{ env.ELD_SOURCE_DIR }}/test/Glibc/${{ matrix.arch }}/test-failures.txt
+        run: |
+          set -euo pipefail
+          FileCheck --check-prefixes=CHECK "${TEST_FAILURES}" < "${GLIBC_BUILD_DIR}/tests.sum"
+          FileCheck --check-prefixes=COUNT "${TEST_FAILURES}" < "${GLIBC_BUILD_DIR}/tests.sum"
+          echo "Test results validated"
+
+      - name: Delete older glibc test artifacts
+        if: success() && inputs.pr_sha == ''
+        continue-on-error: true
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldArtifacts
+        with:
+          artifact-names: glibc-tests-${{ matrix.arch }}
+
+      # It should be enabled once the test suite is stable.
+      # - name: Update build entry
+      #   if: success() && github.event_name == 'schedule'
+      #   uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+      #   with:
+      #     enabled: true
+      #     project: "llvm-project/llvm/tools/eld"
+      #     stage: "post-"
+      #     workflow-name: "glibc-tests"
+      #     record-mode: "update"
+      #     status: "pass"
+      #     run-id: ${{ github.run_id }}
+      #     arch-name: "${{ matrix.arch }}"
+      #     branch-name: "${{ env.BUILD_BRANCH }}"
