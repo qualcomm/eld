@@ -21,4 +21,6 @@ llvm_add_library(
   Demangle
   Support)
 
-target_link_libraries(ELDSupport PRIVATE ELDConfig ELDDiagnostics)
+include(CheckELDFilesystem)
+target_link_libraries(ELDSupport PRIVATE ELDConfig ELDDiagnostics
+                                       ${ELD_FILESYSTEM_LIBRARIES})
