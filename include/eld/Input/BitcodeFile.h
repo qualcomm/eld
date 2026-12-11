@@ -15,6 +15,7 @@
 #include "eld/PluginAPI/Expected.h"
 #include "eld/Readers/ELFReaderBase.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -75,6 +76,18 @@ public:
 
   std::optional<uint64_t> getLTOModuleHash() const { return LTOModuleHash; }
 
+  /// Set by LinkerWrapper::claimSymbolReading() when a plugin claims
+  /// responsibility for reading this bitcode file's symbols, bypassing the
+  /// linker's default bitcode symbol reading.
+  void setSymbolReaderCallback(std::function<void(BitcodeFile &)> R) {
+    SymbolReaderCallback = std::move(R);
+  }
+
+  /// Returns the claimed symbol reader callback, if any.
+  const std::function<void(BitcodeFile &)> &getSymbolReaderCallback() const {
+    return SymbolReaderCallback;
+  }
+
 private:
   void inferObjectInfo();
 
@@ -92,6 +105,7 @@ private:
   llvm::DenseMap<int, bool> BCComdats;
   std::unordered_map<const ResolveInfo *, Section *> InputSectionForSymbol;
   std::optional<uint64_t> LTOModuleHash;
+  std::function<void(BitcodeFile &)> SymbolReaderCallback;
 };
 
 } // namespace eld

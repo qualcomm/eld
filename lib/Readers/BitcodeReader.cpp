@@ -177,10 +177,10 @@ bool BitcodeReader::readInput(InputFile &InputFile,
     }
   }
 
-  // If there is a plugin corresponding to the input file, delegate the reading
-  // to the plugin.
-  if (LTOPlugin) {
-    LTOPlugin->ReadSymbols(plugin::InputFile(&InputFile));
+  // If a plugin has claimed symbol reading for this input file (via
+  // LinkerWrapper::claimSymbolReading), delegate the reading to the plugin.
+  if (const auto &R = BitcodeFile->getSymbolReaderCallback()) {
+    R(*BitcodeFile);
     if (!m_Module.getConfig().getDiagEngine()->diagnose())
       return false;
   } else {

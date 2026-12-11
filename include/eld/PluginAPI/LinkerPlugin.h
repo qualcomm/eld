@@ -98,16 +98,6 @@ public:
     return {};
   }
 
-  /// Override reading symbols for bitcode files. The linker will
-  /// skip reading bitcode symbols and call this hook instead if
-  /// the LTO plugin is loaded.
-  ///
-  /// This hook is called during reading bitcode files, after bitcode sections
-  /// and input file creation (Initializing state).
-  ///
-  /// This hook is called for the LTO plugin only.
-  virtual void ReadSymbols(plugin::InputFile IF) {}
-
   /// Modify compile options represented as strings. The LTO plugin
   /// can add new or update existing options.
   ///
