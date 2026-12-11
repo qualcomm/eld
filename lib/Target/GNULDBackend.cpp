@@ -811,6 +811,34 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
   return value + addr - tls_seg->vaddr();
 }
 
+// Compute the offset from the thread pointer to the start of the
+// executable's static TLS block, for TLS variant 1 targets. The thread
+// pointer sits getTCBSize() bytes before the first TLS variable; the
+// remainder is alignment padding so that the first TLS segment's virtual
+// address, once offset by TCBSize, lands on a multiple of the max TLS
+// segment alignment.
+void GNULDBackend::computeTPToExecutableTLSBlockOffset() {
+  ASSERT(getTLSVariant() == 1,
+         "The default computeTPToExecutableTLSBlockOffset implementation "
+         "only supports TLS variant 1 currently; variant 2 targets must "
+         "override it.");
+  // Leave it unset (no PT_TLS segment) unless we can compute a real value
+  // below; callers that require a value must diagnose the absence rather
+  // than silently fall back to a bogus one.
+  m_TPToExecutableTLSBlockOffset = std::nullopt;
+  auto OptFirstTLSSegVirtualAddr =
+      getRelocator()->getFirstTLSSegmentVirtualAddr();
+  auto OptMaxTLSSegAlignment = getRelocator()->getMaxTLSSegmentAlign();
+  if (!OptFirstTLSSegVirtualAddr || !OptMaxTLSSegAlignment)
+    return;
+  uint64_t FirstTLSSegVirtualAddr = OptFirstTLSSegVirtualAddr.value();
+  uint64_t MaxTLSSegAlignment = OptMaxTLSSegAlignment.value();
+  uint64_t TCBSize = getTCBSize();
+  uint64_t PaddingSize =
+      (FirstTLSSegVirtualAddr - TCBSize) & (MaxTLSSegAlignment - 1);
+  m_TPToExecutableTLSBlockOffset = TCBSize + PaddingSize;
+}
+
 /// sizeShstrtab - compute the size of .shstrtab
 void GNULDBackend::sizeShstrtab() {
   eld::RegisterTimer T("Compute the size of .shstrtab", "Perform Layout",

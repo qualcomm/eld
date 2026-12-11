@@ -63,6 +63,7 @@ public:
                                  int64_t pTargetValue) const override {
     return nullptr;
   }
+  uint8_t getTLSVariant() const override { return 2; }
 };
 
 class LinkerModel {

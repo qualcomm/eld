@@ -55,12 +55,6 @@ public:
 
   uint32_t getNumRelocs() const override;
 
-  void computeTLSOffsets() override;
-
-  std::optional<uint64_t> getStaticTLSBlockVarOffset() const {
-    return StaticTLSBlockVarOffset;
-  }
-
 protected:
   /// R_ARM_TARGET1 and R_ARM_TARGET2 are normalized to a concrete type here,
   /// before the local/global dispatch.
@@ -134,12 +128,6 @@ private:
 
 private:
   ARMGNULDBackend &m_Target;
-
-  /// The static TLS block contains an optional gap at the beginning,
-  /// that is followed by an optional alignment padding. The TLS variables
-  /// are stored after the alignment padding. This member stores the
-  /// offset in the static TLS block from where the variables start.
-  std::optional<uint64_t> StaticTLSBlockVarOffset;
 };
 
 } // namespace eld

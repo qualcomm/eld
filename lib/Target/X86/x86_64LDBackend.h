@@ -26,9 +26,15 @@ class x86_64Info;
 ///
 class x86_64LDBackend : public GNULDBackend {
 public:
+  // x86-64 uses TLS variant 2: the thread pointer is placed after the
+  // complete TLS image, not before it.
+  static constexpr uint8_t TLSVariant = 2;
+
   x86_64LDBackend(Module &pModule, x86_64Info *pInfo);
 
   ~x86_64LDBackend();
+
+  uint8_t getTLSVariant() const override { return TLSVariant; }
 
   void initializeAttributes() override;
 
@@ -63,6 +69,10 @@ public:
 
   void reserveTargetDynamicEntries() override;
   void applyTargetDynamicEntries() override;
+
+  // x86-64 uses TLS variant 2; computes its own thread-pointer offset
+  // instead of the GNULDBackend default (variant 1).
+  void computeTPToExecutableTLSBlockOffset() override;
 
   void doCreateProgramHdrs() override { return; }
 

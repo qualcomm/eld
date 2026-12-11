@@ -2047,15 +2047,15 @@ Relocator::Result tls_ldo32(Relocation &pReloc, ARMRelocator &pParent) {
   return Relocator::OK;
 }
 
-// R_ARM_TLS_LE32: S + A + 2 * WordSize +
+// R_ARM_TLS_LE32: S + A + TPToExecutableTLSBlockOffset
 Relocator::Result tls_le32(Relocation &pReloc, ARMRelocator &pParent) {
-  const auto &OptTLSBlockVarOffset = pParent.getStaticTLSBlockVarOffset();
-  if (!OptTLSBlockVarOffset.has_value()) {
+  auto OptOffset = pParent.getTarget().getTPToExecutableTLSBlockOffset();
+  if (!OptOffset.has_value()) {
     pParent.config().raise(Diag::no_pt_tls_segment);
     return Relocator::Result::BadReloc;
   }
-  pReloc.target() += pParent.getSymValue(&pReloc) + pReloc.addend() +
-                     OptTLSBlockVarOffset.value();
+  pReloc.target() +=
+      pParent.getSymValue(&pReloc) + pReloc.addend() + OptOffset.value();
   return Relocator::OK;
 }
 
@@ -2093,15 +2093,3 @@ Relocator::Result relocLDR12(Relocation &pReloc, ARMRelocator &pParent) {
   return Relocator::OK;
 }
 
-void ARMRelocator::computeTLSOffsets() {
-  const uint32_t WordSize = 0x4;
-  auto OptFirstTLSSegVirtualAddr = getFirstTLSSegmentVirtualAddr();
-  auto OptMaxTLSSegAlignment = getMaxTLSSegmentAlign();
-  if (!OptFirstTLSSegVirtualAddr || !OptMaxTLSSegAlignment)
-    return;
-  auto FirstTLSSegVirtualAddr = OptFirstTLSSegVirtualAddr.value();
-  auto MaxTLSSegAlignment = OptMaxTLSSegAlignment.value();
-  StaticTLSBlockVarOffset = 2 * WordSize;
-  *StaticTLSBlockVarOffset +=
-      ((FirstTLSSegVirtualAddr - 2 * WordSize) & (MaxTLSSegAlignment - 1));
-}

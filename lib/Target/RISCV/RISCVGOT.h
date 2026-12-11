@@ -27,7 +27,7 @@ public:
       O->addFragmentAndUpdateSize(this);
   }
 
-  llvm::ArrayRef<uint8_t> getContent() const override = 0;
+  llvm::ArrayRef<uint8_t> getContent(GNULDBackend &Backend) const override = 0;
 
   virtual bool isReserved() const = 0;
 
@@ -35,7 +35,8 @@ public:
 
   virtual void setReservedValue(uint64_t) {}
 
-  template <typename T> T getGOTContent(T ReservedValue) const {
+  template <typename T>
+  T getGOTContent(T ReservedValue, GNULDBackend &Backend) const {
     T Content = 0;
     // If the GOT contents needs to reflect a symbol value, then we use the
     // symbol value.
@@ -48,7 +49,8 @@ public:
         if ((GotType == GOT::TLS_GD) || (GotType == GOT::TLS_LD))
           Content = symInfo()->outSymbol()->value() - 0x800;
         else
-          Content = symInfo()->outSymbol()->value();
+          Content = Backend.getTPToExecutableTLSBlockOffset().value_or(0) +
+                    symInfo()->outSymbol()->value();
       }
     }
     return Content;
@@ -86,8 +88,8 @@ public:
 
   void setReservedValue(T val) override { m_ReservedValue = val; }
 
-  llvm::ArrayRef<uint8_t> getContent() const override {
-    T Content = getGOTContent<T>(m_ReservedValue);
+  llvm::ArrayRef<uint8_t> getContent(GNULDBackend &Backend) const override {
+    T Content = getGOTContent<T>(m_ReservedValue, Backend);
     std::memcpy((void *)Value, (void *)&Content, sizeof(Content));
     return llvm::ArrayRef<uint8_t>(Value);
   }

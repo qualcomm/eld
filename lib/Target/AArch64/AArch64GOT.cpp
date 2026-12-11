@@ -46,7 +46,7 @@ AArch64GOTPLTN *AArch64GOTPLTN::Create(ELFSection *O, ResolveInfo *R,
   return G;
 }
 
-llvm::ArrayRef<uint8_t> AArch64GOT::getContent() const {
+llvm::ArrayRef<uint8_t> AArch64GOT::getContent(GNULDBackend &Backend) const {
   // Convert uint32_t to ArrayRef.
   typedef union {
     uint64_t a;
@@ -59,8 +59,8 @@ llvm::ArrayRef<uint8_t> AArch64GOT::getContent() const {
   if (getValueType() == GOT::SymbolValue)
     Content.a = symInfo()->outSymbol()->value();
   if (getValueType() == GOT::TLSStaticSymbolValue)
-    Content.a =
-        AArch64LDBackend::getStaticTCBSize() + symInfo()->outSymbol()->value();
+    Content.a = Backend.getTPToExecutableTLSBlockOffset().value_or(0) +
+                symInfo()->outSymbol()->value();
   std::memcpy((void *)Value, (void *)&Content.a, sizeof(Value));
   return llvm::ArrayRef(Value);
 }

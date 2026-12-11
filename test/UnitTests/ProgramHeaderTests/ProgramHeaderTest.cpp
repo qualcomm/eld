@@ -61,6 +61,7 @@ public:
   ELFDynamic *dynamic() override { return nullptr; }
   std::size_t PLTEntriesCount() const override { return 0; }
   std::size_t GOTEntriesCount() const override { return 0; }
+  uint8_t getTLSVariant() const override { return 2; }
 };
 
 struct Harness {
