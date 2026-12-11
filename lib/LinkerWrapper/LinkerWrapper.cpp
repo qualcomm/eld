@@ -91,6 +91,31 @@ eld::Expected<void> LinkerWrapper::setPreserveSymbol(Symbol Symbol) {
   return {};
 }
 
+eld::Expected<void> LinkerWrapper::claimSymbolReading(InputFile IF,
+                                                       const SymbolReader &R) {
+  CHECK_LINK_STATE(*this, "Initializing");
+  eld::InputFile *inputFile = IF.getInputFile();
+  if (!inputFile)
+    return std::make_unique<DiagnosticEntry>(Diag::error_empty_input_file);
+  // claimSymbolReading currently only supports bitcode input files.
+  eld::BitcodeFile *BCFile = llvm::dyn_cast<eld::BitcodeFile>(inputFile);
+  if (!BCFile)
+    return std::make_unique<DiagnosticEntry>(
+        Diag::error_invalid_input_file_for_api,
+        std::vector<std::string>{inputFile->getInput()->decoratedPath(),
+                                 LLVM_PRETTY_FUNCTION});
+  PluginManager &PM = m_Module.getPluginManager();
+  if (const eld::Plugin *P = PM.getSymbolReaderProvider(inputFile))
+    return std::make_unique<DiagnosticEntry>(
+        Diag::error_symbol_reading_already_claimed,
+        std::vector<std::string>{inputFile->getInput()->decoratedPath(),
+                                 P->getPluginName()});
+  BCFile->setSymbolReaderCallback(
+      [R](eld::BitcodeFile &BF) { R(InputFile(&BF)); });
+  PM.addSymbolReaderProvider(inputFile, m_Plugin);
+  return {};
+}
+
 void LinkerWrapper::addLinkStat(const std::string &LinkStat,
                                 const std::string &Value) {
   Module *M = getModule();
