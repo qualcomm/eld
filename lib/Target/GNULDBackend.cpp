@@ -4990,6 +4990,8 @@ LDSymbol *GNULDBackend::canProvideSymbol(llvm::StringRef symName) {
   if (provided_sym != nullptr) {
     provided_sym->setShouldIgnore(false);
     provided_sym->setScriptDefined();
+    if (P != ProvideMap.end())
+      P->second->getExpression()->recordSegmentStarts();
     if (isPSymDef &&
         ((config().options().isSymbolTracingRequested() &&
           config().options().traceSymbol(*(provided_sym->resolveInfo()))) ||

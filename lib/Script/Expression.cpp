@@ -103,6 +103,22 @@ void Expression::setContextRecursively(const std::string &Context) {
     R->setContextRecursively(Context);
 }
 
+void Expression::recordSegmentStarts() {
+  if (auto *Segment = llvm::dyn_cast<SegmentStart>(this)) {
+    ThisModule.getConfig().options().markSegmentStartUsed(
+        Segment->getSegmentString());
+    if (ThisModule.getConfig().options().segmentAddressMap().contains(
+            Segment->getSegmentString()))
+      return;
+  }
+  if (auto *Conditional = llvm::dyn_cast<Ternary>(this))
+    Conditional->getConditionalExpression()->recordSegmentStarts();
+  if (Expression *Left = getLeftExpression())
+    Left->recordSegmentStarts();
+  if (Expression *Right = getRightExpression())
+    Right->recordSegmentStarts();
+}
+
 GNULDBackend &Expression::getTargetBackend() const {
   return ThisModule.getBackend();
 }
@@ -761,27 +777,22 @@ void SegmentStart::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   Outs << ")";
 }
 eld::Expected<uint64_t> SegmentStart::evalImpl() {
-  GeneralOptions::AddressMapType &AddressMap =
-      ThisModule.getConfig().options().addressMap();
-  GeneralOptions::AddressMapType::const_iterator Addr;
-
-  if (SegmentName.compare("text-segment") == 0)
-    Addr = AddressMap.find(".text");
-  else if (SegmentName.compare("data-segment") == 0)
-    Addr = AddressMap.find(".data");
-  else if (SegmentName.compare("bss-segment") == 0)
-    Addr = AddressMap.find(".bss");
-  else
-    Addr = AddressMap.find(SegmentName);
-
-  if (Addr != AddressMap.end())
-    return Addr->getValue();
+  if (auto Address = ThisModule.getConfig().options().segmentStart(SegmentName))
+    return *Address;
   return ExpressionToEvaluate.eval();
 }
-void SegmentStart::getSymbols(std::vector<ResolveInfo *> &Symbols) {}
+void SegmentStart::getSymbols(std::vector<ResolveInfo *> &Symbols) {
+  if (!ThisModule.getConfig().options().segmentAddressMap().contains(
+          SegmentName))
+    ExpressionToEvaluate.getSymbols(Symbols);
+}
 
 void SegmentStart::getSymbolNames(
-    std::unordered_set<std::string> &SymbolTokens) {}
+    std::unordered_set<std::string> &SymbolTokens) {
+  if (!ThisModule.getConfig().options().segmentAddressMap().contains(
+          SegmentName))
+    ExpressionToEvaluate.getSymbolNames(SymbolTokens);
+}
 
 bool SegmentStart::hasDot() const { return ExpressionToEvaluate.hasDot(); }
 

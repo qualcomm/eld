@@ -1,0 +1,27 @@
+#---SegmentStartOrder.test---------------------- Executable,LS -----------------#
+#BEGIN_COMMENT
+# SEGMENT_START names must be recognized before layout, even when the
+# expressions occur only in assertions evaluated after layout is complete.
+# Late evaluation must not let -Ttext, -Tdata, or -Tbss force section addresses
+# in either automatic or PHDRS-driven layout. Explicit --section-start options
+# still override script section addresses independently of SEGMENT_START.
+# Unreferenced PROVIDE expressions must not consume overrides, while referenced
+# PROVIDE expressions consume them before either layout path begins.
+# This also applies through parentheses, unary and binary operators, ternaries,
+# and builtin-function arguments nested within provided expressions.
+# Indirectly referenced PROVIDE expressions also register their segment names
+# when their symbols are provided.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangg0opts -fno-unwind-tables -fno-asynchronous-unwind-tables -c %p/Inputs/1.c -o %t.o
+RUN: %link %t.o -T %p/Inputs/late.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --defsym=expected_text=0x11000 --defsym=expected_data=0x31000 --defsym=expected_bss=0x51000 -o %t.late
+RUN: %link %t.o -T %p/Inputs/late-phdrs.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --defsym=expected_text=0x11000 --defsym=expected_data=0x31000 --defsym=expected_bss=0x51000 -o %t.late-phdrs
+RUN: %link %t.o -T %p/Inputs/late.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --section-start=.text=0x70000 --section-start=.data=0x90000 --section-start=.bss=0xb0000 --defsym=expected_text=0x70000 --defsym=expected_data=0x90000 --defsym=expected_bss=0xb0000 -o %t.section-start
+RUN: %link %t.o -T %p/Inputs/late-phdrs.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --section-start=.text=0x70000 --section-start=.data=0x90000 --section-start=.bss=0xb0000 --defsym=expected_text=0x70000 --defsym=expected_data=0x90000 --defsym=expected_bss=0xb0000 -o %t.section-start-phdrs
+RUN: %link %t.o -T %p/Inputs/provide.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --defsym=expected_text=0x20000 --defsym=expected_data=0x40000 --defsym=expected_bss=0x60000 -o %t.unused-provide
+RUN: %link %t.o -T %p/Inputs/provide-phdrs.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --defsym=expected_text=0x20000 --defsym=expected_data=0x40000 --defsym=expected_bss=0x60000 -o %t.unused-provide-phdrs
+RUN: %link %t.o -T %p/Inputs/provide.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --undefined=provided_text --undefined=provided_data --undefined=provided_bss --defsym=expected_text=0x11000 --defsym=expected_data=0x31000 --defsym=expected_bss=0x51000 -o %t.used-provide
+RUN: %link %t.o -T %p/Inputs/provide-phdrs.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --undefined=provided_text --undefined=provided_data --undefined=provided_bss --defsym=expected_text=0x11000 --defsym=expected_data=0x31000 --defsym=expected_bss=0x51000 -o %t.used-provide-phdrs
+RUN: %link %t.o -T %p/Inputs/provide.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --undefined=provided_entry --defsym=expected_text=0x11000 --defsym=expected_data=0x31000 --defsym=expected_bss=0x51000 -o %t.indirect-provide
+RUN: %link %t.o -T %p/Inputs/provide-phdrs.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --undefined=provided_entry --defsym=expected_text=0x11000 --defsym=expected_data=0x31000 --defsym=expected_bss=0x51000 -o %t.indirect-provide-phdrs
+#END_TEST

@@ -765,6 +765,34 @@ public:
   const AddressMapType &addressMap() const { return AddressMap; }
   AddressMapType &addressMap() { return AddressMap; }
 
+  const AddressMapType &segmentAddressMap() const { return SegmentAddressMap; }
+  AddressMapType &segmentAddressMap() { return SegmentAddressMap; }
+
+  void markSegmentStartUsed(llvm::StringRef Name) {
+    UsedSegmentStarts.insert(Name);
+  }
+
+  std::optional<uint64_t> segmentStart(llvm::StringRef Name) const {
+    auto Address = SegmentAddressMap.find(Name);
+    if (Address == SegmentAddressMap.end())
+      return std::nullopt;
+    return Address->getValue();
+  }
+
+  std::optional<uint64_t> sectionStart(llvm::StringRef Name) const {
+    auto Address = AddressMap.find(Name);
+    if (Address != AddressMap.end())
+      return Address->getValue();
+    if (Name != ".text" && Name != ".data" && Name != ".bss")
+      return std::nullopt;
+    llvm::StringRef SegmentName = Name.drop_front();
+    auto SegmentAddress = SegmentAddressMap.find(SegmentName);
+    if (SegmentAddress == SegmentAddressMap.end() ||
+        UsedSegmentStarts.contains(SegmentName))
+      return std::nullopt;
+    return SegmentAddress->getValue();
+  }
+
   /// image base
   const std::optional<uint64_t> &imageBase() const { return ImageBase; }
 
@@ -1439,6 +1467,8 @@ private:
   std::string Entry;
   SymbolRenameMap SymbolRenames;
   AddressMapType AddressMap;
+  AddressMapType SegmentAddressMap;
+  llvm::StringSet<> UsedSegmentStarts;
   std::vector<const char *> CommandLineArgs;
   // A saved copy of parsed options. These options are saved here *the first
   // time* the driver is created, to be used later. Depending on various

@@ -813,18 +813,28 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // --image-base
-  if (llvm::opt::Arg *arg = Args.getLastArg(T::image_base)) {
+  if (llvm::opt::Arg *arg = Args.getLastArg(T::image_base, T::Ttext_segment)) {
     llvm::StringRef value = arg->getValue();
+    bool IsTextSegment = arg->getOption().matches(T::Ttext_segment);
+    llvm::StringRef AddressValue = value;
+    if (IsTextSegment)
+      AddressValue.consume_front_insensitive("0x");
     uint64_t addr = 0;
-    if (value.getAsInteger(0, addr)) {
-      Config.raise(Diag::err_invalid_image_base) << value;
+    if (AddressValue.getAsInteger(IsTextSegment ? 16 : 0, addr)) {
+      if (IsTextSegment)
+        errs() << "Invalid value for" << arg->getOption().getPrefixedName()
+               << ": " << arg->getValue() << "\n";
+      else
+        Config.raise(Diag::err_invalid_image_base) << value;
       return false;
     }
     Config.options().setImageBase(addr);
+    Config.options().segmentAddressMap()["text-segment"] = addr;
     if (Config.options().hasMaxPageSize() &&
         (addr % Config.options().maxPageSize()) != 0)
       Config.raise(Diag::warn_image_base_not_multiple_page_size) << value;
-    Config.addCommandLine(Table->getOptionName(T::image_base), value);
+    Config.addCommandLine(Table->getOptionName(arg->getOption().getID()),
+                          value);
   }
 
   // --section-start=section=addr
@@ -859,7 +869,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().addressMap().insert(std::make_pair(".bss", addr));
+    Config.options().segmentAddressMap()["bss"] = addr;
   }
 
   // -Tdata=value
@@ -871,7 +881,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().addressMap().insert(std::make_pair(".data", addr));
+    Config.options().segmentAddressMap()["data"] = addr;
   }
 
   // -Ttext=value
@@ -883,7 +893,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().addressMap().insert(std::make_pair(".text", addr));
+    Config.options().segmentAddressMap()["text"] = addr;
   }
 
   // --dynamic-list
