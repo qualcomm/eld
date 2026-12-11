@@ -57,36 +57,30 @@ ELFSection *ObjectBuilder::mergeSection(GNULDBackend &PGnuldBackend,
   Pair.first = CurInputSection->getOutputSection();
   Pair.second = CurInputSection->getMatchedLinkerScriptRule();
 
-  if (shouldSkipMergeSection(CurInputSection))
+  if (shouldSkipMergeSection(CurInputSection, Pair.first))
     return nullptr;
-
-  std::string OutputName;
-
-  if (Pair.first == nullptr)
-    OutputName = CurInputSection->name().str();
-  else
-    OutputName = Pair.first->name().str();
 
   ELFSection *Target = nullptr;
 
   if (Pair.first)
     Target = Pair.first->getSection();
-  else if (!Target)
-    Target = ThisModule.getSection(OutputName);
+  else
+    Target = ThisModule.getSection(CurInputSection->name().str());
 
   bool OverrideOutput = false;
   if (shouldCreateNewSection(Target, CurInputSection)) {
     OverrideOutput = true;
     const OutputSectionEntry *OutputSection =
         CurInputSection->getOutputSection();
-    std::string InputSectionName =
-        CurInputSection->getDecoratedName(ThisConfig.options());
     std::string OutputSectionName = OutputSection
                                         ? OutputSection->name().str()
                                         : CurInputSection->name().str();
-    if (ThisModule.getPrinter()->isVerbose())
+    if (ThisModule.getPrinter()->isVerbose()) {
+      std::string InputSectionName =
+          CurInputSection->getDecoratedName(ThisConfig.options());
       ThisConfig.raise(Diag::mapping_input_section_to_output_section)
           << InputSectionName << OutputSectionName;
+    }
     Target = ThisModule.createOutputSection(
         OutputSectionName, CurInputSection->getKind(),
         CurInputSection->getType(), CurInputSection->getFlags(),
@@ -100,18 +94,15 @@ ELFSection *ObjectBuilder::mergeSection(GNULDBackend &PGnuldBackend,
     CurInputSection->setMatchedLinkerScriptRule(Pair.second);
     if (CurInputSection->getLink())
       Target->setLink(CurInputSection->getLink());
-  } else {
+  } else if (!Pair.first) {
     // If the output section was created previously when merging a section of a
     // similiar name, lets get the output section from in there.
-    if (!Pair.first) {
-      Pair.first = Target->getOutputSection();
-      Pair.second = Pair.first->getLastRule();
-      if (!Pair.second)
-        Pair.second = Pair.first->createDefaultRule(ThisModule);
-      CurInputSection->setOutputSection(Pair.first);
-      CurInputSection->setMatchedLinkerScriptRule(Pair.second);
-    } else
-      Target = Pair.first->getSection();
+    Pair.first = Target->getOutputSection();
+    Pair.second = Pair.first->getLastRule();
+    if (!Pair.second)
+      Pair.second = Pair.first->createDefaultRule(ThisModule);
+    CurInputSection->setOutputSection(Pair.first);
+    CurInputSection->setMatchedLinkerScriptRule(Pair.second);
   }
 
   // When we dont have linker scripts, the output section needs to be set
@@ -784,19 +775,17 @@ bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
   return false;
 }
 
-bool ObjectBuilder::shouldSkipMergeSection(ELFSection *I) const {
+bool ObjectBuilder::shouldSkipMergeSection(ELFSection *I,
+                                           OutputSectionEntry *Output) const {
   // Dont merge sections for input files that are specified with
   // just symbols
   const InputFile *InputFile = I->getInputFile();
   if (InputFile->getInput()->getAttribute().isJustSymbols())
     return true;
 
-  SectionMap::mapping Pair;
   bool IsPartialLink = (ThisConfig.codeGenType() == LinkerConfig::Object);
-  Pair.first = I->getOutputSection();
-  Pair.second = I->getMatchedLinkerScriptRule();
 
-  if (Pair.first != nullptr && Pair.first->isDiscard())
+  if (Output && Output->isDiscard())
     return true;
 
   // Dont merge .group sections.

@@ -36,6 +36,7 @@ class GNULDBackend;
 class Input;
 class LinkerConfig;
 class Module;
+class OutputSectionEntry;
 class Relocation;
 class RelocData;
 class SectionMap;
@@ -91,7 +92,7 @@ public:
   void mergeConstants(MergeDataFragment *F, OutputSectionEntry *O);
 
 private:
-  bool shouldSkipMergeSection(ELFSection *) const;
+  bool shouldSkipMergeSection(ELFSection *, OutputSectionEntry *) const;
 
   bool shouldCreateNewSection(ELFSection *, ELFSection *) const;
 
