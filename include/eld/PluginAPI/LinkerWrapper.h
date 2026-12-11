@@ -322,8 +322,20 @@ public:
   // TODO: Default destructor works well. Why do we need explicit destructor?
   ~LinkerWrapper();
 
+  /// Return true if LTO was explicitly requested or inputs require LTO.
+  /// Before input discovery finishes, this reflects inputs discovered so far.
+  bool isLTOEnabled() const;
 
-  /// Return true if the linker is processing post LTO objects.
+  /// Return true if bitcode inputs have been selected for LTO.
+  /// Before input discovery finishes, this reflects inputs discovered so far.
+  bool hasLTOInputs() const;
+
+  /// Return true if the linker has transitioned to post-LTO processing.
+  /// In this phase, the linker reprocesses inputs, skipping bitcode and
+  /// including any LTO-generated native objects, before continuing the link.
+  /// This can be true with no bitcode inputs when LTO was explicitly requested.
+  /// Returns false for non-LTO links and before post-LTO processing begins,
+  /// including while LTO compilation is in progress.
   bool isPostLTOPhase() const;
 
   /// Adds a local symbol Symbol to the chunk C.
