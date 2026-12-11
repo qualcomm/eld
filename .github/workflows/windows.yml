@@ -59,6 +59,10 @@ jobs:
             name: Windows-Arm64-Ninja
 
     steps:
+      - name: Disable Microsoft Defender real-time scanning
+        shell: pwsh
+        run: Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+
       - name: Map Git usr/bin to a space-free drive and prepend to PATH
         shell: pwsh
         run: |
