@@ -48,6 +48,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Program.h"
 #include <algorithm>
 #include <cstring>
@@ -455,6 +456,8 @@ bool ARMGNULDBackend::sortEXIDX() {
   Fragment *FirstEXIDXFrag = nullptr;
   Fragment *LastEXIDXFrag = nullptr;
   uint32_t PrevUnwind = 0;
+  const EXIDXFragment *PrevEXIDXFragment = nullptr;
+  uint32_t PrevEXIDXInputOffset = 0;
   const bool ShouldMerge = LinkerConfig::Object != config().codeGenType() &&
                            config().options().mergeEXIDXEntries();
   const bool RecordLastLinkedSection = !EXIDXLastLinkedSection;
@@ -465,8 +468,10 @@ bool ARMGNULDBackend::sortEXIDX() {
     const bool IsLive = !S->isIgnore() && !S->isDiscard();
     for (Fragment *F : S->getFragmentList()) {
       if (!EXIDXFragSet.contains(F)) {
-        if (IsLive && ShouldMerge && F->size())
+        if (IsLive && ShouldMerge && F->size()) {
           PrevUnwind = 0;
+          PrevEXIDXFragment = nullptr;
+        }
         continue;
       }
 
@@ -482,18 +487,41 @@ bool ARMGNULDBackend::sortEXIDX() {
       }
 
       if (IsLive && ShouldMerge) {
+        llvm::DenseMap<uint32_t, Relocation *> EntryRelocations;
+        for (Relocation *R : Owning->getRelocations()) {
+          if (!R || !R->targetRef() || R->targetRef()->isNull() ||
+              R->targetRef()->frag() != EXIDX ||
+              R->type() == llvm::ELF::R_ARM_NONE)
+            continue;
+          EntryRelocations.try_emplace(EXIDX->getRelocationInputOffset(R), R);
+        }
+
         llvm::SmallVector<uint32_t, 4> RemovedOffsets;
         for (const EXIDXPiece &Piece : Pieces) {
           uint32_t Unwind = 0;
           if (!EXIDX->getUnwindWord(Piece, Unwind) || isExtabRef(Unwind)) {
             PrevUnwind = 0;
+            PrevEXIDXFragment = nullptr;
             continue;
           }
           if (PrevUnwind == Unwind) {
+            Relocation *EntryRelocation =
+                EntryRelocations.lookup(Piece.InputOffset);
+            ResolveInfo *Sym =
+                EntryRelocation ? EntryRelocation->symInfo() : nullptr;
+            int64_t addend = EntryRelocation ? EntryRelocation->addend() : 0;
+            if (EntryRelocation &&
+                EntryRelocation->type() == llvm::ELF::R_ARM_PREL31)
+              addend += llvm::SignExtend64<31>(EntryRelocation->target());
+            EXIDX->addDeduplicatedPiece(Piece, PrevEXIDXFragment,
+                                        PrevEXIDXInputOffset, Unwind, Sym,
+                                        addend);
             RemovedOffsets.push_back(Piece.InputOffset);
             continue;
           }
           PrevUnwind = Unwind;
+          PrevEXIDXFragment = EXIDX;
+          PrevEXIDXInputOffset = Piece.InputOffset;
         }
         if (!RemovedOffsets.empty())
           EXIDX->removePieces(RemovedOffsets);
