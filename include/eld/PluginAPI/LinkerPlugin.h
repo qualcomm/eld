@@ -86,18 +86,6 @@ public:
   /// section merging --> performing layout --> writing output.
   virtual void ActBeforeWritingOutput() {}
 
-  typedef uint64_t LTOModuleHash;
-
-  /// Give the LTO plugin a chance to rewrite the module hash.
-  ///
-  /// This hook is called during reading bitcode files (Initializing state).
-  /// This hook is called for the LTO plugin only.
-  virtual std::optional<uint64_t>
-  OverrideLTOModuleHash(plugin::BitcodeFile BitcodeFile,
-                        const std::string &Name) {
-    return {};
-  }
-
   /// Modify compile options represented as strings. The LTO plugin
   /// can add new or update existing options.
   ///

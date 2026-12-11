@@ -89,8 +89,7 @@ BitcodeReader::BitcodeReader(Module &Mod) : m_Module(Mod) {
 
 BitcodeReader::~BitcodeReader() {}
 
-bool BitcodeReader::readInput(InputFile &InputFile,
-                              plugin::LinkerPlugin *LTOPlugin) {
+bool BitcodeReader::readInput(InputFile &InputFile) {
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
   if (layoutInfo) {
     std::string action =
@@ -128,14 +127,6 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   // ThinLTO, we use the Module Hash instead since it is stable for files
   // inside archives.
   std::optional<uint64_t> PluginLTOHash = BitcodeFile->getLTOModuleHash();
-  if (!PluginLTOHash && LTOPlugin) {
-    auto PluginLTOHashExp = LTOPlugin->OverrideLTOModuleHash(
-        plugin::BitcodeFile(*BitcodeFile), PathWithArchiveOffset);
-    if (!m_Module.getConfig().getDiagEngine()->diagnose())
-      return false;
-    if (PluginLTOHashExp)
-      PluginLTOHash = *PluginLTOHashExp;
-  }
 
   // TODO: xxHash64 used previously, for non-archive members.
   uint64_t ModuleHash =
