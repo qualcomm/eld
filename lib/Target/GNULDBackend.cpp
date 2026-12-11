@@ -4966,11 +4966,11 @@ LDSymbol *GNULDBackend::canProvideSymbol(llvm::StringRef symName) {
       V = ResolveInfo::Hidden;
     resolverType = ResolveInfo::NoType;
     file = P->second->getInputFileInContext();
-    // FIXME: We ideally should not need this. It is added so that the link
-    // does not fail if the provide command does not have input file context due
-    // to any corner case.
-    if (!file)
-      file = m_Module.getInternalInput(Module::Script);
+    if (!file) {
+      config().raise(Diag::internal_error_script_symbol_missing_context)
+          << symName;
+      return nullptr;
+    }
     P->second->setUsed(true);
   } else if (isPSymDef) {
     resolverType = std::get<0>(PSymDef->second);
