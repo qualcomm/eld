@@ -16070,3 +16070,4 @@ Sat Dec 12 19:26:30 UTC 2026 -> Add data lock for linux-kernel aarch64 build sta
 Sat Dec 12 19:26:33 UTC 2026 -> Add linux-kernel aarch64 build status data in DB
 Sat Dec 12 19:29:34 UTC 2026 -> Add data lock for thread-sanitizer all build status data to be written
 Sat Dec 12 19:29:37 UTC 2026 -> Add thread-sanitizer all build status data in DB
+Sat Dec 12 19:34:47 UTC 2026 -> Add data lock for memory-with-origins-sanitizer all build status data to be written
