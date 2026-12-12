@@ -1141,6 +1141,30 @@ TEST(CreateProgramHeaders, EmptyTbssDoesNotIncreasePTTLSMemorySize) {
   EXPECT_EQ(TLSSeg->memsz(), 4u);
 }
 
+TEST(CreateProgramHeaders, EmptyLeadingTbssDoesNotMoveTLSStart) {
+  Harness H = createHarness();
+
+  ELFSection *Tbss = addOutputSection(
+      *H.Mod, ".tbss", llvm::ELF::SHT_NOBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/0, /*Align=*/4);
+  ELFSection *Tdata = addOutputSection(
+      *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/4, /*Align=*/4);
+
+  setOutputSectionVMA(*H.Mod, *Tbss, 0x10000);
+  setOutputSectionVMA(*H.Mod, *Tdata, 0x20000);
+
+  EXPECT_TRUE(H.Backend->relax());
+
+  const ELFSegment *TLSSeg =
+      H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
+  ASSERT_NE(TLSSeg, nullptr);
+  EXPECT_EQ(TLSSeg->vaddr(), 0x20000u);
+  EXPECT_EQ(TLSSeg->memsz(), 4u);
+}
+
 TEST(CreateProgramHeaders, NonAllocSectionInMiddleNotInLoadSegment) {
   Harness H = createHarness();
 
