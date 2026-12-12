@@ -36,8 +36,10 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/MemoryBufferRef.h"
 #include "llvm/Support/Parallel.h"
+#include "llvm/Support/Path.h"
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 using namespace eld;
 
@@ -450,10 +452,122 @@ ArchiveParser::addMembers(llvm::object::Archive &archiveReader,
   return true;
 }
 
+// GNU ar can add the members of a regular archive to a thin archive without
+// copying them out. Such a member is named "/N:M", where N is the offset of the
+// regular archive's path in the string table and M is the offset of the member
+// header inside that regular archive. Returns the path and the offset, or
+// std::nullopt if the member is not such a reference.
+static std::optional<std::pair<llvm::StringRef, uint64_t>>
+parseNestedThinMemberName(const llvm::object::Archive &archiveReader,
+                          const llvm::object::Archive::Child &member) {
+  if (!archiveReader.isThin())
+    return std::nullopt;
+  llvm::Expected<llvm::StringRef> expRawName = member.getRawName();
+  if (!expRawName) {
+    llvm::consumeError(expRawName.takeError());
+    return std::nullopt;
+  }
+  llvm::StringRef rawName = expRawName->rtrim(' ');
+  if (!rawName.consume_front("/"))
+    return std::nullopt;
+  auto [strTabOffsetStr, memberOffsetStr] = rawName.split(':');
+  uint64_t strTabOffset = 0, memberOffset = 0;
+  if (memberOffsetStr.empty() ||
+      strTabOffsetStr.getAsInteger(10, strTabOffset) ||
+      memberOffsetStr.getAsInteger(10, memberOffset))
+    return std::nullopt;
+  llvm::StringRef strTab = archiveReader.getStringTable();
+  if (strTabOffset >= strTab.size())
+    return std::nullopt;
+  // GNU string table entries end with "/\n".
+  llvm::StringRef path = strTab.substr(strTabOffset);
+  path = path.substr(0, path.find('\n'));
+  path.consume_back("/");
+  if (path.empty())
+    return std::nullopt;
+  return std::make_pair(path, memberOffset);
+}
+
+eld::Expected<std::pair<std::string, MemoryArea *>>
+ArchiveParser::getNestedThinMemberData(const ArchiveFile &archiveFile,
+                                       llvm::object::Archive &archiveReader,
+                                       llvm::StringRef nestedArchiveName,
+                                       uint64_t memberOffset) const {
+  LinkerConfig &config = m_Module.getConfig();
+  // Like other thin archive members, the path is relative to the thin archive.
+  llvm::SmallString<256> nestedPath;
+  if (!llvm::sys::path::is_absolute(nestedArchiveName))
+    nestedPath = llvm::sys::path::parent_path(
+        archiveReader.getMemoryBufferRef().getBufferIdentifier());
+  llvm::sys::path::append(nestedPath, nestedArchiveName);
+  std::string archivePath = archiveFile.getInput()->decoratedPath();
+  auto readError = [&](llvm::StringRef memberName) {
+    return std::make_unique<plugin::DiagnosticEntry>(
+        Diag::error_failed_to_read_thin_archive_mem,
+        std::vector<std::string>{archivePath, memberName.str(),
+                                 nestedPath.str().str()});
+  };
+
+  // Several members usually point into the same archive, so read it once.
+  MemoryArea *&nestedData = m_NestedThinArchives[nestedPath.str()];
+  if (!nestedData) {
+    MemoryArea *data = make<MemoryArea>(nestedPath.str());
+    if (!data->Init(config.getDiagEngine()))
+      return readError(nestedArchiveName);
+    nestedData = data;
+  }
+
+  llvm::Expected<std::unique_ptr<llvm::object::Archive>> expNested =
+      llvm::object::Archive::create(nestedData->getMemoryBufferRef());
+  if (!expNested) {
+    llvm::consumeError(expNested.takeError());
+    return readError(nestedArchiveName);
+  }
+  llvm::object::Archive &nested = **expNested;
+  // A member of a thin archive would be read into a buffer owned by the
+  // temporary reader above, so only regular archives are supported here.
+  llvm::StringRef contents = nestedData->getContents();
+  if (nested.isThin() || memberOffset >= contents.size())
+    return readError(nestedArchiveName);
+
+  llvm::Error err = llvm::Error::success();
+  llvm::object::Archive::Child child(&nested, contents.data() + memberOffset,
+                                     &err);
+  if (err)
+    return std::make_unique<plugin::DiagnosticEntry>(
+        config.getDiagEngine()->convertToDiagEntry(std::move(err)));
+  // The reader checks only that the header fits, so check that the member
+  // data also lies inside the regular archive before anything reads it.
+  llvm::Expected<uint64_t> expSize = child.getSize();
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expSize);
+  uint64_t dataOffset = child.getDataOffset();
+  if (dataOffset > contents.size() || *expSize > contents.size() - dataOffset)
+    return readError(nestedArchiveName);
+  llvm::Expected<llvm::StringRef> expName = child.getName();
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expName);
+  llvm::Expected<llvm::MemoryBufferRef> expBuf = child.getMemoryBufferRef();
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expBuf);
+  return std::make_pair(expName->str(), make<MemoryArea>(*expBuf));
+}
+
 eld::Expected<Input *>
 ArchiveParser::createMemberInput(llvm::object::Archive &archiveReader,
                                  const llvm::object::Archive::Child &member,
                                  ArchiveFile *archive) const {
+  if (auto nestedRef = parseNestedThinMemberName(archiveReader, member)) {
+    auto expNested = getNestedThinMemberData(
+        *archive, archiveReader, nestedRef->first, nestedRef->second);
+    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expNested);
+    auto &[nestedMemName, nestedMemData] = expNested.value();
+    Input *memberInput = archive->createMemberInput(
+        nestedMemName, nestedMemData, member.getChildOffset());
+    if (!memberInput)
+      return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry{
+          Diag::error_create_archive_member_input,
+          {nestedMemName, archive->getInput()->decoratedPath()}});
+    return memberInput;
+  }
+
   llvm::Expected<llvm::StringRef> expMemName = member.getName();
   LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemName);
   llvm::StringRef memName = expMemName.get();
