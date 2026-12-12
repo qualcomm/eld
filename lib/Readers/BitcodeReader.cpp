@@ -89,8 +89,7 @@ BitcodeReader::BitcodeReader(Module &Mod) : m_Module(Mod) {
 
 BitcodeReader::~BitcodeReader() {}
 
-bool BitcodeReader::readInput(InputFile &InputFile,
-                              plugin::LinkerPlugin *LTOPlugin) {
+bool BitcodeReader::readInput(InputFile &InputFile) {
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
   if (layoutInfo) {
     std::string action =
@@ -127,22 +126,15 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   // this, so we can later identify locals coming from this file. If this is
   // ThinLTO, we use the Module Hash instead since it is stable for files
   // inside archives.
-  std::optional<uint64_t> PluginLTOHash =
-      BitcodeFile->getOverriddenModuleHash();
-  if (!PluginLTOHash && LTOPlugin) {
-    auto PluginLTOHashExp = LTOPlugin->OverrideLTOModuleHash(
-        plugin::BitcodeFile(*BitcodeFile), PathWithArchiveOffset);
-    if (!m_Module.getConfig().getDiagEngine()->diagnose())
-      return false;
-    if (PluginLTOHashExp)
-      PluginLTOHash = *PluginLTOHashExp;
-  }
+  std::optional<uint64_t> PluginLTOHash = BitcodeFile->getLTOModuleHash();
 
   // TODO: xxHash64 used previously, for non-archive members.
   uint64_t ModuleHash =
       PluginLTOHash
           ? *PluginLTOHash
           : (uint64_t)Input::computeFilePathHash(PathWithArchiveOffset);
+
+  BitcodeFile->setLTOModuleHash(ModuleHash);
 
   // Only the latter part (hash) is actually used for namespace identification.
   // The front is just for user-friendly debugging.
@@ -152,11 +144,6 @@ bool BitcodeReader::readInput(InputFile &InputFile,
 
   if (!BitcodeFile->createLTOInputFile(ModuleID))
     return false;
-
-  if (LTOPlugin) {
-    if (!BitcodeFile->createPluginModule(*LTOPlugin, ModuleHash))
-      return false;
-  }
 
   llvm::StringMap<std::vector<LDSymbol *>> entrySectionsToSymbols;
 
@@ -181,10 +168,10 @@ bool BitcodeReader::readInput(InputFile &InputFile,
     }
   }
 
-  // If there is a plugin corresponding to the input file, delegate the reading
-  // to the plugin.
-  if (LTOPlugin) {
-    LTOPlugin->ReadSymbols(*BitcodeFile->getPluginModule());
+  // If a plugin has claimed symbol reading for this input file (via
+  // LinkerWrapper::claimSymbolReading), delegate the reading to the plugin.
+  if (const auto &R = BitcodeFile->getSymbolReaderCallback()) {
+    R(*BitcodeFile);
     if (!m_Module.getConfig().getDiagEngine()->diagnose())
       return false;
   } else {

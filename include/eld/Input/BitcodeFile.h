@@ -15,6 +15,7 @@
 #include "eld/PluginAPI/Expected.h"
 #include "eld/Readers/ELFReaderBase.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -26,7 +27,6 @@ class QCInputFileAdapter;
 
 namespace eld::plugin {
 class LinkerPlugin;
-class LTOModule;
 } // namespace eld::plugin
 
 namespace eld {
@@ -66,22 +66,26 @@ public:
 
   void addKeptComdat(int Index, bool Kept) { BCComdats[Index] = Kept; }
 
-  bool createPluginModule(plugin::LinkerPlugin &, uint64_t Hash);
-
-  // TODO: Used by BitcodeReader, may not be needed.
-  // TODO: class reference.
-  plugin::LTOModule *getPluginModule() { return PluginModule; }
-
   void createBitcodeFilePlugin(plugin::LinkerPlugin &LTOPlugin);
 
   void setInputSectionForSymbol(const ResolveInfo &, Section &);
 
   Section *getInputSectionForSymbol(const ResolveInfo &) const;
 
-  void setOverriddenModuleHash(uint64_t Hash) { OverriddenModuleHash = Hash; }
+  void setLTOModuleHash(uint64_t Hash) { LTOModuleHash = Hash; }
 
-  std::optional<uint64_t> getOverriddenModuleHash() const {
-    return OverriddenModuleHash;
+  std::optional<uint64_t> getLTOModuleHash() const { return LTOModuleHash; }
+
+  /// Set by LinkerWrapper::claimSymbolReading() when a plugin claims
+  /// responsibility for reading this bitcode file's symbols, bypassing the
+  /// linker's default bitcode symbol reading.
+  void setSymbolReaderCallback(std::function<void(BitcodeFile &)> R) {
+    SymbolReaderCallback = std::move(R);
+  }
+
+  /// Returns the claimed symbol reader callback, if any.
+  const std::function<void(BitcodeFile &)> &getSymbolReaderCallback() const {
+    return SymbolReaderCallback;
   }
 
 private:
@@ -100,8 +104,8 @@ private:
   // Marked by comdat index in Module if accepted: (true if not rejected)
   llvm::DenseMap<int, bool> BCComdats;
   std::unordered_map<const ResolveInfo *, Section *> InputSectionForSymbol;
-  plugin::LTOModule *PluginModule;
-  std::optional<uint64_t> OverriddenModuleHash;
+  std::optional<uint64_t> LTOModuleHash;
+  std::function<void(BitcodeFile &)> SymbolReaderCallback;
 };
 
 } // namespace eld

@@ -109,6 +109,10 @@ public:
   using CommandLineOptionHandlerType = std::function<void(
       const std::string &, const std::optional<std::string> &)>;
 
+  /// Callback invoked by the linker to read symbols for an input file whose
+  /// symbol reading has been claimed via claimSymbolReading().
+  using SymbolReader = std::function<void(InputFile)>;
+
   /// Construct LinkerWrapper object.
   explicit LinkerWrapper(eld::Plugin *, eld::Module &);
 
@@ -189,6 +193,14 @@ public:
 
   /// Mark the symbol as preserved for garbage collection.
   eld::Expected<void> setPreserveSymbol(Symbol Symbol);
+
+  /// Claim responsibility for reading symbols for input file IF. The linker
+  /// will skip its default symbol reading for IF and invoke R instead.
+  ///
+  /// \note For now, this API only supports bitcode input files.
+  /// \note This function must only be used in the \em Initializing link
+  /// state, and at most one plugin may claim a given input file.
+  eld::Expected<void> claimSymbolReading(InputFile IF, const SymbolReader &R);
 
   eld::Expected<plugin::Section> createBitcodeSection(const std::string &Name,
                                                       BitcodeFile BitcodeFile,
