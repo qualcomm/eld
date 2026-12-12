@@ -1,0 +1,19 @@
+#---RelativeRelocationCount.test--------------- SharedLibrary-----------------#
+#BEGIN_COMMENT
+# This test checks that the linker emits relative relocations when building
+# shared objects, and that DT_REL[A]COUNT counts them. Targets differ in
+# whether their dynamic relocations are REL or RELA, so the tag and the
+# section name are both matched loosely.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t1.1.o -fPIC
+RUN: %link %linkopts -shared %t1.1.o  -o %t1.out 2>&1
+RUN: %readelf -d -rW %t1.out 2>&1 | %filecheck %s
+#END_TEST
+
+# DT_REL[A]COUNT must match the relative relocations in .rel[a].dyn, so pin it
+# to the relocations themselves rather than checking the tag on its own.
+CHECK: ({{RELA?COUNT}}){{ +}}2{{$}}
+CHECK: Relocation section '.{{rela?}}.dyn'
+CHECK-COUNT-2: R_{{.*}}_RELATIVE
+CHECK-NOT: R_{{.*}}_RELATIVE

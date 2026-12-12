@@ -4166,6 +4166,39 @@ bool GNULDBackend::isRelativeReloc(const Relocation *R) const {
          llvm::object::getELFRelativeRelocationType(getInfo().machine());
 }
 
+std::optional<uint64_t> GNULDBackend::getRelativeCountDynTag() const {
+  const ELFSection *RelDyn = getRelaDyn();
+  if (!RelDyn)
+    return std::nullopt;
+
+  // Nothing to describe on a target that LLVM has no relative relocation type
+  // for.
+  if (!llvm::object::getELFRelativeRelocationType(getInfo().machine()))
+    return std::nullopt;
+
+  return RelDyn->isRela() ? llvm::ELF::DT_RELACOUNT : llvm::ELF::DT_RELCOUNT;
+}
+
+void GNULDBackend::reserveTargetDynamicEntries() {
+  if (std::optional<uint64_t> Tag = getRelativeCountDynTag())
+    m_pDynamic->reserveOne(*Tag);
+}
+
+void GNULDBackend::applyTargetDynamicEntries() {
+  std::optional<uint64_t> Tag = getRelativeCountDynTag();
+  if (!Tag)
+    return;
+
+  // DT_REL[A]COUNT counts the relative relocations that sortRelocation keeps
+  // at the front of .rel[a].dyn, so both must use the same predicate.
+  uint64_t RelativeCount = 0;
+  for (const Relocation *R : getRelaDyn()->getRelocations())
+    if (isRelativeReloc(R))
+      ++RelativeCount;
+
+  m_pDynamic->applyOne(*Tag, RelativeCount);
+}
+
 /// sortRelocation - sort the dynamic relocations to let dynamic linker
 /// process relocations more efficiently
 void GNULDBackend::sortRelocation(ELFSection &pSection) {

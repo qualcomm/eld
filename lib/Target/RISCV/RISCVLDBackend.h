@@ -72,9 +72,6 @@ public:
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
 
-  void reserveTargetDynamicEntries() override;
-  void applyTargetDynamicEntries() override;
-
   void evaluateTargetSymbolsBeforeRelaxation() override;
 
   Stub *getBranchIslandStub(Relocation *pReloc,

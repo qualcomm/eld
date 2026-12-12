@@ -235,19 +235,6 @@ void AArch64LDBackend::initSegmentFromLinkerScript(
   }
 }
 
-void AArch64LDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
-}
-
-void AArch64LDBackend::applyTargetDynamicEntries() {
-  uint32_t relaCount = 0;
-  for (auto &R : getRelaDyn()->getRelocations()) {
-    if (R->type() == llvm::ELF::R_AARCH64_RELATIVE)
-      relaCount++;
-  }
-  m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
-}
-
 unsigned int AArch64LDBackend::getTargetSectionOrder(
     const ELFSection &pSectHdr) const {
   if (pSectHdr.name() == ".got") {
