@@ -1,0 +1,101 @@
+REQUIRES: riscv32
+## Fully bound RV32 GOT loads can be relaxed before allocating their slots.
+RUN: split-file %s %t
+RUN: %llvm-mc -triple=riscv32 -filetype=obj %t/main.s -o %t/main.o
+RUN: %llvm-mc -triple=riscv32 -filetype=obj %t/unrelaxed.s -o %t/unrelaxed.o
+RUN: %llvm-mc -triple=riscv32 -filetype=obj %t/got-base.s -o %t/got-base.o
+RUN: %link %linkopts -static -T %t/script.ld %t/main.o -o %t/static
+RUN: %link %linkopts -static -pie -T %t/script.ld %t/main.o -o %t/pie
+RUN: %link %linkopts -static --no-relax -T %t/script.ld %t/main.o -o %t/no-relax
+RUN: %link %linkopts -static --no-relax-got -T %t/script.ld %t/main.o -o %t/no-relax-got
+RUN: %link %linkopts -static -T %t/script.ld %t/main.o %t/unrelaxed.o -o %t/mixed
+RUN: %link %linkopts -shared -T %t/script.ld %t/main.o -o %t/shared
+RUN: %link %linkopts -r %t/main.o -o %t/partial
+RUN: %link %linkopts -static -T %t/discard.ld %t/main.o -o %t/discard
+RUN: %link %linkopts -static -T %t/script.ld %t/main.o %t/got-base.o -o %t/got-base
+RUN: %readelf -h -S %t/static | %filecheck %s --check-prefixes=OMITTED,START
+RUN: %readelf -h -S %t/pie | %filecheck %s --check-prefix=OMITTED
+RUN: %objdump -d --no-print-imm-hex -M no-aliases %t/static | %filecheck %s --check-prefix=RELAXED
+RUN: %readelf -S %t/no-relax | %filecheck %s --check-prefix=RETAINED
+RUN: %readelf -S %t/no-relax-got | %filecheck %s --check-prefix=RETAINED
+RUN: %readelf -S %t/mixed | %filecheck %s --check-prefix=RETAINED
+RUN: %objdump -d --no-print-imm-hex -M no-aliases %t/mixed | %filecheck %s --check-prefixes=RELAXED,UNRELAXED
+RUN: %readelf -S %t/shared | %filecheck %s --check-prefix=RETAINED
+RUN: %readelf -r %t/partial | %filecheck %s --check-prefix=PARTIAL
+RUN: %readelf -h -S %t/discard | %filecheck %s --check-prefixes=OMITTED,START
+RUN: %readelf -S -s %t/got-base | %filecheck %s --check-prefix=GOTBASE
+
+START: Entry point address: {{0x9[dD][aA]00000}}
+OMITTED: Section Headers:
+OMITTED-NOT: .got
+OMITTED-NOT: .plt
+START: rom_start PROGBITS 9da00000
+OMITTED-NOT: .got
+OMITTED-NOT: .plt
+RELAXED: <_start>:
+RELAXED-NEXT: auipc a0,
+RELAXED-NEXT: addi a0, a0,
+RELAXED: auipc a1,
+RELAXED-NEXT: addi a1, a1,
+RETAINED-NOT: .got.plt
+RETAINED: .plt PROGBITS {{[0-9a-f]+}} {{[0-9a-f]+}} 00000{{[8c]}}
+RETAINED-NOT: .got.plt
+UNRELAXED: <unrelaxed>:
+UNRELAXED-NEXT: auipc a0,
+UNRELAXED-NEXT: lw a0,
+PARTIAL: R_RISCV_GOT_HI20 {{.*}} value
+PARTIAL: R_RISCV_GOT_HI20 {{.*}} local
+GOTBASE: .plt PROGBITS [[BASE:[0-9a-f]+]] {{[0-9a-f]+}} 00000c
+GOTBASE: [[BASE]] {{.*}} _GLOBAL_OFFSET_TABLE_
+
+#--- main.s
+.option relax
+.section .vectors,"ax",@progbits
+.globl _start
+_start:
+.Lvalue:
+  auipc a0, %got_pcrel_hi(value)
+  lw a0, %pcrel_lo(.Lvalue)(a0)
+.Llocal:
+  auipc a1, %got_pcrel_hi(local)
+  lw a1, %pcrel_lo(.Llocal)(a1)
+  ret
+.data
+.globl value
+value:
+  .word 42
+local:
+  .word 17
+
+#--- unrelaxed.s
+.option norelax
+.text
+.globl unrelaxed
+unrelaxed:
+.Lvalue:
+  auipc a0, %got_pcrel_hi(value)
+  lw a0, %pcrel_lo(.Lvalue)(a0)
+  ret
+
+#--- script.ld
+ENTRY(_start)
+MEMORY { RAM (rwx) : ORIGIN = 0x9da00000, LENGTH = 4M }
+SECTIONS {
+  .plt : ALIGN(0x1000) { *(.plt) *(.got) *(.got.plt) } > RAM
+  rom_start : ALIGN(0x1000) { *(.vectors) } > RAM
+  .text : { *(.text) } > RAM
+  .data : { *(.data) } > RAM
+}
+
+#--- got-base.s
+.data
+  .word _GLOBAL_OFFSET_TABLE_
+
+#--- discard.ld
+ENTRY(_start)
+SECTIONS {
+  . = 0x9da00000;
+  rom_start : { *(.vectors) }
+  .data : { *(.data) }
+  /DISCARD/ : { *(.got) *(.got.plt) *(.plt) }
+}
