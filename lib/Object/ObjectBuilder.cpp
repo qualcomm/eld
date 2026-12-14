@@ -40,6 +40,7 @@
 #include "llvm/Support/Path.h"
 #include <algorithm>
 #include <chrono>
+#include <optional>
 
 using namespace eld;
 
@@ -332,12 +333,14 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
     // Hash of all the required things for Match.
     uint64_t InputFileHash = Input->getInput()->getRuleMatchingPathHash();
     uint64_t NameHash = Input->getInput()->getArchiveMemberNameHash();
-    std::string SectName = Sect->name().str();
+    llvm::StringRef SectName = Sect->name();
+    std::optional<std::string> RuleMatchingSectName;
     uint64_t InputSectionHash = Sect->sectionNameHash();
     if (ELFSection *ELFSect = llvm::dyn_cast<ELFSection>(Sect)) {
-      if (auto OptRThisSectionName =
-              ObjFile->getRuleMatchingSectName(ELFSect->getIndex())) {
-        SectName = OptRThisSectionName.value();
+      RuleMatchingSectName =
+          ObjFile->getRuleMatchingSectName(ELFSect->getIndex());
+      if (RuleMatchingSectName) {
+        SectName = *RuleMatchingSectName;
         InputSectionHash = llvm::hash_combine(SectName);
       }
     }
