@@ -9,14 +9,12 @@ RUN:   %t1.1.o -T %p/Inputs/script.t -o %t2.so -Map %t2.map
 RUN: %filecheck %s --check-prefix=MAP < %t2.map
 RUN: %readelf -u %t2.so | %filecheck %s --check-prefix=UNW
 
-#MAP: .ARM.exidx.text.f2{{[[:space:]]+}}0x11010{{[[:space:]]+}}0x10
-#MAP: .ARM.exidx.text.f1{{[[:space:]]+}}0x11020{{[[:space:]]+}}0x8
-#MAP: .ARM.exidx.text.start{{[[:space:]]+}}0x11028{{[[:space:]]+}}0x8
+#MAP: .ARM.exidx.text.f2{{[[:space:]]+}}0x11010{{[[:space:]]+}}0x8
+#MAP: .ARM.exidx.text.f1{{[[:space:]]+}}0x11018{{[[:space:]]+}}0x0
+#MAP: .ARM.exidx.text.start{{[[:space:]]+}}0x11018{{[[:space:]]+}}0x0
 #MAP-NOT: #EXIDX-sentinel
 
 #UNW: FunctionAddress: 0x11000
-#UNW: FunctionAddress: 0x11004
-#UNW: FunctionAddress: 0x11008
-#UNW: FunctionAddress: 0x1100C
-#UNW-NOT: FunctionAddress: 0x11010
+#UNW-NEXT: Model: CantUnwind
+#UNW-NOT: FunctionAddress:
 #END_TEST

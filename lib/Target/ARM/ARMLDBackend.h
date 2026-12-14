@@ -19,6 +19,8 @@
 #include "eld/Readers/ELFSection.h"
 #include "eld/Support/Memory.h"
 #include "eld/Target/GNULDBackend.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/SmallVector.h"
 
 #define THM_MAX_BRANCH_BITS 23
 #define THM2_MAX_BRANCH_BITS 25
@@ -30,6 +32,7 @@ class TargetInfo;
 class ARMAttributeFragment;
 class EXIDXFragment;
 class EXIDXSentinelFragment;
+class EXIDXGapFragment;
 
 //===----------------------------------------------------------------------===//
 /// ARMGNULDBackend - linker backend of ARM target of GNU ELF format
@@ -237,6 +240,21 @@ public:
   void setDefaultConfigs() override;
 
 private:
+  struct EXIDXCoverageEntry {
+    EXIDXFragment *fragment;
+    uint32_t inputOffset;
+    uint32_t unwind;
+    Relocation *relocation;
+  };
+
+  struct EXIDXCoverage {
+    llvm::DenseSet<EXIDXFragment *> fragments;
+    llvm::SmallVector<EXIDXCoverageEntry, 0> entries;
+    EXIDXGapFragment *gap = nullptr;
+  };
+
+  void updateEXIDXCoverage(OutputSectionEntry *output);
+
   /// Derives the output float ABI e_flags bits from the merged
   /// Tag_ABI_VFP_args build attribute.
   void updateFloatABIFlag();
@@ -260,6 +278,8 @@ private:
   /// Maps each .ARM.exidx input section to its EXIDXFragment.  Populated in
   /// readSection; used by handleRelocation and sortEXIDX.
   llvm::DenseMap<ELFSection *, EXIDXFragment *> m_EXIDXFragments;
+  llvm::DenseMap<ELFSection *, EXIDXCoverage> exidxCoverage;
+  llvm::SmallVector<std::pair<ELFSection *, bool>, 0> exidxLayout;
   ELFSection *m_pEXIDXSentinel = nullptr;
   EXIDXSentinelFragment *SentinelFrag = nullptr;
   ELFSection *EXIDXLastLinkedSection = nullptr;

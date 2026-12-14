@@ -18,9 +18,9 @@ RUN:   -o %t.out -Map %t.map
 RUN: %readelf -S -W %t.out | %filecheck %s --check-prefix=SEC
 RUN: %filecheck %s --check-prefix=MAP < %t.map
 
-# Only sentinel.s entries (4 entries = 0x20) + the 8-byte sentinel = 0x28.
+# Only sentinel.s contributes: coalesced CANTUNWIND, inline, and sentinel.
 # If cantunwind sections were incorrectly merged, the size would be larger.
-#SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000028
+#SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000018
 
 # The cantunwind just-symbols input must not contribute any EXIDX sections.
 # The map lists it as a loaded input (LOAD line) but no .ARM.exidx entries

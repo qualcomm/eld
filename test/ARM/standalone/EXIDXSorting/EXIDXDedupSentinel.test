@@ -2,7 +2,8 @@ REQUIRES: arm
 
 ## Verify that EXIDX deduplication keeps GNU ld's sentinel behavior: A
 ## final CANTUNWIND entry does not need an additional sentinel, while a final
-## duplicate real entry does need one.
+## duplicate real entry does need one. BFD merges CANTUNWIND even with
+## --no-merge-exidx-entries, while retaining duplicate inline recipes.
 
 RUN: split-file %s %t
 RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi \
@@ -13,11 +14,19 @@ RUN: %link %linkopts -T %t/script.t %t/cant.o \
 RUN:   --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/cant.out -Map %t/cant.map
 RUN: %link %linkopts -T %t/script.t %t/real.o \
 RUN:   --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/real.out -Map %t/real.map
+RUN: %link %linkopts -T %t/script.t %t/cant.o --no-merge-exidx-entries \
+RUN:   --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/cant-no-merge.out
+RUN: %link %linkopts -T %t/script.t %t/real.o --no-merge-exidx-entries \
+RUN:   --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/real-no-merge.out
 RUN: %readelf -S -W %t/cant.out | %filecheck %s --check-prefix=CANT-SEC
 RUN: %filecheck %s --check-prefix=CANT-MAP < %t/cant.map
 RUN: %readelf -S -W %t/real.out | %filecheck %s --check-prefix=REAL-SEC
 RUN: %filecheck %s --check-prefix=REAL-MAP < %t/real.map
 RUN: %readelf -x .ARM.exidx %t/real.out | %filecheck %s --check-prefix=REAL-HEX
+RUN: %readelf -S -W %t/cant-no-merge.out | %filecheck %s --check-prefix=CANT-SEC
+RUN: %readelf -x .ARM.exidx %t/cant.out | %filecheck %s --check-prefix=CANT-HEX
+RUN: %readelf -x .ARM.exidx %t/cant-no-merge.out | %filecheck %s --check-prefix=CANT-HEX
+RUN: %readelf -x .ARM.exidx %t/real-no-merge.out | %filecheck %s --check-prefix=NO-MERGE
 
 CANT-SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000010
 CANT-MAP: .ARM.exidx.text.a{{[[:space:]]+}}0x2004{{[[:space:]]+}}0x10
@@ -31,6 +40,10 @@ REAL-SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000010
 REAL-MAP:      .ARM.exidx{{[[:space:]]+}}0x200c{{[[:space:]]+}}0x8{{[[:space:]]+}}Exceptions
 REAL-MAP-NEXT: #EXIDX-sentinel{{[[:space:]]+}}addr=0x200c{{[[:space:]]+}}sz=0x8
 REAL-HEX: 0x00002004 fcefff7f 08849780 f8ffff7f 01000000
+
+CANT-HEX: 0x00002004 fcefff7f 08849780 f8efff7f 01000000
+NO-MERGE: 0x00002004 fcefff7f 08849780 f4ffff7f 08849780
+NO-MERGE-NEXT: 0x00002014 f0ffff7f 01000000
 
 #--- cant.s
 .syntax unified

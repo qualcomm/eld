@@ -1,0 +1,267 @@
+REQUIRES: arm
+
+## Relaxation inserts uncovered veneers after EXIDX entries have been merged.
+## Entries needed beyond the new boundaries, including their relocations, must
+## return to the emitted table. A second veneer can require another rebuild.
+
+RUN: split-file %s %t
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/input.s -o %t/input.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi -defsym=DEAD=1 %t/input.s -o %t/dead.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi -defsym=CALL_SECOND=1 %t/input.s -o %t/second.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi -defsym=EXTAB=1 %t/input.s -o %t/extab.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/waves.s -o %t/waves.o
+RUN: %link %linkopts -r %t/input.o -o %t/partial.o
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/out -Map %t/map
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 --no-merge-exidx-entries -o %t/no-merge
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 -shared -o %t/shared
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 -pie -o %t/pie
+RUN: %link %linkopts -T %t/script.t %t/partial.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/partial-final
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 --emit-relocs -o %t/relocs
+RUN: %link %linkopts -T %t/script.t %t/dead.o --defsym=__aeabi_unwind_cpp_pr0=0 --gc-sections -u b -o %t/gc
+RUN: %link %linkopts -T %t/script.t %t/second.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/second
+RUN: %link %linkopts -T %t/script.t %t/extab.o --defsym=__aeabi_unwind_cpp_pr0=0 --defsym=__gxx_personality_v0=0 --emit-relocs -o %t/extab
+RUN: %link %linkopts -T %t/waves.t %t/waves.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/waves
+RUN: %link %linkopts -T %t/waves.t %t/waves.o --defsym=__aeabi_unwind_cpp_pr0=0 --no-merge-exidx-entries -o %t/waves-no-merge
+RUN: %readelf -u %t/out | %filecheck %s
+RUN: %readelf -u %t/no-merge | %filecheck %s
+RUN: %readelf -u %t/shared | %filecheck %s
+RUN: %readelf -u %t/pie | %filecheck %s
+RUN: %readelf -u %t/partial-final | %filecheck %s
+RUN: %readelf -u %t/relocs | %filecheck %s
+RUN: %readelf -u %t/gc | %filecheck %s
+RUN: %readelf -S -W %t/out | %filecheck %s --check-prefix=SIZE
+RUN: %readelf -r -W %t/relocs | %filecheck %s --check-prefix=RELOCS
+RUN: %readelf -s %t/gc | %filecheck %s --check-prefix=GC
+RUN: %filecheck %s --check-prefix=MAP < %t/map
+RUN: %readelf -u %t/second | %filecheck %s --check-prefix=SECOND
+RUN: %readelf -u %t/extab | %filecheck %s --check-prefix=EXTAB
+RUN: %readelf -r -W %t/extab | %filecheck %s --check-prefix=EXTAB-RELOC
+RUN: %readelf -u %t/waves | %filecheck %s --check-prefix=WAVES
+RUN: %readelf -u %t/waves-no-merge | %filecheck %s --check-prefix=WAVES
+RUN: %readelf -S -W %t/waves | %filecheck %s --check-prefix=WAVE-SIZE
+
+CHECK: Entries [
+CHECK-NEXT: Entry {
+CHECK-NEXT: FunctionAddress: 0x1000
+CHECK-NEXT: FunctionName: _start
+CHECK-NEXT: Model: Compact (Inline)
+CHECK: Entry {
+CHECK-NEXT: FunctionAddress: 0x1010
+CHECK-NEXT: FunctionName: __far_{{.*}}
+CHECK-NEXT: Model: CantUnwind
+CHECK-NEXT: }
+CHECK-NEXT: Entry {
+CHECK-NEXT: FunctionAddress: {{0x[0-9A-F]+}}
+CHECK-NEXT: FunctionName: b
+CHECK-NEXT: Model: Compact (Inline)
+CHECK: Entry {
+CHECK-NEXT: FunctionAddress: 0x4000000
+CHECK-NEXT: FunctionName: far
+CHECK-NEXT: Model: CantUnwind
+CHECK-NEXT: }
+CHECK-NEXT: ]
+SIZE: .ARM.exidx ARM_EXIDX 05000000 {{[0-9a-f]+}} 000020
+RELOCS-DAG: 05000000 {{.*}}R_ARM_PREL31{{.*}}.text
+RELOCS-DAG: 05000010 {{.*}}R_ARM_PREL31{{.*}}.text
+RELOCS-DAG: 05000018 {{.*}}R_ARM_PREL31{{.*}}.far
+GC-NOT: dead
+MAP: #EXIDX-cantunwind{{.*}}target=0x1010
+MAP: .ARM.exidx.text.b{{[[:space:]]+}}0x5000010{{[[:space:]]+}}0x8
+MAP-NEXT: #EXIDX{{.*}}sz=0x8{{.*}}n=1{{.*}}dedup=0
+
+## B's entry stays merged, but its generated boundary must precede far's
+## CANTUNWIND record and allow that redundant record to be removed.
+SECOND: Entries [
+SECOND-NEXT: Entry {
+SECOND-NEXT: FunctionAddress: 0x1000
+SECOND-NEXT: FunctionName: _start
+SECOND-NEXT: Model: Compact (Inline)
+SECOND: Entry {
+SECOND-NEXT: FunctionAddress: 0x1020
+SECOND-NEXT: FunctionName: __far_{{.*}}
+SECOND-NEXT: Model: CantUnwind
+SECOND-NEXT: }
+SECOND-NEXT: ]
+
+EXTAB: FunctionName: b
+EXTAB-NEXT: Model: Compact (Inline)
+EXTAB: FunctionName: c
+EXTAB-NEXT: ExceptionHandlingTable: .ARM.extab.text.c
+EXTAB-NEXT: TableEntryAddress: {{0x[0-9A-F]+}}
+EXTAB-NEXT: Model: Generic
+EXTAB-NEXT: PersonalityRoutineAddress: 0x0
+EXTAB-RELOC: 0500001c {{.*}}R_ARM_PREL31{{.*}}.ARM.extab.text.c
+
+WAVES: FunctionAddress: 0x1000028
+WAVES-NEXT: FunctionName: edge
+WAVES-NEXT: Model: CantUnwind
+WAVES: FunctionAddress: 0x3000000
+WAVES-NEXT: FunctionName: _start
+WAVES-NEXT: Model: Compact (Inline)
+WAVES: FunctionAddress: 0x3000018
+WAVES-NEXT: FunctionName: __far_{{.*}}
+WAVES-NEXT: Model: CantUnwind
+WAVES: FunctionAddress: 0x3000030
+WAVES-NEXT: FunctionName: b
+WAVES-NEXT: Model: Compact (Inline)
+WAVES: FunctionAddress: 0x3000040
+WAVES-NEXT: FunctionName: __edge_{{.*}}
+WAVES-NEXT: Model: CantUnwind
+WAVES: FunctionAddress: 0x3000048
+WAVES-NEXT: FunctionName: c
+WAVES-NEXT: Model: Compact (Inline)
+WAVES: FunctionAddress: 0x8000000
+WAVES-NEXT: FunctionName: far
+WAVES-NEXT: Model: CantUnwind
+WAVES-NEXT: }
+WAVES-NEXT: ]
+WAVE-SIZE: .ARM.exidx ARM_EXIDX 09000000 {{[0-9a-f]+}} 000038
+
+#--- input.s
+.syntax unified
+.arm
+.section .text.a, "ax", %progbits
+.globl _start, b, far
+.hidden _start, b, far
+.type _start, %function
+_start:
+.fnstart
+.save {r7, lr}
+.setfp r7, sp, #0
+push {r7, lr}
+mov r7, sp
+.ifdef CALL_SECOND
+nop
+.else
+bl far
+.endif
+pop {r7, pc}
+.fnend
+.section .text.b, "ax", %progbits
+.type b, %function
+b:
+.fnstart
+.save {r7, lr}
+.setfp r7, sp, #0
+push {r7, lr}
+mov r7, sp
+.ifdef CALL_SECOND
+bl far
+.else
+nop
+.endif
+pop {r7, pc}
+.fnend
+.section .text.far, "ax", %progbits
+.type far, %function
+far:
+.fnstart
+.cantunwind
+bx lr
+.fnend
+.ifdef DEAD
+.section .text.dead, "ax", %progbits
+.globl dead
+dead:
+.fnstart
+.save {r7, lr}
+.setfp r7, sp, #0
+push {r7, lr}
+mov r7, sp
+nop
+pop {r7, pc}
+.fnend
+.endif
+
+.ifdef EXTAB
+.section .text.c, "ax", %progbits
+.globl c
+.hidden c
+.type c, %function
+c:
+.fnstart
+push {r4, lr}
+bl far
+pop {r4, pc}
+.personality __gxx_personality_v0
+.handlerdata
+.word 0
+.fnend
+.endif
+
+#--- script.t
+SECTIONS {
+ .text 0x1000 : { *(.text.a) *(.text.b) *(.text.c) *(.text.dead) }
+ .far 0x4000000 : { *(.text.far) }
+ .ARM.exidx 0x5000000 : { *(.ARM.exidx*) }
+}
+
+#--- waves.s
+.syntax unified
+.arm
+.macro function name
+.globl \name
+.type \name, %function
+\name:
+.fnstart
+.save {r7, lr}
+.setfp r7, sp, #0
+push {r7, lr}
+mov r7, sp
+.endm
+.section .text.a, "ax", %progbits
+## These three veneers move B far enough to need its own veneer next round.
+function _start
+bl far
+bl far1
+bl far2
+pop {r7, pc}
+.fnend
+.section .text.b, "ax", %progbits
+function b
+bl edge
+pop {r7, pc}
+.fnend
+.section .text.c, "ax", %progbits
+function c
+nop
+pop {r7, pc}
+.fnend
+.section .text.edge, "ax", %progbits
+.globl edge
+.type edge, %function
+edge:
+.fnstart
+.cantunwind
+bx lr
+.fnend
+.section .text.far, "ax", %progbits
+.globl far
+.type far, %function
+far:
+.fnstart
+.cantunwind
+bx lr
+.fnend
+
+.globl far1, far2
+.type far1, %function
+far1:
+.fnstart
+.cantunwind
+bx lr
+.fnend
+.type far2, %function
+far2:
+.fnstart
+.cantunwind
+bx lr
+.fnend
+
+#--- waves.t
+SECTIONS {
+ .edge 0x1000028 : { *(.text.edge) }
+ .text 0x3000000 : { *(.text.a) *(.text.b) *(.text.c) }
+ .far 0x8000000 : { *(.text.far) }
+ .ARM.exidx 0x9000000 : { *(.ARM.exidx*) }
+}

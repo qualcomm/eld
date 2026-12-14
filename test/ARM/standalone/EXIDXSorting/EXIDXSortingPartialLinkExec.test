@@ -24,14 +24,10 @@ RUN: %readelf -u %t.out | %filecheck %s --check-prefix=UNW
 #MAP: .ARM.exidx.text.fb2
 #MAP: .ARM.exidx.text.fb1
 
-# The sentinel is NOT emitted when all entries are CANTUNWIND (no real unwind
-# data), so the total .ARM.exidx size is 5 entries * 8 bytes = 0x28.
-#SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000028
-
-# All five functions must appear in the unwind table.
+# The partial link keeps all entries; the final link coalesces CANTUNWIND
+# even with no-merge, and omits a redundant sentinel.
+#SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000008
 #UNW: FunctionAddress:
-#UNW: FunctionAddress:
-#UNW: FunctionAddress:
-#UNW: FunctionAddress:
-#UNW: FunctionAddress:
+#UNW-NEXT: Model: CantUnwind
+#UNW-NOT: FunctionAddress:
 #END_TEST

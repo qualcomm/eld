@@ -1,0 +1,65 @@
+REQUIRES: arm
+
+## Reordering function sections moves the original first EXIDX fragment. The
+## synthetic SECTION symbol must still denote the output section base, including
+## with leading padding and when input comes through a partial link.
+
+RUN: split-file %s %t
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/input.s -o %t/input.o
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/out
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 --emit-relocs -o %t/relocs
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 -shared -o %t/shared
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 -pie -o %t/pie
+RUN: %link %linkopts -T %t/padded.t %t/input.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/padded
+RUN: %link %linkopts -r %t/input.o -o %t/partial.o
+RUN: %link %linkopts -T %t/script.t %t/partial.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/partial-final
+RUN: %readelf -s -S -W %t/out | %filecheck %s
+RUN: %readelf -s -S -W %t/relocs | %filecheck %s
+RUN: %readelf -s -S -W %t/shared | %filecheck %s
+RUN: %readelf -s -S -W %t/pie | %filecheck %s
+RUN: %readelf -s -S -W %t/padded | %filecheck %s --check-prefix=PADDED
+RUN: %readelf -s -S -W %t/partial-final | %filecheck %s
+RUN: %readelf -x .ARM.exidx %t/out | %filecheck %s --check-prefix=HEX
+
+CHECK: .ARM.exidx ARM_EXIDX 00002000 {{[0-9a-f]+}} 000010
+CHECK: 00002000 {{.*}} SECTION {{.*}} .ARM.exidx
+PADDED: .ARM.exidx ARM_EXIDX 00002000 {{[0-9a-f]+}} 000018
+PADDED: 00002000 {{.*}} SECTION {{.*}} .ARM.exidx
+HEX: 0x00002000 00f0ff7f 08849780 fcefff7f 01000000
+
+#--- input.s
+.syntax unified
+.section .text.a,"ax",%progbits
+.globl a
+a:
+.fnstart
+bx lr
+.cantunwind
+.fnend
+.section .text.b,"ax",%progbits
+.globl b
+b:
+.fnstart
+bx lr
+.cantunwind
+.fnend
+.section .text.c,"ax",%progbits
+.globl c
+c:
+.fnstart
+bx lr
+.save {r7, lr}
+.setfp r7, sp, #0
+.fnend
+
+#--- script.t
+SECTIONS {
+  .text 0x1000 : { *(.text.c) *(.text.a) *(.text.b) }
+  .ARM.exidx 0x2000 : { *(.ARM.exidx*) }
+}
+
+#--- padded.t
+SECTIONS {
+  .text 0x1000 : { *(.text.c) *(.text.a) *(.text.b) }
+  .ARM.exidx 0x2000 : { . += 8; *(.ARM.exidx*) }
+}

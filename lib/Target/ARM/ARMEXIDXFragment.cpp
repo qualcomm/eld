@@ -87,6 +87,29 @@ void EXIDXFragment::removePieces(llvm::ArrayRef<uint32_t> InputOffsets) {
   });
 }
 
+void EXIDXFragment::saveInputLayout() {
+  inputPieces = Pieces;
+  for (Relocation *reloc : getOwningSection()->getRelocations()) {
+    if (!reloc || !reloc->targetRef() || reloc->targetRef()->frag() != this)
+      continue;
+    getRelocationInputOffset(reloc);
+    inputRelocations.push_back(reloc);
+  }
+}
+
+void EXIDXFragment::restoreInputLayout() {
+  Pieces = inputPieces;
+  DeduplicatedPieces.clear();
+  ELFSection *section = getOwningSection();
+  section->removeRelocationsIf([&](Relocation *reloc) {
+    return reloc && reloc->targetRef() && reloc->targetRef()->frag() == this;
+  });
+  for (Relocation *reloc : inputRelocations) {
+    reloc->targetRef()->setOffset(getRelocationInputOffset(reloc));
+    section->addRelocation(reloc);
+  }
+}
+
 size_t EXIDXFragment::size() const {
   size_t Total = 0;
   for (const EXIDXPiece &P : Pieces)
@@ -229,6 +252,33 @@ eld::Expected<void> EXIDXFragment::emit(MemoryRegion &Mr, Module &M) {
     OutOffset += PieceSize;
   }
   return {};
+}
+
+EXIDXGapFragment::EXIDXGapFragment(ELFSection *section)
+    : EXIDXFragment(llvm::StringRef("\0\0\0\0\1\0\0\0", 8), section, 4) {
+  addPiece({0, 8});
+}
+
+eld::Expected<void> EXIDXGapFragment::emit(MemoryRegion &region,
+                                           Module &module) {
+  if (!isActive)
+    return {};
+  DiagnosticEngine *diag = module.getConfig().getDiagEngine();
+  uint8_t *buf = region.begin() + getOffset(diag);
+  llvm::support::endian::write32le(
+      buf, static_cast<uint32_t>(targetAddr - getAddr(diag)) & 0x7fffffff);
+  llvm::support::endian::write32le(buf + 4, llvm::ARM::EHABI::EXIDX_CANTUNWIND);
+  return {};
+}
+
+void EXIDXGapFragment::dump(llvm::raw_ostream &os) {
+  if (!isActive)
+    return;
+  os << "#EXIDX-cantunwind\taddr=0x";
+  os.write_hex(getOutputELFSection()->addr() + (hasOffset() ? getOffset() : 0));
+  os << "\ttarget=0x";
+  os.write_hex(targetAddr);
+  os << "\tsz=0x8\n";
 }
 
 // EXIDXSentinelFragment

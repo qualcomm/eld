@@ -63,6 +63,18 @@ static bool isExtabRef(uint32_t unwind) {
   return (unwind & 0x80000000u) == 0 && unwind != ARM::EHABI::EXIDX_CANTUNWIND;
 }
 
+static uint64_t getEXIDXFunctionAddr(const Relocation &reloc, Module &module) {
+  uint64_t symbolAddr = reloc.symValue(module);
+  // Coverage and sorting use code addresses without the Thumb state bit.
+  if (const ResolveInfo *symbol = reloc.symInfo();
+      symbol && symbol->type() == ResolveInfo::Function)
+    symbolAddr &= ~uint64_t(1);
+  int64_t addr = static_cast<int64_t>(symbolAddr) + reloc.addend();
+  if (reloc.type() == ELF::R_ARM_PREL31)
+    addr += SignExtend64<31>(reloc.target());
+  return addr;
+}
+
 //===----------------------------------------------------------------------===//
 // ARMGNULDBackend
 //===----------------------------------------------------------------------===//
@@ -261,6 +273,168 @@ void ARMGNULDBackend::doPreLayout() {
   }
 }
 
+void ARMGNULDBackend::updateEXIDXCoverage(OutputSectionEntry *output) {
+  if (config().isLinkPartial())
+    return;
+
+  for (auto &entry : exidxCoverage)
+    if (entry.second.gap)
+      entry.second.gap->setActive(false);
+
+  SmallVector<EXIDXFragment *, 0> originals;
+  for (RuleContainer *rule : *output) {
+    ELFSection *section = rule->getSection();
+    if (!section || section->isIgnore() || section->isDiscard())
+      continue;
+    for (Fragment *fragment : section->getFragmentList()) {
+      ELFSection *owner = fragment->getOwningSection();
+      if (m_EXIDXFragments.lookup(owner) != fragment || owner->isIgnore() ||
+          owner->isDiscard() || !owner->getLink())
+        continue;
+      auto *exidx = cast<EXIDXFragment>(fragment);
+      originals.push_back(exidx);
+      EXIDXCoverage &coverage = exidxCoverage[owner->getLink()];
+      if (!coverage.fragments.insert(exidx).second)
+        continue;
+      exidx->saveInputLayout();
+
+      // Retain the original live entries: deduplication can remove their
+      // pieces and relocations before the next layout pass.
+      DenseMap<uint32_t, Relocation *> relocations;
+      for (Relocation *reloc : owner->getRelocations())
+        if (reloc && reloc->type() == ELF::R_ARM_PREL31 && reloc->targetRef() &&
+            reloc->targetRef()->frag() == exidx)
+          relocations.try_emplace(exidx->getRelocationInputOffset(reloc),
+                                  reloc);
+      for (const EXIDXPiece &piece : exidx->getPieces()) {
+        uint32_t unwind;
+        if (exidx->getUnwindWord(piece, unwind))
+          coverage.entries.push_back({exidx, piece.InputOffset, unwind,
+                                      relocations.lookup(piece.InputOffset)});
+      }
+    }
+  }
+
+  struct CodeRange {
+    ELFSection *section;
+    uint64_t start;
+    uint64_t end;
+    EXIDXCoverage *coverage = nullptr;
+    uint64_t firstPC = std::numeric_limits<uint64_t>::max();
+    const EXIDXCoverageEntry *lastEntry = nullptr;
+  };
+  SmallVector<CodeRange, 0> ranges;
+  DenseMap<ELFSection *, size_t> rangeIndices;
+  DiagnosticEngine *diag = config().getDiagEngine();
+  for (OutputSectionEntry *out :
+       m_Module.getScript().sectionMap().outputSections()) {
+    ELFSection *section = out->getSection();
+    if (!section || section->isIgnore() || section->isDiscard() ||
+        !section->isAlloc() || !section->isCode())
+      continue;
+    for (RuleContainer *rule : *out) {
+      ELFSection *input = rule->getSection();
+      if (!input || input->isIgnore() || input->isDiscard())
+        continue;
+      for (Fragment *fragment : input->getFragmentList()) {
+        ELFSection *owner = fragment->getOwningSection();
+        if (!owner || owner->isIgnore() || owner->isDiscard() ||
+            !owner->isAlloc() || !owner->isCode() || fragment->isNull() ||
+            !fragment->size())
+          continue;
+        uint64_t start = fragment->getAddr(diag);
+        uint64_t end = start + fragment->size();
+        auto [it, inserted] = rangeIndices.try_emplace(owner, ranges.size());
+        if (inserted)
+          ranges.push_back({owner, start, end});
+        else {
+          CodeRange &range = ranges[it->second];
+          range.start = std::min(range.start, start);
+          range.end = std::max(range.end, end);
+        }
+      }
+    }
+  }
+  llvm::stable_sort(ranges, [](const CodeRange &a, const CodeRange &b) {
+    return a.start < b.start;
+  });
+
+  for (CodeRange &range : ranges) {
+    auto it = exidxCoverage.find(range.section);
+    if (it == exidxCoverage.end())
+      continue;
+    range.coverage = &it->second;
+    uint64_t lastPC = 0;
+    for (const EXIDXCoverageEntry &entry : range.coverage->entries) {
+      ELFSection *owner = entry.fragment->getOwningSection();
+      if (owner->isIgnore() || owner->isDiscard())
+        continue;
+      Relocation *reloc = entry.relocation;
+      uint64_t pc =
+          reloc ? getEXIDXFunctionAddr(*reloc, m_Module)
+                : range.start + SignExtend64<31>(support::endian::read32le(
+                                    entry.fragment->getRegion().data() +
+                                    entry.inputOffset));
+      range.firstPC = std::min(range.firstPC, pc);
+      if (!range.lastEntry || pc >= lastPC) {
+        lastPC = pc;
+        range.lastEntry = &entry;
+      }
+    }
+  }
+
+  SmallVector<std::pair<ELFSection *, bool>, 0> layout;
+  layout.reserve(ranges.size());
+  for (size_t i = 0; i < ranges.size(); ++i) {
+    const CodeRange &range = ranges[i];
+    bool hasGap = i + 1 < ranges.size() && range.lastEntry &&
+                  range.lastEntry->unwind != ARM::EHABI::EXIDX_CANTUNWIND &&
+                  ranges[i + 1].firstPC > ranges[i + 1].start;
+    layout.emplace_back(range.section, hasGap);
+    if (!hasGap)
+      continue;
+
+    EXIDXFragment *last = range.lastEntry->fragment;
+    ELFSection *owner = last->getOwningSection();
+    RuleContainer *rule = owner->getMatchedLinkerScriptRule();
+    EXIDXGapFragment *&gap = range.coverage->gap;
+    if (!gap) {
+      ELFSection *section = m_Module.createInternalSection(
+          Module::InternalInputType::Exception, LinkerSectionKind::Internal,
+          owner->name().str(), ELF::SHT_ARM_EXIDX,
+          ELF::SHF_ALLOC | ELF::SHF_LINK_ORDER, 4);
+      section->setLink(range.section);
+      section->setOutputSection(output);
+      section->setMatchedLinkerScriptRule(rule);
+      gap = make<EXIDXGapFragment>(section);
+      section->addFragment(gap);
+      gap->setOffset(last->getOffset(diag) + last->size());
+      rule->getSection()->addFragment(gap);
+      if (LayoutInfo *layout = getModule().getLayoutInfo())
+        layout->recordFragment(section->getInputFile(), section, gap);
+    } else if (RuleContainer *currentRule =
+                   gap->getOwningSection()->getMatchedLinkerScriptRule();
+               currentRule != rule) {
+      currentRule->getSection()->removeFragment(gap);
+      rule->getSection()->addFragment(gap);
+      gap->getOwningSection()->setMatchedLinkerScriptRule(rule);
+    }
+    // BFD ends the preceding recipe at its code section's end, including
+    // when the uncovered section begins at a different output address.
+    gap->setTargetAddr(range.end);
+    gap->setActive(true);
+  }
+
+  // New code or a changed coverage boundary can split a previously merged
+  // recipe. Rebuild from live input entries when those relationships change;
+  // ordinary address updates can keep the current sorting and merging state.
+  if (layout != exidxLayout) {
+    exidxLayout = std::move(layout);
+    for (EXIDXFragment *exidx : originals)
+      exidx->restoreInputLayout();
+  }
+}
+
 bool ARMGNULDBackend::sortEXIDX() {
   // ARM EHABI requires .ARM.exidx entries to be sorted by the address of
   // the function each entry describes.
@@ -276,6 +450,8 @@ bool ARMGNULDBackend::sortEXIDX() {
 
   const uint64_t OriginalSize = O->getSection()->size();
 
+  updateEXIDXCoverage(O);
+
   const uint64_t MaxSortKey = std::numeric_limits<uint64_t>::max();
 
   // Fast membership test: set of all EXIDXFragment pointers produced by
@@ -285,6 +461,13 @@ bool ARMGNULDBackend::sortEXIDX() {
   EXIDXFragSet.reserve(m_EXIDXFragments.size());
   for (const auto &KV : m_EXIDXFragments)
     EXIDXFragSet.insert(KV.second);
+  llvm::DenseSet<Fragment *> gapFragments;
+  for (const auto &entry : exidxCoverage) {
+    if (EXIDXGapFragment *gap = entry.second.gap) {
+      EXIDXFragSet.insert(gap);
+      gapFragments.insert(gap);
+    }
+  }
 
   DiagnosticEngine *Diag = config().getDiagEngine();
 
@@ -298,24 +481,26 @@ bool ARMGNULDBackend::sortEXIDX() {
     if (!S)
       continue;
 
-    // Sort key for each fragment in this rule's section: the lowest function
-    // address covered by that fragment. Non-EXIDX fragments are not inserted
-    // here and retain their relative order via OriginalFragOffsets.
+    // Sort EXIDX fragments by their lowest covered function address.
+    SmallVector<Fragment *, 0> exidxFragments;
     llvm::DenseMap<Fragment *, uint64_t> FragSortKeys;
 
-    // Pre-sort layout offsets of every fragment in this rule's section.
-    // Used as a stable tiebreaker so fragments with equal keys (or non-EXIDX
-    // fragments) keep their original relative order after stable_sort.
+    // Keep pre-sort offsets as a tiebreaker for fragments with equal keys.
     llvm::DenseMap<Fragment *, uint32_t> OriginalFragOffsets;
-    bool SawEXIDXFrag = false;
-    for (Fragment *F : S->getFragmentList())
-      OriginalFragOffsets[F] = F->getOffset(Diag);
 
     for (Fragment *F : S->getFragmentList()) {
       if (!EXIDXFragSet.contains(F))
         continue;
-      SawEXIDXFrag = true;
+      exidxFragments.push_back(F);
+      OriginalFragOffsets[F] = F->getOffset(Diag);
       FragSortKeys[F] = MaxSortKey;
+
+      if (gapFragments.contains(F)) {
+        auto *gap = static_cast<EXIDXGapFragment *>(F);
+        if (gap->size())
+          FragSortKeys[F] = gap->getTargetAddr();
+        continue;
+      }
 
       EXIDXFragment *EXIDX = dyn_cast<EXIDXFragment>(F);
       if (!EXIDX)
@@ -332,15 +517,8 @@ bool ARMGNULDBackend::sortEXIDX() {
       // and then narrowed to the lowest function address found via relocations.
       llvm::DenseMap<uint32_t, uint64_t> SortKeys;
 
-      // Original index of each piece (by input offset) before sorting.
-      // Used as a tiebreaker so pieces with identical function addresses
-      // retain their original order, preserving stable sort semantics.
-      llvm::DenseMap<uint32_t, uint32_t> OriginalOrder;
-      for (uint32_t I = 0, N = Pieces.size(); I != N; ++I) {
-        const uint32_t InputOffset = Pieces[I].InputOffset;
-        SortKeys[InputOffset] = MaxSortKey;
-        OriginalOrder[InputOffset] = I;
-      }
+      for (const EXIDXPiece &piece : Pieces)
+        SortKeys[piece.InputOffset] = MaxSortKey;
 
       // The first word of an EXIDX entry anchors the described function.
       for (Relocation *R : Owning->getRelocations()) {
@@ -359,10 +537,9 @@ bool ARMGNULDBackend::sortEXIDX() {
         if (RelocOffset != Piece.InputOffset)
           continue;
 
-        int64_t Candidate = static_cast<int64_t>(R->symValue(m_Module)) +
-                            static_cast<int64_t>(R->addend());
+        uint64_t Candidate = getEXIDXFunctionAddr(*R, m_Module);
         uint64_t &Key = SortKeys[Piece.InputOffset];
-        Key = std::min(Key, static_cast<uint64_t>(Candidate));
+        Key = std::min(Key, Candidate);
       }
 
       const ELFSection *Linked = Owning->getLink();
@@ -375,10 +552,7 @@ bool ARMGNULDBackend::sortEXIDX() {
                            KeyA = FallbackKey;
                          if (KeyB == MaxSortKey)
                            KeyB = FallbackKey;
-                         if (KeyA != KeyB)
-                           return KeyA < KeyB;
-                         return OriginalOrder.lookup(A.InputOffset) <
-                                OriginalOrder.lookup(B.InputOffset);
+                         return KeyA < KeyB;
                        });
 
       uint64_t FragKey = MaxSortKey;
@@ -391,22 +565,23 @@ bool ARMGNULDBackend::sortEXIDX() {
       FragSortKeys[F] = FragKey;
     }
 
-    if (!SawEXIDXFrag)
+    if (exidxFragments.empty())
       continue;
 
-    std::stable_sort(S->getFragmentList().begin(), S->getFragmentList().end(),
-                     [&](Fragment *A, Fragment *B) {
-                       const bool AIsEXIDX = EXIDXFragSet.contains(A);
-                       const bool BIsEXIDX = EXIDXFragSet.contains(B);
-                       if (AIsEXIDX && BIsEXIDX) {
-                         const uint64_t KeyA = FragSortKeys.lookup(A);
-                         const uint64_t KeyB = FragSortKeys.lookup(B);
-                         if (KeyA != KeyB)
-                           return KeyA < KeyB;
-                       }
-                       return OriginalFragOffsets.lookup(A) <
-                              OriginalFragOffsets.lookup(B);
-                     });
+    // Sort the EXIDX subsequence, leaving padding and other fragments in their
+    // existing slots. Mixing address comparisons with offsets for non-EXIDX
+    // fragments would not form a strict weak ordering.
+    llvm::stable_sort(exidxFragments, [&](Fragment *a, Fragment *b) {
+      uint64_t keyA = FragSortKeys.lookup(a);
+      uint64_t keyB = FragSortKeys.lookup(b);
+      if (keyA != keyB)
+        return keyA < keyB;
+      return OriginalFragOffsets.lookup(a) < OriginalFragOffsets.lookup(b);
+    });
+    auto next = exidxFragments.begin();
+    for (Fragment *&fragment : S->getFragmentList())
+      if (EXIDXFragSet.contains(fragment))
+        fragment = *next++;
 
     // Record the minimum key for this rule so we can sort rules below.
     uint64_t RuleMinKey = MaxSortKey;
@@ -458,8 +633,7 @@ bool ARMGNULDBackend::sortEXIDX() {
   uint32_t PrevUnwind = 0;
   const EXIDXFragment *PrevEXIDXFragment = nullptr;
   uint32_t PrevEXIDXInputOffset = 0;
-  const bool ShouldMerge = LinkerConfig::Object != config().codeGenType() &&
-                           config().options().mergeEXIDXEntries();
+  const bool ShouldMerge = !config().isLinkPartial();
   const bool RecordLastLinkedSection = !EXIDXLastLinkedSection;
   for (auto &In : *O) {
     ELFSection *S = In->getSection();
@@ -476,6 +650,8 @@ bool ARMGNULDBackend::sortEXIDX() {
       }
 
       auto *EXIDX = cast<EXIDXFragment>(F);
+      if (gapFragments.contains(F) && !F->size())
+        continue;
       ELFSection *Owning = EXIDX->getOwningSection();
       auto &Pieces = EXIDX->getPieces();
 
@@ -504,7 +680,9 @@ bool ARMGNULDBackend::sortEXIDX() {
             PrevEXIDXFragment = nullptr;
             continue;
           }
-          if (PrevUnwind == Unwind) {
+          if (!gapFragments.contains(F) && PrevUnwind == Unwind &&
+              (Unwind == ARM::EHABI::EXIDX_CANTUNWIND ||
+               config().options().mergeEXIDXEntries())) {
             Relocation *EntryRelocation =
                 EntryRelocations.lookup(Piece.InputOffset);
             ResolveInfo *Sym =
@@ -575,6 +753,16 @@ bool ARMGNULDBackend::sortEXIDX() {
   }
 
   evaluateAssignments(O);
+
+  // The synthetic section symbol denotes the output section base even when
+  // its original first fragment moves during EXIDX sorting.
+  if (ResolveInfo *info = m_Module.getSectionSymbol(O->getSection())) {
+    if (Fragment *first = O->getFirstFrag()) {
+      const FragmentRef ref(*first, uint64_t(0) - first->getOffset(Diag));
+      if (*info->outSymbol()->fragRef() != ref)
+        info->outSymbol()->setFragmentRef(make<FragmentRef>(ref));
+    }
+  }
 
   if (SentinelFrag && SentinelFrag->size() && EXIDXLastLinkedSection)
     SentinelFrag->setTargetAddr(EXIDXLastLinkedSection->addr() +

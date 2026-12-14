@@ -5,8 +5,7 @@
 # The sentinel is a linker-generated entry whose first word is a PREL31 offset
 # to the byte immediately past the last covered function, and whose second word
 # is 0x1 (CANTUNWIND compact model entry).  This matches GNU ld behaviour:
-# the sentinel is only emitted when the table contains real (non-CANTUNWIND)
-# unwind data.
+# the sentinel is emitted when the final table entry has real unwind data.
 #END_COMMENT
 #START_TEST
 RUN: %clang %clangopts -target arm -c %p/Inputs/exidx_sentinel.s -o %t1.1.o
@@ -20,18 +19,14 @@ RUN: %readelf -u %t2.out | %filecheck %s --check-prefix=UNW
 
 # The sentinel appears as a separate internal section in the map with its own
 # annotation line.
-#MAP: .ARM.exidx{{[[:space:]]+}}0x11034{{[[:space:]]+}}0x8{{[[:space:]]+}}Exceptions
-#MAP-NEXT: #EXIDX-sentinel{{[[:space:]]+}}addr=0x11034{{[[:space:]]+}}sz=0x8
+#MAP: .ARM.exidx{{[[:space:]]+}}0x11024{{[[:space:]]+}}0x8{{[[:space:]]+}}Exceptions
+#MAP-NEXT: #EXIDX-sentinel{{[[:space:]]+}}addr=0x11024{{[[:space:]]+}}sz=0x8
 
-# .ARM.exidx total size = 4 real entries (0x8 each) + 1 sentinel = 0x28.
-#SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000028
+# .ARM.exidx contains coalesced CANTUNWIND, inline, and sentinel (0x18).
+#SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000018
 
 # _start has compact-inline unwind (not CANTUNWIND); sentinel points past it.
 #UNW:      FunctionAddress: 0x11000
-#UNW-NEXT: Model: CantUnwind
-#UNW:      FunctionAddress: 0x11004
-#UNW-NEXT: Model: CantUnwind
-#UNW:      FunctionAddress: 0x11008
 #UNW-NEXT: Model: CantUnwind
 #UNW:      FunctionAddress: 0x1100C
 #UNW-NEXT: Model: Compact (Inline)
