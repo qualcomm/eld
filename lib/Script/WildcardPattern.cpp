@@ -71,6 +71,11 @@ bool WildcardPattern::matched(llvm::StringRef PName) const {
   if (Name == "*")
     return true;
 
+  if (MBPatternIsPrefix)
+    return PName.starts_with(prefix());
+  if (MBPatternIsSuffix)
+    return PName.ends_with(suffix());
+
   // It is added for GNU-compatiblity. A single backslash is an invalid glob
   // pattern and hence it should not match anything. Please note that the
   // '\' glob pattern should not even match '\'. To match '\', the glob
@@ -92,6 +97,13 @@ void WildcardPattern::createGlobPattern(llvm::StringRef Pattern) {
   MPattern = std::move(*E);
   if (!hasGlob())
     setHash(llvm::hash_combine(Pattern));
+  else if (Pattern.size() > 1 && Pattern.back() == '*' &&
+           Pattern.drop_back().find_first_of("*?[]\\") == llvm::StringRef::npos)
+    setPrefix();
+  else if (Pattern.size() > 1 && Pattern.front() == '*' &&
+           Pattern.drop_front().find_first_of("*?[]\\") ==
+               llvm::StringRef::npos)
+    setSuffix();
 }
 
 WildcardPattern *WildcardPattern::create(StrToken *S, SortPolicy PPolicy,
