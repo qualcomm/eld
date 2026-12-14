@@ -248,13 +248,9 @@ jobs:
             fi
           done
 
-      - name: Bundle binary shared library dependencies
+      - name: Inspect toolchain runtime search paths
         shell: bash
         run: |
-          bash "${SCRIPTS_DIR}/BundleSharedLibDeps.sh" \
-            "${{ github.workspace }}/install-nightly-toolchain" \
-            clang clang++ ld.eld lld ld.lld clangd clang-tidy clang-format
-
           for tool in ld.eld clang; do
             BIN="${{ github.workspace }}/install-nightly-toolchain/bin/${tool}"
             if [[ -x "${BIN}" ]]; then
