@@ -140,6 +140,10 @@ ARMLinkDriver::parseOptions(ArrayRef<const char *> Args,
   if (ArgList.hasArg(OPT_ARMLinkOptTable::use_mov_veneer))
     Config.options().setUseMovVeneer(true);
 
+  Config.options().setMergeEXIDXEntries(
+      ArgList.hasFlag(OPT_ARMLinkOptTable::merge_exidx_entries,
+                      OPT_ARMLinkOptTable::no_merge_exidx_entries, true));
+
   // -frwpi
   if (ArgList.hasArg(OPT_ARMLinkOptTable::frwpi))
     Config.options().setRWPI();

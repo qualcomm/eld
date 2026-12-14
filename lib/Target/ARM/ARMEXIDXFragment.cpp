@@ -10,6 +10,9 @@
 #include "eld/Readers/ELFSection.h"
 #include "eld/Readers/Relocation.h"
 #include "eld/SymbolResolver/ResolveInfo.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/Support/ARMEHABI.h"
 #include "llvm/Support/Endian.h"
 #include <cstring>
 
@@ -37,21 +40,74 @@ uint32_t EXIDXFragment::translateInputOffset(uint32_t InputOffset) const {
   return 0;
 }
 
-bool EXIDXFragment::hasRealUnwindData() const {
+bool EXIDXFragment::getUnwindWord(const EXIDXPiece &Piece,
+                                  uint32_t &Word) const {
+  if (Piece.Size != 8)
+    return false;
   llvm::StringRef Region = getRegion();
-  for (const EXIDXPiece &P : Pieces) {
-    // Each piece is an 8-byte EXIDX entry; the second word is the unwind word.
-    // 0x00000001 (LE) means CANTUNWIND; anything else is real unwind data.
-    for (uint32_t Off = P.InputOffset + 4; Off + 4 <= P.InputOffset + P.Size;
-         Off += 8) {
-      if (Off + 4 > Region.size())
-        break;
-      uint32_t Word = llvm::support::endian::read32le(Region.data() + Off);
-      if (Word != 0x00000001u)
-        return true;
-    }
+  if (Piece.InputOffset + Piece.Size > Region.size())
+    return false;
+  Word = llvm::support::endian::read32le(Region.data() + Piece.InputOffset + 4);
+  return true;
+}
+
+FragmentRef EXIDXFragment::translateInputRef(uint64_t inputOffset) {
+  EXIDXFragment *fragment = this;
+  while (true) {
+    if (inputOffset >= fragment->getRegion().size())
+      return FragmentRef(*fragment, fragment->size() + inputOffset -
+                                        fragment->getRegion().size());
+
+    for (const EXIDXPiece &piece : fragment->Pieces)
+      if (piece.InputOffset <= inputOffset &&
+          inputOffset < piece.InputOffset + piece.Size)
+        return FragmentRef(*fragment,
+                           fragment->translateInputOffset(inputOffset));
+
+    // A surviving entry can itself be merged on a later layout pass.
+    const auto it = llvm::find_if(
+        fragment->DeduplicatedPieces, [&](const DeduplicatedPiece &piece) {
+          return piece.Piece.InputOffset <= inputOffset &&
+                 inputOffset < piece.Piece.InputOffset + piece.Piece.Size;
+        });
+    ASSERT(it != fragment->DeduplicatedPieces.end(),
+           "Unable to translate EXIDX reference to piece");
+    inputOffset = it->KeptInputOffset + inputOffset - it->Piece.InputOffset;
+    fragment = it->KeptFragment;
   }
-  return false;
+}
+
+void EXIDXFragment::addDeduplicatedPiece(
+    EXIDXPiece Piece, EXIDXFragment *KeptFragment, uint32_t KeptInputOffset,
+    uint32_t UnwindWord, const ResolveInfo *Symbol, int64_t Addend) {
+  DeduplicatedPieces.push_back(
+      {Piece, KeptFragment, KeptInputOffset, UnwindWord, Symbol, Addend});
+}
+
+uint32_t EXIDXFragment::getRelocationInputOffset(Relocation *R) {
+  auto It = RelocationInputOffsets.find(R);
+  if (It != RelocationInputOffsets.end())
+    return It->second;
+  uint32_t Offset = R->targetRef()->offset();
+  RelocationInputOffsets.try_emplace(R, Offset);
+  return Offset;
+}
+
+void EXIDXFragment::removePieces(llvm::ArrayRef<uint32_t> InputOffsets) {
+  ELFSection *Section = getOwningSection();
+  ASSERT(Section, "EXIDX fragment must have an owning section");
+
+  llvm::SmallDenseSet<uint32_t, 4> RemovedOffsets(InputOffsets.begin(),
+                                                  InputOffsets.end());
+  Section->removeRelocationsIf([&](Relocation *R) {
+    if (!R || !R->targetRef() || R->targetRef()->frag() != this)
+      return false;
+    const uint32_t Offset = getRelocationInputOffset(R);
+    return RemovedOffsets.contains(Offset - Offset % 8);
+  });
+  llvm::erase_if(Pieces, [&](const EXIDXPiece &Piece) {
+    return RemovedOffsets.contains(Piece.InputOffset);
+  });
 }
 
 size_t EXIDXFragment::size() const {
@@ -65,7 +121,7 @@ size_t EXIDXFragment::size() const {
 ///   #P[i]   off=0x<input_offset>  addr=0x<output_addr>  sz=0x<size>  [<GC>]
 ///   #R      sym=<name>  add=0x<addend>  [<GC>]   (once per reloc in piece)
 void EXIDXFragment::dump(llvm::raw_ostream &OS) {
-  if (Pieces.empty())
+  if (Pieces.empty() && DeduplicatedPieces.empty())
     return;
 
   ELFSection *S = getOwningSection();
@@ -82,10 +138,12 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
   OS << "\tsz=0x";
   OS.write_hex(size());
   OS << "\tn=" << Pieces.size();
+  OS << "\tdedup=" << DeduplicatedPieces.size();
   if (IsGC)
     OS << "\t<GC>";
   OS << "\n";
 
+  uint32_t PieceOutputOffset = 0;
   for (size_t I = 0; I < Pieces.size(); ++I) {
     const EXIDXPiece &Piece = Pieces[I];
 
@@ -94,7 +152,7 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
     OS << "\toff=0x";
     OS.write_hex(Piece.InputOffset);
     OS << "\taddr=0x";
-    OS.write_hex(FragmentOutputAddr + Piece.InputOffset);
+    OS.write_hex(FragmentOutputAddr + PieceOutputOffset);
     OS << "\tsz=0x";
     OS.write_hex(Piece.Size);
     if (IsGC)
@@ -113,7 +171,7 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
       if (R->targetRef()->frag() != this)
         continue;
 
-      const uint32_t RelInputOffset = R->targetRef()->offset();
+      const uint32_t RelInputOffset = getRelocationInputOffset(R);
       if (RelInputOffset < Piece.InputOffset ||
           RelInputOffset >= Piece.InputOffset + Piece.Size)
         continue;
@@ -127,6 +185,50 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
         OS << "\t<GC>";
       OS << "\n";
     }
+    PieceOutputOffset += Piece.Size;
+  }
+
+  for (size_t I = 0; I < DeduplicatedPieces.size(); ++I) {
+    const DeduplicatedPiece &Dedup = DeduplicatedPieces[I];
+    OS << "#D[" << I << "]";
+    OS << "\toff=0x";
+    OS.write_hex(Dedup.Piece.InputOffset);
+    OS << "\tsz=0x";
+    OS.write_hex(Dedup.Piece.Size);
+    OS << "\tunwind=0x";
+    OS.write_hex(Dedup.UnwindWord);
+    if (Dedup.Symbol) {
+      OS << "\tsym=" << Dedup.Symbol->name();
+      OS << "\tadd=0x";
+      OS.write_hex(Dedup.Addend);
+    }
+    OS << "\tkept=";
+    const EXIDXFragment *keptFragment = Dedup.KeptFragment;
+    uint32_t keptInputOffset = Dedup.KeptInputOffset;
+    // Later layout passes can remove an entry that previously survived.
+    while (keptFragment) {
+      const auto &deduplicatedPieces = keptFragment->DeduplicatedPieces;
+      const auto it = llvm::find_if(
+          deduplicatedPieces, [&](const DeduplicatedPiece &piece) {
+            return piece.Piece.InputOffset == keptInputOffset;
+          });
+      if (it == deduplicatedPieces.end())
+        break;
+      keptFragment = it->KeptFragment;
+      keptInputOffset = it->KeptInputOffset;
+    }
+    const ELFSection *KeptSection =
+        keptFragment ? keptFragment->getOutputELFSection() : nullptr;
+    if (KeptSection && keptFragment->hasOffset()) {
+      const uint64_t KeptAddress =
+          KeptSection->addr() + keptFragment->getOffset() +
+          keptFragment->translateInputOffset(keptInputOffset);
+      OS << "0x";
+      OS.write_hex(KeptAddress);
+    } else {
+      OS << "<unassigned>";
+    }
+    OS << "\n";
   }
 }
 
@@ -155,13 +257,15 @@ eld::Expected<void> EXIDXFragment::emit(MemoryRegion &Mr, Module &M) {
 // EXIDXSentinelFragment
 
 eld::Expected<void> EXIDXSentinelFragment::emit(MemoryRegion &Mr, Module &M) {
+  if (!Active)
+    return {};
   DiagnosticEngine *Diag = M.getConfig().getDiagEngine();
   uint8_t *Buf = Mr.begin() + getOffset(Diag);
   uint64_t SentinelAddr = getAddr(Diag);
   // PREL31: (target - place) masked to 31 bits.
   int32_t Prel31 = static_cast<int32_t>(TargetAddr - SentinelAddr) & 0x7FFFFFFF;
   llvm::support::endian::write32le(Buf, static_cast<uint32_t>(Prel31));
-  llvm::support::endian::write32le(Buf + 4, 0x00000001u);
+  llvm::support::endian::write32le(Buf + 4, llvm::ARM::EHABI::EXIDX_CANTUNWIND);
   return {};
 }
 
