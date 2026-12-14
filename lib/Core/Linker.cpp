@@ -47,7 +47,9 @@
 #include "llvm/Support/FileOutputBuffer.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/raw_ostream.h"
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 #if !defined(_MSC_VER)
 #include <unistd.h>
 #else
@@ -748,7 +750,7 @@ bool Linker::emit() {
   }
 
   LinkerProgress->incrementAndDisplayProgress("Prepare output file");
-  size_t OutputFileSize = 0;
+  uint64_t OutputFileSize = 0;
   if (ThisConfig->targets().is32Bits())
     OutputFileSize =
         ObjLinker->getWriter()->getOutputSize<llvm::object::ELF32LE>();
@@ -757,6 +759,10 @@ bool Linker::emit() {
         ObjLinker->getWriter()->getOutputSize<llvm::object::ELF64LE>();
   uint64_t MaxImageSize =
       (ThisConfig->targets().is32Bits() ? UINT32_MAX : INT64_MAX);
+  // The output file is mapped in memory, so it can't be larger than what the
+  // host can address.
+  MaxImageSize =
+      std::min<uint64_t>(MaxImageSize, std::numeric_limits<size_t>::max());
   if (OutputFileSize > MaxImageSize) {
     ThisConfig->raise(Diag::err_output_size_too_large) << OutputFileSize;
     return false;

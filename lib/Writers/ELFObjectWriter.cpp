@@ -284,7 +284,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
 }
 
 // getOutputSize - count the final output size
-template <typename ELFT> size_t ELFObjectWriter::getOutputSize() const {
+template <typename ELFT> uint64_t ELFObjectWriter::getOutputSize() const {
   return getLastStartOffset<ELFT>() +
          sizeof(typename ELFT::Shdr) * ThisModule.size();
 }
@@ -862,8 +862,8 @@ void ELFObjectWriter::emitRelocation(typename ELFT::Rela &pRel,
   pRel.setSymbolAndType(pSymIdx, pType, false);
 }
 
-template size_t ELFObjectWriter::getOutputSize<llvm::object::ELF32LE>() const;
-template size_t ELFObjectWriter::getOutputSize<llvm::object::ELF64LE>() const;
+template uint64_t ELFObjectWriter::getOutputSize<llvm::object::ELF32LE>() const;
+template uint64_t ELFObjectWriter::getOutputSize<llvm::object::ELF64LE>() const;
 template void ELFObjectWriter::writeELFHeader<llvm::object::ELF32LE>(
     llvm::FileOutputBuffer &CurOutput) const;
 template void ELFObjectWriter::writeELFHeader<llvm::object::ELF64LE>(
