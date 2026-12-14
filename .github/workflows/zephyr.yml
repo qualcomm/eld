@@ -241,6 +241,13 @@ jobs:
       - name: Record Zephyr commit
         run: git -C zephyr rev-parse HEAD
 
+      - name: Install Zephyr Python requirements
+        working-directory: zephyr
+        run: |
+          # ci-base installs Renode's requirements after Zephyr's, pinning
+          # pyelftools to 0.30. Honor our selected Zephyr revision's requirements.
+          python3 -m pip install --no-cache-dir -r scripts/requirements.txt
+
       - name: West setup
         shell: bash
         run: |
