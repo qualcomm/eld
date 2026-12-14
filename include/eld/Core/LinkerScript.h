@@ -419,7 +419,7 @@ private:
   bool SeenSectionsForAssignmentLevels = false;
   bool HasExternCmd;
   PluginVectorT MPlugins;
-  std::atomic<uint64_t> NumWildCardPatterns;
+  std::atomic<size_t> NumWildCardPatterns;
   std::unordered_map<std::string, Plugin *> PluginForOutputSection;
   /// Mapping of plugin library to the first plugin that is loaded from
   /// the library.
