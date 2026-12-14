@@ -171,7 +171,7 @@ uint64_t ELFSection::pAddr() const {
   return OE->pAddr();
 }
 
-void ELFSection::setPaddr(size_t A) {
+void ELFSection::setPaddr(uint64_t A) {
   OutputSectionEntry *OE = getOutputSection();
   ASSERT(OE, "expected output section");
   OE->setPaddr(A);

@@ -242,7 +242,7 @@ public:
     return !isDiscard() && !isIgnore() && WantedInOutput;
   }
 
-  void setPaddr(size_t A);
+  void setPaddr(uint64_t A);
 
   void setSignatureSymbol(LDSymbol *S) {
     auto *ObjFile = llvm::dyn_cast_or_null<ELFObjectFile>(getInputFile());
