@@ -88,6 +88,17 @@ public:
     return nullptr;
   }
 
+  void addSymbolReaderProvider(const InputFile *IF, const Plugin *P) {
+    SymbolReaderProvider[IF] = P;
+  }
+
+  const Plugin *getSymbolReaderProvider(const InputFile *IF) {
+    auto It = SymbolReaderProvider.find(IF);
+    if (It != SymbolReaderProvider.end())
+      return It->second;
+    return nullptr;
+  }
+
   bool callActBeforePerformingLayoutHook();
 
   bool callActBeforeWritingOutputHook();
@@ -107,6 +118,10 @@ private:
   /// Auxiliary symbol name map provider. This map keeps track of which plugin
   /// provided the auxiliary symbol name map to an input file.
   std::unordered_map<const InputFile *, const Plugin *> AuxSymNameMapProvider;
+
+  /// Symbol reader provider. This map keeps track of which plugin claimed
+  /// symbol reading for an input file via claimSymbolReading().
+  std::unordered_map<const InputFile *, const Plugin *> SymbolReaderProvider;
 
   const bool ShouldPrintTimingStats;
 };

@@ -7,10 +7,6 @@
 #ifndef ELD_READERS_BITCODEREADER_H
 #define ELD_READERS_BITCODEREADER_H
 
-namespace eld::plugin {
-class LinkerPlugin;
-}
-
 namespace eld {
 
 class Module;
@@ -22,7 +18,7 @@ public:
   BitcodeReader(Module &);
   ~BitcodeReader();
 
-  bool readInput(InputFile &pFile, plugin::LinkerPlugin *LTOPlugin);
+  bool readInput(InputFile &pFile);
 
 private:
   Module &m_Module;

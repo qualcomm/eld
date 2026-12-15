@@ -81,6 +81,9 @@ DIAG(error_RM_sect_name_map_already_set, DiagnosticEngine::Error,
 DIAG(error_aux_sym_name_map_already_set, DiagnosticEngine::Error,
      "Auxiliary symbol name map is already set for the input file '%0' by "
      "the plugin '%1'")
+DIAG(error_symbol_reading_already_claimed, DiagnosticEngine::Error,
+     "Symbol reading is already claimed for the input file '%0' by "
+     "the plugin '%1'")
 DIAG(error_empty_rule, DiagnosticEngine::Error,
      "Empty eld::plugin::LinkerScriptRule object")
 DIAG(error_empty_section, DiagnosticEngine::Error,

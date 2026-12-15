@@ -3947,7 +3947,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
     PluginManager &PM = ThisModule->getPluginManager();
     if (!PM.callVisitInputHook(*CurInput))
       return false;
-    if (!getBitcodeReader()->readInput(*CurInput, LTOPlugin))
+    if (!getBitcodeReader()->readInput(*CurInput))
       return false;
     if (!isBackendInitialized()) {
       if (!initializeTarget(CurInput))
