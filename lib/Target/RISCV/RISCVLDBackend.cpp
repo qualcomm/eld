@@ -184,6 +184,15 @@ void RISCVLDBackend::initTargetSymbols() {
     if (m_pIlutBase)
       m_pIlutBase->setShouldIgnore(false);
 
+    // The ILUT payload contains executable instructions. Mark the start of
+    // `.riscv.ilut` so disassemblers recognize the copied entries as code.
+    std::string IlutMarkerName = "$x";
+    m_Module.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+        m_Module.getInternalInput(Module::InternalInputType::ILUT),
+        IlutMarkerName, ResolveInfo::NoType, ResolveInfo::Define,
+        ResolveInfo::Local, /*Size=*/0, /*Value=*/0,
+        make<FragmentRef>(*ILUTFragment, 0x0), ResolveInfo::Default);
+
     std::string DecName = "__ilut_dec$";
     m_pIlutDec =
         m_Module.getIRBuilder()
