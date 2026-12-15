@@ -531,9 +531,6 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
   };
   std::vector<OffsetRange> Deleted;
   std::vector<OffsetRange> Skipped;
-  std::vector<uint32_t> Boundaries;
-  // Boundaries is currently not populated here, so the crossing check below
-  // does not reject any instruction boundary crossings.
   for (const RelaxEdit &E : Edits) {
     if (E.DeleteBytes) {
       Deleted.push_back({E.DeleteOffset, E.DeleteOffset + E.DeleteBytes});
@@ -563,7 +560,6 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
   };
   sortAndMerge(Deleted);
   sortAndMerge(Skipped);
-  std::sort(Boundaries.begin(), Boundaries.end());
 
   auto contains = [](const std::vector<OffsetRange> &Ranges, int64_t Offset) {
     if (Offset < 0 || Offset > UINT32_MAX)
@@ -618,13 +614,6 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
       Complete = false;
       break;
     }
-    auto NextBoundary =
-        std::upper_bound(Boundaries.begin(), Boundaries.end(), Offset);
-    if (NextBoundary != Boundaries.end() && Offset + Length > *NextBoundary) {
-      Complete = false;
-      break;
-    }
-
     uint64_t Instruction = readInstruction(Data, Offset, Length);
 
     if (isUnsupportedPCRelative(Instruction, Length)) {
