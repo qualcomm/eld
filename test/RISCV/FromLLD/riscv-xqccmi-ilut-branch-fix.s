@@ -17,7 +17,7 @@
 # CHECK: qc.cm.ilut
 # CHECK: qc.cm.ilut
 # CHECK: qc.cm.ilut
-# CHECK: qc.e.bnei a3, {{(0x)?}}7, {{.*}} <_start+0xa>
+# CHECK: qc.bnei a3, {{(0x)?}}7, {{.*}} <_start+0xa>
 
 # RELOCS: There are no relocations in this file.
 
