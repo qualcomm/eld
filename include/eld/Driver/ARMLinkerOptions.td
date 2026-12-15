@@ -24,6 +24,14 @@ def use_mov_veneer
       HelpText<
           "Use movt/movw to load address in veneers with absolute relocation">,
       Group<grp_arm_linker>;
+def merge_exidx_entries
+    : Flag<["--"], "merge-exidx-entries">,
+      HelpText<"Enable merging .ARM.exidx entries (default)">,
+      Group<grp_arm_linker>;
+def no_merge_exidx_entries
+    : Flag<["--"], "no-merge-exidx-entries">,
+      HelpText<"Disable merging .ARM.exidx entries">,
+      Group<grp_arm_linker>;
 def grp_arm_linker_only : OptionGroup<"opts">,
                           HelpText<"ARM Linker Option ONLY">;
 def fix_cortex_a8 : Flag<["--"], "fix-cortex-a8">,

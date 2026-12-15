@@ -1,0 +1,70 @@
+REQUIRES: arm
+
+## Symbols and section-symbol references must follow entries moved by merging.
+
+RUN: split-file %s %t
+RUN: %llvm-mc -triple=armv7a-none-linux-gnueabi -filetype=obj %t/input.s -o %t/input.o
+RUN: %link %linkopts -T %t/script.t %t/input.o -o %t/static.out
+RUN: %link %linkopts -shared -T %t/script.t %t/input.o -o %t/shared.out
+RUN: %link %linkopts -pie -T %t/script.t %t/input.o -o %t/pie.out
+RUN: %link %linkopts -r %t/input.o -o %t/partial.o
+RUN: %link %linkopts -T %t/script.t %t/partial.o -o %t/partial.out
+RUN: %link %linkopts --no-merge-exidx-entries -T %t/script.t %t/input.o -o %t/no-merge.out
+RUN: %readelf -s -x .data %t/static.out | %filecheck %s
+RUN: %readelf -s -x .data %t/shared.out | %filecheck %s
+RUN: %readelf -s -x .data %t/pie.out | %filecheck %s
+RUN: %readelf -s -x .data %t/partial.out | %filecheck %s
+RUN: %readelf -s -x .data %t/no-merge.out | %filecheck %s --check-prefix=NO-MERGE
+
+CHECK-DAG: 00002008 {{.*}} c_exidx
+CHECK-DAG: 00002010 {{.*}} table_end
+CHECK: 0x00003000 08200000 08200000 00200000 10200000
+CHECK-NEXT: 0x00003010 0c200000 0c200000 f0efffff ecefffff
+NO-MERGE-DAG: 00002010 {{.*}} c_exidx
+NO-MERGE-DAG: 00002018 {{.*}} table_end
+NO-MERGE: 0x00003000 10200000 10200000 08200000 18200000
+NO-MERGE-NEXT: 0x00003010 14200000 14200000 f8efffff f4efffff
+
+#--- input.s
+.syntax unified
+.text
+.globl _start, b, c
+.hidden _start, b, c
+_start: bx lr
+b: bx lr
+c: bx lr
+
+.section .ARM.exidx, "ao", %0x70000001, .text
+.word 0
+.reloc .-4, R_ARM_PREL31, _start
+.word 1
+local_b:
+.word 0
+.reloc .-4, R_ARM_PREL31, b
+.word 1
+.globl c_exidx, table_end
+.hidden c_exidx, table_end
+c_exidx:
+local_c:
+.word 0
+.reloc .-4, R_ARM_PREL31, c
+.word 0x80b0b0b0
+table_end:
+
+.data
+.word c_exidx
+.word local_c
+.word local_b
+.word table_end
+.word c_exidx + 4
+.word local_c + 4
+.word local_c - .
+.word 0x80000010
+.reloc .-4, R_ARM_PREL31, .ARM.exidx
+
+#--- script.t
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  .ARM.exidx 0x2000 : { *(.ARM.exidx*) }
+  .data 0x3000 : { *(.data) }
+}

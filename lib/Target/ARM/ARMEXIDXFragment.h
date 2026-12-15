@@ -9,10 +9,16 @@
 
 #include "eld/Fragment/RegionFragment.h"
 #include "eld/Fragment/TargetFragment.h"
+#include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/SmallVector.h"
 #include <cstdint>
 
 namespace eld {
+
+class FragmentRef;
+class Relocation;
+class ResolveInfo;
 
 /// One logical entry (8 bytes) within a .ARM.exidx input section.
 struct EXIDXPiece {
@@ -30,6 +36,15 @@ struct EXIDXPiece {
 /// <GC> tags in the map) straightforward.
 class EXIDXFragment : public RegionFragment {
 public:
+  struct DeduplicatedPiece {
+    EXIDXPiece Piece;
+    EXIDXFragment *KeptFragment = nullptr;
+    uint32_t KeptInputOffset = 0;
+    uint32_t UnwindWord = 0;
+    const ResolveInfo *Symbol = nullptr;
+    int64_t Addend = 0;
+  };
+
   EXIDXFragment(llvm::StringRef Region, ELFSection *O, uint32_t Align = 1)
       : RegionFragment(Region, O, Fragment::Type::Region, Align) {}
 
@@ -47,9 +62,17 @@ public:
   /// Called after sortEXIDX to fix up relocation target offsets.
   uint32_t translateInputOffset(uint32_t InputOffset) const;
 
-  /// Returns true if any live piece contains a non-CANTUNWIND unwind word
-  /// (i.e. the second 32-bit word of an 8-byte entry is not 0x1).
-  bool hasRealUnwindData() const;
+  FragmentRef translateInputRef(uint64_t inputOffset);
+
+  bool getUnwindWord(const EXIDXPiece &Piece, uint32_t &Word) const;
+
+  void addDeduplicatedPiece(EXIDXPiece Piece, EXIDXFragment *KeptFragment,
+                            uint32_t KeptInputOffset, uint32_t UnwindWord,
+                            const ResolveInfo *Symbol, int64_t Addend);
+
+  void removePieces(llvm::ArrayRef<uint32_t> InputOffsets);
+
+  uint32_t getRelocationInputOffset(Relocation *R);
 
   /// Total live size: sum of all piece sizes (excludes GC'd entries).
   size_t size() const override;
@@ -59,12 +82,14 @@ public:
 
 private:
   llvm::SmallVector<EXIDXPiece, 0> Pieces;
+  llvm::SmallVector<DeduplicatedPiece, 0> DeduplicatedPieces;
+  llvm::DenseMap<Relocation *, uint32_t> RelocationInputOffsets;
 };
 
 // An 8-byte linker-generated CANTUNWIND entry placed at the end of the
 // .ARM.exidx table.  Its first word is a PREL31 offset to the byte
-// immediately past the last covered function; its second word is 0x1
-// (CANTUNWIND compact model entry).  Lives in its own internal section so
+// immediately past the last covered function; its second word is
+// EXIDX_CANTUNWIND. Lives in its own internal section so
 // it is naturally placed last by any *(.ARM.exidx*) linker script rule.
 class EXIDXSentinelFragment : public TargetFragment {
 public:
@@ -74,12 +99,12 @@ public:
   ~EXIDXSentinelFragment() override = default;
 
   const std::string name() const override { return "EXIDXSentinel"; }
-  // Size is 0 until activate() is called; this keeps the fragment invisible
-  // when no real .ARM.exidx input sections exist.
+  // Size is 0 until setActive(true) is called; this keeps the fragment
+  // invisible when no real .ARM.exidx input sections exist.
   size_t size() const override { return Active ? 8 : 0; }
 
-  // Called by sortEXIDX() once at least one real EXIDX fragment is found.
-  void activate() { Active = true; }
+  // Called by sortEXIDX() once the sentinel decision is known.
+  void setActive(bool IsActive) { Active = IsActive; }
 
   // Set the target address (byte past the last covered function).
   // Called by sortEXIDX() once all output addresses are known.
