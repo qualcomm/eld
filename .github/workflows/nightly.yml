@@ -1,0 +1,69 @@
+name: Nightly check
+
+on:
+  schedule:
+    - cron: '0 */8 * * *' # Runs every 8 hours
+  workflow_dispatch:
+    inputs:
+      branch_pair:
+        description: ELD and llvm-project branch pair to build
+        required: true
+        type: choice
+        options:
+          - main
+          - release/23.x
+        default: main
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  select-nightly-branches:
+    if: github.repository == 'qualcomm/eld'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BRANCH_PAIR: ${{ inputs.branch_pair }}
+        run: |
+          if [[ "${EVENT_NAME}" == "schedule" ]]; then
+            matrix='{"include":[
+              {"eld_branch":"main","llvm_branch":"main"},
+              {"eld_branch":"release/23.x","llvm_branch":"release/23.x"}
+            ]}'
+          else
+            case "${BRANCH_PAIR}" in
+              main)
+                matrix='{"include":[{"eld_branch":"main","llvm_branch":"main"}]}'
+                ;;
+              release/23.x)
+                matrix='{"include":[{"eld_branch":"release/23.x","llvm_branch":"release/23.x"}]}'
+                ;;
+              *)
+                echo "::error::Unsupported nightly branch pair: '${BRANCH_PAIR}'"
+                exit 1
+                ;;
+            esac
+          fi
+
+          {
+            echo 'matrix<<MATRIX'
+            printf '%s\n' "${matrix}"
+            echo 'MATRIX'
+          } >> "${GITHUB_OUTPUT}"
+
+  nightly-check:
+    needs: select-nightly-branches
+    if: github.repository == 'qualcomm/eld'
+    name: Build and test (${{ matrix.eld_branch }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    uses: ./.github/workflows/nightly-test.yml
+    with:
+      eld_branch: ${{ matrix.eld_branch }}
+      llvm_branch: ${{ matrix.llvm_branch }}
