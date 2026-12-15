@@ -7,7 +7,9 @@
 
 #include "eld/Fragment/RegionFragmentEx.h"
 #include "eld/Core/Module.h"
+#include "eld/Fragment/FragmentRef.h"
 #include "eld/Readers/ELFSection.h"
+#include "eld/SymbolResolver/LDSymbol.h"
 #include <cassert>
 
 using namespace eld;
@@ -42,6 +44,29 @@ void RegionFragmentEx::copyData(void *PDest, uint32_t PNBytes,
 }
 
 void RegionFragmentEx::addSymbol(ResolveInfo *R) { Symbols.push_back(R); }
+
+bool RegionFragmentEx::hasNonMappingSymbolInRange(uint64_t Begin,
+                                                  uint64_t End) const {
+  for (ResolveInfo *Info : Symbols) {
+    LDSymbol *Sym = Info->outSymbol();
+    if (!Sym)
+      continue;
+    llvm::StringRef Name = Sym->str();
+    bool IsMappingSymbol = Sym->binding() == ResolveInfo::Local &&
+                           Sym->type() == ResolveInfo::NoType &&
+                           (Name == "$a" || Name == "$d" || Name == "$t" ||
+                            Name == "$x" || Name.starts_with("$xrv"));
+    if (IsMappingSymbol)
+      continue;
+    FragmentRef *Ref = Sym->fragRef();
+    if (!Ref || Ref->frag() != this)
+      continue;
+    uint64_t Offset = Ref->offset();
+    if (Begin <= Offset && Offset < End)
+      return true;
+  }
+  return false;
+}
 
 void RegionFragmentEx::addRequiredNops(uint32_t Offset, uint32_t NumNopsToAdd) {
   uint32_t I = 0;

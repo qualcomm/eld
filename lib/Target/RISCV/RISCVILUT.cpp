@@ -965,6 +965,12 @@ void RISCVILUTFragment::scanCodeSections(
     std::vector<Instruction> Selected;
     std::set<std::pair<const Fragment *, uint64_t>> CandidateOccupied;
     for (const Instruction &I : P->Occurrences) {
+      // qc.cm.ilut retains only the first halfword. A symbol in any of the
+      // remaining source bytes would otherwise be mapped into deleted code.
+      auto *Region = llvm::dyn_cast<eld::RegionFragmentEx>(I.F);
+      if (Region && Region->hasNonMappingSymbolInRange(
+                        I.Offset + 2, I.Offset + P->SourceSize))
+        continue;
       if (P->SourceSize > I.Length) {
         // The replacement occupies the first two bytes. A branch into the
         // rest of this source span would target bytes that are deleted.

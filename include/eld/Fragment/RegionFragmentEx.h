@@ -11,6 +11,7 @@
 #include "eld/Fragment/RelaxPlan.h"
 #include "eld/Readers/Relocation.h"
 #include "llvm/ADT/StringRef.h"
+#include <cstdint>
 #include <vector>
 
 namespace eld {
@@ -50,6 +51,10 @@ public:
   void copyData(void *PDest, uint32_t PNBytes, uint64_t POffset) const;
 
   virtual void addSymbol(ResolveInfo *R) override;
+
+  // Returns whether a non-mapping output symbol refers to a byte in
+  // [Begin, End). Mapping symbols describe code/data state, not entry points.
+  bool hasNonMappingSymbolInRange(uint64_t Begin, uint64_t End) const;
 
   // Records a pending deletion; nothing is written to the buffer until
   // commitRelaxEdits(). NopBytes is ALIGN-only, for reporting if undone.
