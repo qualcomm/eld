@@ -894,6 +894,8 @@ public:
 
   ELFSection *getPhdr() const { return m_phdr; }
 
+  uint64_t getSizeOfHeaders() const;
+
   /// Returns the common symbol associated with the section 'commonSection'.
   LDSymbol *getCommonSymbol(const CommonELFSection *commonSection) const;
 
