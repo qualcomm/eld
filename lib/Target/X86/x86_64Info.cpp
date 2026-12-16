@@ -58,7 +58,7 @@ bool x86_64Info::InitializeDefaultMappings(Module &pModule) {
     return true;
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
-  if (m_Config.options().hasNow() || m_Config.isCodeStatic()) {
+  if (m_Config.options().hasNow() || m_Config.isStaticLink()) {
     pScript.sectionMap().insert(".got.plt", ".got");
     pScript.sectionMap().insert(".got", ".got");
   }

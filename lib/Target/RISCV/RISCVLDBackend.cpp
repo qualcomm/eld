@@ -2436,7 +2436,7 @@ bool RISCVLDBackend::finalizeScanRelocations() {
   if (frag)
     defineGOTSymbol(*frag);
 
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return true;
 
   bool is32Bits = config().targets().is32Bits();
