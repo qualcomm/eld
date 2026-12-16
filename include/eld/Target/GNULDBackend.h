@@ -1040,6 +1040,8 @@ private:
 
   void addProgramHeaderToLayout();
 
+  void setHeaderAddresses(uint64_t VAddr, uint64_t PAddr);
+
   // ----------------------Handle Assert --------------------------
   void evaluateAsserts();
 
