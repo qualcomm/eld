@@ -1040,6 +1040,9 @@ private:
 
   void addProgramHeaderToLayout();
 
+  std::optional<std::pair<uint64_t, uint64_t>>
+  getFirstLoadSegmentAddresses() const;
+
   void setHeaderAddresses(uint64_t VAddr, uint64_t PAddr);
 
   // ----------------------Handle Assert --------------------------
