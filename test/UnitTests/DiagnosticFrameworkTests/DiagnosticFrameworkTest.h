@@ -1,9 +1,9 @@
-//===- DiagnosticFrameworkTest.h ----------------------------------------------------===//
+//===- DiagnosticFrameworkTest.h ------------------------------------------===//
 //
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef UNITTESTS_DIAGNOSTIC_FRAMEWORK_TEST_H
