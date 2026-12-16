@@ -5115,6 +5115,10 @@ bool GNULDBackend::addPhdrsIfNeeded(void) {
   return true;
 }
 
+uint64_t GNULDBackend::getSizeOfHeaders() const {
+  return (m_ehdr ? m_ehdr->size() : 0) + (m_phdr ? m_phdr->size() : 0);
+}
+
 uint32_t GNULDBackend::getOneEhdrSize() const {
   if (config().targets().is32Bits())
     return sizeof(llvm::ELF::Elf32_Ehdr);
@@ -5493,7 +5497,7 @@ bool GNULDBackend::allocateHeaders() {
     return true;
 
   auto [VAddr, PAddr] = Addresses.value();
-  uint64_t headerSize = m_ehdr->size() + m_phdr->size();
+  uint64_t headerSize = getSizeOfHeaders();
 
   if ((VAddr - headerSize) == 0)
     return true;
