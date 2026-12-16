@@ -109,8 +109,7 @@ uint8_t TargetInfo::OSABI() const {
 bool TargetInfo::InitializeDefaultMappings(Module &pModule) {
   LinkerScript &pScript = pModule.getScript();
   // set up section map
-  if (!pScript.linkerScriptHasSectionsCommand() &&
-      m_Config.codeGenType() != LinkerConfig::Object) {
+  if (!pScript.linkerScriptHasSectionsCommand() && !m_Config.isLinkPartial()) {
     for (auto &elem : map) {
       std::pair<SectionMap::mapping, bool> res = pScript.sectionMap().insert(
           elem.from, elem.to, elem.policy, elem.sortPolicy);
@@ -121,7 +120,7 @@ bool TargetInfo::InitializeDefaultMappings(Module &pModule) {
     m_Config.targets().addEntrySection(pScript, ".data*personality*");
   }
 
-  if (m_Config.codeGenType() != LinkerConfig::Object) {
+  if (!m_Config.isLinkPartial()) {
     pScript.sectionMap().insert(".got", ".got");
     pScript.sectionMap().insert(".got.plt", ".got.plt");
   }

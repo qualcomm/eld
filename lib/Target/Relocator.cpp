@@ -61,7 +61,7 @@ bool Relocator::canIssueUndefRef(ResolveInfo *Sym) {
 
 bool Relocator::scanRelocationPrologue(Relocation &Reloc, ELFSection &Section,
                                        InputFile &Input) {
-  if (LinkerConfig::Object == config().codeGenType())
+  if (config().isLinkPartial())
     return false;
 
   // TODO: phase 1 runs concurrently, so the order in which these diagnostics

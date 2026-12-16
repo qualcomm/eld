@@ -118,8 +118,7 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
     if (nullptr == CurSection || ResolveInfo::Undefined == Desc ||
         ResolveInfo::Common == Desc || ResolveInfo::Absolute == Binding ||
         CurSection->isIgnore() || CurSection->isDiscard() ||
-        (CurSection->isGroupKind() &&
-         LinkerConfig::Object != ThisConfig.codeGenType())) {
+        (CurSection->isGroupKind() && !ThisConfig.isLinkPartial())) {
       if (CurSection && (CurSection->isIgnore() || CurSection->isDiscard()))
         FragRef = FragmentRef::discard();
       else

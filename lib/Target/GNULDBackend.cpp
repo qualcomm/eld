@@ -317,7 +317,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   }
 
   // Create a .comment section.
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     if (config().options().hasEhFrameHdr()) {
       m_pEhFrameHdrSection = m_Module.createEhFrameHdrSection(
           Module::InternalInputType::EhFrameHdr, ".eh_frame_hdr",
@@ -388,7 +388,7 @@ bool GNULDBackend::initStandardSymbols() {
   eld::RegisterTimer T("Define and Initialize Standard Symbols",
                        "Add Default Standard Symbols",
                        m_Module.getConfig().options().printTimingStats());
-  if (LinkerConfig::Object == config().codeGenType() ||
+  if (config().isLinkPartial() ||
       m_Module.getScript().linkerScriptHasSectionsCommand())
     return true;
 
@@ -503,7 +503,7 @@ int64_t GNULDBackend::getPLTAddr(ResolveInfo *pInfo) const { return 0; }
 bool GNULDBackend::finalizeStandardSymbols() {
   eld::RegisterTimer T("Finalize Standard Symbols", "Perform Layout",
                        m_Module.getConfig().options().printTimingStats());
-  if (LinkerConfig::Object == config().codeGenType() ||
+  if (config().isLinkPartial() ||
       m_Module.getScript().linkerScriptHasSectionsCommand())
     return true;
 
@@ -772,7 +772,7 @@ void GNULDBackend::findIndirectlyReferencedProvideSyms(
 
 uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
   // Dont finalize TLS symbols with Partial Link.
-  if (LinkerConfig::Object == config().codeGenType()) {
+  if (config().isLinkPartial()) {
     if (!pSymbol->hasFragRef())
       return pSymbol->value();
     return pSymbol->fragRef()->getOutputOffset(m_Module);
@@ -1711,7 +1711,7 @@ uint8_t GNULDBackend::getSymbolBinding(LDSymbol *pSymbol) const {
     bind = llvm::ELF::STB_GLOBAL;
   }
 
-  if (config().codeGenType() != LinkerConfig::Object &&
+  if (!config().isLinkPartial() &&
       pSymbol->visibility() == llvm::ELF::STV_INTERNAL)
     bind = llvm::ELF::STB_LOCAL;
 
@@ -2847,7 +2847,7 @@ static bool isInNonLoadSegment(const OutputSectionEntry *Sec,
 /// placeOutputSections - place output sections based on SectionMap
 bool GNULDBackend::placeOutputSections() {
   typedef std::vector<ELFSection *> Orphans;
-  bool isPartialLink = (LinkerConfig::Object == config().codeGenType());
+  bool isPartialLink = config().isLinkPartial();
   Orphans orphans;
   bool isError = false;
   LinkerScript &script = m_Module.getScript();
@@ -2874,12 +2874,12 @@ bool GNULDBackend::placeOutputSections() {
         break;
       // ignore if section size is 0
       case LinkerSectionKind::EhFrame:
-        if ((elem)->size() || config().codeGenType() == LinkerConfig::Object)
+        if ((elem)->size() || config().isLinkPartial())
           wanted = true;
         break;
       case LinkerSectionKind::Relocation:
-        if (elem->size() || ((elem)->hasRelocData() &&
-                             config().codeGenType() == LinkerConfig::Object))
+        if (elem->size() ||
+            ((elem)->hasRelocData() && config().isLinkPartial()))
           wanted = true;
         break;
       case LinkerSectionKind::Common:
@@ -2903,11 +2903,11 @@ bool GNULDBackend::placeOutputSections() {
         // Place the section in the proper place as per the section permissions.
         if ((elem->size() || string::isValidCIdentifier(elem->name())) ||
             ((elem->hasSectionData() || elem->isWanted()) &&
-             config().codeGenType() == LinkerConfig::Object))
+             config().isLinkPartial()))
           wanted = true;
         break;
       case LinkerSectionKind::Group:
-        if (LinkerConfig::Object == config().codeGenType()) {
+        if (config().isLinkPartial()) {
           wanted = true;
         }
         break;
@@ -2931,8 +2931,7 @@ bool GNULDBackend::placeOutputSections() {
         break;
       } // end of switch
 
-      if ((LinkerConfig::Object == config().codeGenType()) &&
-          (wanted || (elem)->isWanted()))
+      if (config().isLinkPartial() && (wanted || (elem)->isWanted()))
         (elem)->setWanted(wanted);
 
       // If the section is not really needed, because of its size constraint,
@@ -3040,7 +3039,7 @@ bool GNULDBackend::placeOutputSections() {
       } else if (!cur->getFlags() &&
                  (cur->isWanted() || linkerScriptHasSectionsCommand)) {
         elem->setOrder(order);
-        if (LinkerConfig::Object != config().codeGenType()) {
+        if (!config().isLinkPartial()) {
           if (debugSectionSeen && !cur->size())
             cur->setFlags(flag);
           llvm::StringRef name = cur->name();
@@ -3212,7 +3211,7 @@ bool GNULDBackend::placeOutputSections() {
 
 /// layout - layout method
 bool GNULDBackend::layout() {
-  bool isPartialLink = (LinkerConfig::Object == config().codeGenType());
+  bool isPartialLink = config().isLinkPartial();
 
   // Place output sections and orphan sections properly.
   if (!placeOutputSections())
@@ -3355,7 +3354,7 @@ bool GNULDBackend::convergeLayout() {
     config().raise(Diag::note_assignment_value_not_converging)
         << A.getContext() << A.getAsString(true) << MaxIterations;
   }
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     if (!setupProgramHdrs()) {
       m_Module.setFailure(true);
       return false;
@@ -3469,7 +3468,7 @@ void GNULDBackend::preLayout() {
   //
   // If we are generating relocatables (-r), move input relocation sections
   // to corresponding output relocation sections.
-  if (LinkerConfig::Object == config().codeGenType()) {
+  if (config().isLinkPartial()) {
     eld::RegisterTimer T("Copy Input Relocations to Output", "Perform Layout",
                          m_Module.getConfig().options().printTimingStats());
     Module::obj_iterator input, inEnd = m_Module.objEnd();
@@ -4340,7 +4339,7 @@ bool GNULDBackend::relax() {
   printMemoryRegionsUsage();
 
   // Warn about RWX segments after the final layout is known.
-  if (LinkerConfig::Object != config().codeGenType())
+  if (!config().isLinkPartial())
     warnRWXSegments();
 
   // Verify memory regions

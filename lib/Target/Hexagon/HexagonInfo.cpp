@@ -359,7 +359,7 @@ bool HexagonInfo::InitializeDefaultMappings(Module &pModule) {
   LinkerScript &pScript = pModule.getScript();
   if (pScript.linkerScriptHasSectionsCommand())
     return true;
-  if (m_Config.codeGenType() == LinkerConfig::Object)
+  if (m_Config.isLinkPartial())
     return true;
   pScript.sectionMap().insert(".sdata.1", ".sdata");
   pScript.sectionMap().insert(".sdata.2", ".sdata");

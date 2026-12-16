@@ -18,8 +18,7 @@ public:
   uint64_t startAddr(bool, bool, bool) const override { return 0; }
 
   void initializeAttributes(InputBuilder &pBuilder) override {
-    if (m_Config.codeGenType() == LinkerConfig::Object ||
-        m_Config.isCodeStatic())
+    if (m_Config.isLinkPartial() || m_Config.isCodeStatic())
       pBuilder.makeBStatic();
   }
 };

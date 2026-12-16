@@ -94,7 +94,7 @@ void AArch64LDBackend::initTargetSymbols() {
   // Define the symbol _GLOBAL_OFFSET_TABLE_ if there is a symbol with the
   // same name in input
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     m_pGOTSymbol =
         m_Module.getIRBuilder()
             ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
@@ -185,7 +185,7 @@ Relocation::Type AArch64LDBackend::getCopyRelType() const {
 }
 
 void AArch64LDBackend::doPreLayout() {
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelaEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *

@@ -1060,7 +1060,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // Disable --gc-sections, --print-gc-sections for Partial Linking.
-  if (Config.codeGenType() != eld::LinkerConfig::Object) {
+  if (!Config.isLinkPartial()) {
     // --[no-]gc-sections
     bool enableGC =
         Args.hasFlag(T::gc_sections, T::no_gc_sections, /*default=*/false);
@@ -1093,8 +1093,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.options().setEmitGNUCompatRelocs(false);
   }
 
-  if ((Config.options().emitRelocs() ||
-       Config.codeGenType() == eld::LinkerConfig::Object) &&
+  if ((Config.options().emitRelocs() || Config.isLinkPartial()) &&
       (Config.options().getStripSymbolMode() !=
        eld::GeneralOptions::KeepAllSymbols)) {
     Config.raise(Diag::warn_strip_symbols) << "-emit-relocs/-r";

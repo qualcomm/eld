@@ -93,8 +93,7 @@ bool X86_32LDBackend::defineGOTSymbol() {
 // GOTPLT0 fragment as the GOT base for R_386_GOTOFF/R_386_GOTPC in both static
 // and shared final links.
 bool X86_32LDBackend::finalizeTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object ||
-      !m_HasGOTBaseRelocations)
+  if (config().isLinkPartial() || !m_HasGOTBaseRelocations)
     return true;
 
   if (!m_pGOTSymbol || !m_pGOTPLT0)
