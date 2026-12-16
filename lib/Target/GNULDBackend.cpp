@@ -5441,6 +5441,17 @@ GNULDBackend::getLoadSegmentForOutputSection(OutputSectionEntry *OSE) const {
   return nullptr;
 }
 
+void GNULDBackend::setHeaderAddresses(uint64_t VAddr, uint64_t PAddr) {
+  if (isEhdrInLayout()) {
+    m_ehdr->setAddr(VAddr);
+    m_ehdr->setPaddr(PAddr);
+  }
+  if (isPhdrInLayout()) {
+    m_phdr->setAddr(VAddr + getOneEhdrSize());
+    m_phdr->setPaddr(PAddr + getOneEhdrSize());
+  }
+}
+
 bool GNULDBackend::allocateHeaders() {
   if (!isEhdrInLayout() && !isPhdrInLayout())
     return true;
@@ -5485,14 +5496,7 @@ bool GNULDBackend::allocateHeaders() {
     uint64_t ModifiedAddr =
         llvm::alignDown(VAddr.value() - headerSize, abiPageSize());
     uint64_t ModifiedPAddr = PAddr.value() + (ModifiedAddr - VAddr.value());
-    if (isEhdrInLayout()) {
-      m_ehdr->setAddr(ModifiedAddr);
-      m_ehdr->setPaddr(ModifiedPAddr);
-    }
-    if (isPhdrInLayout()) {
-      m_phdr->setAddr(ModifiedAddr + getOneEhdrSize());
-      m_phdr->setPaddr(ModifiedPAddr + getOneEhdrSize());
-    }
+    setHeaderAddresses(ModifiedAddr, ModifiedPAddr);
     return true;
   }
   return false;
