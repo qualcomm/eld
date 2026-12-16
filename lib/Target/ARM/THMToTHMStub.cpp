@@ -7,6 +7,7 @@
 
 #include "THMToTHMStub.h"
 #include "ARMLDBackend.h"
+#include "ARMRelocator.h"
 #include "eld/Readers/Relocation.h"
 #include "eld/SymbolResolver/LDSymbol.h"
 #include "eld/SymbolResolver/ResolveInfo.h"
@@ -101,17 +102,12 @@ bool THMToTHMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
 bool THMToTHMStub::isRelocInRange(const Relocation *pReloc,
                                   int64_t pTargetValue, int64_t &Offset,
                                   Module &Module) const {
-  // TODO: find addend stored in opcode
-  //  is the bias addend for branch target
-  int addend = pReloc->addend() + 4;
-  Offset = pTargetValue + addend - pReloc->place(Module);
   switch (pReloc->type()) {
   case llvm::ELF::R_ARM_THM_JUMP24:
-  case llvm::ELF::R_ARM_THM_CALL: {
-    if (m_Target->isJ1J2BranchEncoding())
-      return llvm::isInt<THM2_MAX_BRANCH_BITS>(Offset);
-    return llvm::isInt<THM_MAX_BRANCH_BITS>(Offset);
-  }
+  case llvm::ELF::R_ARM_THM_CALL:
+    Offset = (pTargetValue & ~1LL) + getARMBranchAddend(*pReloc) -
+             pReloc->place(Module);
+    return llvm::isIntN(m_Target->getThumbBranchBits(pReloc->type()), Offset);
   default:
     break;
   }

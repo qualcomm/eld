@@ -36,11 +36,6 @@ class EXIDXSentinelFragment;
 ///
 class ARMGNULDBackend : public GNULDBackend {
 public:
-  // max branch offsets for ARM, THUMB, and THUMB2
-  // @ref gold/arm.cc:99
-  static const int32_t ARM_MAX_FWD_BRANCH_OFFSET = ((((1 << 23) - 1) << 2) + 8);
-  static const int32_t ARM_MAX_BWD_BRANCH_OFFSET = ((-((1 << 23) << 2)) + 8);
-
   enum VENEER_TYPE { VENEER_ABS, VENEER_PIC, VENEER_MOV, VENEER_THUMB1 };
 
 public:
@@ -221,6 +216,9 @@ public:
   bool isMicroController() const;
 
   bool isJ1J2BranchEncoding() const;
+
+  /// Number of offset bits a Thumb branch relocation can encode.
+  unsigned getThumbBranchBits(uint32_t Type) const;
 
   bool canUseMovTMovW() const;
 

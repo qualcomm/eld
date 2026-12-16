@@ -184,6 +184,24 @@ helper_thumb32_branch_offset(Relocator::DWord pUpper16,
       (s << 24) | (i1 << 23) | (i2 << 22) | (u << 12) | (l << 1), 25);
 }
 
+int64_t eld::getARMBranchAddend(const Relocation &R) {
+  const Relocator::DWord &Data = R.target();
+  switch (R.type()) {
+  case llvm::ELF::R_ARM_THM_CALL:
+  case llvm::ELF::R_ARM_THM_JUMP24: {
+    const uint16_t *Insn = reinterpret_cast<const uint16_t *>(&Data);
+    return helper_thumb32_branch_offset(Insn[0], Insn[1]) + R.addend();
+  }
+  case llvm::ELF::R_ARM_PC24:
+  case llvm::ELF::R_ARM_CALL:
+  case llvm::ELF::R_ARM_JUMP24:
+  case llvm::ELF::R_ARM_PLT32:
+    return llvm::SignExtend64<26>((Data & 0x00ffffffu) << 2) + R.addend();
+  default:
+    return R.addend();
+  }
+}
+
 static Relocator::DWord helper_thumb32_branch_upper(Relocator::DWord pUpper16,
                                                     Relocator::DWord pOffset) {
   uint32_t sign = ((pOffset & 0x80000000U) >> 31);
@@ -1722,10 +1740,10 @@ Relocator::Result thm_call(Relocation &pReloc, ARMRelocator &pParent) {
 
   Relocator::DWord X = (S | T) - P;
 
-  // FIXME: Check bit size is 24(thumb2) or 22?
   int32_t SignedValue = static_cast<int32_t>(X);
-  if (!llvm::isInt<25>(SignedValue))
-    return checkSignedRange(pReloc, pParent, SignedValue, 25);
+  unsigned Bits = pParent.getTarget().getThumbBranchBits(pReloc.type());
+  if (!llvm::isIntN(Bits, SignedValue))
+    return checkSignedRange(pReloc, pParent, SignedValue, Bits);
 
   upper_inst = helper_thumb32_branch_upper(upper_inst, X);
   lower_inst = helper_thumb32_branch_lower(lower_inst, X);

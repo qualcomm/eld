@@ -142,6 +142,10 @@ private:
   std::optional<uint64_t> StaticTLSBlockVarOffset;
 };
 
+/// Return the addend of a branch relocation, including the implicit addend
+/// encoded in the instruction.
+int64_t getARMBranchAddend(const Relocation &R);
+
 } // namespace eld
 
 #endif
