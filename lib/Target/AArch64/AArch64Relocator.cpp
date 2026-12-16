@@ -1172,8 +1172,19 @@ Relocator::Result tls_gottprel_page(Relocation &pReloc,
   Relocator::DWord A = pReloc.addend();
 
   if (!(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) {
-    Relocator::DWord X =
-        pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
+    // An undefined weak symbol needs no real TLS block to be relative to:
+    // it does not require (or get biased by) a PT_TLS segment, so a link
+    // whose only TLS reference is such a symbol stays linkable, matching
+    // how LLD handles it.
+    Relocator::DWord X = pParent.getSymValue(&pReloc);
+    if (!pReloc.symInfo()->isWeakUndef()) {
+      auto OptOffset = pParent.getTarget().getTPToExecutableTLSBlockOffset();
+      if (!OptOffset.has_value()) {
+        pParent.config().raise(Diag::no_pt_tls_segment);
+        return Relocator::Result::BadReloc;
+      }
+      X += OptOffset.value();
+    }
     // Convert to movz
     uint32_t movz = 0xD2A00000 | (pReloc.target() & 0x0000001F);
     pReloc.target() = helper_reencode_movzk_imm(movz, X >> 16);
@@ -1197,8 +1208,17 @@ Relocator::Result tls_gottprel_lo(Relocation &pReloc,
   Relocator::DWord A = pReloc.addend();
 
   if (!(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) {
-    Relocator::DWord X =
-        pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
+    // An undefined weak symbol needs no real TLS block to be relative to;
+    // see tls_gottprel_page() above.
+    Relocator::DWord X = pParent.getSymValue(&pReloc);
+    if (!pReloc.symInfo()->isWeakUndef()) {
+      auto OptOffset = pParent.getTarget().getTPToExecutableTLSBlockOffset();
+      if (!OptOffset.has_value()) {
+        pParent.config().raise(Diag::no_pt_tls_segment);
+        return Relocator::Result::BadReloc;
+      }
+      X += OptOffset.value();
+    }
     // Convert to movk
     uint32_t movk = 0xF2800000 | (pReloc.target() & 0x0000001F);
     pReloc.target() = helper_reencode_movzk_imm(movk, X);
@@ -1219,8 +1239,17 @@ Relocator::Result tls_gottprel_lo(Relocation &pReloc,
 // R_AARCH64_TLSLE_ADD_TPREL_LO12
 // R_AARCH64_TLSLE_ADD_TPREL_LO12_NC : TPREL(S+A)
 Relocator::Result tls_tprel(Relocation &pReloc, AArch64Relocator &pParent) {
-  Relocator::DWord X =
-      pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
+  // An undefined weak symbol needs no real TLS block to be relative to;
+  // see tls_gottprel_page() above.
+  Relocator::DWord X = pParent.getSymValue(&pReloc);
+  if (!pReloc.symInfo()->isWeakUndef()) {
+    auto OptOffset = pParent.getTarget().getTPToExecutableTLSBlockOffset();
+    if (!OptOffset.has_value()) {
+      pParent.config().raise(Diag::no_pt_tls_segment);
+      return Relocator::Result::BadReloc;
+    }
+    X += OptOffset.value();
+  }
 
   if (pReloc.type() == llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_HI12) {
     if (!llvm::isUInt<24>(X))
@@ -1252,8 +1281,17 @@ Relocator::Result tls_tlsdesc_page(Relocation &pReloc,
   Relocator::DWord A = pReloc.addend();
 
   if (pParent.isTLSDescStatic(pReloc)) {
-    Relocator::DWord X =
-        pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
+    // An undefined weak symbol needs no real TLS block to be relative to;
+    // see tls_gottprel_page() above.
+    Relocator::DWord X = pParent.getSymValue(&pReloc);
+    if (!pReloc.symInfo()->isWeakUndef()) {
+      auto OptOffset = pParent.getTarget().getTPToExecutableTLSBlockOffset();
+      if (!OptOffset.has_value()) {
+        pParent.config().raise(Diag::no_pt_tls_segment);
+        return Relocator::Result::BadReloc;
+      }
+      X += OptOffset.value();
+    }
     // Convert to movz
     uint32_t movz = 0xD2A00000 | (pReloc.target() & 0x0000001F);
     pReloc.target() = helper_reencode_movzk_imm(movz, X >> 16);
@@ -1278,8 +1316,17 @@ Relocator::Result tls_tlsdesc_lo(Relocation &pReloc,
   Relocator::DWord A = pReloc.addend();
 
   if (pParent.isTLSDescStatic(pReloc)) {
-    Relocator::DWord X =
-        pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
+    // An undefined weak symbol needs no real TLS block to be relative to;
+    // see tls_gottprel_page() above.
+    Relocator::DWord X = pParent.getSymValue(&pReloc);
+    if (!pReloc.symInfo()->isWeakUndef()) {
+      auto OptOffset = pParent.getTarget().getTPToExecutableTLSBlockOffset();
+      if (!OptOffset.has_value()) {
+        pParent.config().raise(Diag::no_pt_tls_segment);
+        return Relocator::Result::BadReloc;
+      }
+      X += OptOffset.value();
+    }
     // Convert to movk with x0 as destination
     uint32_t movk = 0xF2800000;
     pReloc.target() = helper_reencode_movzk_imm(movk, X);

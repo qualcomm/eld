@@ -1175,10 +1175,39 @@ bool RISCVLDBackend::doRelaxationTLSDESC(Relocation &R, bool Relax) {
   bool isLocalExec = !isSymbolPreemptible(*BaseReloc->symInfo());
   if (isLocalExec) {
     // We only need the symbol value to determine if it fits in 12 bits so we
-    // can use the short form. Hopefully, it will not increase later.
+    // can use the short form. Hopefully, it will not increase later. Include
+    // the thread-pointer-to-TLS-block offset in that decision: it is part of
+    // the final TP-relative value, same as for the unoptimized
+    // TPREL_HI20/LO12_I sequence.
+    //
+    // KNOWN LIMITATION: both S and this offset reflect the layout from the
+    // convergeLayout() call that precedes this (RELAXATION_TLSDESC) pass.
+    // RELAXATION_ALIGN runs after this pass and is not revisited once this
+    // relocation's type changes away from R_RISCV_TLSDESC_*, so alignment
+    // padding introduced afterwards could in theory shift the PT_TLS
+    // segment's address and invalidate this short/long-form choice. The
+    // resulting R_RISCV_TPREL_LO12_I has no range check (see
+    // RISCVRelocationInfo.cpp), so a wrong choice would silently truncate
+    // rather than diagnose. This pre-exists for S alone; not fixed here.
     int64_t S = getRelocator()->getSymValue(BaseReloc);
     int64_t A = BaseReloc->addend();
     int64_t Value = S + A;
+    // An undefined weak symbol needs no real TLS block to be relative to:
+    // it does not require (or get biased by) a PT_TLS segment, so a link
+    // whose only TLS reference is such a symbol stays linkable, matching
+    // how LLD handles it.
+    if (!BaseReloc->symInfo()->isWeakUndef()) {
+      // Relaxation runs before ObjectLinker::relocation() computes and
+      // caches the thread-pointer offset, so recompute it directly here
+      // instead of reading the (not yet populated) cached value.
+      computeTPToExecutableTLSBlockOffset();
+      auto OptOffset = getTPToExecutableTLSBlockOffset();
+      if (!OptOffset.has_value()) {
+        config().raise(Diag::no_pt_tls_segment);
+        return false;
+      }
+      Value += static_cast<int64_t>(OptOffset.value());
+    }
     bool isShortForm = hi20(Value) == 0;
     if (isShortForm) {
       // LE short form is one ADDI instruction.
@@ -1186,25 +1215,27 @@ bool RISCVLDBackend::doRelaxationTLSDESC(Relocation &R, bool Relax) {
       case llvm::ELF::R_RISCV_TLSDESC_ADD_LO12:
         return attempt();
       case llvm::ELF::R_RISCV_TLSDESC_CALL:
-        // addi a0, zero, %lo(S)
+        // addi a0, zero, %tprel_lo(S)
         R.setTargetData(itype(ADDI, X_A0, X_ZERO, 0));
-        R.setType(llvm::ELF::R_RISCV_LO12_I);
+        R.setType(llvm::ELF::R_RISCV_TPREL_LO12_I);
         break;
       }
     } else {
-      // LE long form is LUI + ADDI.
+      // LE long form is LUI + ADDI. Use the TPREL_* relocation types, not
+      // plain HI20/LO12_I, so the TP-to-TLS-block offset is added when the
+      // relocation is applied (see RISCVRelocator's applyAbs()).
       switch (R.type()) {
       case llvm::ELF::R_RISCV_TLSDESC_ADD_LO12:
-        // lui a0, %hi(S)
+        // lui a0, %tprel_hi(S)
         R.setTargetData(utype(LUI, X_A0, 0));
-        R.setType(llvm::ELF::R_RISCV_HI20);
+        R.setType(llvm::ELF::R_RISCV_TPREL_HI20);
         // Inherit the original addend from the instruction we have deleted.
         R.setAddend(BaseReloc->addend());
         break;
       case llvm::ELF::R_RISCV_TLSDESC_CALL:
-        // addi a0, a0, %lo(S)
+        // addi a0, a0, %tprel_lo(S)
         R.setTargetData(itype(ADDI, X_A0, X_A0, 0));
-        R.setType(llvm::ELF::R_RISCV_LO12_I);
+        R.setType(llvm::ELF::R_RISCV_TPREL_LO12_I);
         break;
       }
     }

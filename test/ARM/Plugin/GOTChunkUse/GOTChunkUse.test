@@ -1,0 +1,17 @@
+REQUIRES: arm
+#---GOTChunkUse.test------------------- Plugin ----------------------------#
+#BEGIN_COMMENT
+# After layout, a plugin adds an R_ARM_ABS32 use (explicit addend 0)
+# against bias = 0x100 to the GOT slot of the absolute symbol target
+# (0x40). ARM uses REL relocations, so the slot's existing content is the
+# implicit addend. The slot must end up as 0x40 + 0x100 = 0x140, not 0x100.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.s -o %t1.1.o
+RUN: %link %linkopts -o %t1.1.out %t1.1.o -T %p/Inputs/script.t \
+RUN:   --defsym bias=0x100 -L%libsdir/test \
+RUN:   --plugin-config=%p/Inputs/plugin.yaml
+RUN: %readelf -x .got %t1.1.out | %filecheck %s
+#END_TEST
+
+CHECK: 0x00003000 40010000

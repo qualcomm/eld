@@ -32,9 +32,18 @@ class RISCVRelaxationStats;
 ///
 class RISCVLDBackend : public GNULDBackend {
 public:
+  // RISC-V uses TLS variant 1 with a zero-size TCB: the thread pointer
+  // coincides with the start of the first TLS variable (no fixed gap).
+  static constexpr uint8_t TLSVariant = 1;
+  static constexpr uint64_t TCBSize = 0x0;
+
   RISCVLDBackend(Module &pModule, RISCVInfo *pInfo);
 
   ~RISCVLDBackend();
+
+  uint8_t getTLSVariant() const override { return TLSVariant; }
+
+  uint64_t getTCBSize() const override { return TCBSize; }
 
   void initializeAttributes() override;
 

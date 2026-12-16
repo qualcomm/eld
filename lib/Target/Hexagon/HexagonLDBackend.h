@@ -35,6 +35,14 @@ class HexagonLDBackend : public GNULDBackend {
 public:
   HexagonLDBackend(Module &pModule, HexagonInfo *pInfo);
 
+  // Hexagon uses TLS variant 2 (thread pointer at the block end), but
+  // computes its own TLS template size via setTLSTemplateSize() elsewhere
+  // (see doPostLayout()); it does not use the shared variant-1
+  // computeTPToExecutableTLSBlockOffset() default.
+  uint8_t getTLSVariant() const override { return 2; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
+
   uint32_t machine() const;
 
   void initializeAttributes() override;

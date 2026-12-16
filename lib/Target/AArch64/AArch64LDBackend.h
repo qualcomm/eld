@@ -35,8 +35,17 @@ class AArch64PLT;
 ///
 class AArch64LDBackend : public GNULDBackend {
 public:
+  // AArch64 uses TLS variant 1: the thread pointer sits 2 words (two 8-byte
+  // TCB slots) before the first TLS variable.
+  static constexpr uint8_t TLSVariant = 1;
+  static constexpr uint64_t TCBSize = 0x10;
+
   AArch64LDBackend(Module &pModule, TargetInfo *pInfo);
   ~AArch64LDBackend();
+
+  uint8_t getTLSVariant() const override { return TLSVariant; }
+
+  uint64_t getTCBSize() const override { return TCBSize; }
 
 public:
   /// initTargetSections - initialize target dependent sections in output.
@@ -164,12 +173,6 @@ public:
 
   std::size_t GOTEntriesCount() const override { return m_GOTMap.size(); }
 
-  // Get the size of static TCB to account for alignment
-  static uint64_t getStaticTCBSize() { return StaticTCBSize; }
-
-  /// postLayout - Backend can do any needed modification after layout
-  void doPostLayout() override;
-
 private:
   ELFSection *createGOTSection(InputFile &InputFile);
   ELFSection *createGOTPLTSection(InputFile &InputFile);
@@ -205,9 +208,6 @@ private:
   // Create GNU property section.
   void createGNUPropertySection(bool);
 
-  // Update TCB size to support TLS alignment
-  void setupStaticTCBForTLSSupport();
-
 private:
   AArch64ErrataFactory *m_pErrata843419Factory;
 
@@ -225,11 +225,6 @@ private:
   llvm::DenseMap<ResolveInfo *, AArch64GOT *> m_GOTPLTMap;
   llvm::DenseMap<ResolveInfo *, AArch64PLT *> m_PLTMap;
   std::unordered_map<InputFile *, uint32_t> NoteGNUPropertyMap;
-  /// The static TLS block contains an optional gap at the beginning,
-  /// that is followed by an optional alignment padding. The TLS variables
-  /// are stored after the alignment padding. This member stores the
-  /// offset in the static TLS block from where the variables start.
-  static uint64_t StaticTCBSize;
 };
 } // namespace eld
 

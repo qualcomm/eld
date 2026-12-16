@@ -49,6 +49,10 @@ see also the [preemption flowchart](Relocation-Reservation-Annotations.md#visibi
   `QC_E_CALL_PLT` also have explicit absolute/call scanner cases.
   `GOT32_PCREL` and internal `TPREL_I/S` have unsupported handlers;
   their formulas do not imply usable relocations in ELD.
+- `TPREL_HI20`/`TPREL_LO12_I`/`TPREL_LO12_S` and the IE GOT fill add
+  `TPOffset`: the offset from the thread pointer to the start of the
+  executable's static TLS block (RISC-V is TLS variant 1 with
+  `TCBSize = 0x0`, so the offset is pure alignment padding).
 
 Sources: [scanner](../../lib/Target/RISCV/RISCVRelocator.cpp),
 [backend / relaxation](../../lib/Target/RISCV/RISCVLDBackend.cpp).
@@ -185,9 +189,14 @@ LO12 relocation on the instruction that uses the result.
 
 ### TLS Relocations
 
+`TPOffset` is the offset from the thread pointer to the start of the
+executable's static TLS block: `TCBSize + padding`, where `padding`
+aligns the result to the PT_TLS segment's max alignment. The IE GOT
+fill (`TLS_GOT_HI20`) adds the same `TPOffset`.
+
 | Relocation | Type | Encoding | Operation | Inst size | GOT allocation | PLT allocation | Trampoline / range |
 |------------|------|----------|-----------|-----------|-------------------------|-------------------------|--------------------|
-| `R_RISCV_TPREL_HI20` | 25 | `EncTy_U_HI20` | `S + A - tp` | 32-bit | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | No |
+| `R_RISCV_TPREL_HI20` | 25 | `EncTy_U_HI20` | `S + A + TPOffset` | 32-bit | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | No |
 | `R_RISCV_TPREL_LO12_I` | 26 | `EncTy_I` | low 12 bits of TP offset | 32-bit | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | No |
 | `R_RISCV_TPREL_LO12_S` | 27 | `EncTy_S` | low 12 bits of TP offset (stores) | 32-bit | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | No |
 | `R_RISCV_TPREL_ADD` | 28 | none | Relaxation hint (no bits written) | 32-bit | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
@@ -253,8 +262,8 @@ after an instruction sequence has been rewritten.
 | `R_RISCV_RVC_LI` | `EncTy_CI` | `S` | 16-bit | Load immediate compressed to `c.li` | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | No |
 | `R_RISCV_GPREL_I` | `EncTy_I` | `S - G` | 32-bit | GP-relative I-type load/compute | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | No |
 | `R_RISCV_GPREL_S` | `EncTy_S` | `S - G` | 32-bit | GP-relative S-type store | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | No |
-| `R_RISCV_TPREL_I` | `EncTy_I` | `S - tp` | 32-bit | TP-relative I-type after TLS-LE relaxation | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | N/A |
-| `R_RISCV_TPREL_S` | `EncTy_S` | `S - tp` | 32-bit | TP-relative S-type after TLS-LE relaxation | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | N/A |
+| `R_RISCV_TPREL_I` | `EncTy_I` | `S + TPOffset` | 32-bit | TP-relative I-type after TLS-LE relaxation | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | N/A |
+| `R_RISCV_TPREL_S` | `EncTy_S` | `S + TPOffset` | 32-bit | TP-relative S-type after TLS-LE relaxation | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: X</code></li><li><code>D: X</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | N/A |
 | `R_RISCV_TBJAL` | none | — | 16-bit | Table-jump (`cm.jt`/`cm.jalt`) after call relaxation | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | No |
 | `R_RISCV_QC_ABS26_I` | `EncTy_QC_EI` | `S + A` | 48-bit | Xqcilo absolute load (26-bit imm) | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | No |
 | `R_RISCV_QC_ABS26_S` | `EncTy_QC_ES` | `S + A` | 48-bit | Xqcilo absolute store (26-bit imm) | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | <ul><li><code>S: U</code></li><li><code>D: U</code></li><li><code>P: U</code></li><li><code>H: U</code></li></ul> | No |

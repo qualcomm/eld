@@ -1,0 +1,20 @@
+REQUIRES: run_test, linux
+#---TLSInitialExecAlignment.test----------- TLS, RunTest ------------------#
+#BEGIN_COMMENT
+# An over-aligned initial-exec TLS variable must read back correctly at
+# runtime. Before the fix, ARM, AArch64, and RISC-V could compute a
+# TP-relative offset that ignored the TLS block's required alignment,
+# reading the wrong value (observed as 0 instead of 42 for ARM, AArch64,
+# and RISC-V in the originating report). --no-relax is passed so the
+# linker does not optimize the initial-exec access into a different
+# relocation sequence, keeping the actual IE/LE offset computation under
+# test. The toolchain's own default (commonly PIE) is used, since that is
+# the mode the issue was originally observed in.
+#END_COMMENT
+#START_TEST
+RUN: %run_cc %clangopts -o %t.o -c %p/Inputs/tls_initial_exec.c -ftls-model=initial-exec
+RUN: %run_cc %clangopts -o %t.out %t.o -Wl,--no-relax
+RUN: %run %t.out | %filecheck %s
+#END_TEST
+
+CHECK: tls_var = 42, tls_zero = 0

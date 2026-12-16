@@ -1,0 +1,37 @@
+REQUIRES: arm || aarch64 || riscv32 || riscv64 || x86_64 || hexagon
+#----------TLSWeakUndef.test--------------- Executable ------------------#
+#BEGIN_COMMENT
+# This test verifies that an executable whose only TLS reference is an
+# undefined weak symbol still links, for the local-exec sequence
+# (every target except x86-64, which has its own unrelated pre-existing
+# issue with this case), the initial-exec sequence (every target), and
+# the TLSDESC-to-local-exec relaxation on RISC-V and AArch64. None need
+# a PT_TLS segment, which does not exist here since the symbol is never
+# defined.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/le.c -o %t.le.o -ftls-model=local-exec
+RUN: %if arm || aarch64 || riscv32 || riscv64 || hexagon %{ \
+RUN:   %link %linkopts %t.le.o --defsym __aeabi_read_tp=0 -o %t.le.out %}
+RUN: %if arm || aarch64 || riscv32 || riscv64 || hexagon %{ \
+RUN:   %readelf -l %t.le.out | %filecheck %s --check-prefix=NOTLS %}
+
+RUN: %clang %clangopts -c %p/Inputs/ie.c -o %t.ie.o \
+RUN:   -ftls-model=initial-exec -fPIC
+RUN: %link %linkopts %t.ie.o --defsym __aeabi_read_tp=0 -o %t.ie.out
+RUN: %readelf -l %t.ie.out | %filecheck %s --check-prefix=NOTLS
+
+RUN: %if riscv32 || riscv64 %{ %llvm-mc -filetype=obj \
+RUN:   %p/Inputs/riscv_tlsdesc.s -o %t.rvdesc.o %}
+RUN: %if riscv32 || riscv64 %{ %link %linkopts %t.rvdesc.o -o %t.rvdesc.out %}
+RUN: %if riscv32 || riscv64 %{ %readelf -l %t.rvdesc.out \
+RUN:   | %filecheck %s --check-prefix=NOTLS %}
+
+RUN: %if aarch64 %{ %clangas %clangasopts -filetype obj \
+RUN:   %p/Inputs/aarch64_tlsdesc.s -o %t.a64desc.o %}
+RUN: %if aarch64 %{ %link %linkopts -static %t.a64desc.o -o %t.a64desc.out %}
+RUN: %if aarch64 %{ %readelf -l %t.a64desc.out \
+RUN:   | %filecheck %s --check-prefix=NOTLS %}
+#END_TEST
+
+NOTLS-NOT: TLS

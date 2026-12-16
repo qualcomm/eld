@@ -26,6 +26,15 @@ public:
 
   ~TemplateLDBackend();
 
+  // Placeholder TLS variant matching TemplateGOT.h's existing variant-2
+  // style (thread pointer at the block end), via the separate
+  // GNULDBackend::getTLSTemplateSize() mechanism. Adjust for your target's
+  // real TLS layout, or implement computeTPToExecutableTLSBlockOffset() if
+  // your target is TLS variant 1 instead.
+  uint8_t getTLSVariant() const override { return 2; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
+
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
 
