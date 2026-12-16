@@ -46,7 +46,7 @@ public:
   // Helper function, also used by compression.
   eld::Expected<void> writeRegion(ELFSection *Section, MemoryRegion &Region);
 
-  template <typename ELFT> size_t getOutputSize() const;
+  template <typename ELFT> uint64_t getOutputSize() const;
 
   eld::Expected<void> writeSection(llvm::FileOutputBuffer &CurOutput,
                                    ELFSection *Section);

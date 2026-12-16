@@ -182,7 +182,8 @@ public:
 
   public:
     std::string ArgumentStrs[MaxArguments];
-    intptr_t ArgumentVals[MaxArguments];
+    // Wide enough for both pointers and 64-bit integers, also on 32-bit hosts.
+    int64_t ArgumentVals[MaxArguments];
     uint8_t ArgumentKinds[MaxArguments];
     int8_t NumArgs = 0;
     std::optional<DiagIDType> ID;

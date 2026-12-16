@@ -53,8 +53,7 @@ public:
 
   void addString(const std::string &PStr) const;
 
-  void addTaggedVal(intptr_t PValue,
-                    DiagnosticEngine::ArgumentKind PKind) const;
+  void addTaggedVal(int64_t PValue, DiagnosticEngine::ArgumentKind PKind) const;
 
 private:
   void flushCounts() { DiagEngine.state().NumArgs = NumArgs; }

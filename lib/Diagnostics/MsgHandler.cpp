@@ -46,7 +46,7 @@ void MsgHandler::addString(const std::string &PStr) const {
   DiagEngine.state().ArgumentStrs[NumArgs++] = PStr;
 }
 
-void MsgHandler::addTaggedVal(intptr_t PValue,
+void MsgHandler::addTaggedVal(int64_t PValue,
                               DiagnosticEngine::ArgumentKind PKind) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
