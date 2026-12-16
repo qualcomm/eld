@@ -1,0 +1,115 @@
+REQUIRES: arm
+
+## A and C have identical recipes. A non-leaf function without unwind metadata
+## between them must stop A's recipe, and must prevent merging C into A.
+
+RUN: split-file %s %t
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/input.s -o %t/input.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/prefix.s -o %t/prefix.o
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=external=0 --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/out -Map %t/map
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=external=0 --defsym=__aeabi_unwind_cpp_pr0=0 --no-merge-exidx-entries -o %t/no-merge
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=external=0 --defsym=__aeabi_unwind_cpp_pr0=0 -shared -o %t/shared
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=external=0 --defsym=__aeabi_unwind_cpp_pr0=0 -pie -o %t/pie
+RUN: %link %linkopts -r %t/input.o -o %t/partial.o
+RUN: %link %linkopts -T %t/script.t %t/partial.o --defsym=external=0 --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/partial-final
+RUN: %link %linkopts -T %t/script.t %t/input.o --defsym=external=0 --defsym=__aeabi_unwind_cpp_pr0=0 --gc-sections -u _start -u c -o %t/gc
+RUN: %link %linkopts -T %t/script.t %t/prefix.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/prefix
+RUN: %link %linkopts -T %t/separate.t %t/input.o --defsym=external=0 --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/separate
+RUN: %readelf -x .ARM.exidx %t/out | %filecheck %s
+RUN: %readelf -x .ARM.exidx %t/no-merge | %filecheck %s
+RUN: %readelf -x .ARM.exidx %t/shared | %filecheck %s
+RUN: %readelf -x .ARM.exidx %t/pie | %filecheck %s
+RUN: %readelf -x .ARM.exidx %t/partial-final | %filecheck %s
+RUN: %readelf -u %t/out | %filecheck %s --check-prefix=UNWIND
+RUN: %filecheck %s --check-prefix=MAP < %t/map
+RUN: %readelf -x .ARM.exidx.text.a -x .ARM.exidx.text.c %t/partial.o | %filecheck %s --check-prefix=PARTIAL
+RUN: %readelf -x .ARM.exidx %t/gc | %filecheck %s --check-prefix=GC
+RUN: %readelf -x .ARM.exidx %t/prefix | %filecheck %s --check-prefix=PREFIX
+RUN: %readelf -x .ARM.exidx %t/separate | %filecheck %s --check-prefix=SEPARATE
+
+CHECK: 0x00002000 00f0ff7f 08849780 08f0ff7f 01000000
+CHECK-NEXT: 0x00002010 0cf0ff7f 08849780 14f0ff7f 01000000
+UNWIND: FunctionAddress: 0x1000
+UNWIND: Model: Compact (Inline)
+UNWIND: FunctionAddress: 0x1010
+UNWIND-NEXT: Model: CantUnwind
+UNWIND: FunctionAddress: 0x101C
+UNWIND: Model: Compact (Inline)
+UNWIND: FunctionAddress: 0x102C
+UNWIND-NEXT: Model: CantUnwind
+MAP: #EXIDX-cantunwind{{.*}}target=0x1010{{.*}}sz=0x8
+PARTIAL: 0x00000000 00000000 08849780
+PARTIAL: 0x00000000 00000000 08849780
+GC: 0x00002000 00f0ff7f 08849780 18f0ff7f 01000000
+PREFIX: 0x00002000 00f0ff7f 08849780 fcefff7f 01000000
+PREFIX-NEXT: 0x00002010 f8efff7f 08849780 f4efff7f 01000000
+SEPARATE: 0x00003000 00e0ff7f 08849780 08e0ff7f 01000000
+SEPARATE-NEXT: 0x00003010 f00f0000 08849780 f80f0000 01000000
+
+#--- input.s
+.syntax unified
+.section .text.a, "ax", %progbits
+.globl _start
+_start:
+.fnstart
+.save {r7, lr}
+.setfp r7, sp, #0
+push {r7, lr}
+mov r7, sp
+bl external
+pop {r7, pc}
+.fnend
+.section .text.gap, "ax", %progbits
+.globl gap
+gap:
+push {r4, lr}
+bl external
+pop {r4, pc}
+.section .text.c, "ax", %progbits
+.globl c
+c:
+.fnstart
+.save {r7, lr}
+.setfp r7, sp, #0
+push {r7, lr}
+mov r7, sp
+bl external
+pop {r7, pc}
+.fnend
+## Empty code sections must not interrupt coverage or create boundaries.
+.section .text.empty, "ax", %progbits
+
+#--- prefix.s
+.syntax unified
+.section .text.a, "ax", %progbits
+.globl _start
+_start:
+.fnstart
+bx lr
+.save {r7, lr}
+.setfp r7, sp, #0
+.fnend
+.section .text.c, "ax", %progbits
+bx lr
+.fnstart
+bx lr
+.save {r7, lr}
+.setfp r7, sp, #0
+.fnend
+## Uncovered code at the end only needs the first CANTUNWIND boundary.
+.section .text.tail, "ax", %progbits
+bx lr
+
+#--- script.t
+SECTIONS {
+  .text 0x1000 : { *(.text.a) *(.text.empty) *(.text.gap) *(.text.c) *(.text.tail) }
+  .ARM.exidx 0x2000 : { *(.ARM.exidx*) }
+}
+
+#--- separate.t
+SECTIONS {
+  .text.a 0x1000 : { *(.text.a) }
+  .text.gap 0x2000 : { *(.text.gap) }
+  .text.c 0x4000 : { *(.text.c) }
+  .ARM.exidx 0x3000 : { *(.ARM.exidx*) }
+}

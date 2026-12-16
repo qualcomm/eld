@@ -1,0 +1,162 @@
+REQUIRES: arm
+
+## Several EXIDX fragments can describe one code section. Use their earliest
+## covered address and final recipe, and generate at most one gap boundary.
+
+RUN: split-file %s %t
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/covered.s -o %t/covered.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi -defsym=REVERSED_ENTRIES=1 %t/covered.s -o %t/reversed-entries.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/gap.s -o %t/gap.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi -defsym=LAST_CANT=1 %t/gap.s -o %t/cant.o
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/partial.s -o %t/input.o
+RUN: %link %linkopts -r -T %t/partial.t %t/input.o -o %t/partial.o
+RUN: %link %linkopts -T %t/script.t %t/covered.o -o %t/covered
+RUN: %link %linkopts -T %t/script.t %t/covered.o --no-merge-exidx-entries -o %t/covered-no-merge
+RUN: %link %linkopts -T %t/reverse.t %t/covered.o -o %t/covered-reverse
+RUN: %link %linkopts -T %t/script.t %t/covered.o -shared -o %t/covered-shared
+RUN: %link %linkopts -T %t/script.t %t/reversed-entries.o -o %t/reversed-entries
+RUN: %link %linkopts -T %t/script.t %t/gap.o -o %t/gap -Map %t/gap.map
+RUN: %link %linkopts -T %t/script.t %t/gap.o --no-merge-exidx-entries -o %t/gap-no-merge
+RUN: %link %linkopts -T %t/reverse.t %t/gap.o -o %t/gap-reverse
+RUN: %link %linkopts -T %t/script.t %t/gap.o -pie -o %t/gap-pie
+RUN: %link %linkopts -T %t/script.t %t/cant.o -o %t/cant
+RUN: %link %linkopts -T %t/reverse.t %t/cant.o --no-merge-exidx-entries -o %t/cant-reverse
+RUN: %link %linkopts -T %t/script.t %t/partial.o --defsym=__aeabi_unwind_cpp_pr0=0 -o %t/partial-final
+RUN: %link %linkopts -T %t/reverse.t %t/partial.o --defsym=__aeabi_unwind_cpp_pr0=0 --no-merge-exidx-entries -o %t/partial-reverse
+RUN: %readelf -x .ARM.exidx %t/covered | %filecheck %s --check-prefix=COVERED
+RUN: %readelf -x .ARM.exidx %t/covered-no-merge | %filecheck %s --check-prefix=COVERED
+RUN: %readelf -x .ARM.exidx %t/covered-reverse | %filecheck %s --check-prefix=COVERED
+RUN: %readelf -x .ARM.exidx %t/covered-shared | %filecheck %s --check-prefix=COVERED
+RUN: %readelf -x .ARM.exidx %t/reversed-entries | %filecheck %s --check-prefix=COVERED
+RUN: %readelf -x .ARM.exidx %t/partial-final | %filecheck %s --check-prefix=COVERED
+RUN: %readelf -x .ARM.exidx %t/partial-reverse | %filecheck %s --check-prefix=COVERED
+RUN: %readelf -x .ARM.exidx %t/gap | %filecheck %s --check-prefix=GAP
+RUN: %readelf -x .ARM.exidx %t/gap-no-merge | %filecheck %s --check-prefix=GAP
+RUN: %readelf -x .ARM.exidx %t/gap-reverse | %filecheck %s --check-prefix=GAP
+RUN: %readelf -x .ARM.exidx %t/gap-pie | %filecheck %s --check-prefix=GAP
+RUN: %readelf -x .ARM.exidx %t/cant | %filecheck %s --check-prefix=CANT
+RUN: %readelf -x .ARM.exidx %t/cant-reverse | %filecheck %s --check-prefix=CANT
+RUN: %readelf -S -W %t/partial.o | %filecheck %s --check-prefix=PARTIAL
+RUN: %filecheck %s --check-prefix=MAP < %t/gap.map
+
+COVERED:      0x00002000 00f0ff7f b0b0b080 fcefff7f b0b0a080
+COVERED-NEXT: 0x00002010 00f0ff7f b0b0a180 04f0ff7f 01000000
+COVERED-NOT: 0x00002020
+GAP:      0x00002000 00f0ff7f b0b0b080 fcefff7f b0b0a080
+GAP-NEXT: 0x00002010 00f0ff7f 01000000 ........{{$}}
+GAP-NOT: 0x00002018
+GAP-NOT: 0x00002020
+CANT: 0x00002000 00f0ff7f b0b0b080 fcefff7f 01000000
+CANT-NOT: 0x00002010
+MAP: #EXIDX-cantunwind{{.*}}target=0x1010{{.*}}sz=0x8
+MAP-NOT: #EXIDX-cantunwind
+MAP-NOT: #EXIDX-sentinel
+PARTIAL: [{{ *}}[[CODE:[0-9]+]]] .text.b PROGBITS
+PARTIAL: .ARM.exidx.b0 ARM_EXIDX {{.*}} 000008 00 AL [[CODE]] 0 4
+PARTIAL: .ARM.exidx.b1 ARM_EXIDX {{.*}} 000008 00 AL [[CODE]] 0 4
+
+#--- covered.s
+.syntax unified
+.macro entry symbol, unwind
+.word 0
+.reloc .-4, R_ARM_PREL31, \symbol
+.word \unwind
+.endm
+.section .text.a, "ax", %progbits
+.globl _start
+_start: bx lr
+.section .text.b, "ax", %progbits
+.globl b0, b1
+.hidden _start, b0, b1
+b0: push {r4}
+pop {r4}
+bx lr
+b1: push {r4, r5}
+pop {r4, r5}
+bx lr
+.section .ARM.exidx.a, "ao", %0x70000001, .text.a
+entry _start, 0x80b0b0b0
+.ifdef REVERSED_ENTRIES
+.section .ARM.exidx.b, "ao", %0x70000001, .text.b
+entry b1, 0x80a1b0b0
+entry b0, 0x80a0b0b0
+.else
+.section .ARM.exidx.b0, "ao", %0x70000001, .text.b
+entry b0, 0x80a0b0b0
+.section .ARM.exidx.b1, "ao", %0x70000001, .text.b
+entry b1, 0x80a1b0b0
+.endif
+
+#--- gap.s
+.syntax unified
+.section .text.a, "ax", %progbits
+.globl _start, a1
+_start: bx lr
+a1: push {r4}
+pop {r4}
+bx lr
+.section .text.gap, "ax", %progbits
+bx lr
+.section .ARM.exidx.a0, "ao", %0x70000001, .text.a
+.word 0
+.reloc .-4, R_ARM_PREL31, _start
+.word 0x80b0b0b0
+.section .ARM.exidx.a1, "ao", %0x70000001, .text.a
+.word 0
+.reloc .-4, R_ARM_PREL31, a1
+.ifdef LAST_CANT
+.word 1
+.else
+.word 0x80a0b0b0
+.endif
+
+#--- partial.s
+.syntax unified
+.section .text.a, "ax", %progbits
+.globl _start
+_start:
+.fnstart
+bx lr
+.fnend
+.section .text.b0, "ax", %progbits
+.globl b0
+b0:
+.fnstart
+.save {r4}
+push {r4}
+pop {r4}
+bx lr
+.fnend
+.section .text.b1, "ax", %progbits
+.globl b1
+b1:
+.fnstart
+.save {r4, r5}
+push {r4, r5}
+pop {r4, r5}
+bx lr
+.fnend
+
+#--- script.t
+SECTIONS {
+  .text 0x1000 : { *(.text.a) *(.text.b) *(.text.gap) }
+  .ARM.exidx 0x2000 : { *(.ARM.exidx*) }
+}
+
+#--- reverse.t
+SECTIONS {
+  .text 0x1000 : { *(.text.a) *(.text.b) *(.text.gap) }
+  .ARM.exidx 0x2000 : {
+    *(.ARM.exidx.b1) *(.ARM.exidx.b0)
+    *(.ARM.exidx.a1) *(.ARM.exidx.a0) *(.ARM.exidx*)
+  }
+}
+
+#--- partial.t
+SECTIONS {
+  .text.a : { *(.text.a) }
+  .text.b : { *(.text.b0) *(.text.b1) }
+  .ARM.exidx.a : { *(.ARM.exidx.text.a) }
+  .ARM.exidx.b0 : { *(.ARM.exidx.text.b0) }
+  .ARM.exidx.b1 : { *(.ARM.exidx.text.b1) }
+}

@@ -11,14 +11,15 @@
 
 ## Ported from lld's arm-exidx-dedup.s. Consecutive EXIDX entries with the same
 ## inline unwind word are merged. Entries that reference .ARM.extab are not
-## merged, even when their extab contents are identical.
+## merged, even when their extab contents are identical. As in BFD, CANTUNWIND
+## entries still merge with --no-merge-exidx-entries; inline recipes do not.
 
 # CHECK: Contents of section .ARM.exidx:
 # CHECK-NEXT: 0024 dcffff7f 01000000 e4ffff7f 08849780
 # CHECK-NEXT: 0034 e8ffff7f 14000000 e4ffff7f 18000000
 # CHECK-NEXT: 0044 e0ffff7f 01000000
 # CHECK-NEXT: Contents of section .ARM.extab:
-# NO-MERGE: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000050
+# NO-MERGE: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000038
 
         .syntax unified
 

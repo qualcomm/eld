@@ -19,8 +19,8 @@ RUN: %link -MapStyle txt %linkopts --no-merge-exidx-entries %t1.1.o \
 RUN:   -T %p/Inputs/script.t -o %t2.out -Map %t2.map
 RUN: %filecheck %s < %t2.map
 
-#CHECK: .ARM.exidx.text.f2      0x11010 0x10
-#CHECK: .ARM.exidx.text.f1      0x11020 0x8
-#CHECK: .ARM.exidx.text.start   0x11028 0x8
+#CHECK: .ARM.exidx.text.f2      0x11010 0x8
+#CHECK: .ARM.exidx.text.f1      0x11018 0x0
+#CHECK: .ARM.exidx.text.start   0x11018 0x0
 
 #END_TEST

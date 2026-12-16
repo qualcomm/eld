@@ -1753,8 +1753,9 @@ bool ObjectLinker::addSymbolToOutput(const ResolveInfo &PInfo) const {
   if (PInfo.isSection())
     return false;
 
-  // Dont add internal symbols.
-  if (PInfo.visibility() == ResolveInfo::Internal)
+  // Partial links must retain definitions needed by their relocations.
+  if (PInfo.visibility() == ResolveInfo::Internal &&
+      !ThisConfig.isLinkPartial())
     return false;
 
   // Dont add undefined symbols, that are garbage collected

@@ -69,6 +69,10 @@ public:
 
   void removePieces(llvm::ArrayRef<uint32_t> InputOffsets);
 
+  /// Called once to preserve live input entries and relocations before merging.
+  void saveInputLayout();
+  void restoreInputLayout();
+
   uint32_t getRelocationInputOffset(Relocation *R);
 
   /// Total live size: sum of all piece sizes (excludes GC'd entries).
@@ -81,6 +85,26 @@ private:
   llvm::SmallVector<EXIDXPiece, 0> Pieces;
   llvm::SmallVector<DeduplicatedPiece, 0> DeduplicatedPieces;
   llvm::DenseMap<Relocation *, uint32_t> RelocationInputOffsets;
+  llvm::SmallVector<EXIDXPiece, 0> inputPieces;
+  llvm::SmallVector<Relocation *, 0> inputRelocations;
+};
+
+// A coverage boundary after a section followed by code without unwind data.
+class EXIDXGapFragment : public EXIDXFragment {
+public:
+  EXIDXGapFragment(ELFSection *section);
+
+  size_t size() const override { return isActive ? 8 : 0; }
+  void setActive(bool active) { isActive = active; }
+  void setTargetAddr(uint64_t addr) { targetAddr = addr; }
+  uint64_t getTargetAddr() const { return targetAddr; }
+
+  eld::Expected<void> emit(MemoryRegion &region, Module &module) override;
+  void dump(llvm::raw_ostream &os) override;
+
+private:
+  uint64_t targetAddr = 0;
+  bool isActive = false;
 };
 
 // An 8-byte linker-generated CANTUNWIND entry placed at the end of the

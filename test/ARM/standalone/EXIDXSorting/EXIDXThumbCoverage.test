@@ -1,0 +1,54 @@
+REQUIRES: arm
+
+## Direct references to Thumb function symbols must use code addresses for
+## coverage. Identical recipes merge without a spurious CANTUNWIND boundary,
+## while retained PREL31 relocations preserve the Thumb state bit.
+
+RUN: split-file %s %t
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/input.s -o %t/input.o
+RUN: %link %linkopts -T %t/script.t %t/input.o -o %t/out
+RUN: %link %linkopts -T %t/script.t %t/input.o -shared -o %t/shared
+RUN: %link %linkopts -T %t/script.t %t/input.o -pie -o %t/pie
+RUN: %link %linkopts -T %t/script.t %t/input.o --no-merge-exidx-entries -o %t/no-merge
+RUN: %link %linkopts -r %t/input.o -o %t/partial.o
+RUN: %link %linkopts -T %t/script.t %t/partial.o -o %t/partial-final
+RUN: %readelf -x .ARM.exidx %t/out | %filecheck %s --check-prefix=MERGED
+RUN: %readelf -x .ARM.exidx %t/shared | %filecheck %s --check-prefix=MERGED
+RUN: %readelf -x .ARM.exidx %t/pie | %filecheck %s --check-prefix=MERGED
+RUN: %readelf -x .ARM.exidx %t/partial-final | %filecheck %s --check-prefix=MERGED
+RUN: %readelf -x .ARM.exidx %t/no-merge | %filecheck %s --check-prefix=NO-MERGE
+
+MERGED: 0x00002000 00f0ff7f b0b0b080 00f0ff7f 01000000
+MERGED-NOT: 0x00002010
+NO-MERGE: 0x00002000 00f0ff7f b0b0b080 fdefff7f b0b0b080
+NO-MERGE-NEXT: 0x00002010 f8efff7f 01000000
+NO-MERGE-NOT: 0x00002020
+
+#--- input.s
+.syntax unified
+.section .text.a, "ax", %progbits
+.globl _start
+.hidden _start
+_start: bx lr
+.section .text.b, "ax", %progbits
+.thumb
+.globl b
+.hidden b
+.type b, %function
+.thumb_func
+b: bx lr
+nop
+.section .ARM.exidx.a, "ao", %0x70000001, .text.a
+.word 0
+.reloc .-4, R_ARM_PREL31, _start
+.word 0x80b0b0b0
+.section .ARM.exidx.b, "ao", %0x70000001, .text.b
+.word 0
+.reloc .-4, R_ARM_PREL31, b
+.word 0x80b0b0b0
+
+#--- script.t
+SECTIONS {
+  .text 0x1000 : { *(.text.a) *(.text.b) }
+  .ARM.exidx 0x2000 : { *(.ARM.exidx*) }
+}
