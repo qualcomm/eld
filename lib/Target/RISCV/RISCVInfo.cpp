@@ -107,8 +107,7 @@ uint8_t RISCVInfo::OSABI() const { return llvm::ELF::ELFOSABI_NONE; }
 bool RISCVInfo::InitializeDefaultMappings(Module &pModule) {
   LinkerScript &pScript = pModule.getScript();
 
-  if (pScript.linkerScriptHasSectionsCommand() ||
-      m_Config.codeGenType() == LinkerConfig::Object)
+  if (pScript.linkerScriptHasSectionsCommand() || m_Config.isLinkPartial())
     return true;
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.

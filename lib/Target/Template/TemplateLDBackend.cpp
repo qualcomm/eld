@@ -24,7 +24,7 @@ TemplateLDBackend::~TemplateLDBackend() {}
 
 /// finalizeSymbol - finalize the symbol value
 bool TemplateLDBackend::finalizeTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return true;
 
   return true;
@@ -50,7 +50,7 @@ bool TemplateLDBackend::initRelocator() {
 void TemplateLDBackend::initTargetSections(ObjectBuilder &pBuilder) {}
 
 void TemplateLDBackend::initTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return;
 }
 
