@@ -59,7 +59,7 @@ void HexagonRelocator::CreateGOTAbsolute(ELFObjectFile *Obj,
 
   // If the GOT is used in statically linked binaries,
   // the GOT entry is enough and no relocation is needed.
-  if (config().isCodeStatic()) {
+  if (config().isStaticLink()) {
     if (!rsym->isWeakUndef() ||
         m_Target.isSectionMagicSymbol(rsym->getName()) ||
         m_Target.isStandardSymbol(rsym->getName()))
@@ -103,7 +103,7 @@ void HexagonRelocator::CreateGOTGD(ELFObjectFile *Obj, const Relocation &pReloc,
     return;
   rsym->setReserved(rsym->reserved() | Relocator::ReserveGOT);
 
-  if (config().isCodeStatic()) {
+  if (config().isStaticLink()) {
     m_Target.createTLSStub(HexagonTLSStub::GDtoIE);
     HexagonGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
     G->setValueType(GOT::TLSStaticSymbolValue);
@@ -138,7 +138,7 @@ void HexagonRelocator::CreateGOTIE(ELFObjectFile *Obj,
 
   // set up the got and the corresponding rel entry
   HexagonGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-  if (config().isCodeStatic() ||
+  if (config().isStaticLink() ||
       (config().isBuildingExecutable() && !m_Target.isSymbolPreemptible(*rsym)))
     G->setValueType(GOT::TLSStaticSymbolValue);
   else
@@ -161,7 +161,7 @@ void HexagonRelocator::CreateTLSPLT(ELFObjectFile *Obj, Relocation &pReloc,
     config().raise(Diag::tls_non_tls_mix)
         << (int)pReloc.type() << pReloc.symInfo()->name();
 
-  if (config().isCodeStatic()) {
+  if (config().isStaticLink()) {
     HexagonTLSStub *T = m_Target.createTLSStub(StaticStub);
     pReloc.setSymInfo(T->symInfo());
     return;
@@ -309,7 +309,7 @@ bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
     return true;
   case RelocationScanKind::Branch:
   case RelocationScanKind::PCRelative:
-    if (!config().isCodeStatic())
+    if (!config().isStaticLink())
       return m_Target.isSymbolPreemptible(*Sym);
     return !config().options().getDisableGuardForWeakUndefs() &&
            Sym->isWeak() && Sym->isUndef();
@@ -582,7 +582,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
         pReloc.type() != llvm::ELF::R_HEX_6_PCREL_X &&
         rsym->type() == ResolveInfo::Function)
       isBranchReloc = true;
-    if (config().isCodeStatic() && isBranchReloc &&
+    if (config().isStaticLink() && isBranchReloc &&
         !config().options().getDisableGuardForWeakUndefs() &&
         (rsym->isWeak() && rsym->isUndef())) {
       defineSymbolforGuard(pBuilder, rsym, getTarget());
@@ -591,7 +591,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
       return;
     }
     // Dont allocate PLT entries during static linking
-    if (config().isCodeStatic() || !ld_backend.isSymbolPreemptible(*rsym))
+    if (config().isStaticLink() || !ld_backend.isSymbolPreemptible(*rsym))
       return;
     CreatePLT(Obj, rsym);
     return;
@@ -978,7 +978,7 @@ Relocator::Result relocGDLDPLT(Relocation &pReloc, HexagonRelocator &pParent,
   Relocator::DWord P = pReloc.place(pParent.module());
   uint32_t Result = 0;
 
-  if (pParent.config().isCodeStatic()) {
+  if (pParent.config().isStaticLink()) {
     HexagonRelocator::Address S = pParent.getSymValue(&pReloc);
     Result = S + A - P;
   } else {
@@ -1009,7 +1009,7 @@ Relocator::Result relocDTPREL(Relocation &pReloc, HexagonRelocator &pParent,
                               RelocationDescription &pRelocDesc) {
   Relocator::DWord A = pReloc.addend();
   Relocator::DWord S;
-  if (pParent.config().isCodeStatic()) {
+  if (pParent.config().isStaticLink()) {
     // since this transformation, this is an address
     // of the stub symbol
     S = pParent.getSymValue(&pReloc) - pParent.getTarget().getTLSTemplateSize();

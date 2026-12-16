@@ -3749,7 +3749,7 @@ ObjectLinker::ltoCodegenModel() const {
   // Only
   // Non static builds, Shared library builds or PIE builds will set the LTO
   // Codegen model to be Dynamic.
-  if ((!ThisConfig.isCodeStatic() &&
+  if ((!ThisConfig.isStaticLink() &&
        ThisConfig.codeGenType() != LinkerConfig::Exec) ||
       (LinkerConfig::DynObj == ThisConfig.codeGenType()) ||
       ThisConfig.options().isPIE()) {

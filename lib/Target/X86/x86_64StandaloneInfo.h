@@ -28,7 +28,7 @@ public:
     return 0;
   }
   void initializeAttributes(InputBuilder &pBuilder) override {
-    if (m_Config.isLinkPartial() || m_Config.isCodeStatic())
+    if (m_Config.isLinkPartial() || m_Config.isStaticLink())
       pBuilder.makeBStatic();
   }
 };

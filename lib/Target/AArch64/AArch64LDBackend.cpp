@@ -519,7 +519,7 @@ bool AArch64LDBackend::finalizeTargetSymbols() {
 }
 
 bool AArch64LDBackend::finalizeScanRelocations() {
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return true;
 
   if (!getPLT())
@@ -549,7 +549,7 @@ bool AArch64LDBackend::finalizeScanRelocations() {
 }
 
 void AArch64LDBackend::setupStaticTCBForTLSSupport() {
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return;
   const uint32_t WordSize = 0x8;
   auto OptFirstTLSSegVirtualAddr =

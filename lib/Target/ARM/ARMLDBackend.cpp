@@ -734,7 +734,7 @@ bool ARMGNULDBackend::finalizeScanRelocations() {
   if (frag)
     defineGOTSymbol(*frag);
 
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return true;
 
   // For an IFunc symbol that is both referenced directly (its address is

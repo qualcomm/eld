@@ -247,7 +247,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   m_pStrTab = createOutputSection(".strtab", LinkerSectionKind::NamePool,
                                   llvm::ELF::SHT_STRTAB, 0x0, 0x1);
 
-  if (!config().isCodeStatic() || config().options().isPIE() ||
+  if (!config().isStaticLink() || config().options().isPIE() ||
       config().options().forceDynamic()) {
     ELFSection *DynSymSection = m_Module.createInternalSection(
         Module::InternalInputType::DynamicSections, LinkerSectionKind::Internal,
@@ -289,7 +289,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   }
 
   // Interp section.
-  if (!config().isCodeStatic() || config().options().isPIE() ||
+  if (!config().isStaticLink() || config().options().isPIE() ||
       config().options().forceDynamic()) {
     if ((config().codeGenType() != LinkerConfig::DynObj) ||
         (config().options().isPIE())) {
@@ -450,7 +450,7 @@ bool GNULDBackend::initStandardSymbols() {
   // R_*_IRELATIVE entries in static executables) if they are referenced. This
   // must run before scanRelocations creates GOT entries for them, so that the
   // GOT slots are populated with the correct symbol values.
-  if (config().isCodeStatic())
+  if (config().isStaticLink())
     defineIRelativeRange();
   return true;
 }
@@ -874,7 +874,7 @@ bool GNULDBackend::SetSymbolsToBeExported() {
                        m_Module.getConfig().options().printTimingStats());
   // If we are not building a forced dynamic executable, dont build any dynamic
   // namepools.
-  if (config().isCodeStatic() && !config().options().forceDynamic())
+  if (config().isStaticLink() && !config().options().forceDynamic())
     return false;
 
   applyVersionScriptScopes();
@@ -1128,7 +1128,7 @@ void GNULDBackend::createSFrameFragment() {
 void GNULDBackend::sizeDynamic() {
   eld::RegisterTimer T("Create Dynamic Output Section", "Perform Layout",
                        m_Module.getConfig().options().printTimingStats());
-  if (config().isCodeStatic() && !config().options().forceDynamic()) {
+  if (config().isStaticLink() && !config().options().forceDynamic()) {
     return;
   }
   size_t symIdx = 0;
@@ -1180,7 +1180,7 @@ void GNULDBackend::sizeDynamic() {
 }
 
 void GNULDBackend::reserveDynamic() {
-  if (config().isCodeStatic() && !config().options().forceDynamic())
+  if (config().isStaticLink() && !config().options().forceDynamic())
     return;
   dynamic()->reserveEntries(*this, m_pDynStrFrag, m_Module);
 }
@@ -3962,7 +3962,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   if (pSym.isWeakUndef()) {
     if (config().options().isPIE())
       return true;
-    if (!config().isCodeStatic())
+    if (!config().isStaticLink())
       return true;
     if (LinkerConfig::DynObj == config().codeGenType())
       return true;
@@ -3972,7 +3972,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   if (pSym.isDyn() || pSym.isUndef()) {
     if (config().options().isPIE())
       return true;
-    if (config().isCodeStatic())
+    if (config().isStaticLink())
       return false;
     return true;
   }
@@ -4071,7 +4071,7 @@ bool GNULDBackend::symbolNeedsDynRel(const ResolveInfo &pSym, bool pSymHasPLT,
   // non-preemptible (e.g. --defsym in a PIE link), or statically linked.
   if (pSym.isAbsolute() &&
       (pSym.binding() == ResolveInfo::Local || !isSymbolPreemptible(pSym) ||
-       config().isCodeStatic()))
+       config().isStaticLink()))
     return false;
   if (config().isCodeIndep() && isAbsReloc)
     return true;

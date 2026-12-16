@@ -109,7 +109,7 @@ bool HexagonLDBackend::finalizeScanRelocations() {
 }
 
 void HexagonLDBackend::doPreLayout() {
-  if (config().isCodeStatic() && !config().options().forceDynamic())
+  if (config().isStaticLink() && !config().options().forceDynamic())
     return;
 
   if (getRelaPLT()) {
