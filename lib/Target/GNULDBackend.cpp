@@ -5441,6 +5441,28 @@ GNULDBackend::getLoadSegmentForOutputSection(OutputSectionEntry *OSE) const {
   return nullptr;
 }
 
+std::optional<std::pair<uint64_t, uint64_t>>
+GNULDBackend::getFirstLoadSegmentAddresses() const {
+  std::optional<uint64_t> VAddr, PAddr;
+  for (auto *Seg : elfSegmentTable().segmentsRange()) {
+    if (!Seg->isLoadSegment())
+      continue;
+    for (auto &S : *Seg) {
+      if (S->getSection()->getType() == llvm::ELF::PT_NULL)
+        continue;
+      VAddr = std::min<uint64_t>(VAddr ? VAddr.value()
+                                       : std::numeric_limits<uint64_t>::max(),
+                                 S->getSection()->addr());
+      PAddr = std::min<uint64_t>(PAddr ? PAddr.value()
+                                       : std::numeric_limits<uint64_t>::max(),
+                                 S->getSection()->pAddr());
+    }
+    if (VAddr)
+      return std::make_pair(VAddr.value(), PAddr.value());
+  }
+  return std::nullopt;
+}
+
 void GNULDBackend::setHeaderAddresses(uint64_t VAddr, uint64_t PAddr) {
   if (isEhdrInLayout()) {
     m_ehdr->setAddr(VAddr);
@@ -5466,36 +5488,19 @@ bool GNULDBackend::allocateHeaders() {
   if (!isEhdrInLoadSegment && !isPhdrInLoadSegment)
     return true;
 
-  std::optional<uint64_t> VAddr, PAddr;
-  for (auto *Seg : elfSegmentTable().segmentsRange()) {
-    if (!Seg->isLoadSegment())
-      continue;
-    for (auto &S : *Seg) {
-      if (S->getSection()->getType() == llvm::ELF::PT_NULL)
-        continue;
-      VAddr = std::min<uint64_t>(VAddr ? VAddr.value()
-                                       : std::numeric_limits<uint64_t>::max(),
-                                 S->getSection()->addr());
-      PAddr = std::min<uint64_t>(PAddr ? PAddr.value()
-                                       : std::numeric_limits<uint64_t>::max(),
-                                 S->getSection()->pAddr());
-    }
-    if (VAddr)
-      break;
-  }
-
-  if (!VAddr)
+  auto Addresses = getFirstLoadSegmentAddresses();
+  if (!Addresses)
     return true;
 
+  auto [VAddr, PAddr] = Addresses.value();
   uint64_t headerSize = m_ehdr->size() + m_phdr->size();
 
-  if ((VAddr.value() - headerSize) == 0)
+  if ((VAddr - headerSize) == 0)
     return true;
 
-  if (((int64_t)(VAddr.value() - headerSize)) > 0) {
-    uint64_t ModifiedAddr =
-        llvm::alignDown(VAddr.value() - headerSize, abiPageSize());
-    uint64_t ModifiedPAddr = PAddr.value() + (ModifiedAddr - VAddr.value());
+  if (((int64_t)(VAddr - headerSize)) > 0) {
+    uint64_t ModifiedAddr = llvm::alignDown(VAddr - headerSize, abiPageSize());
+    uint64_t ModifiedPAddr = PAddr + (ModifiedAddr - VAddr);
     setHeaderAddresses(ModifiedAddr, ModifiedPAddr);
     return true;
   }
