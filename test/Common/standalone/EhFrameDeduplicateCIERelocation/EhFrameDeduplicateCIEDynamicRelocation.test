@@ -1,0 +1,18 @@
+REQUIRES: arm || x86
+# Dynamic relocations are created before CIE deduplication. Only the retained
+# CIE's relocation must remain, for both hidden and preemptible personalities.
+RUN: %clang %clangopts -DFN=foo -c %p/Inputs/personality.S -o %t1.o
+RUN: %clang %clangopts -DFN=bar -c %p/Inputs/personality.S -o %t2.o
+RUN: %clang %clangopts -DHIDDEN -c %p/Inputs/personality-definition.S -o %t.hidden.o
+RUN: %link %linkopts -shared -z notext %t1.o %t2.o %t.hidden.o -o %t.hidden.so
+RUN: %readelf -rd %t.hidden.so | %filecheck %s --check-prefix=HIDDEN
+RUN: %clang %clangopts -c %p/Inputs/personality-definition.S -o %t.global.o
+RUN: %link %linkopts -shared -z notext %t1.o %t2.o %t.global.o -o %t.global.so
+RUN: %readelf -rd %t.global.so | %filecheck %s --check-prefix=GLOBAL
+
+# HIDDEN: ({{RELACOUNT|RELCOUNT}}) {{1$}}
+# HIDDEN: Relocation section '.{{rela|rel}}.dyn' {{.*}} contains 1 entries:
+# HIDDEN: RELATIVE
+
+# GLOBAL: Relocation section '.{{rela|rel}}.dyn' {{.*}} contains 1 entries:
+# GLOBAL: personality
