@@ -32,16 +32,16 @@ jobs:
         run: |
           if [[ "${EVENT_NAME}" == "schedule" ]]; then
             matrix='{"include":[
-              {"eld_branch":"main","llvm_branch":"main"},
-              {"eld_branch":"release/23.x","llvm_branch":"release/23.x"}
+              {"eld_branch":"main","llvm_branch":"main","branch_slug":"main"},
+              {"eld_branch":"release/23.x","llvm_branch":"release/23.x","branch_slug":"release-23.x"}
             ]}'
           else
             case "${BRANCH_PAIR}" in
               main)
-                matrix='{"include":[{"eld_branch":"main","llvm_branch":"main"}]}'
+                matrix='{"include":[{"eld_branch":"main","llvm_branch":"main","branch_slug":"main"}]}'
                 ;;
               release/23.x)
-                matrix='{"include":[{"eld_branch":"release/23.x","llvm_branch":"release/23.x"}]}'
+                matrix='{"include":[{"eld_branch":"release/23.x","llvm_branch":"release/23.x","branch_slug":"release-23.x"}]}'
                 ;;
               *)
                 echo "::error::Unsupported nightly branch pair: '${BRANCH_PAIR}'"
@@ -67,3 +67,17 @@ jobs:
     with:
       eld_branch: ${{ matrix.eld_branch }}
       llvm_branch: ${{ matrix.llvm_branch }}
+
+  busybox:
+    name: BusyBox with ELD (${{ matrix.eld_branch }})
+    if: github.repository == 'qualcomm/eld'
+    needs: [select-nightly-branches, nightly-check]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    uses: ./.github/workflows/busybox.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.run_id }}
+      nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
+      nightly_branch: ${{ matrix.eld_branch }}
