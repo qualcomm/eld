@@ -51,6 +51,9 @@ public:
 
   bool finalizeTargetSymbols() override { return false; }
   eld::Relocator *getRelocator() const override { return nullptr; }
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantI; }
+  // Currently unused for this verifier backend.
+  uint64_t getTCBSize() const override { return 0; }
   bool initRelocator() override { return false; }
   void initTargetSections(eld::ObjectBuilder &pBuilder) override { return; }
   void initTargetSymbols() override { return; }
