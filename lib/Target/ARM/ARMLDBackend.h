@@ -66,6 +66,10 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantI; }
+
+  uint64_t getTCBSize() const override { return 8; }
+
   //  -----  relaxation  -----  //
   /// initBRIslandFactory - initialize the branch island factory for relaxation
   bool initBRIslandFactory() override;

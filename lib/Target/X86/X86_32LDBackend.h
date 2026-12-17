@@ -23,6 +23,13 @@ public:
 
   bool finalizeTargetSymbols() override;
   Relocator *getRelocator() const override;
+
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantII; }
+
+  // Currently unused for this target.
+  uint64_t getTCBSize() const override { return 0; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
   bool initRelocator() override;
   Relocation::Type getCopyRelType() const override;
   void initTargetSections(ObjectBuilder &pBuilder) override;
