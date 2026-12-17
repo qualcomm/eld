@@ -4,13 +4,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //===----------------------------------------------------------------------===//
 
-#include <limits.h>
 #include <stdlib.h>
 
 std::string Path::getFullPath(const std::string &Path) {
-  char ResolvedPath[PATH_MAX + 1];
-  char *Result = ::realpath(Path.c_str(), ResolvedPath);
-  if (Result)
-    return std::string(Result);
-  return Path;
+  char *Result = ::realpath(Path.c_str(), nullptr);
+  if (!Result)
+    return Path;
+  std::string FullPath(Result);
+  ::free(Result);
+  return FullPath;
 }
