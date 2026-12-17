@@ -5488,8 +5488,11 @@ bool GNULDBackend::allocateHeaders() {
       (m_phdr->getOutputSection() &&
        isOutputSectionInLoadSegment(m_phdr->getOutputSection()));
 
-  if (!isEhdrInLoadSegment && !isPhdrInLoadSegment)
+  if (!isEhdrInLoadSegment && !isPhdrInLoadSegment) {
+    if (m_Module.getScript().hasSizeOfHeader())
+      setHeaderAddresses(getImageStartVMA(), getImageStartVMA());
     return true;
+  }
 
   auto Addresses = getFirstLoadSegmentAddresses();
   if (!Addresses)
