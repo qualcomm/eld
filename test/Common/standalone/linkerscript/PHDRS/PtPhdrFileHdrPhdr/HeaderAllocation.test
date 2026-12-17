@@ -1,0 +1,13 @@
+#---HeaderAllocation.test------------------------------- Executable,LS,PHDRS -----------------#
+#BEGIN_COMMENT
+# When SIZEOF_HEADERS is used and the headers are outside PT_LOAD, allocate
+# their addresses at the image base rather than the reserved section address.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangg0opts -c %p/Inputs/1.c -ffunction-sections -fdata-sections -o %t.o
+RUN: %link %linkopts %t.o -T %p/Inputs/reserved.t --image-base 0 -o %t.out
+RUN: %readelf -l -W %t.out | %filecheck %s
+#END_TEST
+
+CHECK: PHDR {{0x0+}} {{0x0+}} {{0x0+}}
+CHECK: LOAD {{0x[0-9a-f]+}} {{0x0*1[0-9a-f]+}} {{0x0*1[0-9a-f]+}}
