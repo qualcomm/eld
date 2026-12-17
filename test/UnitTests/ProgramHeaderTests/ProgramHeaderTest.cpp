@@ -1119,16 +1119,14 @@ TEST(CreateProgramHeaders, OnlyTbssCreatesPTTLS) {
 TEST(CreateProgramHeaders, EmptyTbssDoesNotIncreasePTTLSMemorySize) {
   Harness H = createHarness();
 
-  ELFSection *Tdata =
-      addOutputSection(*H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
-                       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE |
-                           llvm::ELF::SHF_TLS,
-                       /*Size=*/4, /*Align=*/4);
-  ELFSection *Tbss =
-      addOutputSection(*H.Mod, ".tbss", llvm::ELF::SHT_NOBITS,
-                       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE |
-                           llvm::ELF::SHF_TLS,
-                       /*Size=*/0, /*Align=*/4);
+  ELFSection *Tdata = addOutputSection(
+      *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/4, /*Align=*/4);
+  ELFSection *Tbss = addOutputSection(
+      *H.Mod, ".tbss", llvm::ELF::SHT_NOBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/0, /*Align=*/4);
 
   setOutputSectionVMA(*H.Mod, *Tdata, 0x10000);
   setOutputSectionVMA(*H.Mod, *Tbss, 0x20000);
