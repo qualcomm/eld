@@ -137,19 +137,15 @@ HexagonLDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
   return {};
 }
 
+// GNULDBackend reserves and applies the DT_REL[A]COUNT entry.
 void HexagonLDBackend::reserveTargetDynamicEntries() {
   m_pDynamic->reserveOne(DT_HEXAGON_VER);
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
+  GNULDBackend::reserveTargetDynamicEntries();
 }
 
 void HexagonLDBackend::applyTargetDynamicEntries() {
   m_pDynamic->applyOne(DT_HEXAGON_VER, 0x3);
-  uint32_t relaCount = 0;
-  for (auto &it : getRelaDyn()->getRelocations()) {
-    if ((*it).type() == llvm::ELF::R_HEX_RELATIVE)
-      relaCount++;
-  }
-  m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
+  GNULDBackend::applyTargetDynamicEntries();
 }
 
 void HexagonLDBackend::defineGOTSymbol(Fragment &pFrag) {
@@ -224,8 +220,8 @@ void HexagonLDBackend::createAttributeSection() {
   AttributeFragment = make<HexagonAttributeFragment>(AttributeSection);
   AttributeSection->addFragment(AttributeFragment);
   if (auto *layoutInfo = getModule().getLayoutInfo())
-    layoutInfo->recordFragment(AttributeSection->getInputFile(), AttributeSection,
-                            AttributeFragment);
+    layoutInfo->recordFragment(AttributeSection->getInputFile(),
+                               AttributeSection, AttributeFragment);
 }
 
 void HexagonLDBackend::initTargetSections(ObjectBuilder &pBuilder) {

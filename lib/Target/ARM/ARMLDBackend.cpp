@@ -686,18 +686,6 @@ void ARMGNULDBackend::initSegmentFromLinkerScript(ELFSegment *pSegment) {
   }
 }
 
-void ARMGNULDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELCOUNT);
-}
-
-void ARMGNULDBackend::applyTargetDynamicEntries() {
-  uint32_t relaCount = 0;
-  for (auto &R : getRelaDyn()->getRelocations())
-    if (R->type() == llvm::ELF::R_ARM_RELATIVE)
-      relaCount++;
-  m_pDynamic->applyOne(llvm::ELF::DT_RELCOUNT, relaCount);
-}
-
 void ARMGNULDBackend::defineGOTSymbol(Fragment &pFrag) {
   // define symbol _GLOBAL_OFFSET_TABLE_
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
