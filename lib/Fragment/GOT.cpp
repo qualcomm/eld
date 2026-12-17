@@ -8,6 +8,7 @@
 #include "eld/Fragment/GOT.h"
 #include "eld/Core/Module.h"
 #include "eld/SymbolResolver/ResolveInfo.h"
+#include "eld/Target/GNULDBackend.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/ErrorHandling.h"
 
@@ -27,8 +28,12 @@ size_t GOT::getSize() const { return EntrySize; }
 eld::Expected<void> GOT::emit(MemoryRegion &Mr, Module &M,
                               const LinkerConfig &Config) {
   std::memcpy(Mr.begin() + getOffset(Config.getDiagEngine()),
-              getContent().data(), getSize());
+              getContent(&M.getBackend()).data(), getSize());
   return {};
+}
+
+uint64_t GOT::getTPOffset(const GNULDBackend *Backend) {
+  return Backend ? Backend->getTPToExecutableTLSBlockOffset().value_or(0) : 0;
 }
 
 const std::string GOT::getName() const {

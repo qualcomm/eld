@@ -795,14 +795,8 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *Symbol) {
   }
   // TLS symbol values are relative to the beginning of the complete TLS
   // image. PHDRS order is not necessarily virtual-address order.
-  ELFSegment *tls_seg = nullptr;
-  for (ELFSegment *seg : tls_segs) {
-    if (seg->getMemsz() == 0)
-      continue;
-    if (!tls_seg || seg->getVaddr() < tls_seg->getVaddr())
-      tls_seg = seg;
-  }
-  if (!tls_seg) {
+  auto OptLowestTLSSegVirtualAddr = getLowestTLSSegmentVirtualAddr();
+  if (!OptLowestTLSSegVirtualAddr) {
     getConfig().raise(Diag::error_empty_pt_tls_segment);
     return false;
   }
@@ -810,7 +804,47 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *Symbol) {
   uint64_t Value =
       Symbol->getFragRef()->getOutputOffset(LinkModule, getConfig());
   uint64_t Addr = Symbol->getFragRef()->getOutputELFSection()->getAddr();
-  return Value + Addr - tls_seg->getVaddr();
+  return Value + Addr - OptLowestTLSSegVirtualAddr.value();
+}
+
+// PHDRS order need not match virtual-address order. Empty segments do not
+// contribute to the static TLS image or its alignment.
+std::optional<uint64_t> GNULDBackend::getLowestTLSSegmentVirtualAddr() const {
+  const auto &TLSSegments = getELFSegmentTable().getSegments(llvm::ELF::PT_TLS);
+  std::optional<uint64_t> MinVirtualAddr;
+  for (const auto &S : TLSSegments) {
+    if (S->getMemsz() == 0)
+      continue;
+    if (!MinVirtualAddr || S->getVaddr() < *MinVirtualAddr)
+      MinVirtualAddr = S->getVaddr();
+  }
+  return MinVirtualAddr;
+}
+
+std::optional<uint64_t> GNULDBackend::getMaxTLSSegmentAlign() const {
+  const auto &TLSSegments = getELFSegmentTable().getSegments(llvm::ELF::PT_TLS);
+  std::optional<uint64_t> TLSAlign;
+  for (const auto &S : TLSSegments) {
+    if (S->getMemsz() == 0)
+      continue;
+    TLSAlign = std::max(TLSAlign.value_or(0), S->getAlign());
+  }
+  return TLSAlign;
+}
+
+void GNULDBackend::computeTPToExecutableTLSBlockOffset() {
+  ASSERT(getTLSVariant() == TLSVariant::TLSVariantI,
+         "The default computeTPToExecutableTLSBlockOffset implementation "
+         "only supports TLS variant 1; variant 2 targets must override it.");
+  TPToExecutableTLSBlockOffset = std::nullopt;
+  auto OptLowestTLSSegVirtualAddr = getLowestTLSSegmentVirtualAddr();
+  auto OptMaxTLSSegAlignment = getMaxTLSSegmentAlign();
+  if (!OptLowestTLSSegVirtualAddr || !OptMaxTLSSegAlignment)
+    return;
+  uint64_t TCBSize = getTCBSize();
+  uint64_t PaddingSize =
+      (*OptLowestTLSSegVirtualAddr - TCBSize) & (*OptMaxTLSSegAlignment - 1);
+  TPToExecutableTLSBlockOffset = TCBSize + PaddingSize;
 }
 
 /// sizeShstrtab - compute the size of .shstrtab

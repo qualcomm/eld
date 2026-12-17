@@ -442,6 +442,23 @@ public:
 
   static uint64_t getTLSTemplateSize() { return TLSBaseSize; }
 
+  /// Returns the thread pointer to the executable TLS block offset.
+  /// It is required for resolving local-exec / initial-exec relocations.
+  std::optional<uint64_t> getTPToExecutableTLSBlockOffset() const {
+    return TPToExecutableTLSBlockOffset;
+  }
+
+  /// Computes the offset for TLS variant 1 targets: TCBSize plus padding
+  /// such that the offset is congruent to TLS.p_vaddr modulo TLS.p_align.
+  virtual void computeTPToExecutableTLSBlockOffset();
+
+  enum class TLSVariant { TLSVariantI, TLSVariantII, Unknown };
+
+  virtual TLSVariant getTLSVariant() const = 0;
+
+  /// Returns the ABI-mandated gap before the TLS block on variant 1 targets.
+  virtual uint64_t getTCBSize() const = 0;
+
   virtual int32_t getPacketOffset(const Relocation &Reloc) const { return 0; }
 
   std::string getOutputRelocSectName(std::string BaseName, uint32_t Type) {
@@ -1013,6 +1030,12 @@ private:
   bool canSkipSymbolFromExport(ResolveInfo *R, bool IsEntry = false) const;
 
   inline static uint64_t TLSBaseSize = 0;
+
+  std::optional<uint64_t> TPToExecutableTLSBlockOffset;
+
+  std::optional<uint64_t> getLowestTLSSegmentVirtualAddr() const;
+
+  std::optional<uint64_t> getMaxTLSSegmentAlign() const;
 
   void changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *Out);
 
