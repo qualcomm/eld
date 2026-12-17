@@ -85,7 +85,11 @@ public:
     return OverriddenModuleHash;
   }
 
-  void setResolveInfoForLTOSymbol(unsigned Index, ResolveInfo &Info);
+  bool isValidLTOSymbolIndex(unsigned Index) const {
+    return LTOInputFile && Index < LTOInputFile->symbols().size();
+  }
+
+  bool setResolveInfoForLTOSymbol(unsigned Index, ResolveInfo &Info);
 
   ResolveInfo *getResolveInfoForLTOSymbol(unsigned Index) const;
 

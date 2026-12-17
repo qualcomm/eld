@@ -40,6 +40,7 @@
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/ThreadPool.h"
+#include <climits>
 
 using namespace eld;
 
@@ -705,6 +706,12 @@ LDSymbol *Module::addSymbolFromBitCode(
     ResolveInfo::SizeType Size, ResolveInfo::Visibility Visibility,
     unsigned int PIdx) {
 
+  if (PIdx != UINT_MAX && !CurInput.isValidLTOSymbolIndex(PIdx)) {
+    ThisConfig.raise(Diag::error_invalid_lto_symbol_index)
+        << PIdx << CurInput.getInput()->decoratedPath();
+    return nullptr;
+  }
+
   // insert symbol and resolve it immediately
   // resolved_result is a triple <resolved_info, existent, override>
   Resolver::Result ResolvedResult = {nullptr, false, false};
@@ -719,8 +726,8 @@ LDSymbol *Module::addSymbolFromBitCode(
   } else {
     getNamePool().insertSymbol(&CurInput, Name, false, Type, Desc, Binding,
                                Size, 0, Visibility, nullptr, ResolvedResult,
-                               false /*isPostLTOPhase*/, true, PIdx,
-                               getPrinter());
+                               false /*isPostLTOPhase*/, true,
+                               PIdx == UINT_MAX ? 0 : PIdx, getPrinter());
     if (!ThisConfig.options().renameMap().empty() &&
         Desc == ResolveInfo::Undefined) {
       if (ThisConfig.options().renameMap().count(Name))
@@ -731,7 +738,8 @@ LDSymbol *Module::addSymbolFromBitCode(
   if (!ResolvedResult.Info)
     return nullptr;
 
-  CurInput.setResolveInfoForLTOSymbol(PIdx, *ResolvedResult.Info);
+  if (PIdx != UINT_MAX)
+    CurInput.setResolveInfoForLTOSymbol(PIdx, *ResolvedResult.Info);
 
   if (ThisConfig.options().cref())
     getIRBuilder()->addToCref(CurInput, ResolvedResult);

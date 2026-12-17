@@ -45,6 +45,7 @@
 #include "llvm/Support/Process.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
+#include <climits>
 #include <limits>
 #include <memory>
 #include <string>
@@ -111,6 +112,15 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
     InputFile InputFile, const std::string &Name,
     plugin::Symbol::Binding Binding, plugin::Section InputSection,
     plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
+    unsigned Type, uint64_t Size) {
+  return addSymbol(InputFile, Name, Binding, InputSection, Kind, Visibility,
+                   Type, Size, UINT_MAX);
+}
+
+eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
+    InputFile InputFile, const std::string &Name,
+    plugin::Symbol::Binding Binding, plugin::Section InputSection,
+    plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
     unsigned Type, uint64_t Size, unsigned SymbolIndex) {
 
   auto GetSymbolKind = [](plugin::Symbol::Kind SymbolKind) {
@@ -159,12 +169,22 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
         Diag::error_invalid_input_file,
         std::vector<std::string>{InputFile.getFileName()});
 
+  if (SymbolIndex != UINT_MAX &&
+      !BitcodeFile->isValidLTOSymbolIndex(SymbolIndex))
+    return std::make_unique<DiagnosticEntry>(
+        Diag::error_invalid_lto_symbol_index,
+        std::vector<std::string>{std::to_string(SymbolIndex),
+                                 InputFile.getFileName()});
+
   // We cast from an unsigned value to ResolveInfo::Type, assuming the
   // values represent ELF types.
   LDSymbol *S = m_Module.addSymbolFromBitCode(
       *BitcodeFile, Name, ResolveInfo::Type(Type), GetSymbolKind(Kind),
       GetSymbolBinding(Binding), Size, GetSymbolVisibility(Visibility),
       SymbolIndex);
+
+  if (!S)
+    return std::make_unique<DiagnosticEntry>(Diag::error_invalid_symbol);
 
   if (InputSection && S->resolveInfo())
     BitcodeFile->setInputSectionForSymbol(*S->resolveInfo(),

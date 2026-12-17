@@ -717,6 +717,10 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
   Config.addCommandLine(Table->getOptionName(T::flto_options), ltoOptions);
 
+  // Cache options must be known when Module enables linker-script hashing.
+  if (const auto *Arg = Args.getLastArg(T::thinlto_cache_dir_eq))
+    Config.options().setLTOOptions("cache=" + std::string(Arg->getValue()));
+
   // --[no-]align-segments
   // This flag sets the same thing as --script, -T, --omagic, -N. Since
   // these flags require alignment to be false, they will take precedence over
@@ -2045,9 +2049,6 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
     }
     Config.options().setThinLTOJobs(S);
   }
-
-  if (const auto *Arg = Args.getLastArg(OptTable::thinlto_cache_dir_eq))
-    Config.options().setLTOOptions(("cache=" + std::string(Arg->getValue())));
 
   if (const auto *Arg = Args.getLastArg(OptTable::lto_obj_path_eq)) {
     Conf.AlwaysEmitRegularLTOObj = true;

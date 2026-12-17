@@ -65,11 +65,14 @@ Section *BitcodeFile::getInputSectionForSymbol(const ResolveInfo &R) const {
   return It != InputSectionForSymbol.end() ? It->second : nullptr;
 }
 
-void BitcodeFile::setResolveInfoForLTOSymbol(unsigned Index,
+bool BitcodeFile::setResolveInfoForLTOSymbol(unsigned Index,
                                              ResolveInfo &Info) {
+  if (!isValidLTOSymbolIndex(Index))
+    return false;
   if (ResolveInfoForLTOSymbol.size() <= Index)
-    ResolveInfoForLTOSymbol.resize(Index + 1);
+    ResolveInfoForLTOSymbol.resize(static_cast<size_t>(Index) + 1);
   ResolveInfoForLTOSymbol[Index] = &Info;
+  return true;
 }
 
 ResolveInfo *BitcodeFile::getResolveInfoForLTOSymbol(unsigned Index) const {
