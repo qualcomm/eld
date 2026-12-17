@@ -114,11 +114,17 @@ void FragmentRef::memcpy(void *Dest, size_t NumBytes,
     return;
   }
   case Fragment::Got: {
+    // The existing GOT bytes are the implicit addend of a relocation
+    // targeting this slot (e.g. one created by a plugin through
+    // LinkerWrapper::createAndAddUse), so copy the real content.
+    // Backend is not accessible here but that is fine as only
+    // the TLS IE thread-pointer offset depends on it, and that
+    // offset is anyways computed later in ObjectLinker::relocation().
     GOT *G = static_cast<GOT *>(getFragment());
     unsigned int TotalLength = G->getSize();
     if (TotalLength < (TotalOffset + NumBytes))
       NumBytes = TotalLength - TotalOffset;
-    std::memcpy(Dest, G->getContent().data() + TotalOffset, NumBytes);
+    std::memcpy(Dest, G->getContent(nullptr).data() + TotalOffset, NumBytes);
     return;
   }
   case Fragment::OutputSectDataFragType:

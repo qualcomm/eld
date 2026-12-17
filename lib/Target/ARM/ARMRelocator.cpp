@@ -2140,16 +2140,19 @@ Relocator::Result tls_ldo32(Relocation &RelocToApply, ARMRelocator &Parent) {
   return Relocator::OK;
 }
 
-// R_ARM_TLS_LE32: S + A + 2 * WordSize +
+// R_ARM_TLS_LE32: S + A + TPToExecutableTLSBlockOffset
 Relocator::Result tls_le32(Relocation &RelocToApply, ARMRelocator &Parent) {
-  const auto &OptTLSBlockVarOffset = Parent.getStaticTLSBlockVarOffset();
-  if (!OptTLSBlockVarOffset.has_value()) {
-    Parent.getConfig().raise(Diag::no_pt_tls_segment);
-    return Relocator::Result::BadReloc;
+  // Undefined weak symbols need no TLS block and must not receive its bias.
+  Relocator::DWord X = RelocToApply.getAddend();
+  if (!RelocToApply.getSymInfo()->isWeakUndef()) {
+    auto OptOffset = Parent.getTarget().getTPToExecutableTLSBlockOffset();
+    if (!OptOffset) {
+      Parent.getConfig().raise(Diag::no_pt_tls_segment);
+      return Relocator::Result::BadReloc;
+    }
+    X += Parent.getSymValue(&RelocToApply) + OptOffset.value();
   }
-  RelocToApply.getTarget() += Parent.getSymValue(&RelocToApply) +
-                              RelocToApply.getAddend() +
-                              OptTLSBlockVarOffset.value();
+  RelocToApply.getTarget() += X;
   return Relocator::OK;
 }
 
@@ -2190,17 +2193,4 @@ Relocator::Result relocLDR12(Relocation &RelocToApply, ARMRelocator &Parent) {
       (S + A) - RelocToApply.place(Parent.getModule(), Parent.getConfig());
   RelocToApply.getTarget() = RelocToApply.getTarget() | (X & 0xfff);
   return Relocator::OK;
-}
-
-void ARMRelocator::computeTLSOffsets() {
-  const uint32_t WordSize = 0x4;
-  auto OptFirstTLSSegVirtualAddr = getFirstTLSSegmentVirtualAddr();
-  auto OptMaxTLSSegAlignment = getMaxTLSSegmentAlign();
-  if (!OptFirstTLSSegVirtualAddr || !OptMaxTLSSegAlignment)
-    return;
-  auto FirstTLSSegVirtualAddr = OptFirstTLSSegVirtualAddr.value();
-  auto MaxTLSSegAlignment = OptMaxTLSSegAlignment.value();
-  StaticTLSBlockVarOffset = 2 * WordSize;
-  *StaticTLSBlockVarOffset +=
-      ((FirstTLSSegVirtualAddr - 2 * WordSize) & (MaxTLSSegAlignment - 1));
 }

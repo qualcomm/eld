@@ -20,7 +20,7 @@ public:
       Output->addFragmentAndUpdateSize(this);
   }
 
-  llvm::ArrayRef<uint8_t> getContent() const override;
+  llvm::ArrayRef<uint8_t> getContent(const GNULDBackend *) const override;
 
   static X86_32GOTPLT0 *Create(ELFSection *Output, Module *InputModule);
 

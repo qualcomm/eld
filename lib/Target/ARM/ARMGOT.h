@@ -45,7 +45,8 @@ public:
 
   virtual ARMGOT *getNext() { return nullptr; }
 
-  llvm::ArrayRef<uint8_t> getContent() const override {
+  llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *Backend) const override {
     // Convert uint32_t to ArrayRef.
     typedef union {
       uint32_t A;
@@ -64,7 +65,8 @@ public:
         if ((GotType == GOT::TLS_GD) || (GotType == GOT::TLS_LD))
           Content.A = getSymInfo()->getOutputSymbol()->getValue();
         else
-          Content.A = 0x8 + getSymInfo()->getOutputSymbol()->getValue();
+          Content.A = getTPOffset(Backend) +
+                      getSymInfo()->getOutputSymbol()->getValue();
       }
     }
     std::memcpy((void *)Value, (void *)&Content.A, sizeof(Value));
@@ -92,7 +94,8 @@ public:
   }
 
   // Consists of three GOT slots.
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *) const override {
     return llvm::ArrayRef(Value);
   }
 
@@ -111,7 +114,8 @@ public:
   ARMGOTPLTN(ELFSection *O, ResolveInfo *R)
       : ARMGOT(GOT::GOTPLTN, O, R, 4, 4) {}
 
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *) const override {
     uint32_t Val = 0;
     // Fill the value for IFUNC symbols.
     if (getValueType() == GOT::SymbolValue)
