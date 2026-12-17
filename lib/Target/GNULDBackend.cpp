@@ -5497,18 +5497,14 @@ bool GNULDBackend::allocateHeaders() {
     return true;
 
   auto [VAddr, PAddr] = Addresses.value();
-  uint64_t headerSize = getSizeOfHeaders();
+  uint64_t HeaderSize = getSizeOfHeaders();
+  if (VAddr < HeaderSize)
+    return false;
 
-  if ((VAddr - headerSize) == 0)
-    return true;
-
-  if (((int64_t)(VAddr - headerSize)) > 0) {
-    uint64_t ModifiedAddr = llvm::alignDown(VAddr - headerSize, abiPageSize());
-    uint64_t ModifiedPAddr = PAddr + (ModifiedAddr - VAddr);
-    setHeaderAddresses(ModifiedAddr, ModifiedPAddr);
-    return true;
-  }
-  return false;
+  uint64_t ModifiedAddr = llvm::alignDown(VAddr - HeaderSize, abiPageSize());
+  uint64_t ModifiedPAddr = PAddr + (ModifiedAddr - VAddr);
+  setHeaderAddresses(ModifiedAddr, ModifiedPAddr);
+  return true;
 }
 
 bool GNULDBackend::verifySegments() const {
