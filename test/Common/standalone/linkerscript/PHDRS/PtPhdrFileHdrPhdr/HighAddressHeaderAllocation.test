@@ -1,0 +1,16 @@
+#---HighAddressHeaderAllocation.test-------------------- Executable,LS,PHDRS -----------------#
+#BEGIN_COMMENT
+# Header allocation must use unsigned address comparisons. A valid high 64-bit
+# section address must not be rejected as having insufficient header space
+# because the address minus the header size is negative when cast to int64_t.
+#END_COMMENT
+REQUIRES: 64BitsArch
+#START_TEST
+RUN: %clang %clangg0opts -c %p/Inputs/1.c -ffunction-sections -fdata-sections -o %t.o
+RUN: %link %linkopts %t.o -T %p/Inputs/high.t -o %t.out
+RUN: %readelf -l -W %t.out | %filecheck %s
+#END_TEST
+
+CHECK: PHDR {{0x0*40}} 0xffffffff80001040 0xffffffff80001040
+CHECK: LOAD {{0x0+}} 0xffffffff80001000 0xffffffff80001000
+CHECK: .text
