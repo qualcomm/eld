@@ -1,20 +1,41 @@
 name: nightly picolibc builder
-# owner: kushpal
+run-name: "Picolibc ${{ inputs.pr_number && format('PR #{0} @{1}', inputs.pr_number, inputs.pr_sha) || 'nightly' }}"
 
 on:
-  # pull_request:
-  #   paths:
-  #     - '.github/workflows/picolibc-builder.yml'
-  #     - '.github/workflows/scripts/BuildHexagonPicolibcBuiltins.sh'
-
   workflow_run:
     # Runs after the nightly toolchain build ("Nightly check" =
     # nightly.yml) finishes, so we always consume a freshly built
     # install-eld-toolchain-main.tar.xz artifact.
     workflows: ["Nightly check"]
     types: [completed]
+  workflow_call:
+    inputs:
+      pr_number:
+        description: "Pull request number used to identify the PR toolset"
+        required: false
+        type: string
+        default: ""
+      pr_sha:
+        description: "Exact PR head SHA"
+        required: false
+        type: string
+        default: ""
+      toolset_run_id:
+        description: "Workflow run containing the PR ELD toolset artifact"
+        required: false
+        type: string
+        default: ""
+      toolset_artifact:
+        description: "PR ELD toolset artifact name"
+        required: false
+        type: string
+        default: ""
+      toolset_tarball:
+        description: "Tar filename inside the PR toolset artifact"
+        required: false
+        type: string
+        default: "install-pr-toolset.tar.xz"
   workflow_dispatch:     # Allows manual triggering
-
 
 permissions:
   actions: write
@@ -85,6 +106,7 @@ jobs:
         run: |
           sudo apt update
           sudo apt install -y ccache cmake ninja-build make bison flex python3 m4 git libglib2.0-dev
+
       - name: Checkout LLVM Project
         run: |
           # Only needed for the compiler-rt sources used to build builtins;
@@ -121,6 +143,18 @@ jobs:
         with:
           workflow-id: nightly.yml
           artifact-name: install-eld-toolchain-main.tar.xz
+          extract-archive: true
+          extract-to: inst
+          strip-components: "1"
+          add-to-path: inst/bin
+
+      - name: Overlay PR ELD toolset
+        if: inputs.pr_sha != ''
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        with:
+          run-id: ${{ inputs.toolset_run_id }}
+          artifact-name: ${{ inputs.toolset_artifact }}
+          archive-file: ${{ inputs.toolset_tarball }}
           extract-archive: true
           extract-to: inst
           strip-components: "1"
@@ -304,3 +338,4 @@ jobs:
           run-id: ${{github.run_id}}
           arch-name: ${{ matrix.arch.name }}
           branch-name: "${{env.BUILD_BRANCH}}"
+
