@@ -117,6 +117,7 @@ jobs:
           ref: ${{ github.sha }}
           path: eld-workflow-source
           sparse-checkout: .github/workflows
+          persist-credentials: false
 
       - name: Restore ccache
         if: env.ELD_BRANCH == 'main'
