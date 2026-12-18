@@ -2076,10 +2076,11 @@ void RISCVLDBackend::postRelax(bool &pFinished) {
   }
 
   for (RegionFragmentEx *Frag : m_FragmentsWithPendingRelaxEdits) {
-    // Branch immediates are not relocations and therefore are not adjusted by
-    // the generic relocation-shift code. The direct-branch repair is needed
-    // only for ILUT deletions: ordinary RISC-V relaxations retain their
-    // existing relocation-driven behavior, and RV64 cannot create ILUT edits.
+    // Some direct branches have no relocation describing their target, so
+    // relocation application cannot adjust their encoded displacement after
+    // ILUT deletions. Repair these branches for existing objects as well as
+    // objects from assemblers that omit these relocations. Relocated branches
+    // receive their final displacement during normal relocation application.
     if (RISCVILUTFragment::hasPendingILUTEdit(*Frag) &&
         !RISCVILUTFragment::fixupPCRelativeInstructions(*Frag)) {
       config().raise(Diag::riscv_relaxation_error);

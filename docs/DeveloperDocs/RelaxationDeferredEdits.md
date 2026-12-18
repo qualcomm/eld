@@ -220,6 +220,11 @@ ranges must not overlap. In debug builds, `addEdit()` checks this invariant
 against the edits currently stored in the map. `wouldOverlap()` is used by
 alignment relaxation to reject duplicate or intersecting padding deletions.
 
+ILUT candidate discovery excludes the entire padding range reserved by each
+`R_RISCV_ALIGN` relocation, from its offset through its offset plus addend.
+These bytes remain available for the later alignment pass instead of becoming
+ILUT payloads.
+
 For example, an existing deletion of original bytes 100 through 107 overlaps
 an attempted deletion beginning at 104, but it does not overlap an attempted
 deletion beginning at 108. Two zero-byte rewrites at the same offset do not
