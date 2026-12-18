@@ -46,7 +46,7 @@ AArch64GOTPLTN *AArch64GOTPLTN::Create(ELFSection *O, ResolveInfo *R,
   return G;
 }
 
-llvm::ArrayRef<uint8_t> AArch64GOT::getContent() const {
+llvm::ArrayRef<uint8_t> AArch64GOT::getContent(const GNULDBackend *) const {
   // Convert uint32_t to ArrayRef.
   typedef union {
     uint64_t a;

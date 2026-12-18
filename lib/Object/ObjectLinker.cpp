@@ -2533,7 +2533,9 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
   if (EmitRelocs)
     initializeEmitRelocCounts(RelocCount);
 
+  // Keep the legacy hook for targets not yet using the backend computation.
   getTargetBackend().getRelocator()->computeTLSOffsets();
+  getTargetBackend().computeTPToExecutableTLSBlockOffset();
 
   auto EmitOneReloc = [&](Relocation *Relocation) -> bool {
     if (!EmitRelocs)

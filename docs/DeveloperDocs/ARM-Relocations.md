@@ -44,6 +44,24 @@ see also the [preemption flowchart](Relocation-Reservation-Annotations.md#visibi
 - `TARGET1` is scanned as `ABS32`; `TARGET2` selects `ABS32`, `REL32`,
   or `GOT_PREL` according to the target2 option. `GOTOFF32` itself does
   not reserve an individual target-symbol GOT entry.
+- IE GOT entries for statically-resolved local symbols and the LE
+  `TLS_LE32` offset use `TPOffset`. `TPOffset` is the offset of the
+  static executable TLS block from the thread pointer (TP). It is computed
+  as follows:
+
+  TP + TCBSize + padding = ExecutableTLSBlockAddress
+  ExecutableTLSBlockAddress ≡ TLSSegment.p_vaddr (mod TLSSegment.p_align)
+  TP + TCBSize + padding ≡ TLSSegment.p_vaddr (mod TLSSegment.p_align)
+
+  The ABI guarantees that the runtime will ensure that the TP is aligned
+  to TLSSegment.p_align. Hence:
+
+  TCBSize + padding ≡ TLSSegment.p_vaddr (mod TLSSegment.p_align)
+  padding ≡ (TLSSegment.p_vaddr - TCBSize) (mod TLSSegment.p_align)
+
+  Now, TP + TCBSize + padding = TP + TLSOffset, hence:
+
+  TLSOffset = TCBSize + (TLSSegment.p_vaddr - TCBSize) mod TLSSegment.p_align
 
 Sources: [scanner](../../lib/Target/ARM/ARMRelocator.cpp),
 [ARM-to-ARM](../../lib/Target/ARM/ARMToARMStub.cpp),
@@ -208,7 +226,7 @@ ARM branch instructions encode a signed byte offset divided by 4 into a 24-bit f
 | `R_ARM_TLS_LDM32` | `GOT(S) + A - P` | Local Dynamic — module GOT entry | <ul><li><code>S: N[t]</code></li><li><code>D: N[t]</code></li><li><code>P: N[t]</code></li><li><code>H: N[t]</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
 | `R_ARM_TLS_IE32` | `GOT(S) + A - P` | Initial Exec — GOT-indirect TP offset | <ul><li><code>S: O[t]</code></li><li><code>D: O[t]</code></li><li><code>P: O[t]</code></li><li><code>H: O[t]</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
 | `R_ARM_TLS_LDO32` | `S + A - TLS` | Local Dynamic offset within TLS block | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
-| `R_ARM_TLS_LE32` | `S + A + 2*WordSize + ...` | Local Exec — TP-relative offset, static only | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
+| `R_ARM_TLS_LE32` | `S + A + TPOffset` | Local Exec - TP-relative offset; here `S` is relative to the TLS block start.| <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
 
 ---
 
@@ -289,7 +307,6 @@ The following discrepancies or gaps were found when comparing this document agai
 
 | Area | Observed difference | TODO |
 |------|--------------------|----- |
-| `R_ARM_TLS_LE32` expression | Document shows `S + A + 2*WordSize + ...`; ABI defines it as `S + A - tp` (offset from thread pointer) | Fix expression in TLS table to `S + A - tp` |
 | `R_ARM_GOT_BREL` bits column | Document shows `12`; ABI says the relocation places a 32-bit GOT-relative offset — the `12` refers to LDR's 12-bit immediate encoding, which is an instruction constraint, not the relocation size | Clarify as `32` with a note that the offset must fit in 12 bits |
 | `R_ARM_SBREL32` | Documented as identical to `R_ARM_REL32`; ABI marks it as using the segment base `B(S)` rather than `P`, so the formula is `((S+A)\|T) - B(S)` not `-P` | Fix expression to `((S + A) \| T) - B(S)` |
 | Thumb branch ranges | `R_ARM_THM_CALL` and `R_ARM_THM_JUMP24` are shown with `±16 MB` range; ABI specifies the range depends on whether J1J2 encoding is available (±4 MB without it) | Add conditional range note matching the Thumb Branch table in the Veneers section |

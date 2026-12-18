@@ -50,6 +50,9 @@ public:
 
   bool finalizeTargetSymbols() override { return true; }
   Relocator *getRelocator() const override { return nullptr; }
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantI; }
+  // Currently unused for this test backend.
+  uint64_t getTCBSize() const override { return 0; }
   Stub *getBranchIslandStub(Relocation *, int64_t) const override {
     return nullptr;
   }
