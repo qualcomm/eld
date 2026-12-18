@@ -178,7 +178,7 @@ void RISCVLDBackend::initTargetSymbols() {
         m_Module.getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
                 m_Module.getInternalInput(Module::InternalInputType::ILUT),
-                IlutName, ResolveInfo::NoType, ResolveInfo::Define,
+                IlutName, ResolveInfo::Object, ResolveInfo::Define,
                 ResolveInfo::Global, /*Size=*/0, /*Value=*/0,
                 make<FragmentRef>(*ILUTFragment, 0), ResolveInfo::Hidden);
     if (m_pIlutBase)
@@ -198,7 +198,7 @@ void RISCVLDBackend::initTargetSymbols() {
         m_Module.getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
                 m_Module.getInternalInput(Module::InternalInputType::ILUT),
-                DecName, ResolveInfo::Object, ResolveInfo::Define,
+                DecName, ResolveInfo::NoType, ResolveInfo::Define,
                 ResolveInfo::Absolute, /*Size=*/0, /*Value=*/0,
                 FragmentRef::null(), ResolveInfo::Hidden);
     if (m_pIlutDec)

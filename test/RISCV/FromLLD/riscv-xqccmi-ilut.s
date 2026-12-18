@@ -36,8 +36,8 @@
 #
 ## __ilut_base$ size is the table size. __ilut_dec$ is absolute and records the
 ## number of 64-bit entries before the 32-bit entries.
-# SYMS-DAG: 44 NOTYPE  GLOBAL HIDDEN    {{.*}} __ilut_base$
-# SYMS-DAG: 00000005     0 OBJECT  GLOBAL HIDDEN  ABS __ilut_dec$
+# SYMS-DAG: 44 OBJECT  GLOBAL HIDDEN    {{.*}} __ilut_base$
+# SYMS-DAG: 00000005     0 NOTYPE  GLOBAL HIDDEN  ABS __ilut_dec$
 #
 # MAP: .riscv.ilut
 # MAP: #{{[ \t]+}}.riscv.ilut entries (DEC=5):

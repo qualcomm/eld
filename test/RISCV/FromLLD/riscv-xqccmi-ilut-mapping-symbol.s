@@ -12,7 +12,7 @@
 ## mapping symbol belongs to a different section.
 # SYMS: [ 2] .riscv.ilut
 # SYMS: {{.*}} NOTYPE LOCAL DEFAULT 2 $x
-# SYMS: {{.*}} NOTYPE GLOBAL HIDDEN 2 __ilut_base$
+# SYMS: {{.*}} OBJECT GLOBAL HIDDEN 2 __ilut_base$
 
 .option norvc
 .text
