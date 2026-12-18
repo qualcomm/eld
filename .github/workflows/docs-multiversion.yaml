@@ -104,6 +104,8 @@ jobs:
           fi
 
       - name: Deploy to documentation branch
+        # PR runs only validate the build; never publish PR-built docs.
+        if: github.event_name != 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
