@@ -95,56 +95,7 @@ function(add_plugin pluginname)
   add_dependencies(PluginUnitTests ${pluginname})
 endfunction()
 
-option(USE_LLVM_UTILS_FROM_INSTALL "Use LLVM tools from installation" OFF)
-if (NOT USE_LLVM_UTILS_FROM_INSTALL OR ELD_USE_EXTERNAL_LLVM)
-  set(LLVM_UTILS_DEPEND
-      llvm-addr2line
-      llvm-ar
-      llvm-as
-      llvm-dwarfdump
-      llvm-mc
-      llvm-nm
-      llvm-nm
-      llvm-objcopy
-      llvm-objdump
-      llvm-readelf
-      llvm-readobj
-      llvm-strings
-      llvm-strip
-    )
-endif()
-
-# Set the depends list as a variable so that it can grow conditionally. NOTE:
-# Sync the substitutions in test/lit.cfg when adding to this list.
-set(LLVM_TEST_TOOLS
-    llvm-config
-    count
-    FileCheck
-    not
-    obj2yaml
-    yaml2obj
-    split-file
-    ${LLVM_UTILS_DEPEND})
-if(ELD_USE_EXTERNAL_LLVM)
-  # The LLVM tools are not built along with ELD; check that they are
-  # installed instead of depending on them.
-  foreach(tool IN LISTS LLVM_TEST_TOOLS)
-    if(NOT EXISTS "${LLVM_TOOLS_BINARY_DIR}/${tool}${CMAKE_EXECUTABLE_SUFFIX}")
-      message(WARNING "${tool} not found in ${LLVM_TOOLS_BINARY_DIR}, tests \
-using it will fail")
-    endif()
-  endforeach()
-  set(LLVM_TEST_TOOLS)
-endif()
-
-set(TEST_DEPENDS
-    ${LLVM_TEST_TOOLS}
-    ld.eld
-    ${ELD_DEPENDS}
-    ELDUnitTests
-    ELDExpectedUsage
-    LSParserVerifier
-    PluginUnitTests)
+include(ELDTestDependencies)
 
 set(TARGET_NAME check-eld)
 add_custom_target(${TARGET_NAME})

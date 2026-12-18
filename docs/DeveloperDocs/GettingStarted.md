@@ -36,6 +36,15 @@ cmake --build obj # Build the linker
 cmake --build obj -- check-eld # Build test artifacts and run the tests
 ```
 
+To build the linker, LLVM test tools, unit-test binaries, and test plugins
+without running tests or building unrelated default targets, use:
+
+```bash
+cmake --build obj --target eld-test-deps
+```
+
+Then run `cmake --build obj --target check-eld` when ready to execute the tests.
+
 ## Building ELD with an external LLVM installation
 
 If you already have an installed LLVM/Clang "release" directory (with `bin/clang`, `bin/clang++`, `bin/llvm-tblgen`, and `lib/cmake/llvm`), you can configure ELD directly against it:

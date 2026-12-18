@@ -86,7 +86,7 @@ function(add_external_eld_lit TARGET_NAME ARCH OPTION OPTIONNAME)
     ${ELD_PLUGIN_TEST_DIRS}
     PARAMS ${ELD_PLUGIN_LIT_PARAMS}
     DEPENDS
-    ${TEST_DEPENDS}
+    ${ELD_TEST_DEPENDS}
     ARGS --output ${JSON_OUTPUT})
   set_target_properties(${TARGET_NAME}-test-${ARCH_LOWER}-${OPTIONNAME}
                         PROPERTIES FOLDER "Tests")
