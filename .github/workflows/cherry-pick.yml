@@ -15,9 +15,10 @@ name: Cherry Pick Workflow
 
 on:
   # zizmor: ignore[dangerous-triggers] -- gated on the PR/comment author being a
-  # COLLABORATOR/MEMBER/OWNER (see job `if:` below); checkout below never
-  # overrides `ref:`, so it checks out the trusted base branch, not PR head
-  # content.
+  # COLLABORATOR/MEMBER/OWNER (see job `if:` below), with /cherry-pick
+  # commenters additionally verified to hold write access; checkout below
+  # never overrides `ref:`, so it checks out the trusted base branch, not PR
+  # head content.
   pull_request_target:
     types: [closed]
   issue_comment:
@@ -43,8 +44,30 @@ jobs:
         contains(fromJSON('["COLLABORATOR", "MEMBER", "OWNER"]'), github.event.comment.author_association)
       )
     steps:
+      # author_association is only a cheap pre-filter: MEMBER covers every
+      # org member, including ones without access to this repo. On
+      # issue_comment the action acts on just the triggering comment, so
+      # require its author to hold an actual write-level role.
+      - name: Verify commenter has write access
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENTER: ${{ github.event.comment.user.login }}
+        run: |
+          role="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENTER}/permission" --jq .role_name)" || role=none
+          case "${role}" in
+            admin|maintain|write) echo "${COMMENTER} has '${role}' access" ;;
+            *)
+              echo "::error::${COMMENTER} has '${role}' access; /cherry-pick requires write access or higher."
+              exit 1
+              ;;
+          esac
+
+      # The pinned action pushes the backport branch with a plain
+      # `git push origin` and has no auth of its own, so it needs the
+      # credentials checkout persists. It is the only step after checkout.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          persist-credentials: true # zizmor: ignore[artipacked] needed by the action's git push; no artifacts are uploaded
       - name: Cherry-pick pull request
         uses: creydr/cherry-pick-action@c0d4224d89a75edc7a4596b0ca8b5b4e18ac02be # v1.0.15
