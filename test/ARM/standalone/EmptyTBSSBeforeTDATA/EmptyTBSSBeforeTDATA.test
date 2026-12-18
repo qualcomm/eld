@@ -1,0 +1,11 @@
+#---EmptyTBSSBeforeTDATA.test--------------------- Executable,LS ------------------#
+#BEGIN_COMMENT
+# An empty .tbss placed before a non-empty .tdata in the same PT_TLS segment
+# must not move the start of the segment. PT_TLS has to begin at .tdata.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts --target=armv7-none-eabi -c %p/Inputs/empty-tbss.s -o %t.o
+RUN: %link %linkopts -march arm %t.o -T %p/Inputs/script.t -o %t.out
+RUN: %readelf -l -W %t.out | %filecheck %s
+#CHECK: TLS {{.*}} 0x{{0*}}20000 0x{{0*}}20000 0x{{0*}}4 0x{{0*}}4
+#END_TEST
