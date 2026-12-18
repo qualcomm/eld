@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef ELD_TARGET_GNULDBACKEND_H
@@ -894,6 +894,8 @@ public:
 
   ELFSection *getPhdr() const { return m_phdr; }
 
+  uint64_t getSizeOfHeaders() const;
+
   /// Returns the common symbol associated with the section 'commonSection'.
   LDSymbol *getCommonSymbol(const CommonELFSection *commonSection) const;
 
@@ -1039,6 +1041,11 @@ private:
   void addFileHeaderToLayout();
 
   void addProgramHeaderToLayout();
+
+  std::optional<std::pair<uint64_t, uint64_t>>
+  getFirstLoadSegmentAddresses() const;
+
+  void setHeaderAddresses(uint64_t VAddr, uint64_t PAddr);
 
   // ----------------------Handle Assert --------------------------
   void evaluateAsserts();

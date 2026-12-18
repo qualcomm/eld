@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 
@@ -171,7 +171,7 @@ uint64_t ELFSection::pAddr() const {
   return OE->pAddr();
 }
 
-void ELFSection::setPaddr(size_t A) {
+void ELFSection::setPaddr(uint64_t A) {
   OutputSectionEntry *OE = getOutputSection();
   ASSERT(OE, "expected output section");
   OE->setPaddr(A);

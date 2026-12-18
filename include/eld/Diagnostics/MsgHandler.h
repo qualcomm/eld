@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef ELD_DIAGNOSTICS_MSGHANDLER_H
@@ -53,8 +53,7 @@ public:
 
   void addString(const std::string &PStr) const;
 
-  void addTaggedVal(intptr_t PValue,
-                    DiagnosticEngine::ArgumentKind PKind) const;
+  void addTaggedVal(int64_t PValue, DiagnosticEngine::ArgumentKind PKind) const;
 
 private:
   void flushCounts() { DiagEngine.state().NumArgs = NumArgs; }

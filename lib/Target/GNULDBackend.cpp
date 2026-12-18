@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #include "eld/Target/GNULDBackend.h"
@@ -5115,6 +5115,10 @@ bool GNULDBackend::addPhdrsIfNeeded(void) {
   return true;
 }
 
+uint64_t GNULDBackend::getSizeOfHeaders() const {
+  return (m_ehdr ? m_ehdr->size() : 0) + (m_phdr ? m_phdr->size() : 0);
+}
+
 uint32_t GNULDBackend::getOneEhdrSize() const {
   if (config().targets().is32Bits())
     return sizeof(llvm::ELF::Elf32_Ehdr);
@@ -5441,20 +5445,8 @@ GNULDBackend::getLoadSegmentForOutputSection(OutputSectionEntry *OSE) const {
   return nullptr;
 }
 
-bool GNULDBackend::allocateHeaders() {
-  if (!isEhdrInLayout() && !isPhdrInLayout())
-    return true;
-
-  bool isEhdrInLoadSegment =
-      (m_ehdr->getOutputSection() &&
-       isOutputSectionInLoadSegment(m_ehdr->getOutputSection()));
-  bool isPhdrInLoadSegment =
-      (m_phdr->getOutputSection() &&
-       isOutputSectionInLoadSegment(m_phdr->getOutputSection()));
-
-  if (!isEhdrInLoadSegment && !isPhdrInLoadSegment)
-    return true;
-
+std::optional<std::pair<uint64_t, uint64_t>>
+GNULDBackend::getFirstLoadSegmentAddresses() const {
   std::optional<uint64_t> VAddr, PAddr;
   for (auto *Seg : elfSegmentTable().segmentsRange()) {
     if (!Seg->isLoadSegment())
@@ -5470,32 +5462,49 @@ bool GNULDBackend::allocateHeaders() {
                                  S->getSection()->pAddr());
     }
     if (VAddr)
-      break;
+      return std::make_pair(VAddr.value(), PAddr.value());
   }
+  return std::nullopt;
+}
 
-  if (!VAddr)
-    return true;
-
-  uint64_t headerSize = m_ehdr->size() + m_phdr->size();
-
-  if ((VAddr.value() - headerSize) == 0)
-    return true;
-
-  if (((int64_t)(VAddr.value() - headerSize)) > 0) {
-    uint64_t ModifiedAddr =
-        llvm::alignDown(VAddr.value() - headerSize, abiPageSize());
-    uint64_t ModifiedPAddr = PAddr.value() + (ModifiedAddr - VAddr.value());
-    if (isEhdrInLayout()) {
-      m_ehdr->setAddr(ModifiedAddr);
-      m_ehdr->setPaddr(ModifiedPAddr);
-    }
-    if (isPhdrInLayout()) {
-      m_phdr->setAddr(ModifiedAddr + getOneEhdrSize());
-      m_phdr->setPaddr(ModifiedPAddr + getOneEhdrSize());
-    }
-    return true;
+void GNULDBackend::setHeaderAddresses(uint64_t VAddr, uint64_t PAddr) {
+  if (isEhdrInLayout()) {
+    m_ehdr->setAddr(VAddr);
+    m_ehdr->setPaddr(PAddr);
   }
-  return false;
+  if (isPhdrInLayout()) {
+    m_phdr->setAddr(VAddr + getOneEhdrSize());
+    m_phdr->setPaddr(PAddr + getOneEhdrSize());
+  }
+}
+
+bool GNULDBackend::allocateHeaders() {
+  if (!isEhdrInLayout() && !isPhdrInLayout())
+    return true;
+
+  bool isEhdrInLoadSegment =
+      (m_ehdr->getOutputSection() &&
+       isOutputSectionInLoadSegment(m_ehdr->getOutputSection()));
+  bool isPhdrInLoadSegment =
+      (m_phdr->getOutputSection() &&
+       isOutputSectionInLoadSegment(m_phdr->getOutputSection()));
+
+  if (!isEhdrInLoadSegment && !isPhdrInLoadSegment)
+    return true;
+
+  auto Addresses = getFirstLoadSegmentAddresses();
+  if (!Addresses)
+    return true;
+
+  auto [VAddr, PAddr] = Addresses.value();
+  uint64_t HeaderSize = getSizeOfHeaders();
+  if (VAddr < HeaderSize)
+    return false;
+
+  uint64_t ModifiedAddr = llvm::alignDown(VAddr - HeaderSize, abiPageSize());
+  uint64_t ModifiedPAddr = PAddr + (ModifiedAddr - VAddr);
+  setHeaderAddresses(ModifiedAddr, ModifiedPAddr);
+  return true;
 }
 
 bool GNULDBackend::verifySegments() const {

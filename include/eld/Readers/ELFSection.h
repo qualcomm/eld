@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 
@@ -242,7 +242,7 @@ public:
     return !isDiscard() && !isIgnore() && WantedInOutput;
   }
 
-  void setPaddr(size_t A);
+  void setPaddr(uint64_t A);
 
   void setSignatureSymbol(LDSymbol *S) {
     auto *ObjFile = llvm::dyn_cast_or_null<ELFObjectFile>(getInputFile());

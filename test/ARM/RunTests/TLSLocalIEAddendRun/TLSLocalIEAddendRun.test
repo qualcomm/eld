@@ -1,0 +1,20 @@
+REQUIRES: run_test
+#---TLSLocalIEAddendRun.test------------- Executable/SharedLibrary------------#
+#BEGIN_COMMENT
+# Runtime counterpart to TLSLocalIEAddend: a shared library defines two
+# non-exported thread-locals using the initial-exec model. Each is read
+# through its own accessor from a dynamically linked executable.
+#
+# Local initial-exec REL relocations carry no symbol, so the dynamic loader
+# relies on the GOT entry's link-time value as the TLS offset addend. If the
+# linker leaves that addend at zero for both variables, they alias the same
+# runtime address and get_a() and get_b() return the same value instead of
+# their distinct initializers.
+#END_COMMENT
+#START_TEST
+RUN: %run_cc -fPIC -ftls-model=initial-exec -shared -o %t.so %p/Inputs/lib.c
+RUN: %run_cc -o %t.out %p/Inputs/main.c %t.so -Wl,-rpath,%T
+RUN: %run %t.out | %filecheck %s
+#END_TEST
+
+CHECK: a=11 b=22
