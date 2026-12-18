@@ -121,6 +121,7 @@ jobs:
           ref: ${{ github.sha }}
           path: eld-workflow-source
           sparse-checkout: .github/workflows
+          persist-credentials: false
 
       - name: Configure workflow environment variables
         uses: ./eld-workflow-source/.github/workflows/ConfigureBuildWorkflowENV

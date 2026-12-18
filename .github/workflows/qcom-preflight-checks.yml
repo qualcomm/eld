@@ -9,7 +9,7 @@ on:
 jobs:
   preflight:
     name: Run QC Preflight Checks
-    uses: qualcomm/qcom-reusable-workflows/.github/workflows/reusable-qcom-preflight-checks-orchestrator.yml@v2
+    uses: qualcomm/qcom-reusable-workflows/.github/workflows/reusable-qcom-preflight-checks-orchestrator.yml@v2 # zizmor: ignore[unpinned-uses] first-party Qualcomm org reusable workflow, intentionally tracks the v2 major
     with:
       enable-semgrep-scan: false
       enable-dependency-review: true

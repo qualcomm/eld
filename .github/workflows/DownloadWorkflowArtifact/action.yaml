@@ -166,7 +166,7 @@ runs:
       shell: bash
       env:
         PATH_TO_ADD: ${{ inputs.add-to-path }}
-      run: |
+      run: | # zizmor: ignore[github-env] add-to-path is set by in-repo callers (always the fixed inst/bin), not attacker-controlled
         set -euo pipefail
         if [[ "$PATH_TO_ADD" != /* ]]; then
           PATH_TO_ADD="${GITHUB_WORKSPACE}/${PATH_TO_ADD}"
