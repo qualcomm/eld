@@ -85,7 +85,14 @@ jobs:
 
       - name: Download and Build musl
         run: |
-          git clone --depth 1 https://git.musl-libc.org/git/musl
+          for attempt in {1..10}; do
+          git clone --depth 1 https://git.musl-libc.org/git/musl && break
+            echo "libc-test clone attempt ${attempt}/10 failed"
+            if [[ "${attempt}" -eq 10 ]]; then
+              exit 1
+            fi
+            sleep 5
+          done
           cd musl
           which clang
           which clang++
