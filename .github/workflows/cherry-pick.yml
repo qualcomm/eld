@@ -54,11 +54,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           COMMENTER: ${{ github.event.comment.user.login }}
         run: |
-          role="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENTER}/permission" --jq .role_name)" || role=none
-          case "${role}" in
-            admin|maintain|write) echo "${COMMENTER} has '${role}' access" ;;
+          # .permission is the effective base permission (admin, write,
+          # read or none): maintain and custom roles built on write report
+          # as write, unlike .role_name which returns custom role names.
+          perm="$(gh api "repos/${GITHUB_REPOSITORY}/collaborators/${COMMENTER}/permission" --jq .permission)" || perm=none
+          case "${perm}" in
+            admin|write) echo "${COMMENTER} has '${perm}' access" ;;
             *)
-              echo "::error::${COMMENTER} has '${role}' access; /cherry-pick requires write access or higher."
+              echo "::error::${COMMENTER} has '${perm}' access; /cherry-pick requires write access or higher."
               exit 1
               ;;
           esac
