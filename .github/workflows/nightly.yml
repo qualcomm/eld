@@ -81,3 +81,18 @@ jobs:
       nightly_toolchain_run_id: ${{ github.run_id }}
       nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
       nightly_branch: ${{ matrix.eld_branch }}
+
+  linux-kernel:
+    name: Linux Kernel Boot with ELD (${{ matrix.eld_branch }})
+    if: github.repository == 'qualcomm/eld'
+    needs: [select-nightly-branches, nightly-check, busybox]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    uses: ./.github/workflows/linux-kernel.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.run_id }}
+      nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
+      nightly_branch: ${{ matrix.eld_branch }}
+      busybox_run_id: ${{ github.run_id }}
