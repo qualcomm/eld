@@ -1,0 +1,55 @@
+## Repeated references in one input and across sections and inputs share GOT
+## and PLT slots. Absolute pointers still need one relocation at each site.
+## Keep the default serial apply phase when comparing emitted relocations.
+
+# RUN: split-file %s %t
+# RUN: %clang %clangopts -c -fPIC -ffunction-sections -fdata-sections %t/a.c -o %t/a.o
+# RUN: %clang %clangopts -c -fPIC -ffunction-sections -fdata-sections %t/b.c -o %t/b.o
+# RUN: %clang %clangopts -c -fPIC %t/defs.c -o %t/defs.o
+
+# RUN: %link %linkopts -shared --no-threads %t/a.o %t/b.o %t/defs.o -o %t/serial.so
+# RUN: %link %linkopts -shared --enable-threads=all --thread-count=4 %t/a.o %t/b.o %t/defs.o -o %t/parallel.so
+# RUN: %link %linkopts -shared --enable-threads=all --thread-count=8 %t/a.o %t/b.o %t/defs.o -o %t/repeated.so
+# RUN: %link %linkopts -shared --no-threads %t/b.o %t/a.o %t/defs.o -o %t/reversed.serial.so
+# RUN: %link %linkopts -shared --enable-threads=all --thread-count=4 %t/b.o %t/a.o %t/defs.o -o %t/reversed.parallel.so
+# RUN: %link %linkopts -static --no-emit-relocs --no-threads %t/a.o %t/b.o %t/defs.o -o %t/serial.static
+# RUN: %link %linkopts -static --no-emit-relocs --enable-threads=all --thread-count=4 %t/a.o %t/b.o %t/defs.o -o %t/parallel.static
+# RUN: %link %linkopts -static --emit-relocs --no-threads %t/a.o %t/b.o %t/defs.o -o %t/emit.serial.static
+# RUN: %link %linkopts -static --emit-relocs --threads --thread-count=4 %t/a.o %t/b.o %t/defs.o -o %t/emit.scan.static
+# RUN: %link %linkopts -pie --no-threads %t/a.o %t/b.o %t/defs.o -o %t/serial.pie
+# RUN: %link %linkopts -pie --enable-threads=all --thread-count=4 %t/a.o %t/b.o %t/defs.o -o %t/parallel.pie
+# RUN: %link %linkopts -r --no-threads %t/a.o %t/b.o -o %t/serial.o
+# RUN: %link %linkopts -r --enable-threads=all --thread-count=4 %t/a.o %t/b.o -o %t/parallel.o
+
+# RUN: %diff %t/serial.so %t/parallel.so
+# RUN: %diff %t/parallel.so %t/repeated.so
+# RUN: %diff %t/reversed.serial.so %t/reversed.parallel.so
+# RUN: %diff %t/serial.static %t/parallel.static
+# RUN: %diff %t/emit.serial.static %t/emit.scan.static
+# RUN: %diff %t/serial.pie %t/parallel.pie
+# RUN: %diff %t/serial.o %t/parallel.o
+# RUN: %readelf --dyn-relocations %t/parallel.so | %filecheck %s --check-prefix=PLT
+# RUN: %readelf --dyn-relocations %t/parallel.so | %filecheck %s --check-prefix=ALL
+
+# PLT-COUNT-1: J{{U?}}MP_SLOT {{.*}} foo
+# PLT-NOT: J{{U?}}MP_SLOT {{.*}} foo
+## One PLT relocation, one GOT relocation, and two absolute pointers.
+## RISC-V uses R_RISCV_32/64 for GOT slots as well as absolute pointers.
+# ALL-COUNT-4: {{ }}foo
+# ALL-NOT: {{ }}foo
+
+#--- a.c
+extern int foo(void);
+int a(void) { return foo() + foo(); }
+int (*address_a(void))(void) { return foo; }
+int (*pointer_a)(void) = foo;
+
+#--- b.c
+extern int foo(void);
+int b(void) { return foo() + foo(); }
+int (*address_b(void))(void) { return foo; }
+int (*pointer_b)(void) = foo;
+
+#--- defs.c
+int foo(void) { return 1; }
+void _start(void) {}

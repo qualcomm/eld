@@ -88,12 +88,12 @@ public:
   ///
   /// Phase 1 (scanRelocationParallel) may run concurrently over input files.
   /// It performs common checks and target specific classification. Relocations
-  /// with serial side effects are recorded in input order. No slots or dynamic
-  /// relocations are recorded here.
+  /// with serial side effects are recorded in input order; requests that only
+  /// allocate one slot per symbol are collected separately.
   ///
-  /// Phase 2 (scanDeferredRelocations) is serial and visits only the recorded
-  /// relocations in input order. Slot allocation and other shared mutations
-  /// happen here.
+  /// Phase 2 (scanDeferredRelocations) is serial and replays per-relocation
+  /// work and per-symbol slot requests in input order. Duplicate slot requests
+  /// only trigger target scan work once per symbol and slot kind.
   ///
   /// Prepare for phase 1. Must be called before a parallel scan.
   void initScanRelocations();
@@ -106,8 +106,8 @@ public:
                               InputFile &Input, size_t InputIndex,
                               size_t SectIndex, size_t RelocIndex);
 
-  /// Phase 2: Scans the relocations recorded by phase 1 in input order,
-  /// serially.
+  /// Phase 2: Replays the per-relocation work and per-symbol slot requests
+  /// recorded by phase 1 in input order, serially.
   void scanDeferredRelocations(CopyRelocs &CopyRelocSet);
 
   // Issue an undefined reference error if the symbol is a magic section symbol.
@@ -212,9 +212,14 @@ protected:
   /// just before the relocation is dropped.
   virtual void scanNonAllocReloc(Relocation &Reloc, ELFSection &Section) {}
 
-  virtual bool needsSerialScan(const Relocation &Reloc,
-                               const ELFSection &Section) const {
-    return true;
+  enum class ScanAction { None, Deferred, GOT, PLT };
+
+  /// Classify the work remaining after the common scan checks. GOT and PLT
+  /// requests must set the corresponding reservation bit when creating their
+  /// slot. Per-site mutations and diagnostics require Deferred.
+  virtual ScanAction getScanAction(const Relocation &reloc,
+                                   const ELFSection &section) const {
+    return ScanAction::Deferred;
   }
 
   /// Phase 2: Handle one relocation recorded by phase 1, serially. Target
@@ -245,13 +250,21 @@ private:
     size_t End;
   };
 
+  struct DeferredSymbolScan {
+    size_t RelocationIndex;
+    Relocation *Reloc;
+    uint32_t Flags;
+  };
+
   struct DeferredSection {
     ELFSection *Section = nullptr;
     llvm::SmallVector<DeferredRange, 0> Ranges;
+    llvm::SmallVector<DeferredSymbolScan, 0> SymbolScans;
   };
 
   struct DeferredInput {
     llvm::SmallVector<DeferredSection, 0> Sections;
+    llvm::DenseMap<ResolveInfo *, uint32_t> SymbolScanFlags;
   };
   llvm::SmallVector<DeferredInput, 0> DeferredRelocations;
 };

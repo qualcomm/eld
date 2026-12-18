@@ -42,7 +42,7 @@ void Relocator::initScanRelocations() {
     auto &Sections = DeferredRelocations[I].Sections;
     Sections.reserve(ObjFile->getRelocationSections().size());
     for (ELFSection *Rs : ObjFile->getRelocationSections())
-      Sections.push_back({Rs->getLink(), {}});
+      Sections.push_back({Rs->getLink(), {}, {}});
   }
 }
 
@@ -116,7 +116,8 @@ void Relocator::scanRelocationParallel(Relocation &Reloc, ELFSection &Section,
     return;
 
   ELFSection *LinkedSection = Section.getLink();
-  if (!needsSerialScan(Reloc, *LinkedSection))
+  const ScanAction scanAction = getScanAction(Reloc, *LinkedSection);
+  if (scanAction == ScanAction::None)
     return;
 
   ASSERT(InputIndex < DeferredRelocations.size(),
@@ -132,6 +133,19 @@ void Relocator::scanRelocationParallel(Relocation &Reloc, ELFSection &Section,
       DeferredRelocations[InputIndex].Sections[SectIndex];
   ASSERT(Deferred.Section == LinkedSection,
          "relocation section order changed during parallel scan");
+
+  if (scanAction == ScanAction::GOT || scanAction == ScanAction::PLT) {
+    const uint32_t SymbolFlags =
+        scanAction == ScanAction::GOT ? ReserveGOT : ReservePLT;
+    uint32_t &SeenFlags =
+        DeferredRelocations[InputIndex].SymbolScanFlags[Reloc.symInfo()];
+    const uint32_t NewFlags = SymbolFlags & ~SeenFlags;
+    SeenFlags |= SymbolFlags;
+    if (NewFlags != None)
+      Deferred.SymbolScans.push_back({RelocIndex, &Reloc, NewFlags});
+    return;
+  }
+
   if (!Deferred.Ranges.empty() && Deferred.Ranges.back().End == RelocIndex) {
     ++Deferred.Ranges.back().End;
   } else {
@@ -143,16 +157,40 @@ void Relocator::scanDeferredRelocations(CopyRelocs &CopyRelocSet) {
   const auto &Inputs = m_Module.getObjectList();
   for (size_t I = 0; I != Inputs.size(); ++I) {
     for (const DeferredSection &Deferred : DeferredRelocations[I].Sections) {
-      if (Deferred.Ranges.empty())
+      if (Deferred.Ranges.empty() && Deferred.SymbolScans.empty())
         continue;
       auto Relocations = Deferred.Section->getRelocations();
+
+      auto scanSymbol = [&](const DeferredSymbolScan &SymbolScan) {
+        ResolveInfo *Sym = SymbolScan.Reloc->symInfo();
+        ASSERT(SymbolScan.Flags == ReserveGOT || SymbolScan.Flags == ReservePLT,
+               "per-symbol relocation scan must request one slot kind");
+        if (Sym->reserved() & SymbolScan.Flags)
+          return;
+        scanDeferredRelocation(*Inputs[I], *SymbolScan.Reloc, *Deferred.Section,
+                               CopyRelocSet);
+        assert((Sym->reserved() & SymbolScan.Flags) &&
+               "per-symbol scan did not reserve the requested slot");
+      };
+
+      size_t SymbolScanIndex = 0;
       for (const DeferredRange &Range : Deferred.Ranges) {
+        while (SymbolScanIndex != Deferred.SymbolScans.size() &&
+               Deferred.SymbolScans[SymbolScanIndex].RelocationIndex <
+                   Range.Begin)
+          scanSymbol(Deferred.SymbolScans[SymbolScanIndex++]);
         ASSERT(Range.End <= Deferred.Section->getRelocationCount(),
                "deferred relocation range exceeds section size");
-        for (size_t J = Range.Begin; J != Range.End; ++J)
+        for (size_t J = Range.Begin; J != Range.End; ++J) {
+          ASSERT(SymbolScanIndex == Deferred.SymbolScans.size() ||
+                     Deferred.SymbolScans[SymbolScanIndex].RelocationIndex != J,
+                 "per-symbol scan also recorded as a deferred relocation");
           scanDeferredRelocation(*Inputs[I], **(Relocations.begin() + J),
                                  *Deferred.Section, CopyRelocSet);
+        }
       }
+      while (SymbolScanIndex != Deferred.SymbolScans.size())
+        scanSymbol(Deferred.SymbolScans[SymbolScanIndex++]);
     }
   }
   DeferredRelocations.clear();

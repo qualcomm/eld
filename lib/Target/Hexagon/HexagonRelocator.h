@@ -69,8 +69,8 @@ protected:
                               ELFSection &Section,
                               CopyRelocs &CopyRelocSet) override;
 
-  bool needsSerialScan(const Relocation &Reloc,
-                       const ELFSection &Section) const override;
+  ScanAction getScanAction(const Relocation &reloc,
+                           const ELFSection &section) const override;
 
 private:
   enum class RelocationScanKind {

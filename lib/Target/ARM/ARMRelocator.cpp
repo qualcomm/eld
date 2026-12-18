@@ -802,46 +802,56 @@ void ARMRelocator::handleScanForNonPreemptibleIFunc(Relocation &R,
   RI->setReserved(RI->reserved() | ReservePLT);
 }
 
-bool ARMRelocator::needsSerialScan(const Relocation &Reloc,
-                                   const ELFSection &) const {
-  ResolveInfo *Sym = Reloc.symInfo();
-  if (Sym->isIFunc() && config().isCodeStatic())
-    return true;
+Relocator::ScanAction ARMRelocator::getScanAction(const Relocation &reloc,
+                                                  const ELFSection &) const {
+  const ResolveInfo *sym = reloc.symInfo();
+  if (sym->isIFunc() && config().isCodeStatic())
+    return ScanAction::Deferred;
 
-  const Relocation::Type Type = Reloc.type();
-  const RelocationScanKind Kind = getRelocationScanKind(Type);
-  if (Kind == RelocationScanKind::NormalizeTarget1)
-    return true;
-
-  const bool IsLocal = Sym->isLocal();
-  const bool IsPreemptible = !IsLocal && m_Target.isSymbolPreemptible(*Sym);
-  switch (Kind) {
+  const Relocation::Type type = reloc.type();
+  const bool isLocal = sym->isLocal();
+  switch (getRelocationScanKind(type)) {
   case RelocationScanKind::Absolute:
-    return config().isCodeIndep() || IsPreemptible;
+    return config().isCodeIndep() ||
+                   (!isLocal && m_Target.isSymbolPreemptible(*sym))
+               ? ScanAction::Deferred
+               : ScanAction::None;
   case RelocationScanKind::BaseRelative:
-    if (IsLocal)
-      return Type == llvm::ELF::R_ARM_BASE_PREL &&
-             Sym != m_Target.getGOTSymbol()->resolveInfo();
-    if (Sym != m_Target.getGOTSymbol()->resolveInfo())
-      return true;
-    return config().isCodeIndep() || IsPreemptible;
+    if (isLocal)
+      return type == llvm::ELF::R_ARM_BASE_PREL &&
+                     sym != m_Target.getGOTSymbol()->resolveInfo()
+                 ? ScanAction::Deferred
+                 : ScanAction::None;
+    if (sym != m_Target.getGOTSymbol()->resolveInfo())
+      return ScanAction::Deferred;
+    LLVM_FALLTHROUGH;
   case RelocationScanKind::Relative:
-    return !IsLocal && (config().isCodeIndep() || IsPreemptible);
+    return !isLocal && (config().isCodeIndep() ||
+                        m_Target.isSymbolPreemptible(*sym))
+               ? ScanAction::Deferred
+               : ScanAction::None;
   case RelocationScanKind::Branch:
-    return !IsLocal && IsPreemptible &&
-           Sym->visibility() != ResolveInfo::Hidden;
+    return !isLocal && sym->visibility() != ResolveInfo::Hidden &&
+                   m_Target.isSymbolPreemptible(*sym)
+               ? ScanAction::PLT
+               : ScanAction::None;
   case RelocationScanKind::GOT:
-    return !IsLocal || Type != llvm::ELF::R_ARM_GOT_ABS;
+    if (!isLocal || type == llvm::ELF::R_ARM_GOT_BREL ||
+        type == llvm::ELF::R_ARM_GOT_PREL)
+      return ScanAction::GOT;
+    return type == llvm::ELF::R_ARM_GOT_ABS ? ScanAction::None
+                                            : ScanAction::Deferred;
   case RelocationScanKind::Dynamic:
   case RelocationScanKind::TLSGD:
   case RelocationScanKind::TLSLDM:
   case RelocationScanKind::TLSIE:
-    return true;
+  case RelocationScanKind::NormalizeTarget1:
+    return ScanAction::Deferred;
   case RelocationScanKind::None:
   case RelocationScanKind::Gotoff:
-  case RelocationScanKind::NormalizeTarget1:
-    return false;
+    return ScanAction::None;
   }
+  llvm_unreachable("unknown relocation scan kind");
 }
 
 ARMRelocator::RelocationScanKind

@@ -402,39 +402,49 @@ bool RISCVRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
   }
 }
 
-bool RISCVRelocator::needsSerialScan(const Relocation &Reloc,
-                                     const ELFSection &) const {
-  ResolveInfo *Sym = Reloc.symInfo();
-  const Relocation::Type Type = Reloc.type();
-  const RelocationScanKind Kind = getRelocationScanKind(Type);
+Relocator::ScanAction RISCVRelocator::getScanAction(const Relocation &reloc,
+                                                    const ELFSection &) const {
+  const ResolveInfo *sym = reloc.symInfo();
+  const Relocation::Type type = reloc.type();
+  const RelocationScanKind kind = getRelocationScanKind(type);
+  const bool isStaticIFunc = sym->isIFunc() && config().isCodeStatic();
 
-  if (Kind == RelocationScanKind::TLSDESC) {
-    if (Type == llvm::ELF::R_RISCV_TLSDESC_ADD_LO12)
-      return true;
-    return !config().isBuildingExecutable() ||
-           m_Target.isSymbolPreemptible(*Sym);
+  if (kind == RelocationScanKind::TLSDESC) {
+    if (type == llvm::ELF::R_RISCV_TLSDESC_ADD_LO12)
+      return ScanAction::Deferred;
+    if (config().isBuildingExecutable() && !m_Target.isSymbolPreemptible(*sym))
+      return ScanAction::None;
+    return isStaticIFunc ? ScanAction::Deferred : ScanAction::GOT;
   }
 
-  if (!Sym->isLocal() && Sym->isIFunc() && config().isCodeStatic())
-    return true;
+  if (!sym->isLocal() && isStaticIFunc)
+    return ScanAction::Deferred;
 
-  switch (Kind) {
+  switch (kind) {
   case RelocationScanKind::Address:
-    if (Sym->isLocal())
-      return (Type == llvm::ELF::R_RISCV_32 || Type == llvm::ELF::R_RISCV_64) &&
-             config().isCodeIndep();
-    return config().isCodeIndep() || m_Target.isSymbolPreemptible(*Sym);
+    if (sym->isLocal())
+      return (type == llvm::ELF::R_RISCV_32 || type == llvm::ELF::R_RISCV_64) &&
+                     config().isCodeIndep()
+                 ? ScanAction::Deferred
+                 : ScanAction::None;
+    return config().isCodeIndep() || m_Target.isSymbolPreemptible(*sym)
+               ? ScanAction::Deferred
+               : ScanAction::None;
   case RelocationScanKind::GOT:
+    return isStaticIFunc ? ScanAction::Deferred : ScanAction::GOT;
   case RelocationScanKind::TLSGD:
   case RelocationScanKind::TLSGOT:
-    return true;
+    return ScanAction::Deferred;
   case RelocationScanKind::Calls:
-    return !Sym->isLocal() && !config().isCodeStatic() &&
-           m_Target.isSymbolPreemptible(*Sym);
+    return !sym->isLocal() && !config().isCodeStatic() &&
+                   m_Target.isSymbolPreemptible(*sym)
+               ? ScanAction::PLT
+               : ScanAction::None;
   case RelocationScanKind::None:
   case RelocationScanKind::TLSDESC:
-    return false;
+    return ScanAction::None;
   }
+  llvm_unreachable("unknown relocation scan kind");
 }
 
 RISCVRelocator::RelocationScanKind
