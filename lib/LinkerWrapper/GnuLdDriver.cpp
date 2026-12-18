@@ -694,6 +694,13 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   Config.addCommandLine(Table->getOptionName(T::fat_lto_objects),
                         fatLTOObjects);
 
+  // --{no-,}lto-linker-scripts
+  bool ltoLinkerScripts =
+      Args.hasFlag(T::lto_linker_scripts, T::no_lto_linker_scripts, false);
+  Config.options().setLTOLinkerScripts(ltoLinkerScripts);
+  Config.addCommandLine(Table->getOptionName(T::lto_linker_scripts),
+                        ltoLinkerScripts);
+
   // --save-temps
   Config.options().setSaveTemps(Args.hasArg(T::save_temps));
 
@@ -709,6 +716,10 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     ltoOptions.push_back(arg->getValue());
   }
   Config.addCommandLine(Table->getOptionName(T::flto_options), ltoOptions);
+
+  // Cache options must be known when Module enables linker-script hashing.
+  if (const auto *Arg = Args.getLastArg(T::thinlto_cache_dir_eq))
+    Config.options().setLTOOptions("cache=" + std::string(Arg->getValue()));
 
   // --[no-]align-segments
   // This flag sets the same thing as --script, -T, --omagic, -N. Since

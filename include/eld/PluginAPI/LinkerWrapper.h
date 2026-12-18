@@ -177,6 +177,15 @@ public:
             plugin::Symbol::Visibility Visibility = plugin::Symbol::Default,
             unsigned Type = 0, uint64_t Size = 0);
 
+  /// Record the symbol's index in the bitcode symbol table. The index must be
+  /// in range; UINT_MAX denotes an unspecified index. Keep the overload above
+  /// for plugins built against the API before symbol indices were exposed.
+  eld::Expected<Symbol>
+  addSymbol(InputFile InputFile, const std::string &Name,
+            plugin::Symbol::Binding Binding, Section InputSection,
+            plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
+            unsigned Type, uint64_t Size, unsigned SymbolIndex);
+
   /// Override the output section to OutputSection for Section S.
   /// \param S Section for which the output section needs to be overriden.
   /// \param OutputSection Name of the output section.

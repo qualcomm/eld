@@ -17,6 +17,13 @@ RUN: %filecheck %s --check-prefix=MAPHASH < %t.same2.map
 RUN: %python %test_utils cat %t.same.maps %t.same2.map %t.same3.map
 RUN: %filecheck %s --check-prefix=MAPHASHSAME --input-file=%t.same.maps
 
+## The new cache option and its plugin alias must enable hashing before Module
+## construction, including links without bitcode inputs.
+RUN: %link %linkopts %t1.o -T %p/Inputs/script.t -o %t.new-cache.out --plugin-config %p/Inputs/plugin.config --thinlto-cache-dir=%t.cache -Map %t.new-cache.map 2>&1 | %filecheck %s --check-prefix=HASH
+RUN: %filecheck %s --check-prefix=MAPHASH < %t.new-cache.map
+RUN: %link %linkopts %t1.o -T %p/Inputs/script.t -o %t.cache-alias.out --plugin-config %p/Inputs/plugin.config --plugin-opt=cache-dir=%t.cache -Map %t.cache-alias.map 2>&1 | %filecheck %s --check-prefix=HASH
+RUN: %filecheck %s --check-prefix=MAPHASH < %t.cache-alias.map
+
 ## Different contents at the same script path: different hashes, on stdout and
 ## in the map file.
 RUN: %cp %p/Inputs/script.t %t.script

@@ -23,6 +23,7 @@
 #include "eld/Readers/CommonELFSection.h"
 #include "eld/Readers/ELFSection.h"
 #include "eld/Readers/EhFrameHdrSection.h"
+#include "eld/Script/Plugin.h"
 #include "eld/Support/Memory.h"
 #include "eld/Support/MsgHandling.h"
 #include "eld/Support/RegisterTimer.h"
@@ -39,6 +40,7 @@
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/ThreadPool.h"
+#include <climits>
 
 using namespace eld;
 
@@ -50,6 +52,21 @@ static llvm::StringRef getSectionTypeName(const Linker *L, uint32_t Type) {
     return L->getBackend()->getSectionTypeName(Type);
   return llvm::object::getELFSectionTypeName(llvm::ELF::EM_NONE, Type);
 }
+
+namespace {
+
+constexpr llvm::StringRef AdvancedLTOPluginName = "AdvancedLTO";
+
+bool hasAdvancedLTOPlugin(const LinkerScript &Script) {
+  for (const Plugin *P : Script.getPlugins()) {
+    if (P->getType() == plugin::PluginBase::LinkerPlugin &&
+        P->getPluginType() == AdvancedLTOPluginName)
+      return true;
+  }
+  return false;
+}
+
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // Module
@@ -435,6 +452,15 @@ bool Module::readPluginConfig() {
     if (!readOnePluginConfig(Cfg, /*IsDefaultConfig=*/false))
       return false;
   }
+  if (ThisConfig.options().useDefaultPlugins() &&
+      ThisConfig.options().hasLTOLinkerScripts() &&
+      !hasAdvancedLTOPlugin(getScript())) {
+    getScript().addPlugin(plugin::PluginBase::LinkerPlugin,
+                          AdvancedLTOPluginName.str(),
+                          AdvancedLTOPluginName.str(), /*PluginOpts=*/"",
+                          ThisConfig.options().printTimingStats("Plugin"),
+                          /*IsDefaultPlugin=*/true, *this);
+  }
   return true;
 }
 
@@ -675,10 +701,16 @@ void Module::addSymbol(ResolveInfo *R) {
 }
 
 LDSymbol *Module::addSymbolFromBitCode(
-    ObjectFile &CurInput, const std::string &Name, ResolveInfo::Type Type,
+    BitcodeFile &CurInput, const std::string &Name, ResolveInfo::Type Type,
     ResolveInfo::Desc Desc, ResolveInfo::Binding Binding,
     ResolveInfo::SizeType Size, ResolveInfo::Visibility Visibility,
     unsigned int PIdx) {
+
+  if (PIdx != UINT_MAX && !CurInput.isValidLTOSymbolIndex(PIdx)) {
+    ThisConfig.raise(Diag::error_invalid_lto_symbol_index)
+        << PIdx << CurInput.getInput()->decoratedPath();
+    return nullptr;
+  }
 
   // insert symbol and resolve it immediately
   // resolved_result is a triple <resolved_info, existent, override>
@@ -694,8 +726,8 @@ LDSymbol *Module::addSymbolFromBitCode(
   } else {
     getNamePool().insertSymbol(&CurInput, Name, false, Type, Desc, Binding,
                                Size, 0, Visibility, nullptr, ResolvedResult,
-                               false /*isPostLTOPhase*/, true, PIdx,
-                               getPrinter());
+                               false /*isPostLTOPhase*/, true,
+                               PIdx == UINT_MAX ? 0 : PIdx, getPrinter());
     if (!ThisConfig.options().renameMap().empty() &&
         Desc == ResolveInfo::Undefined) {
       if (ThisConfig.options().renameMap().count(Name))
@@ -705,6 +737,9 @@ LDSymbol *Module::addSymbolFromBitCode(
 
   if (!ResolvedResult.Info)
     return nullptr;
+
+  if (PIdx != UINT_MAX)
+    CurInput.setResolveInfoForLTOSymbol(PIdx, *ResolvedResult.Info);
 
   if (ThisConfig.options().cref())
     getIRBuilder()->addToCref(CurInput, ResolvedResult);

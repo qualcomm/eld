@@ -1540,6 +1540,7 @@ struct DLL_A_EXPORT LinkerConfig {
   bool hasBSymbolic() const;
   bool hasGCSections() const;
   bool hasUniqueOutputSections() const;
+  bool hasLTOLinkerScripts() const;
 
   /// Return true if LTO was explicitly requested with -flto.
   /// Bitcode inputs can enable LTO even when this returns false.

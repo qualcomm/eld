@@ -128,7 +128,8 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
     // one plugin of the LTO type can be present. Linker addresses this plugin
     // individually, not by broadcasting LTO hooks to all plugins.
     for (auto &P : PM.getUniversalPlugins()) {
-      if (P->getName() == "AdvancedLTO") {
+      if (P->getType() == plugin::PluginBase::LinkerPlugin &&
+          P->getPluginType() == "AdvancedLTO") {
         ObjLinker->setLTOPlugin(
             *llvm::cast<plugin::LinkerPlugin>(P->getLinkerPlugin()));
         break;
