@@ -193,16 +193,18 @@ void RISCVLDBackend::initTargetSymbols() {
         ResolveInfo::Local, /*Size=*/0, /*Value=*/0,
         make<FragmentRef>(*ILUTFragment, 0x0), ResolveInfo::Default);
 
-    std::string DecName = "__ilut_dec$";
-    m_pIlutDec =
+    // PIC code can derive qc.itdec from the difference between this address
+    // and __ilut_base$, divided by the eight-byte double-entry slot size.
+    std::string DeEndName = "__ilut_de_end$";
+    m_pIlutDeEnd =
         m_Module.getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
                 m_Module.getInternalInput(Module::InternalInputType::ILUT),
-                DecName, ResolveInfo::NoType, ResolveInfo::Define,
-                ResolveInfo::Absolute, /*Size=*/0, /*Value=*/0,
-                FragmentRef::null(), ResolveInfo::Hidden);
-    if (m_pIlutDec)
-      m_pIlutDec->setShouldIgnore(false);
+                DeEndName, ResolveInfo::NoType, ResolveInfo::Define,
+                ResolveInfo::Global, /*Size=*/0, /*Value=*/0,
+                make<FragmentRef>(*ILUTFragment, 0), ResolveInfo::Hidden);
+    if (m_pIlutDeEnd)
+      m_pIlutDeEnd->setShouldIgnore(false);
   }
 
   if (m_Module.getScript().linkerScriptHasSectionsCommand()) {
@@ -285,8 +287,8 @@ void RISCVLDBackend::initILUT() {
     m_pRISCVILUTSection->setSize(ILUTFragment->size());
   if (m_pIlutBase)
     m_pIlutBase->setSize(ILUTFragment->size());
-  if (m_pIlutDec)
-    m_pIlutDec->setValue(ILUTFragment->getDEC());
+  if (m_pIlutDeEnd)
+    m_pIlutDeEnd->fragRef()->setOffset(ILUTFragment->getDEC() * 8);
   ILUTInitialized = true;
 }
 

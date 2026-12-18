@@ -34,10 +34,11 @@
 # HEX-NEXT: 0x{{[0-9a-f]+}} 05069386 36000100 13084800 85080100
 # HEX-NEXT: 0x{{[0-9a-f]+}} 1f240200 10000100 01000100
 #
-## __ilut_base$ size is the table size. __ilut_dec$ is absolute and records the
-## number of 64-bit entries before the 32-bit entries.
-# SYMS-DAG: 44 OBJECT  GLOBAL HIDDEN    {{.*}} __ilut_base$
-# SYMS-DAG: 00000005     0 NOTYPE  GLOBAL HIDDEN  ABS __ilut_dec$
+## __ilut_base$ size is the table size. __ilut_de_end$ points 40 bytes past
+## the base, to the first 32-bit entry in the same section. Dividing the
+## difference by eight gives the double-entry count of five.
+# SYMS-DAG: [[#%x,BASE:]]    44 OBJECT  GLOBAL HIDDEN    [[#SECTION:]] __ilut_base$
+# SYMS-DAG: [[#%x,BASE+40]]     0 NOTYPE  GLOBAL HIDDEN    [[#SECTION]] __ilut_de_end$
 #
 # MAP: .riscv.ilut
 # MAP: #{{[ \t]+}}.riscv.ilut entries (DEC=5):

@@ -422,7 +422,7 @@ private:
   bool ILUTApplied = false;
   LDSymbol *m_pJvtBase = nullptr;
   LDSymbol *m_pIlutBase = nullptr;
-  LDSymbol *m_pIlutDec = nullptr;
+  LDSymbol *m_pIlutDeEnd = nullptr;
 
   llvm::DenseMap<ResolveInfo *, RISCVGOT *> m_GOTMap;
   llvm::DenseMap<ResolveInfo *, RISCVGOT *> m_GOTPLTMap;

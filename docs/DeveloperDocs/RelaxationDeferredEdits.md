@@ -233,3 +233,27 @@ consume a range and therefore do not create a deletion overlap.
 When the derived cache is prepared, overlap checks use the sorted neighboring
 ranges. Before preparation, they conservatively scan the map. This preserves
 the simple mutation path while retaining ordered checks for the commit phase.
+
+## ILUT Symbols and Position Independent Executables
+
+`--relax-ilut` supports executables, including PIEs. ELD currently rejects it
+for shared libraries because it does not implement a convention for managing
+`qc.itba` and `qc.itdec` across calls between independently linked modules.
+Supporting separate tables requires a convention for selecting the appropriate
+ILUT state on such calls and restoring it on return. This is an ELD limitation;
+the Xqccmi specification does not explicitly prohibit shared-library use.
+
+The linker emits two hidden symbols for the table:
+
+| Symbol | Type | Meaning |
+| --- | --- | --- |
+| `__ilut_base$` | Object | Table base address, with the table size as its symbol size |
+| `__ilut_de_end$` | NoType | Address immediately after the double entries |
+
+PIC code can load `__ilut_base$` and `__ilut_de_end$` using PC-relative address
+sequences, then calculate the count for `qc.itdec` as
+`(__ilut_de_end$ - __ilut_base$) / 8`, or shift the byte difference right by three.
+The end symbol belongs to the same section as the base, so the difference is
+unchanged when the executable is relocated. For an empty table or a table with
+only single entries, the two addresses are equal. For a table with only double
+entries, the end symbol points just past the table.
