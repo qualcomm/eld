@@ -59,13 +59,21 @@ jobs:
 
       - name: Generate Build Dashboard Screenshot
         shell: bash
+        run: |
+            sleep 20
+            DASH_DIR="${RUNNER_TEMP}/dashboard-screenshot"
+            mkdir -p "$DASH_DIR"
+            google-chrome --headless --password-store=basic --disable-features=DbusSecretPortal --screenshot="$DASH_DIR/dashboard.png" --window-size=1240,1240 --virtual-time-budget=2000 https://qualcomm.github.io/eld/dash/dash.html && mogrify -gravity North -chop 0x150 -gravity South -chop 0x85 "$DASH_DIR/dashboard.png"
+            ls -l "$DASH_DIR/"
+        continue-on-error: true
+
+      - name: Push Build Dashboard Screenshot
+        shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-            sleep 20
-            DASH_DIR="$(mktemp -d)"
-            google-chrome --headless --password-store=basic --disable-features=DbusSecretPortal --screenshot="$DASH_DIR/dashboard.png" --window-size=1240,1240 --virtual-time-budget=2000 https://qualcomm.github.io/eld/dash/dash.html && mogrify -gravity North -chop 0x150 -gravity South -chop 0x85 "$DASH_DIR/dashboard.png"
-            ls -l "$DASH_DIR/"
+            DASH_DIR="${RUNNER_TEMP}/dashboard-screenshot"
+            test -f "$DASH_DIR/dashboard.png"
             cd llvm-project/llvm/tools/eld
             git fetch --all
             git checkout documentation
