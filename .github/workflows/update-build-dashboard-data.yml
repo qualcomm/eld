@@ -58,16 +58,23 @@ jobs:
         continue-on-error: true
 
       - name: Generate Build Dashboard Screenshot
+        id: screenshot
         shell: bash
         run: |
             sleep 20
             DASH_DIR="${RUNNER_TEMP}/dashboard-screenshot"
             mkdir -p "$DASH_DIR"
-            google-chrome --headless --password-store=basic --disable-features=DbusSecretPortal --screenshot="$DASH_DIR/dashboard.png" --window-size=1240,1240 --virtual-time-budget=2000 https://qualcomm.github.io/eld/dash/dash.html && mogrify -gravity North -chop 0x150 -gravity South -chop 0x85 "$DASH_DIR/dashboard.png"
+            # Separate commands so a failure in either fails the step under
+            # bash -e (a non-final command in an && list would not).
+            google-chrome --headless --password-store=basic --disable-features=DbusSecretPortal --screenshot="$DASH_DIR/dashboard.png" --window-size=1240,1240 --virtual-time-budget=2000 https://qualcomm.github.io/eld/dash/dash.html
+            mogrify -gravity North -chop 0x150 -gravity South -chop 0x85 "$DASH_DIR/dashboard.png"
             ls -l "$DASH_DIR/"
         continue-on-error: true
 
       - name: Push Build Dashboard Screenshot
+        # continue-on-error keeps the job green, so check the real outcome:
+        # never publish a screenshot whose render or crop failed.
+        if: steps.screenshot.outcome == 'success'
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
