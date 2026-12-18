@@ -1269,6 +1269,14 @@ bool ARMGNULDBackend::isJ1J2BranchEncoding() const {
   return AttributeFragment && AttributeFragment->hasJ1J2Encoding();
 }
 
+unsigned ARMGNULDBackend::getThumbBranchBits(uint32_t Type) const {
+  // B.W (R_ARM_THM_JUMP24) is Thumb-2 only and always has J1/J2. A BL
+  // (R_ARM_THM_CALL) on a core without J1/J2 has only 23 bits.
+  if (Type == llvm::ELF::R_ARM_THM_CALL && !isJ1J2BranchEncoding())
+    return THM_MAX_BRANCH_BITS;
+  return THM2_MAX_BRANCH_BITS;
+}
+
 bool ARMGNULDBackend::canUseMovTMovW() const {
   return AttributeFragment && AttributeFragment->hasMovtMovW();
 }

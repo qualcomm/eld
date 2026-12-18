@@ -7,6 +7,7 @@
 
 #include "ARMToTHMStub.h"
 #include "ARMLDBackend.h"
+#include "ARMRelocator.h"
 #include "eld/Readers/Relocation.h"
 #include "eld/SymbolResolver/LDSymbol.h"
 #include "eld/SymbolResolver/ResolveInfo.h"
@@ -105,14 +106,9 @@ bool ARMToTHMStub::isRelocInRange(const Relocation *pReloc,
   case llvm::ELF::R_ARM_PLT32: {
     // FIXME: Assuming blx is available (i.e., target is armv5 or above!)
     // then, we do not need a stub unless the branch target is too far.
-    // TODO: Find real addend from opcode and add to bias below
-    int addend = pReloc->addend() + 8;
-    Offset = pTargetValue + addend - pReloc->place(Module);
-    if ((Offset > ARMGNULDBackend::ARM_MAX_FWD_BRANCH_OFFSET) ||
-        (Offset < ARMGNULDBackend::ARM_MAX_BWD_BRANCH_OFFSET)) {
-      return false;
-    }
-    break;
+    Offset = (pTargetValue & ~1LL) + getARMBranchAddend(*pReloc) -
+             pReloc->place(Module);
+    return llvm::isInt<26>(Offset);
   }
   default:
     break;

@@ -7,6 +7,7 @@
 
 #include "ARMToARMStub.h"
 #include "ARMLDBackend.h"
+#include "ARMRelocator.h"
 #include "eld/Readers/Relocation.h"
 #include "eld/SymbolResolver/LDSymbol.h"
 #include "eld/SymbolResolver/ResolveInfo.h"
@@ -81,16 +82,9 @@ bool ARMToARMStub::isRelocInRange(const Relocation *pReloc,
   case llvm::ELF::R_ARM_CALL:
   case llvm::ELF::R_ARM_JUMP24:
   case llvm::ELF::R_ARM_PLT32: {
-    // Check if the branch target is too far
-    // TODO: find addend stored in opcode
-    // 8 is the bias addend for branch target
-    int addend = pReloc->addend() + 8;
-    int64_t Offset = llvm::SignExtend64<32>(pTargetValue + addend - pReloc->place(Module));
-    if ((Offset > ARMGNULDBackend::ARM_MAX_FWD_BRANCH_OFFSET) ||
-        (Offset < ARMGNULDBackend::ARM_MAX_BWD_BRANCH_OFFSET)) {
-      return false;
-    }
-    break;
+    Offset = llvm::SignExtend64<32>(pTargetValue + getARMBranchAddend(*pReloc) -
+                                    pReloc->place(Module));
+    return llvm::isInt<26>(Offset);
   }
   default:
     break;

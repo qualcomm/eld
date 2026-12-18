@@ -7,7 +7,7 @@ CODE1 0x0: {
          *(.text.caller*)
        } : CODE
 
-CODE2 0x1000000: {
+CODE2 0x1000004: {
          *(.text .text.*)
        } : CODE
 
