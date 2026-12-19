@@ -3,27 +3,27 @@
 
 # RUN: split-file %s %t
 # RUN: %clang -O0 -ffunction-sections -fno-stack-protector -c %t/relocs.c -o %t/relocs.o
-# RUN: %link %linkopts --entry=foo --icf=all --print-icf-sections %t/relocs.o -o %t/relocs 2>&1 | %filecheck %s --check-prefix=RELOCS --allow-empty
+# RUN: %link %linkopts --no-default-plugins --entry=foo --icf=all --print-icf-sections %t/relocs.o -o %t/relocs 2>&1 | %filecheck %s --check-prefix=RELOCS --allow-empty
 # RUN: %clang -O2 -ffunction-sections -fno-stack-protector -c %t/sections.c -o %t/sections.o
-# RUN: %link %linkopts --entry=foo -T %t/sections.ld --icf=all --print-icf-sections %t/sections.o -o %t/sections 2>&1 | %filecheck %s --check-prefix=SECTIONS --allow-empty
+# RUN: %link %linkopts --no-default-plugins --entry=foo -T %t/sections.ld --icf=all --print-icf-sections %t/sections.o -o %t/sections 2>&1 | %filecheck %s --check-prefix=SECTIONS --allow-empty
 # RUN: %clang -O2 -ffunction-sections -fno-stack-protector -c %t/alignment.c -o %t/alignment.o
-# RUN: %link %linkopts --entry=foo --icf=all --print-icf-sections %t/alignment.o -o %t/alignment 2>&1 | %filecheck %s --check-prefix=ALIGNMENT
+# RUN: %link %linkopts --no-default-plugins --entry=foo --icf=all --print-icf-sections %t/alignment.o -o %t/alignment 2>&1 | %filecheck %s --check-prefix=ALIGNMENT
 # RUN: %readelf -SW %t/alignment | %filecheck %s --check-prefix=ALIGNMENT-SECTION
 # The linker script places .text.foo at offset 16 modulo 32. Folding
 # .text.bar must carry its stronger alignment to the canonical fragment,
 # keeping both symbols aligned.
 # RUN: %clang -O2 -fno-stack-protector -c %t/align-icf.c -o %t/align-icf.o
-# RUN: %link %linkopts -T %t/align-icf.ld --entry=foo --icf=all --print-icf-sections %t/align-icf.o -o %t/align-icf 2>&1 | %filecheck %s --check-prefix=ALIGN-ICF
+# RUN: %link %linkopts --no-default-plugins -T %t/align-icf.ld --entry=foo --icf=all --print-icf-sections %t/align-icf.o -o %t/align-icf 2>&1 | %filecheck %s --check-prefix=ALIGN-ICF
 # RUN: %readelf -sW %t/align-icf | %filecheck %s --check-prefix=ALIGN-C-SYMS
 # RUN: %clang -O2 -fno-stack-protector -c %t/init-a.c -o %t/init-a.o
 # RUN: %clang -O2 -fno-stack-protector -c %t/init-b.c -o %t/init-b.o
 # .init and .fini are concatenated instruction streams, so identical
 # sections must not be folded as if they were independent functions.
-# RUN: %link %linkopts --entry=init_a --icf=all --print-icf-sections %t/init-a.o %t/init-b.o -o %t/init-icf > %t/init-icf.log 2>&1
+# RUN: %link %linkopts --no-default-plugins --entry=init_a --icf=all --print-icf-sections %t/init-a.o %t/init-b.o -o %t/init-icf > %t/init-icf.log 2>&1
 # RUN: %filecheck %s --check-prefix=INIT-ICF --input-file=%t/init-icf.log --allow-empty
 # RUN: %clang -O0 -fno-stack-protector -c %t/arrays-a.c -o %t/arrays-a.o
 # RUN: %clang -O0 -fno-stack-protector -c %t/arrays-b.c -o %t/arrays-b.o
-# RUN: %link %linkopts --entry=ctor_a --icf=all --print-icf-sections %t/arrays-a.o %t/arrays-b.o -o %t/array-icf > %t/array-icf.log 2>&1
+# RUN: %link %linkopts --no-default-plugins --entry=ctor_a --icf=all --print-icf-sections %t/arrays-a.o %t/arrays-b.o -o %t/array-icf > %t/array-icf.log 2>&1
 # RUN: %filecheck %s --check-prefix=ARRAY-ICF --input-file=%t/array-icf.log --allow-empty
 
 # RELOCS-NOT: ICF folding
