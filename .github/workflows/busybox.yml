@@ -160,9 +160,9 @@ jobs:
         if: matrix.enabled == 1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           ref: ${{ (inputs.nightly_run || github.event_name == 'workflow_dispatch') && inputs.nightly_branch || github.ref }}
           path: llvm-project/llvm/tools/eld
+          persist-credentials: false
 
       - name: Checkout workflow scripts
         if: matrix.enabled == 1
@@ -172,6 +172,7 @@ jobs:
           ref: ${{ github.sha }}
           path: eld-workflow-source
           sparse-checkout: .github/workflows
+          persist-credentials: false
 
       - name: Record pre-build entry
         if: github.event_name == 'schedule' && matrix.enabled == 1
@@ -261,10 +262,14 @@ jobs:
         shell: bash
         env:
           TARGET_TRIPLE: ${{ matrix.target_triple }}
-        run: |
+        run: | # zizmor: ignore[github-env] tool paths resolved on disk (cross root comes from the third-party clang-cross archive); paths containing CR/LF are rejected below before any env/PATH write
           set -euo pipefail
-          toolchain_base="${{ github.workspace }}/${TARGET_TRIPLE}"
-          cross_root="$(find -L "${toolchain_base}" -type f -path "*/bin/${TARGET_TRIPLE}-clang" -print -quit | sed 's|/bin/.*$||')"
+          toolchain_base="${GITHUB_WORKSPACE}/${TARGET_TRIPLE}"
+          # The cross toolchain comes from a third-party release archive, so
+          # read the match NUL-delimited to keep the full filename intact.
+          cross_clang=""
+          IFS= read -r -d '' cross_clang < <(find -L "${toolchain_base}" -type f -path "*/bin/${TARGET_TRIPLE}-clang" -print0 -quit) || true
+          cross_root="${cross_clang%%/bin/*}"
           if [[ -z "${cross_root}" ]]; then
             echo "Could not find ${TARGET_TRIPLE}-clang under ${toolchain_base}" >&2
             find -L "${toolchain_base}" -maxdepth 4 -type d -name bin -print >&2 || true
@@ -280,6 +285,14 @@ jobs:
             echo "Could not find clang in PATH after downloading the nightly toolset" >&2
             exit 1
           fi
+          # A CR or LF in any value would let it inject extra records into
+          # GITHUB_ENV / GITHUB_PATH, so refuse to write such paths.
+          for value in "${cross_root}" "${eld_bin}" "${host_cc}"; do
+            if [[ "${value}" == *$'\n'* || "${value}" == *$'\r'* ]]; then
+              echo "Refusing to export a tool path containing CR/LF" >&2
+              exit 1
+            fi
+          done
           {
             printf 'CROSS_TOOLCHAIN_ROOT=%s\n' "${cross_root}"
             printf 'ELD_BIN=%s\n' "${eld_bin}"

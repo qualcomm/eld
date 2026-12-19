@@ -19,9 +19,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: llvm-project/llvm/tools/eld
+          persist-credentials: false
 
       - name: Update Build Dashboard
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
             cd llvm-project/llvm/tools/eld
             DASH_DIR="$(mktemp -d)"
@@ -42,7 +45,7 @@ jobs:
             cd ..
             git add .
             git commit -m "Update build status data for dashboard"
-            git push -f origin HEAD:refs/heads/documentation
+            git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/documentation
         continue-on-error: true
 
       - name: Get Dependencies for Build Dashboard Screenshot
@@ -55,12 +58,29 @@ jobs:
         continue-on-error: true
 
       - name: Generate Build Dashboard Screenshot
+        id: screenshot
         shell: bash
         run: |
             sleep 20
-            DASH_DIR="$(mktemp -d)"
-            google-chrome --headless --password-store=basic --disable-features=DbusSecretPortal --screenshot="$DASH_DIR/dashboard.png" --window-size=1240,1240 --virtual-time-budget=2000 https://qualcomm.github.io/eld/dash/dash.html && mogrify -gravity North -chop 0x150 -gravity South -chop 0x85 "$DASH_DIR/dashboard.png"
+            DASH_DIR="${RUNNER_TEMP}/dashboard-screenshot"
+            mkdir -p "$DASH_DIR"
+            # Separate commands so a failure in either fails the step under
+            # bash -e (a non-final command in an && list would not).
+            google-chrome --headless --password-store=basic --disable-features=DbusSecretPortal --screenshot="$DASH_DIR/dashboard.png" --window-size=1240,1240 --virtual-time-budget=2000 https://qualcomm.github.io/eld/dash/dash.html
+            mogrify -gravity North -chop 0x150 -gravity South -chop 0x85 "$DASH_DIR/dashboard.png"
             ls -l "$DASH_DIR/"
+        continue-on-error: true
+
+      - name: Push Build Dashboard Screenshot
+        # continue-on-error keeps the job green, so check the real outcome:
+        # never publish a screenshot whose render or crop failed.
+        if: steps.screenshot.outcome == 'success'
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+            DASH_DIR="${RUNNER_TEMP}/dashboard-screenshot"
+            test -f "$DASH_DIR/dashboard.png"
             cd llvm-project/llvm/tools/eld
             git fetch --all
             git checkout documentation
@@ -70,5 +90,5 @@ jobs:
             cd ..
             git add .
             git commit -m "Update Build Dashboard Screenshot"
-            git push -f origin HEAD:refs/heads/documentation
+            git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/documentation
         continue-on-error: true
