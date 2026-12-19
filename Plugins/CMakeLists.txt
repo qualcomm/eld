@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.31.0)
 
 option(BUILD_STANDALONE_PLUGINS
   "Build plugins against an installed ELD package instead of in-tree ELD" OFF)

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.31.0)
 
 # The helper selects the parser using CMAKE_HOST_WIN32. Exercise both
 # command-line syntaxes on each host without needing Windows executables.
