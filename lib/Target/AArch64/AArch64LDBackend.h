@@ -225,6 +225,9 @@ private:
   llvm::DenseMap<ResolveInfo *, AArch64GOT *> m_GOTPLTMap;
   llvm::DenseMap<ResolveInfo *, AArch64PLT *> m_PLTMap;
   std::unordered_map<InputFile *, uint32_t> NoteGNUPropertyMap;
+  /// GNU_PROPERTY_AARCH64_FEATURE_1_AND bits that at least one input file
+  /// does not have. These are cleared from the output GNU property note.
+  uint32_t m_MissingGNUPropertyFeatures = 0;
   /// The static TLS block contains an optional gap at the beginning,
   /// that is followed by an optional alignment padding. The TLS variables
   /// are stored after the alignment padding. This member stores the
