@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.31.0)
 
 execute_process(COMMAND "${READELF}" -d "${PLUGIN_LIBRARY}"
   RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
