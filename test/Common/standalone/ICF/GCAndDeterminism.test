@@ -7,11 +7,11 @@ UNSUPPORTED: progress_bar
 # Put an identical dead function before the live entry. ICF must not choose
 # the GC'd section as canonical and discard the live function.
 # RUN: %clang -O2 -ffunction-sections -fno-stack-protector -c %t/gc-icf.c -o %t/gc-icf.o
-# RUN: %link %linkopts --entry=live --gc-sections --icf=all --print-icf-sections %t/gc-icf.o -o %t/gc-icf 2>&1 | %filecheck %s --check-prefix=GC-ICF --allow-empty
+# RUN: %link %linkopts --no-default-plugins --entry=live --gc-sections --icf=all --print-icf-sections %t/gc-icf.o -o %t/gc-icf 2>&1 | %filecheck %s --check-prefix=GC-ICF --allow-empty
 # RUN: %readelf -sW %t/gc-icf | %filecheck %s --check-prefix=GC-LIVE
-# RUN: %link %linkopts --entry=foo --gc-sections --icf=all --print-icf-sections %t/gc.o -o %t/gc 2>&1 | %filecheck %s --check-prefix=GC --allow-empty
+# RUN: %link %linkopts --no-default-plugins --entry=foo --gc-sections --icf=all --print-icf-sections %t/gc.o -o %t/gc 2>&1 | %filecheck %s --check-prefix=GC --allow-empty
 # RUN: %clang -O2 -ffunction-sections -fno-stack-protector -c %t/order.c -o %t/order.o
-# RUN: %link %linkopts --entry=foo --icf=all --print-icf-sections %t/order.o -o %t/order 2>&1 | %filecheck %s --check-prefix=ORDER
+# RUN: %link %linkopts --no-default-plugins --entry=foo --icf=all --print-icf-sections %t/order.o -o %t/order 2>&1 | %filecheck %s --check-prefix=ORDER
 
 # GC-NOT: ICF folding
 # GC-ICF-NOT: ICF folding
