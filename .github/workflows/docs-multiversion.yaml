@@ -73,6 +73,7 @@ jobs:
           cmake -G Ninja -B build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCLANG_ENABLE_CIR=OFF \
+            -DELD_INCLUDE_TESTS:BOOL=OFF \
             -DCMAKE_C_COMPILER="$(command -v clang)" \
             -DCMAKE_CXX_COMPILER="$(command -v clang++)" \
             -DLLVM_TARGETS_TO_BUILD="ARM;AArch64;RISCV;Hexagon" \
