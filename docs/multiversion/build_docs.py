@@ -116,6 +116,7 @@ def build_docs(
         "-G", "Ninja",
         "-DCMAKE_BUILD_TYPE=Release",
         "-DLLVM_ENABLE_SPHINX=ON",
+        "-DELD_INCLUDE_TESTS:BOOL=OFF",
         "-DLLVM_TARGETS_TO_BUILD=ARM;AArch64;RISCV;Hexagon",
         "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
         "-DELD_ENABLE_PDF_DOCS=On",
