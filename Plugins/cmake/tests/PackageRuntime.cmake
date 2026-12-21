@@ -1,5 +1,3 @@
-cmake_minimum_required(VERSION 3.31.0)
-
 # Keep package discovery independent of the invoking user's environment.
 set(ENV{ELD_ROOT} "")
 
