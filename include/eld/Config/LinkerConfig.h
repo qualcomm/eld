@@ -241,7 +241,7 @@ public:
   }
 
   bool hasMappingForHash(const std::string &Hash) const {
-    return PathToHash.find(Hash) != HashToPath.end();
+    return HashToPath.find(Hash) != HashToPath.end();
   }
 
   void addStringMapEntry(llvm::StringRef Key, llvm::StringRef Value) {
