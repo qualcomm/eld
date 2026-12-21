@@ -1,11 +1,11 @@
-## Test that --relax-ilut can create Xqccmi instruction lookup table
+## Test that --relax-ilut=xqccmi can create Xqccmi instruction lookup table
 ## instructions and materialize the mixed 64-bit/32-bit ILUT layout.
 #
 # REQUIRES: riscv32
 #
 # RUN: %llvm-mc -filetype=obj -mattr=+relax,+experimental-xqccmi,+xqcilia %s -o %t.o
-# RUN: %link %linkopts %t.o --relax-ilut -MapStyle txt -Map %t.map -o %t
-# RUN: %link %linkopts %t.o --relax-ilut --no-relax-ilut -o %t.no
+# RUN: %link %linkopts %t.o --relax-ilut=xqccmi -MapStyle txt -Map %t.map -o %t
+# RUN: %link %linkopts %t.o --relax-ilut=xqccmi --no-relax-ilut -o %t.no
 #
 # RUN: %objdump -d --section=.text -M no-aliases --mattr=+experimental-xqccmi --no-show-raw-insn %t \
 # RUN:   | %filecheck --check-prefix=DISASM %s

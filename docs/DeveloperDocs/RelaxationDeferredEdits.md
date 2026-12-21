@@ -236,12 +236,18 @@ the simple mutation path while retaining ordered checks for the commit phase.
 
 ## ILUT Symbols and Position Independent Executables
 
-`--relax-ilut` supports executables, including PIEs. ELD currently rejects it
-for shared libraries because it does not implement a convention for managing
-`qc.itba` and `qc.itdec` across calls between independently linked modules.
-Supporting separate tables requires a convention for selecting the appropriate
-ILUT state on such calls and restoring it on return. This is an ELD limitation;
-the Xqccmi specification does not explicitly prohibit shared-library use.
+`--relax-ilut=xqccmi` explicitly selects Xqccmi instruction lookup table
+relaxation. Bare `--relax-ilut` currently selects the same mode; other extension
+values are rejected until they are supported. `--no-relax-ilut` disables the
+feature, and the last ILUT option takes precedence.
+
+ILUT relaxation supports executables, including PIEs, and is rejected for shared
+libraries. The current ABI provides no mechanism for switching `qc.itba` and
+`qc.itdec` before and after calls between independently linked modules.
+Consequently, a library with its own ILUT could execute with the caller's table
+state. This is the same ABI constraint that affects Zcmt table state and the
+`__global_pointer$` register. Supporting separate ILUTs would require an ABI
+convention for preserving and switching their state across module boundaries.
 
 The linker emits two hidden symbols for the table:
 

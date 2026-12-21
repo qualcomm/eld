@@ -52,10 +52,12 @@ bool RegionFragmentEx::hasNonMappingSymbolInRange(uint64_t Begin,
     if (!Sym)
       continue;
     llvm::StringRef Name = Sym->str();
+    // Older assemblers append suffixes such as .1 to distinguish mapping
+    // symbols with otherwise identical names.
     bool IsMappingSymbol = Sym->binding() == ResolveInfo::Local &&
                            Sym->type() == ResolveInfo::NoType &&
-                           (Name == "$a" || Name == "$d" || Name == "$t" ||
-                            Name == "$x" || Name.starts_with("$xrv"));
+                           (Name.starts_with("$a") || Name.starts_with("$d") ||
+                            Name.starts_with("$t") || Name.starts_with("$x"));
     if (IsMappingSymbol)
       continue;
     FragmentRef *Ref = Sym->fragRef();

@@ -71,7 +71,12 @@ def no_relax_tbljal
       Group<grp_riscv_linker>;
 def relax_ilut
     : Flag<["--"], "relax-ilut">,
-      HelpText<"Enable conversion of instructions to Xqccmi instruction lookup table instructions">,
+      HelpText<"Enable instruction lookup table relaxation (currently equivalent to --relax-ilut=xqccmi)">,
+      Group<grp_riscv_linker>;
+def relax_ilut_eq
+    : Joined<["--"], "relax-ilut=">,
+      HelpText<"Enable instruction lookup table relaxation for the specified extension (currently only xqccmi is supported)">,
+      MetaVarName<"<xqccmi>">,
       Group<grp_riscv_linker>;
 def no_relax_ilut
     : Flag<["--"], "no-relax-ilut">,
