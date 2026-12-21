@@ -15,9 +15,11 @@
 #include "eld/Diagnostics/MsgHandler.h"
 #include "eld/Fragment/EhFrameFragment.h"
 #include "eld/Fragment/RegionFragment.h"
+#include "eld/Input/ELFObjectFile.h"
 #include "eld/Readers/EhFrameSection.h"
 #include "eld/Readers/Relocation.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/Endian.h"
 
 using namespace eld;
@@ -114,6 +116,10 @@ bool EhFrameSection::createCIEAndFDEFragments() {
   llvm::DenseMap<size_t, EhFrameCIE *> OffsetToCie;
   if (!m_EhFrame)
     return true;
+  auto *ObjFile = llvm::dyn_cast_or_null<ELFObjectFile>(getInputFile());
+  bool Is64Bit = ObjFile && ObjFile->is64bit();
+  // Cache the FDE encoding per CIE so that each CIE is parsed only once.
+  llvm::DenseMap<EhFrameCIE *, uint8_t> CieEncodings;
   llvm::StringRef Region = m_EhFrame->getRegion();
   for (auto &Piece : m_EhFrame->getPieces()) {
     if (Piece.getSize() == 4)
@@ -131,6 +137,33 @@ bool EhFrameSection::createCIEAndFDEFragments() {
     if (!Cie) {
       m_DiagEngine->raise(Diag::eh_frame_read_error)
           << "Invalid CIE Reference"
+          << getInputFile()->getInput()->decoratedPath();
+      return false;
+    }
+
+    // An FDE must be large enough for the CIE pointer, the PC start and the
+    // PC range, as described by the address encoding of its CIE. Otherwise
+    // the missing fields are silently read from the following record (or past
+    // the end of the section) when creating .eh_frame_hdr.
+    auto Encoding = CieEncodings.find(Cie);
+    if (Encoding == CieEncodings.end())
+      Encoding = CieEncodings
+                     .insert({Cie, Cie->getFdeEncoding(*m_EhFrame, Is64Bit,
+                                                       m_DiagEngine)})
+                     .first;
+    uint8_t Enc = Encoding->second;
+    // 4-byte record length and 4-byte CIE pointer are always present.
+    size_t RequiredSize = 8;
+    if (Enc != llvm::dwarf::DW_EH_PE_omit &&
+        (Enc & 0xf0) != llvm::dwarf::DW_EH_PE_aligned) {
+      size_t FieldSize = Piece.getAugPSize(Enc & 0xf, Is64Bit, m_DiagEngine);
+      // Unknown encodings are diagnosed when creating .eh_frame_hdr.
+      if (FieldSize)
+        RequiredSize += 2 * FieldSize;
+    }
+    if (Piece.getSize() < RequiredSize) {
+      m_DiagEngine->raise(Diag::eh_frame_read_error)
+          << "FDE is too small for the address encoding of its CIE"
           << getInputFile()->getInput()->decoratedPath();
       return false;
     }
