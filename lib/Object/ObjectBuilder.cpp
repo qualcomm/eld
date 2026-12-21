@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #include "eld/Object/ObjectBuilder.h"
@@ -40,6 +40,7 @@
 #include "llvm/Support/Path.h"
 #include <algorithm>
 #include <chrono>
+#include <optional>
 
 using namespace eld;
 
@@ -57,36 +58,30 @@ ELFSection *ObjectBuilder::mergeSection(GNULDBackend &PGnuldBackend,
   Pair.first = CurInputSection->getOutputSection();
   Pair.second = CurInputSection->getMatchedLinkerScriptRule();
 
-  if (shouldSkipMergeSection(CurInputSection))
+  if (shouldSkipMergeSection(CurInputSection, Pair.first))
     return nullptr;
-
-  std::string OutputName;
-
-  if (Pair.first == nullptr)
-    OutputName = CurInputSection->name().str();
-  else
-    OutputName = Pair.first->name().str();
 
   ELFSection *Target = nullptr;
 
   if (Pair.first)
     Target = Pair.first->getSection();
-  else if (!Target)
-    Target = ThisModule.getSection(OutputName);
+  else
+    Target = ThisModule.getSection(CurInputSection->name().str());
 
   bool OverrideOutput = false;
   if (shouldCreateNewSection(Target, CurInputSection)) {
     OverrideOutput = true;
     const OutputSectionEntry *OutputSection =
         CurInputSection->getOutputSection();
-    std::string InputSectionName =
-        CurInputSection->getDecoratedName(ThisConfig.options());
     std::string OutputSectionName = OutputSection
                                         ? OutputSection->name().str()
                                         : CurInputSection->name().str();
-    if (ThisModule.getPrinter()->isVerbose())
+    if (ThisModule.getPrinter()->isVerbose()) {
+      std::string InputSectionName =
+          CurInputSection->getDecoratedName(ThisConfig.options());
       ThisConfig.raise(Diag::mapping_input_section_to_output_section)
           << InputSectionName << OutputSectionName;
+    }
     Target = ThisModule.createOutputSection(
         OutputSectionName, CurInputSection->getKind(),
         CurInputSection->getType(), CurInputSection->getFlags(),
@@ -100,18 +95,15 @@ ELFSection *ObjectBuilder::mergeSection(GNULDBackend &PGnuldBackend,
     CurInputSection->setMatchedLinkerScriptRule(Pair.second);
     if (CurInputSection->getLink())
       Target->setLink(CurInputSection->getLink());
-  } else {
+  } else if (!Pair.first) {
     // If the output section was created previously when merging a section of a
     // similiar name, lets get the output section from in there.
-    if (!Pair.first) {
-      Pair.first = Target->getOutputSection();
-      Pair.second = Pair.first->getLastRule();
-      if (!Pair.second)
-        Pair.second = Pair.first->createDefaultRule(ThisModule);
-      CurInputSection->setOutputSection(Pair.first);
-      CurInputSection->setMatchedLinkerScriptRule(Pair.second);
-    } else
-      Target = Pair.first->getSection();
+    Pair.first = Target->getOutputSection();
+    Pair.second = Pair.first->getLastRule();
+    if (!Pair.second)
+      Pair.second = Pair.first->createDefaultRule(ThisModule);
+    CurInputSection->setOutputSection(Pair.first);
+    CurInputSection->setMatchedLinkerScriptRule(Pair.second);
   }
 
   // When we dont have linker scripts, the output section needs to be set
@@ -308,7 +300,7 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
     assignInputFromOutputLegacy(Obj);
     return;
   }
-  bool IsPartialLink = (ThisConfig.codeGenType() == LinkerConfig::Object);
+  bool IsPartialLink = ThisConfig.isLinkPartial();
   bool LinkerScriptHasSectionsCommand =
       ThisModule.getScript().linkerScriptHasSectionsCommand();
   SectionMap &SectionMap = ThisModule.getScript().sectionMap();
@@ -341,12 +333,14 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
     // Hash of all the required things for Match.
     uint64_t InputFileHash = Input->getInput()->getRuleMatchingPathHash();
     uint64_t NameHash = Input->getInput()->getArchiveMemberNameHash();
-    std::string SectName = Sect->name().str();
+    llvm::StringRef SectName = Sect->name();
+    std::optional<std::string> RuleMatchingSectName;
     uint64_t InputSectionHash = Sect->sectionNameHash();
     if (ELFSection *ELFSect = llvm::dyn_cast<ELFSection>(Sect)) {
-      if (auto OptRThisSectionName =
-              ObjFile->getRuleMatchingSectName(ELFSect->getIndex())) {
-        SectName = OptRThisSectionName.value();
+      RuleMatchingSectName =
+          ObjFile->getRuleMatchingSectName(ELFSect->getIndex());
+      if (RuleMatchingSectName) {
+        SectName = *RuleMatchingSectName;
         InputSectionHash = llvm::hash_combine(SectName);
       }
     }
@@ -410,7 +404,7 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
 
 void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
   std::unordered_map<Section *, bool> RetrySections;
-  bool IsPartialLink = (ThisConfig.codeGenType() == LinkerConfig::Object);
+  bool IsPartialLink = ThisConfig.isLinkPartial();
   bool LinkerScriptHasSectionsCommand =
       ThisModule.getScript().linkerScriptHasSectionsCommand();
   SectionMap &SectionMap = ThisModule.getScript().sectionMap();
@@ -715,7 +709,7 @@ void ObjectBuilder::updateSectionFlags(ELFSection *PTo, ELFSection *PFrom) {
   }
 
   // Erase the group flag if not building a object.
-  if (config().codeGenType() != LinkerConfig::Object) {
+  if (!config().isLinkPartial()) {
     Flags &= ~llvm::ELF::SHF_GROUP;
     // Remove the retain flag.
     Flags &= ~llvm::ELF::SHF_GNU_RETAIN;
@@ -740,7 +734,7 @@ bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
 
   bool hasLinkerScriptSectionsCommand =
       ThisModule.getScript().linkerScriptHasSectionsCommand();
-  if (ThisConfig.codeGenType() == LinkerConfig::Object) {
+  if (ThisConfig.isLinkPartial()) {
     // The linker only creates groups with partial link.
     if (target->isGroupKind())
       return true;
@@ -784,19 +778,17 @@ bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
   return false;
 }
 
-bool ObjectBuilder::shouldSkipMergeSection(ELFSection *I) const {
+bool ObjectBuilder::shouldSkipMergeSection(
+    ELFSection *I, const OutputSectionEntry *Output) const {
   // Dont merge sections for input files that are specified with
   // just symbols
   const InputFile *InputFile = I->getInputFile();
   if (InputFile->getInput()->getAttribute().isJustSymbols())
     return true;
 
-  SectionMap::mapping Pair;
-  bool IsPartialLink = (ThisConfig.codeGenType() == LinkerConfig::Object);
-  Pair.first = I->getOutputSection();
-  Pair.second = I->getMatchedLinkerScriptRule();
+  bool IsPartialLink = ThisConfig.isLinkPartial();
 
-  if (Pair.first != nullptr && Pair.first->isDiscard())
+  if (Output && Output->isDiscard())
     return true;
 
   // Dont merge .group sections.

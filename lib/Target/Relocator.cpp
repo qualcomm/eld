@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #include "eld/Target/Relocator.h"
@@ -61,7 +61,7 @@ bool Relocator::canIssueUndefRef(ResolveInfo *Sym) {
 
 bool Relocator::scanRelocationPrologue(Relocation &Reloc, ELFSection &Section,
                                        InputFile &Input) {
-  if (LinkerConfig::Object == config().codeGenType())
+  if (config().isLinkPartial())
     return false;
 
   // TODO: phase 1 runs concurrently, so the order in which these diagnostics

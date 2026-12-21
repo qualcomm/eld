@@ -63,24 +63,9 @@ std::optional<int>
 TemplateLinkDriver::parseOptions(ArrayRef<const char *> Args,
                                  llvm::opt::InputArgList &ArgList) {
   Table = eld::make<OPT_TemplateLinkOptTable>();
-  unsigned missingIndex;
-  unsigned missingCount;
-  ArgList = Table->ParseArgs(Args.slice(1), missingIndex, missingCount);
-  if (missingCount) {
-    Config.raise(eld::Diag::error_missing_arg_value)
-        << ArgList.getArgString(missingIndex) << missingCount;
-    return LINK_FAIL;
-  }
-  if (ArgList.hasArg(OPT_TemplateLinkOptTable::help)) {
-    Table->printHelp(outs(), Args[0], "Template Linker", false,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
-  if (ArgList.hasArg(OPT_TemplateLinkOptTable::help_hidden)) {
-    Table->printHelp(outs(), Args[0], "Template Linker", true,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
+  if (auto Ret =
+          parseArgs<OPT_TemplateLinkOptTable>(Args, ArgList, "Template Linker"))
+    return Ret;
   if (llvm::opt::Arg *Arg = ArgList.getLastArg(
           OPT_TemplateLinkOptTable::v, OPT_TemplateLinkOptTable::version)) {
     if (Arg->getOption().matches(OPT_TemplateLinkOptTable::version)) {

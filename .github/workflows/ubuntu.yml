@@ -117,7 +117,7 @@ jobs:
           if [[ "${{ inputs.skip_tests }}" == "true" ]]; then
             ninja ld.eld
           else
-            ninja
+            ninja eld-test-deps
           fi
 
       - name: Cache usage after build

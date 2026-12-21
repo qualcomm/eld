@@ -13,6 +13,8 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Support/DataTypes.h"
+#include "llvm/Support/MathExtras.h"
+#include "llvm/Target/Hexagon/HexagonRelocation.h"
 
 namespace eld {
 class DiagnosticEngine;
@@ -57,7 +59,7 @@ void HexagonRelocator::CreateGOTAbsolute(ELFObjectFile *Obj,
 
   // If the GOT is used in statically linked binaries,
   // the GOT entry is enough and no relocation is needed.
-  if (config().isCodeStatic()) {
+  if (config().isStaticLink()) {
     if (!rsym->isWeakUndef() ||
         m_Target.isSectionMagicSymbol(rsym->getName()) ||
         m_Target.isStandardSymbol(rsym->getName()))
@@ -101,7 +103,7 @@ void HexagonRelocator::CreateGOTGD(ELFObjectFile *Obj, const Relocation &pReloc,
     return;
   rsym->setReserved(rsym->reserved() | Relocator::ReserveGOT);
 
-  if (config().isCodeStatic()) {
+  if (config().isStaticLink()) {
     m_Target.createTLSStub(HexagonTLSStub::GDtoIE);
     HexagonGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
     G->setValueType(GOT::TLSStaticSymbolValue);
@@ -136,7 +138,7 @@ void HexagonRelocator::CreateGOTIE(ELFObjectFile *Obj,
 
   // set up the got and the corresponding rel entry
   HexagonGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-  if (config().isCodeStatic() ||
+  if (config().isStaticLink() ||
       (config().isBuildingExecutable() && !m_Target.isSymbolPreemptible(*rsym)))
     G->setValueType(GOT::TLSStaticSymbolValue);
   else
@@ -159,7 +161,7 @@ void HexagonRelocator::CreateTLSPLT(ELFObjectFile *Obj, Relocation &pReloc,
     config().raise(Diag::tls_non_tls_mix)
         << (int)pReloc.type() << pReloc.symInfo()->name();
 
-  if (config().isCodeStatic()) {
+  if (config().isStaticLink()) {
     HexagonTLSStub *T = m_Target.createTLSStub(StaticStub);
     pReloc.setSymInfo(T->symInfo());
     return;
@@ -181,8 +183,7 @@ HexagonRelocator::HexagonRelocator(HexagonLDBackend &pParent,
       config().options().verifyRelocList().size()) {
     auto &list = config().options().verifyRelocList();
     for (auto &i : RelocDesc) {
-      auto RelocInfo = llvm::Hexagon::Relocs[i.type];
-      if (list.find(RelocInfo.Name) != list.end())
+      if (list.find(getName(i.type)) != list.end())
         i.forceVerify = true;
     }
   }
@@ -214,7 +215,8 @@ Relocator::Result HexagonRelocator::applyRelocation(Relocation &pRelocation) {
 }
 
 const char *HexagonRelocator::getName(Relocation::Type pType) const {
-  return llvm::Hexagon::Relocs[pType].Name;
+  LLVMHexagonRelocInfo Info;
+  return LLVMHexagonGetRelocationInfo(pType, &Info) ? Info.Name : "";
 }
 
 Relocator::Size HexagonRelocator::getSize(Relocation::Type pType) const {
@@ -307,7 +309,7 @@ bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
     return true;
   case RelocationScanKind::Branch:
   case RelocationScanKind::PCRelative:
-    if (!config().isCodeStatic())
+    if (!config().isStaticLink())
       return m_Target.isSymbolPreemptible(*Sym);
     return !config().options().getDisableGuardForWeakUndefs() &&
            Sym->isWeak() && Sym->isUndef();
@@ -580,7 +582,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
         pReloc.type() != llvm::ELF::R_HEX_6_PCREL_X &&
         rsym->type() == ResolveInfo::Function)
       isBranchReloc = true;
-    if (config().isCodeStatic() && isBranchReloc &&
+    if (config().isStaticLink() && isBranchReloc &&
         !config().options().getDisableGuardForWeakUndefs() &&
         (rsym->isWeak() && rsym->isUndef())) {
       defineSymbolforGuard(pBuilder, rsym, getTarget());
@@ -589,7 +591,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
       return;
     }
     // Dont allocate PLT entries during static linking
-    if (config().isCodeStatic() || !ld_backend.isSymbolPreemptible(*rsym))
+    if (config().isStaticLink() || !ld_backend.isSymbolPreemptible(*rsym))
       return;
     CreatePLT(Obj, rsym);
     return;
@@ -677,39 +679,22 @@ namespace {
 //=========================================//
 // Relocation Verifier
 //=========================================//
-template <typename T>
-Relocator::Result VerifyRelocAsNeededHelper(
-    Relocation &pReloc, T Result, const RelocationDescription &pRelocDesc,
-    DiagnosticEngine *DiagEngine, const GeneralOptions &options,
-    HexagonRelocator &Parent) {
-  uint32_t RelocType = pReloc.type();
-  auto RelocInfo = llvm::Hexagon::Relocs[RelocType];
-  Relocator::Result R = Relocator::OK;
-
-  if ((RelocInfo.VerifyAlignment || pRelocDesc.forceVerify) &&
-      !llvm::Hexagon::verifyAlignment(RelocType, Result))
-    DiagEngine->raise(Diag::not_aligned)
-        << RelocInfo.Name << pReloc.symInfo()->name()
-        << pReloc.getTargetPath(options) << pReloc.getSourcePath(options)
-        << RelocInfo.Alignment;
-
-  auto PreShift = Result;
-  Result >>= llvm::Hexagon::Relocs[RelocType].Shift;
-
-  if (RelocInfo.VerifyRange && !llvm::Hexagon::verifyRange(RelocType, Result)) {
-    unsigned EffectiveBits = RelocInfo.EffectiveBits + RelocInfo.Shift;
-    if (RelocInfo.IsSigned)
-      return checkSignedRange(pReloc, Parent, PreShift, EffectiveBits);
-    return reportUnsignedOverflow(pReloc, Parent, PreShift, EffectiveBits);
+// A preceding extender instruction stores the upper bits of the branch
+// displacement. These relocations put only the lower six bits into the
+// branch instruction. LLVMHexagonApplyRelocation keeps those six bits
+// internally, so skip checking the full displacement against the branch
+// instruction's field width.
+static bool isExtendedBranchLowRelocation(uint32_t Type) {
+  switch (Type) {
+  case llvm::ELF::R_HEX_B22_PCREL_X:
+  case llvm::ELF::R_HEX_B15_PCREL_X:
+  case llvm::ELF::R_HEX_B13_PCREL_X:
+  case llvm::ELF::R_HEX_B9_PCREL_X:
+  case llvm::ELF::R_HEX_B7_PCREL_X:
+    return true;
+  default:
+    return false;
   }
-
-  if ((pRelocDesc.forceVerify) &&
-      (llvm::Hexagon::isTruncated(RelocType, Result))) {
-    DiagEngine->raise(Diag::reloc_truncated)
-        << RelocInfo.Name << pReloc.symInfo()->name()
-        << pReloc.getTargetPath(options) << pReloc.getSourcePath(options);
-  }
-  return R;
 }
 
 Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
@@ -717,23 +702,42 @@ Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
                              DiagnosticEngine *DiagEngine,
                              const GeneralOptions &options,
                              HexagonRelocator &Parent) {
-  auto RelocInfo = llvm::Hexagon::Relocs[pReloc.type()];
+  const uint32_t RelocType = pReloc.type();
+  LLVMHexagonRelocInfo Info;
+  if (!LLVMHexagonGetRelocationInfo(RelocType, &Info))
+    return Relocator::Unknown;
 
-  // Verify the Relocation.
-  Relocator::Result R = Relocator::OK;
-  if (RelocInfo.IsSigned)
-    R = VerifyRelocAsNeededHelper<int32_t>(pReloc, Result, pRelocDesc,
-                                           DiagEngine, options, Parent);
-  else
-    R = VerifyRelocAsNeededHelper<uint32_t>(pReloc, Result, pRelocDesc,
-                                            DiagEngine, options, Parent);
-  if (R != Relocator::OK)
-    return R;
+  if ((Info.VerifyAlignment || pRelocDesc.forceVerify) &&
+      !LLVMHexagonVerifyAlignment(RelocType, Result))
+    DiagEngine->raise(Diag::not_aligned)
+        << Info.Name << pReloc.symInfo()->name()
+        << pReloc.getTargetPath(options) << pReloc.getSourcePath(options)
+        << Info.Alignment;
 
-  // Apply the relocation.
+  const uint32_t Shifted = Info.IsSigned
+                               ? static_cast<int32_t>(Result) >> Info.Shift
+                               : Result >> Info.Shift;
+  const bool CheckRange =
+      Info.VerifyRange && !isExtendedBranchLowRelocation(RelocType);
+  if (CheckRange && !LLVMHexagonVerifyRange(RelocType, Shifted)) {
+    const unsigned Bits = Info.EffectiveBits + Info.Shift;
+    if (Info.IsSigned)
+      pReloc.issueSignedOverflow(Parent, static_cast<int32_t>(Result),
+                                 llvm::minIntN(Bits), llvm::maxIntN(Bits));
+    else
+      pReloc.issueUnsignedOverflow(Parent, Result, 0, llvm::maxUIntN(Bits));
+    return Relocator::Overflow;
+  }
+
+  if (!CheckRange && pRelocDesc.forceVerify &&
+      LLVMHexagonIsTruncated(RelocType, Shifted))
+    DiagEngine->raise(Diag::reloc_truncated)
+        << Info.Name << pReloc.symInfo()->name()
+        << pReloc.getTargetPath(options) << pReloc.getSourcePath(options);
+
   pReloc.target() =
-      llvm::Hexagon::doReloc(pReloc.type(), pReloc.target(), Result);
-  return R;
+      LLVMHexagonApplyRelocation(RelocType, pReloc.target(), Result);
+  return Relocator::OK;
 }
 
 //=========================================//
@@ -743,31 +747,6 @@ Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
 Relocator::Result none(Relocation &pReloc, HexagonRelocator &pParent,
                        RelocationDescription &pRelocDesc) {
   return Relocator::OK;
-}
-
-// R_HEX_B22_PCREL and its class of relocations, use
-// S + A - P : Result is signed verify.
-// Exception: R_HEX_B32_PCREL_X : signed truncate
-// Another Exception: R_HEX_6_PCREL_X is unsigned truncate
-Relocator::Result applyRel(Relocation &pReloc, uint32_t Result,
-                           const RelocationDescription &pRelocDesc,
-                           DiagnosticEngine *DiagEngine,
-                           const GeneralOptions &options,
-                           HexagonRelocator &Parent) {
-  switch (pReloc.type()) {
-  case llvm::ELF::R_HEX_B22_PCREL_X:
-  case llvm::ELF::R_HEX_B15_PCREL_X:
-  case llvm::ELF::R_HEX_B13_PCREL_X:
-  case llvm::ELF::R_HEX_B9_PCREL_X:
-  case llvm::ELF::R_HEX_B7_PCREL_X:
-  case llvm::ELF::R_HEX_GD_PLT_B22_PCREL_X:
-  case llvm::ELF::R_HEX_LD_PLT_B22_PCREL_X:
-    Result &= 0x3f;
-    break;
-  default:
-    break;
-  }
-  return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine, options, Parent);
 }
 
 Relocator::Result relocAbs(Relocation &pReloc, HexagonRelocator &pParent,
@@ -818,8 +797,8 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
 
   // for relocs inside non ALLOC, just apply
   if (!target_sect->isAlloc()) {
-    Relocator::Result R = applyRel(pReloc, Result, pRelocDesc, DiagEngine,
-                                   pParent.config().options(), pParent);
+    Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
+                                     pParent.config().options(), pParent);
     if (R == Relocator::Overflow)
       DiagEngine->raise(Diag::pcrel_reloc_overflow)
           << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -832,8 +811,8 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
       S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
           pParent.config().getDiagEngine());
       Result = S + A - P;
-      Relocator::Result R = applyRel(pReloc, Result, pRelocDesc, DiagEngine,
-                                     pParent.config().options(), pParent);
+      Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
+                                       pParent.config().options(), pParent);
       if (R == Relocator::Overflow)
         DiagEngine->raise(Diag::pcrel_reloc_overflow)
             << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -842,8 +821,8 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
     }
   }
 
-  Relocator::Result R = applyRel(pReloc, Result, pRelocDesc, DiagEngine,
-                                 pParent.config().options(), pParent);
+  Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
+                                   pParent.config().options(), pParent);
   if (R == Relocator::Overflow)
     DiagEngine->raise(Diag::pcrel_reloc_overflow)
         << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -999,7 +978,7 @@ Relocator::Result relocGDLDPLT(Relocation &pReloc, HexagonRelocator &pParent,
   Relocator::DWord P = pReloc.place(pParent.module());
   uint32_t Result = 0;
 
-  if (pParent.config().isCodeStatic()) {
+  if (pParent.config().isStaticLink()) {
     HexagonRelocator::Address S = pParent.getSymValue(&pReloc);
     Result = S + A - P;
   } else {
@@ -1013,8 +992,8 @@ Relocator::Result relocGDLDPLT(Relocation &pReloc, HexagonRelocator &pParent,
     Result = (L + A - P);
   }
 
-  return applyRel(pReloc, Result, pRelocDesc, DiagEngine,
-                  pParent.config().options(), pParent);
+  return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
+                    pParent.config().options(), pParent);
 }
 
 Relocator::Result unsupport(Relocation &pReloc, HexagonRelocator &pParent,
@@ -1030,7 +1009,7 @@ Relocator::Result relocDTPREL(Relocation &pReloc, HexagonRelocator &pParent,
                               RelocationDescription &pRelocDesc) {
   Relocator::DWord A = pReloc.addend();
   Relocator::DWord S;
-  if (pParent.config().isCodeStatic()) {
+  if (pParent.config().isStaticLink()) {
     // since this transformation, this is an address
     // of the stub symbol
     S = pParent.getSymValue(&pReloc) - pParent.getTarget().getTLSTemplateSize();

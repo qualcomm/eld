@@ -33,9 +33,6 @@ bool GNULDBackend::createProgramHdrs() {
   if (linkerScriptHasMemoryCommand)
     clearMemoryRegions();
 
-  GeneralOptions::AddressMapType::iterator addr,
-      addrEnd = config().options().addressMap().end();
-
   // Support for PT_GNU_RELRO.
   llvm::DenseMap<OutputSectionEntry *, ELFSegment *> _relRoSegmentSections;
 
@@ -346,9 +343,8 @@ bool GNULDBackend::createProgramHdrs() {
     }
 
     // If we find that a section is specified with an address
-    addr = config().options().addressMap().find(cur->name());
-    if (addr != addrEnd) {
-      vma = addr->getValue();
+    if (auto Address = config().options().sectionStart(cur->name())) {
+      vma = *Address;
       if (isCurAlloc)
         createPT_LOAD = true;
       if (isCurAlloc)

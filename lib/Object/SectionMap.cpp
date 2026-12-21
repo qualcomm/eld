@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #include "eld/Config/LinkerConfig.h"
@@ -326,7 +326,7 @@ SectionMap::insert(OutputSectionEntryDescList::iterator PPosition,
 // name is the name of object
 bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
                          std::string const &PInputFile,
-                         std::string const &CurInputSection, bool IsArchive,
+                         StringRef CurInputSection, bool IsArchive,
                          std::string const &Name, uint64_t InputSectionHash,
                          uint64_t FileNameHash, uint64_t NameHash,
                          bool IsCommonSection) const {
@@ -440,9 +440,9 @@ WildcardPattern SectionMap::getWithSyntacticSugarForCommonPattern(
 // isArchive - used to denote if the file we are matching against is archive.
 bool SectionMap::matchedSections(
     const WildcardPattern &PPattern, std::string const &PName,
-    std::string const &PFilename, std::string const &CurInputSection,
-    bool IsArchive, uint64_t InputSectionHash, uint64_t FileNameHash,
-    uint64_t NameHash, bool IsCommonSection, const ExcludeFiles &EF) const {
+    std::string const &PFilename, StringRef CurInputSection, bool IsArchive,
+    uint64_t InputSectionHash, uint64_t FileNameHash, uint64_t NameHash,
+    bool IsCommonSection, const ExcludeFiles &EF) const {
   bool Match = false;
   if (LLVM_UNLIKELY(IsCommonSection)) {
     WildcardPattern Pattern = getWithSyntacticSugarForCommonPattern(PPattern);

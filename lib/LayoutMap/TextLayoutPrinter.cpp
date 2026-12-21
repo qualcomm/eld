@@ -665,11 +665,24 @@ void TextLayoutPrinter::printMergeString(MergeableString *S, Module &M) const {
   }
   for (MergeableString *Merged : ThisLayoutInfo->getMergedStrings(S)) {
     assert(Merged->Exclude);
+    ELFSection *MergedSection = Merged->Fragment->getOwningSection();
+    const ELFSection *OutputSection =
+        S->Fragment->getOwningSection()->getOutputSection()->getSection();
+    assert(OutputSection && "Merged string must have an output section");
     outputStream() << "\t# ";
-    ELFSection *S = Merged->Fragment->getOwningSection();
-    outputStream() << S->getDecoratedName(M.getConfig().options()) << "\t0x";
+    outputStream() << MergedSection->getDecoratedName(M.getConfig().options())
+                   << "\t0x";
     outputStream().write_hex(Merged->InputOffset);
-    outputStream() << "\t" << getDecoratedPath(S->getInputFile()->getInput());
+    outputStream() << "\t"
+                   << getDecoratedPath(
+                          MergedSection->getInputFile()->getInput());
+    outputStream() << " (merged into "
+                   << OutputSection->getDecoratedName(M.getConfig().options())
+                   << " at 0x";
+    outputStream().write_hex(S->OutputOffset + (OutputSection->isAlloc()
+                                                    ? OutputSection->addr()
+                                                    : OutputSection->offset()));
+    outputStream() << ")";
     outputStream() << "\n";
   }
 }

@@ -65,6 +65,7 @@ following checks by commenting the command on the pull request:
 | `check-relocation-testing` | Relocation testing framework |
 | `check-linux-kernel` | Linux kernel boot with ELD |
 | `check-busybox` | BusyBox with ELD |
+| `check-picolibc` | Picolibc with ELD |
 | `check-reviter` | Reverse iterator build and tests |
 | `check-zephyr` | Zephyr with ELD |
 | `check-tsan` | Thread sanitizer |

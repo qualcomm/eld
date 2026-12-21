@@ -7,7 +7,6 @@
 #ifndef HEXAGON_RELOCATION_FUNCTIONS_H
 #define HEXAGON_RELOCATION_FUNCTIONS_H
 
-#include "HexagonLLVMExtern.h"
 #include "HexagonRelocator.h"
 
 namespace eld {

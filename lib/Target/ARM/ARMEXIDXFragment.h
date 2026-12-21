@@ -17,6 +17,7 @@
 namespace eld {
 
 class Relocation;
+class ResolveInfo;
 
 /// One logical entry (8 bytes) within a .ARM.exidx input section.
 struct EXIDXPiece {
@@ -34,6 +35,15 @@ struct EXIDXPiece {
 /// <GC> tags in the map) straightforward.
 class EXIDXFragment : public RegionFragment {
 public:
+  struct DeduplicatedPiece {
+    EXIDXPiece Piece;
+    const EXIDXFragment *KeptFragment = nullptr;
+    uint32_t KeptInputOffset = 0;
+    uint32_t UnwindWord = 0;
+    const ResolveInfo *Symbol = nullptr;
+    int64_t Addend = 0;
+  };
+
   EXIDXFragment(llvm::StringRef Region, ELFSection *O, uint32_t Align = 1)
       : RegionFragment(Region, O, Fragment::Type::Region, Align) {}
 
@@ -53,6 +63,10 @@ public:
 
   bool getUnwindWord(const EXIDXPiece &Piece, uint32_t &Word) const;
 
+  void addDeduplicatedPiece(EXIDXPiece Piece, const EXIDXFragment *KeptFragment,
+                            uint32_t KeptInputOffset, uint32_t UnwindWord,
+                            const ResolveInfo *Symbol, int64_t Addend);
+
   void removePieces(llvm::ArrayRef<uint32_t> InputOffsets);
 
   uint32_t getRelocationInputOffset(Relocation *R);
@@ -65,6 +79,7 @@ public:
 
 private:
   llvm::SmallVector<EXIDXPiece, 0> Pieces;
+  llvm::SmallVector<DeduplicatedPiece, 0> DeduplicatedPieces;
   llvm::DenseMap<Relocation *, uint32_t> RelocationInputOffsets;
 };
 

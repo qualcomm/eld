@@ -1,0 +1,203 @@
+#---MissingVersionNode.test---------------- SymbolVersioning ----------------#
+REQUIRES: symbol_versioning
+#BEGIN_COMMENT
+# Executables synthesize missing version nodes only for dynamic exports, keeping
+# default and non-default versions. Shared libraries still require explicit nodes.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o %p/Inputs/foo_default_v1.c -c -fPIC
+RUN: %clang %clangopts -o %t1.2.o %p/Inputs/foo_nondefault_v2.c -c -fPIC
+RUN: %clang %clangopts -o %t1.main.o %p/Inputs/main_foo.c -c
+RUN: %link %linkopts -o %t1.static.out %t1.1.o %t1.2.o %t1.main.o
+RUN: %readelf --symbols --version-info %t1.static.out | \
+RUN:   %filecheck %s --check-prefix=NO-EXPORT
+RUN: %link %linkopts -o %t1.noexport.out %t1.1.o %t1.2.o %t1.main.o \
+RUN:   --force-dynamic
+RUN: %readelf --symbols --version-info %t1.noexport.out | \
+RUN:   %filecheck %s --check-prefix=NO-EXPORT
+RUN: %readelf --sections --dynamic %t1.noexport.out | \
+RUN:   %filecheck %s --check-prefix=EMPTY --implicit-check-not=.gnu.version \
+RUN:   --implicit-check-not=VERSYM --implicit-check-not=VERDEF \
+RUN:   --implicit-check-not=VERNEED
+RUN: %link %linkopts -o %t1.pie-noexport.out %t1.1.o %t1.2.o %t1.main.o -pie
+RUN: %readelf --symbols --version-info %t1.pie-noexport.out | \
+RUN:   %filecheck %s --check-prefix=NO-EXPORT
+RUN: %readelf --sections --dynamic %t1.pie-noexport.out | \
+RUN:   %filecheck %s --check-prefix=EMPTY --implicit-check-not=.gnu.version \
+RUN:   --implicit-check-not=VERSYM --implicit-check-not=VERDEF \
+RUN:   --implicit-check-not=VERNEED
+RUN: %link %linkopts -o %t1.dynamic.out %t1.1.o %t1.2.o %t1.main.o \
+RUN:   --force-dynamic -E
+RUN: %readelf --dyn-syms --version-info %t1.dynamic.out | \
+RUN:   %filecheck %s --check-prefix=VERSIONS
+RUN: %readelf --dynamic %t1.dynamic.out | %filecheck %s --check-prefix=TAGS
+RUN: %readelf --string-dump=.dynstr %t1.dynamic.out | \
+RUN:   %filecheck %s --check-prefix=STRINGS
+RUN: %link %linkopts -o %t1.pie-noscript.out %t1.1.o %t1.2.o %t1.main.o -pie -E
+RUN: %readelf --dyn-syms --version-info %t1.pie-noscript.out | \
+RUN:   %filecheck %s --check-prefix=VERSIONS
+RUN: %link %linkopts -o %t1.versioned.out %t1.1.o %t1.2.o %t1.main.o \
+RUN:   --force-dynamic -E --version-script %p/Inputs/vs_v1.t
+RUN: %readelf --dyn-syms --version-info %t1.versioned.out | \
+RUN:   %filecheck %s --check-prefix=VERSIONS
+RUN: %link %linkopts -o %t1.pie.out %t1.1.o %t1.2.o %t1.main.o -pie -E \
+RUN:   --version-script %p/Inputs/vs_v1.t
+RUN: %readelf --dyn-syms --version-info %t1.pie.out | \
+RUN:   %filecheck %s --check-prefix=VERSIONS
+RUN: %link %linkopts -o %t1.dependency.out %t1.1.o %t1.2.o %t1.main.o \
+RUN:   --force-dynamic -E --version-script %p/Inputs/implicit_partial.t
+RUN: %readelf --dyn-syms --version-info %t1.dependency.out | \
+RUN:   %filecheck %s --check-prefix=DEPENDENCY
+RUN: %not %link %linkopts -o %t1.shared.out %t1.1.o %t1.2.o -shared 2>&1 | \
+RUN:   %filecheck %s --check-prefix=ERROR
+RUN: %not %link %linkopts -o %t1.shared-partial.out %t1.1.o %t1.2.o -shared \
+RUN:   --version-script %p/Inputs/vs_v1.t 2>&1 | \
+RUN:   %filecheck %s --check-prefix=PARTIAL-ERROR
+
+# Two exports share one implicit node; neither a non-exported bar nor a hidden
+# definition with a distinct version creates another node.
+RUN: %clang %clangopts -o %t2.foo.o %p/Inputs/foo_nondefault_v1.c -c -fPIC
+RUN: %clang %clangopts -o %t2.bar.o %p/Inputs/implicit_bar.c -c -fPIC
+RUN: %link %linkopts -o %t2.all.out %t2.foo.o %t2.bar.o -e foo_v1 \
+RUN:   --force-dynamic -E
+RUN: %readelf --dyn-syms --version-info %t2.all.out | \
+RUN:   %filecheck %s --check-prefix=SAME-VERSION
+RUN: %link %linkopts -o %t2.selective.out %t2.foo.o %t2.bar.o -e foo_v1 \
+RUN:   --force-dynamic --export-dynamic-symbol=foo@V1
+RUN: %readelf --dyn-syms --version-info %t2.selective.out | \
+RUN:   %filecheck %s --check-prefix=SELECTIVE
+RUN: %readelf --symbols %t2.selective.out | \
+RUN:   %filecheck %s --check-prefix=RETAINED
+RUN: %link %linkopts -o %t2.local.out %t2.foo.o %t2.bar.o -e foo_v1 \
+RUN:   --force-dynamic -E --version-script %p/Inputs/implicit_local.t
+RUN: %readelf --dyn-syms --version-info %t2.local.out | \
+RUN:   %filecheck %s --check-prefix=SELECTIVE
+RUN: %readelf --symbols %t2.local.out | %filecheck %s --check-prefix=RETAINED
+RUN: %link %linkopts -o %t2.global.out %t2.foo.o %t2.bar.o -e foo_v1 \
+RUN:   --force-dynamic -E --version-script %p/Inputs/implicit_global.t
+RUN: %readelf --dyn-syms --version-info %t2.global.out | \
+RUN:   %filecheck %s --check-prefix=SAME-VERSION
+RUN: %link %linkopts -o %t2.named-global.out %t2.foo.o %t2.bar.o -e foo_v1 \
+RUN:   --force-dynamic -E --version-script %p/Inputs/implicit_named_global.t
+RUN: %readelf --dyn-syms --version-info %t2.named-global.out | \
+RUN:   %filecheck %s --check-prefix=NAMED-GLOBAL
+RUN: %link %linkopts -o %t2.layout.out %t2.foo.o %t2.bar.o -e foo_v1 \
+RUN:   --force-dynamic -E -T %p/Inputs/implicit_layout.t
+RUN: %readelf --sections --dyn-syms --version-info %t2.layout.out | \
+RUN:   %filecheck %s --check-prefix=LAYOUT
+
+# Only the DSO has a script. Its call_foo export requires V1, while its
+# preemptible foo@V1 reference also causes the executable's foo to be exported
+# without -E. Definition and requirement indices must remain distinct.
+RUN: %clang %clangopts -o %t3.call.o %p/Inputs/implicit_call_foo.c -c -fPIC
+RUN: %clang %clangopts -o %t3.main.o %p/Inputs/implicit_main.c -c -fPIC
+RUN: %link %linkopts -o %t3.lib.so %t2.foo.o %t3.call.o -shared \
+RUN:   --soname=implicit.so --version-script %p/Inputs/vs_v1.t
+RUN: %readelf --dyn-syms --relocations %t3.lib.so | \
+RUN:   %filecheck %s --check-prefix=DSO
+RUN: %link %linkopts -o %t3.no-e.out %t2.foo.o %t3.main.o %t3.lib.so
+RUN: %readelf --dyn-syms --version-info %t3.no-e.out | \
+RUN:   %filecheck %s --check-prefix=COLLISION
+RUN: %link %linkopts -o %t3.export.out %t2.foo.o %t3.main.o %t3.lib.so -E
+RUN: %readelf --dyn-syms --version-info %t3.export.out | \
+RUN:   %filecheck %s --check-prefix=COLLISION
+#END_TEST
+
+NO-EXPORT-NOT: .gnu.version
+NO-EXPORT-DAG: foo@@V1
+NO-EXPORT-DAG: foo@V2
+NO-EXPORT-NOT: .gnu.version
+
+EMPTY: (NULL)
+
+VERSIONS-DAG: foo@@V1
+VERSIONS-DAG: foo@V2
+VERSIONS: Version symbols section '.gnu.version'
+VERSIONS-DAG: [[V1:[0-9]+]] (V1)
+VERSIONS-DAG: [[V2:[0-9]+]]h(V2)
+VERSIONS: Version definition section '.gnu.version_d' contains 3 entries:
+VERSIONS: Index: 1
+VERSIONS-DAG: Index: [[V1]]{{.*}}Name: V1
+VERSIONS-DAG: Index: [[V2]]{{.*}}Name: V2
+VERSIONS-NOT: Name:
+VERSIONS-NOT: .gnu.version_r
+
+TAGS-DAG: (VERSYM)
+TAGS-DAG: (VERDEF)
+TAGS-DAG: (VERDEFNUM){{ *}}3
+TAGS-NOT: (VERNEED)
+
+STRINGS-NOT: foo@
+STRINGS: foo{{$}}
+STRINGS-NOT: foo@
+
+DEPENDENCY-DAG: foo@@V1
+DEPENDENCY-DAG: foo@V2
+DEPENDENCY: '.gnu.version_d' contains 4 entries:
+DEPENDENCY: Index: 2{{.*}}Name: BASE
+DEPENDENCY: Index: 3{{.*}}Name: V1
+DEPENDENCY: Parent 1: BASE
+DEPENDENCY: Index: 4{{.*}}Name: V2
+DEPENDENCY-NOT: Parent
+DEPENDENCY-NOT: Name:
+
+SAME-VERSION-NOT: HIDDEN
+SAME-VERSION-DAG: foo@V1
+SAME-VERSION-DAG: bar@V1
+SAME-VERSION-NOT: HIDDEN
+SAME-VERSION: Version symbols section '.gnu.version'
+SAME-VERSION-DAG: 2h(V1)
+SAME-VERSION-DAG: 2h(V1)
+SAME-VERSION: '.gnu.version_d' contains 2 entries:
+SAME-VERSION: Index: 2{{.*}}Name: V1
+SAME-VERSION-NOT: Name:
+SAME-VERSION-NOT: HIDDEN
+
+SELECTIVE-NOT: bar
+SELECTIVE-NOT: HIDDEN
+SELECTIVE: foo@V1
+SELECTIVE-NOT: bar
+SELECTIVE-NOT: HIDDEN
+SELECTIVE: '.gnu.version_d' contains 2 entries:
+SELECTIVE: Index: 2{{.*}}Name: V1
+SELECTIVE-NOT: Name:
+SELECTIVE-NOT: HIDDEN
+
+RETAINED-DAG: bar@V1
+RETAINED-DAG: hidden@HIDDEN
+NAMED-GLOBAL-DAG: foo@V1
+NAMED-GLOBAL-DAG: bar@V1
+NAMED-GLOBAL: Version symbols section '.gnu.version'
+NAMED-GLOBAL: 3h(V1)
+NAMED-GLOBAL: '.gnu.version_d' contains 3 entries:
+NAMED-GLOBAL: Index: 2{{.*}}Name: OTHER
+NAMED-GLOBAL: Index: 3{{.*}}Name: V1
+NAMED-GLOBAL-NOT: Name:
+LAYOUT-DAG: .vers{{ *}}VERSYM
+LAYOUT-DAG: .defs{{ *}}VERDEF
+LAYOUT-DAG: foo@V1
+LAYOUT-DAG: bar@V1
+LAYOUT: Version symbols section '.vers'
+LAYOUT: Version definition section '.defs' contains 2 entries:
+LAYOUT: Index: 2{{.*}}Name: V1
+LAYOUT-NOT: Name:
+DSO-DAG: GLOBAL DEFAULT {{[1-9][0-9]*}} foo@V1
+DSO-DAG: GLOBAL DEFAULT {{[1-9][0-9]*}} call_foo@@V1
+DSO-DAG: R_{{[^ ]+}}{{.*}} foo@V1
+
+COLLISION-DAG: GLOBAL DEFAULT {{[1-9][0-9]*}} foo@V1
+COLLISION-DAG: UND call_foo@V1
+COLLISION: Version symbols section '.gnu.version'
+COLLISION-DAG: 2h(V1)
+COLLISION-DAG: 3 (V1)
+COLLISION: '.gnu.version_d' contains 2 entries:
+COLLISION: Index: 2{{.*}}Name: V1
+COLLISION: '.gnu.version_r' contains 1 entries:
+COLLISION: File: implicit.so
+COLLISION: Name: V1{{.*}}Version: 3
+
+ERROR: symbol foo has undefined version V1
+ERROR: symbol foo has undefined version V2
+PARTIAL-ERROR-NOT: undefined version V1
+PARTIAL-ERROR: symbol foo has undefined version V2
+PARTIAL-ERROR-NOT: undefined version V1

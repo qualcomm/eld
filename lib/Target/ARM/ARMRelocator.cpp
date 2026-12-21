@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 
@@ -439,7 +439,7 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
 
     // set up a pair of got entries and a pair of dyn rel
     ARMGOT *G = m_Target.createGOT(GOT::TLS_GD, rsym);
-    if (config().isCodeStatic()) {
+    if (config().isStaticLink()) {
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
@@ -461,8 +461,8 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
     if (rsym->outSymbol()->type() != llvm::ELF::STT_TLS)
       config().raise(Diag::tls_non_tls_mix)
           << (int)pReloc.type() << pReloc.symInfo()->name();
-    ARMGOT *G = getTLSModuleID(pReloc.symInfo(), config().isCodeStatic());
-    if (config().isCodeStatic()) {
+    ARMGOT *G = getTLSModuleID(pReloc.symInfo(), config().isStaticLink());
+    if (config().isStaticLink()) {
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
       rsym->setReserved(rsym->reserved() | ReserveGOT);
@@ -480,11 +480,13 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
 
     // set up the got and the corresponding rel entry
     ARMGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-    if (config().isCodeStatic() || config().isBuildingExecutable()) {
+    if (config().isStaticLink() || config().isBuildingExecutable()) {
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
+    // The symbol-zero REL relocation needs the TLS offset as its GOT addend.
+    G->setValueType(GOT::SymbolValue);
     helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0, llvm::ELF::R_ARM_TLS_TPOFF32,
                        m_Target);
     m_Target.setHasStaticTLS();
@@ -617,7 +619,7 @@ void ARMRelocator::scanGlobalReloc(InputFile &pInput, Relocation::Type Type,
       return;
     // if the symbol cannot be fully resolved at link time, then we need a
     // dynamic relocation
-    CreateGOT(Obj, pReloc, !config().isCodeStatic(), m_Target,
+    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target,
               config().codeGenType() == LinkerConfig::Exec);
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
@@ -642,7 +644,7 @@ void ARMRelocator::scanGlobalReloc(InputFile &pInput, Relocation::Type Type,
     // set up a pair of got entries and a pair of dyn rel
     ARMGOT *G = m_Target.createGOT(GOT::TLS_GD, rsym);
 
-    if (config().isCodeStatic()) {
+    if (config().isStaticLink()) {
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
@@ -664,8 +666,8 @@ void ARMRelocator::scanGlobalReloc(InputFile &pInput, Relocation::Type Type,
     if (rsym->outSymbol()->type() != llvm::ELF::STT_TLS)
       config().raise(Diag::tls_non_tls_mix)
           << (int)pReloc.type() << pReloc.symInfo()->name();
-    ARMGOT *G = getTLSModuleID(pReloc.symInfo(), config().isCodeStatic());
-    if (config().isCodeStatic()) {
+    ARMGOT *G = getTLSModuleID(pReloc.symInfo(), config().isStaticLink());
+    if (config().isStaticLink()) {
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
       rsym->setReserved(rsym->reserved() | ReserveGOT);
@@ -683,7 +685,7 @@ void ARMRelocator::scanGlobalReloc(InputFile &pInput, Relocation::Type Type,
 
     // set up the got and the corresponding rel entry
     ARMGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-    if (config().isCodeStatic() || (config().isBuildingExecutable() &&
+    if (config().isStaticLink() || (config().isBuildingExecutable() &&
                                     !m_Target.isSymbolPreemptible(*rsym))) {
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
@@ -803,7 +805,7 @@ void ARMRelocator::handleScanForNonPreemptibleIFunc(Relocation &R,
 bool ARMRelocator::needsSerialScan(const Relocation &Reloc,
                                    const ELFSection &) const {
   ResolveInfo *Sym = Reloc.symInfo();
-  if (Sym->isIFunc() && config().isCodeStatic())
+  if (Sym->isIFunc() && config().isStaticLink())
     return true;
 
   const Relocation::Type Type = Reloc.type();
@@ -986,7 +988,7 @@ void ARMRelocator::scanDeferredRelocation(InputFile &Input, Relocation &Reloc,
   // A reference to a non-preemptible IFunc in a static link is resolved
   // through an IRELATIVE PLT entry regardless of whether the symbol is local
   // or global.
-  if (Sym->isIFunc() && config().isCodeStatic())
+  if (Sym->isIFunc() && config().isStaticLink())
     return handleScanForNonPreemptibleIFunc(Reloc, Obj);
 
   if (Sym->isLocal())
@@ -1259,7 +1261,7 @@ Relocator::Result gotoff32(Relocation &pReloc, ARMRelocator &pParent) {
 Relocator::Result got_brel(Relocation &pReloc, ARMRelocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
   ResolveInfo *rsym = pReloc.symInfo();
-  bool isStaticIFunc = rsym->isIFunc() && pParent.config().isCodeStatic();
+  bool isStaticIFunc = rsym->isIFunc() && pParent.config().isStaticLink();
   // For a static-context ifunc, the GOT reference resolves to its dedicated
   // GOT slot when one exists (direct reference present, for pointer equality);
   // otherwise it falls back to the GOTPLT slot of PLT[ifunc].
@@ -1288,7 +1290,7 @@ Relocator::Result got_brel(Relocation &pReloc, ARMRelocator &pParent) {
 Relocator::Result got_prel(Relocation &pReloc, ARMRelocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
   ResolveInfo *rsym = pReloc.symInfo();
-  bool isStaticIFunc = rsym->isIFunc() && pParent.config().isCodeStatic();
+  bool isStaticIFunc = rsym->isIFunc() && pParent.config().isStaticLink();
   if ((!isStaticIFunc && !(rsym->reserved() & Relocator::ReserveGOT)) ||
       (isStaticIFunc && !(rsym->reserved() & Relocator::ReservePLT))) {
     return Relocator::BadReloc;
@@ -1777,7 +1779,7 @@ Relocator::Result movw_prel_nc(Relocation &pReloc, ARMRelocator &pParent) {
     helper_clear_thumb_bit(S);
   ResolveInfo *rsym = pReloc.symInfo();
   bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.config().isCodeStatic());
+      (rsym && rsym->isIFunc() && pParent.config().isStaticLink());
   if (isStaticIFunc) {
     DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
@@ -1823,7 +1825,7 @@ Relocator::Result movt_prel(Relocation &pReloc, ARMRelocator &pParent) {
       helper_extract_movw_movt_addend(pReloc.target()) + pReloc.addend();
   ResolveInfo *rsym = pReloc.symInfo();
   bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.config().isCodeStatic());
+      (rsym && rsym->isIFunc() && pParent.config().isStaticLink());
   if (isStaticIFunc)
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
         pParent.config().getDiagEngine());
@@ -1886,7 +1888,7 @@ Relocator::Result thm_movw_prel_nc(Relocation &pReloc, ARMRelocator &pParent) {
       helper_extract_thumb_movw_movt_addend(val) + pReloc.addend();
   ResolveInfo *rsym = pReloc.symInfo();
   bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.config().isCodeStatic());
+      (rsym && rsym->isIFunc() && pParent.config().isStaticLink());
   if (isStaticIFunc) {
     DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
@@ -1973,7 +1975,7 @@ Relocator::Result thm_movt_prel(Relocation &pReloc, ARMRelocator &pParent) {
       helper_extract_thumb_movw_movt_addend(val) + pReloc.addend();
   ResolveInfo *rsym = pReloc.symInfo();
   bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.config().isCodeStatic());
+      (rsym && rsym->isIFunc() && pParent.config().isStaticLink());
   if (isStaticIFunc)
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
         pParent.config().getDiagEngine());

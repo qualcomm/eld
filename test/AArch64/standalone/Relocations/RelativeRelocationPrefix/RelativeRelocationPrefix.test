@@ -1,0 +1,18 @@
+#---RelativeRelocationPrefix.test------------ Relocations ----------------#
+#BEGIN_COMMENT
+# Only ordinary RELATIVE belongs in the count prefix.
+# AUTH_RELATIVE and local TLS have symbol index zero but must stay outside it,
+# despite lower addresses.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o -c %p/Inputs/relocations.s
+RUN: %link %linkopts -o %t1.1.so %t1.1.o -shared -T %p/Inputs/layout.t
+RUN: %readelf -d -rW %t1.1.so | %filecheck %s
+#END_TEST
+CHECK: (RELACOUNT){{ +}}1{{$}}
+CHECK: Relocation section '.rela.dyn' {{.*}} contains 3 entries:
+CHECK-NEXT: {{.*}}Offset{{.*}}Info{{.*}}Type
+CHECK-NEXT: 0000000000002010 0000000000000403 R_AARCH64_RELATIVE
+CHECK-NEXT: 0000000000001000 0000000000000406 R_AARCH64_TLS_TPREL64
+CHECK-NEXT: 0000000000002008 0000000000000411 R_AARCH64_AUTH_RELATIVE
+CHECK-NOT: R_AARCH64_{{(AUTH_)?}}RELATIVE

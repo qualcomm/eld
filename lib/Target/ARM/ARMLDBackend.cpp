@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #include "ARMLDBackend.h"
@@ -48,6 +48,7 @@
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/Program.h"
 #include <algorithm>
 #include <cstring>
@@ -114,7 +115,7 @@ void ARMGNULDBackend::initTargetSections(ObjectBuilder &pBuilder) {
   // internal sentinel section that holds the 8-byte CANTUNWIND terminator.
   // Its section type and name match *(.ARM.exidx*) linker script rules so it
   // is always placed last.  Partial links (-r) do not get a sentinel.
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     m_pEXIDXSentinel = m_Module.createInternalSection(
         Module::InternalInputType::Exception, LinkerSectionKind::Internal,
         ".ARM.exidx", llvm::ELF::SHT_ARM_EXIDX,
@@ -132,7 +133,7 @@ void ARMGNULDBackend::initTargetSymbols() {
   // Define the symbol _GLOBAL_OFFSET_TABLE_ if there is a symbol with the
   // same name in input
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     m_pGOTSymbol =
         m_Module.getIRBuilder()
             ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
@@ -229,7 +230,7 @@ void ARMGNULDBackend::doPreLayout() {
 
   // set .got size
   // when building shared object, the .got section is must
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
@@ -455,8 +456,10 @@ bool ARMGNULDBackend::sortEXIDX() {
   Fragment *FirstEXIDXFrag = nullptr;
   Fragment *LastEXIDXFrag = nullptr;
   uint32_t PrevUnwind = 0;
-  const bool ShouldMerge = LinkerConfig::Object != config().codeGenType() &&
-                           config().options().mergeEXIDXEntries();
+  const EXIDXFragment *PrevEXIDXFragment = nullptr;
+  uint32_t PrevEXIDXInputOffset = 0;
+  const bool ShouldMerge =
+      !config().isLinkPartial() && config().options().mergeEXIDXEntries();
   const bool RecordLastLinkedSection = !EXIDXLastLinkedSection;
   for (auto &In : *O) {
     ELFSection *S = In->getSection();
@@ -465,8 +468,10 @@ bool ARMGNULDBackend::sortEXIDX() {
     const bool IsLive = !S->isIgnore() && !S->isDiscard();
     for (Fragment *F : S->getFragmentList()) {
       if (!EXIDXFragSet.contains(F)) {
-        if (IsLive && ShouldMerge && F->size())
+        if (IsLive && ShouldMerge && F->size()) {
           PrevUnwind = 0;
+          PrevEXIDXFragment = nullptr;
+        }
         continue;
       }
 
@@ -482,18 +487,41 @@ bool ARMGNULDBackend::sortEXIDX() {
       }
 
       if (IsLive && ShouldMerge) {
+        llvm::DenseMap<uint32_t, Relocation *> EntryRelocations;
+        for (Relocation *R : Owning->getRelocations()) {
+          if (!R || !R->targetRef() || R->targetRef()->isNull() ||
+              R->targetRef()->frag() != EXIDX ||
+              R->type() == llvm::ELF::R_ARM_NONE)
+            continue;
+          EntryRelocations.try_emplace(EXIDX->getRelocationInputOffset(R), R);
+        }
+
         llvm::SmallVector<uint32_t, 4> RemovedOffsets;
         for (const EXIDXPiece &Piece : Pieces) {
           uint32_t Unwind = 0;
           if (!EXIDX->getUnwindWord(Piece, Unwind) || isExtabRef(Unwind)) {
             PrevUnwind = 0;
+            PrevEXIDXFragment = nullptr;
             continue;
           }
           if (PrevUnwind == Unwind) {
+            Relocation *EntryRelocation =
+                EntryRelocations.lookup(Piece.InputOffset);
+            ResolveInfo *Sym =
+                EntryRelocation ? EntryRelocation->symInfo() : nullptr;
+            int64_t addend = EntryRelocation ? EntryRelocation->addend() : 0;
+            if (EntryRelocation &&
+                EntryRelocation->type() == llvm::ELF::R_ARM_PREL31)
+              addend += llvm::SignExtend64<31>(EntryRelocation->target());
+            EXIDX->addDeduplicatedPiece(Piece, PrevEXIDXFragment,
+                                        PrevEXIDXInputOffset, Unwind, Sym,
+                                        addend);
             RemovedOffsets.push_back(Piece.InputOffset);
             continue;
           }
           PrevUnwind = Unwind;
+          PrevEXIDXFragment = EXIDX;
+          PrevEXIDXInputOffset = Piece.InputOffset;
         }
         if (!RemovedOffsets.empty())
           EXIDX->removePieces(RemovedOffsets);
@@ -610,7 +638,7 @@ void ARMGNULDBackend::updateFloatABIFlag() {
 }
 
 void ARMGNULDBackend::doPostLayout() {
-  if (LinkerConfig::Object == config().codeGenType()) {
+  if (config().isLinkPartial()) {
     eld::RegisterTimer T("Sort EXIDX Fragments if Present", "Do Post Layout",
                          m_Module.getConfig().options().printTimingStats());
     sortEXIDX();
@@ -706,7 +734,7 @@ bool ARMGNULDBackend::finalizeScanRelocations() {
   if (frag)
     defineGOTSymbol(*frag);
 
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return true;
 
   // For an IFunc symbol that is both referenced directly (its address is
@@ -761,7 +789,7 @@ bool ARMGNULDBackend::DoesOverrideMerge(ELFSection *pSection) const {
     return true;
   if (m_Module.getScript().linkerScriptHasSectionsCommand())
     return false;
-  if (LinkerConfig::Object == config().codeGenType())
+  if (config().isLinkPartial())
     return false;
   switch (pSection->getType()) {
   case llvm::ELF::SHT_ARM_ATTRIBUTES:

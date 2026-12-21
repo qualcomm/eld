@@ -293,7 +293,7 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       return;
 
     // Dont use a GOT, convert the instruction.
-    if (config().isCodeStatic())
+    if (config().isStaticLink())
       return;
     AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
     if (config().isBuildingExecutable()) {
@@ -316,7 +316,7 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     if (rsym->reserved() & ReserveGOT)
       return;
 
-    if (config().isCodeStatic() || config().isBuildingExecutable()) {
+    if (config().isStaticLink() || config().isBuildingExecutable()) {
       AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
@@ -345,7 +345,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&pInput);
   // rsym - The relocation target symbol
   ResolveInfo *rsym = pReloc.symInfo();
-  if (rsym && rsym->isIFunc() && config().isCodeStatic())
+  if (rsym && rsym->isIFunc() && config().isStaticLink())
     return handleScanForNonPreemptibleIFunc(pReloc, Obj);
   switch (getRelocationScanKind(pReloc.type())) {
   case RelocationScanKind::Absolute: {
@@ -496,7 +496,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
     // if the symbol cannot be fully resolved at link time, then we need a
     // dynamic relocation
-    CreateGOT(Obj, pReloc, !config().isCodeStatic(), m_Target,
+    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target,
               config().codeGenType() == LinkerConfig::Exec);
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
@@ -511,7 +511,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
     // set up the got and the corresponding rel entry
     AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-    if (config().isCodeStatic() || (config().isBuildingExecutable() &&
+    if (config().isStaticLink() || (config().isBuildingExecutable() &&
                                     !m_Target.isSymbolPreemptible(*rsym))) {
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
@@ -530,7 +530,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     if (rsym->reserved() & ReserveGOT)
       return;
 
-    if (config().isCodeStatic() || (config().isBuildingExecutable() &&
+    if (config().isStaticLink() || (config().isBuildingExecutable() &&
                                     !m_Target.isSymbolPreemptible(*rsym))) {
       AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
       rsym->setReserved(rsym->reserved() | ReserveGOT);
@@ -585,7 +585,7 @@ bool AArch64Relocator::needsSerialScan(const Relocation &Reloc,
   ResolveInfo *Sym = Reloc.symInfo();
   const bool IsLocal = Sym->isLocal();
 
-  if (!IsLocal && Sym->isIFunc() && config().isCodeStatic())
+  if (!IsLocal && Sym->isIFunc() && config().isStaticLink())
     return true;
 
   switch (getRelocationScanKind(Reloc.type())) {
@@ -602,7 +602,7 @@ bool AArch64Relocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::TLSDESC:
     return true;
   case RelocationScanKind::TLSIE:
-    return !IsLocal || !config().isCodeStatic();
+    return !IsLocal || !config().isStaticLink();
   case RelocationScanKind::None:
     return false;
   }
@@ -676,7 +676,7 @@ Relocator::Result abs(Relocation &pReloc, AArch64Relocator &pParent) {
   Relocator::DWord A = pReloc.addend();
   Relocator::DWord S;
   if (LLVM_UNLIKELY(rsym && rsym->isIFunc() &&
-                    pParent.config().isCodeStatic())) {
+                    pParent.config().isStaticLink())) {
     AArch64PLT *P = pParent.getTarget().findEntryInPLT(rsym);
     S = P->getAddr(pParent.config().getDiagEngine());
     // Create GOT slot for rsym with the fragment reference of P
@@ -977,7 +977,7 @@ Relocator::Result adr_got_page(Relocation &pReloc, AArch64Relocator &pParent) {
   LinkerConfig &config = pParent.config();
   DiagnosticEngine *DiagEngine = config.getDiagEngine();
   ResolveInfo *symInfo = pReloc.symInfo();
-  bool isStaticIFunc = symInfo->isIFunc() && config.isCodeStatic();
+  bool isStaticIFunc = symInfo->isIFunc() && config.isStaticLink();
   if ((!isStaticIFunc && !(symInfo->reserved() & Relocator::ReserveGOT)) ||
       (isStaticIFunc && !(symInfo->reserved() & Relocator::ReservePLT))) {
     return Relocator::BadReloc;
@@ -1012,7 +1012,7 @@ Relocator::Result adr_got_page(Relocation &pReloc, AArch64Relocator &pParent) {
 Relocator::Result ld64_got_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
   ResolveInfo *symInfo = pReloc.symInfo();
   LinkerConfig &config = pParent.config();
-  bool isStaticIFunc = symInfo->isIFunc() && config.isCodeStatic();
+  bool isStaticIFunc = symInfo->isIFunc() && config.isStaticLink();
   if ((!isStaticIFunc &&
        !(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) ||
       (isStaticIFunc && !(symInfo->reserved() & Relocator::ReservePLT))) {

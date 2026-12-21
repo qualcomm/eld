@@ -63,24 +63,9 @@ std::optional<int>
 RISCVLinkDriver::parseOptions(ArrayRef<const char *> Args,
                               llvm::opt::InputArgList &ArgList) {
   Table = eld::make<OPT_RISCVLinkOptTable>();
-  unsigned missingIndex;
-  unsigned missingCount;
-  ArgList = Table->ParseArgs(Args.slice(1), missingIndex, missingCount);
-  if (missingCount) {
-    Config.raise(eld::Diag::error_missing_arg_value)
-        << ArgList.getArgString(missingIndex) << missingCount;
-    return LINK_FAIL;
-  }
-  if (ArgList.hasArg(OPT_RISCVLinkOptTable::help)) {
-    Table->printHelp(outs(), Args[0], "RISCV Linker", false,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
-  if (ArgList.hasArg(OPT_RISCVLinkOptTable::help_hidden)) {
-    Table->printHelp(outs(), Args[0], "RISCV Linker", true,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
+  if (auto Ret =
+          parseArgs<OPT_RISCVLinkOptTable>(Args, ArgList, "RISCV Linker"))
+    return Ret;
   if (llvm::opt::Arg *Arg = ArgList.getLastArg(
           OPT_RISCVLinkOptTable::v, OPT_RISCVLinkOptTable::version)) {
     if (Arg->getOption().matches(OPT_RISCVLinkOptTable::version)) {

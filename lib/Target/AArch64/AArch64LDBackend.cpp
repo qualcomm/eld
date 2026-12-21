@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 
@@ -94,7 +94,7 @@ void AArch64LDBackend::initTargetSymbols() {
   // Define the symbol _GLOBAL_OFFSET_TABLE_ if there is a symbol with the
   // same name in input
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     m_pGOTSymbol =
         m_Module.getIRBuilder()
             ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
@@ -185,7 +185,7 @@ Relocation::Type AArch64LDBackend::getCopyRelType() const {
 }
 
 void AArch64LDBackend::doPreLayout() {
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelaEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
@@ -242,8 +242,7 @@ void AArch64LDBackend::reserveTargetDynamicEntries() {
 void AArch64LDBackend::applyTargetDynamicEntries() {
   uint32_t relaCount = 0;
   for (auto &R : getRelaDyn()->getRelocations()) {
-    if (R->type() == llvm::ELF::R_AARCH64_RELATIVE ||
-        R->type() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)
+    if (R->type() == llvm::ELF::R_AARCH64_RELATIVE)
       relaCount++;
   }
   m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
@@ -520,7 +519,7 @@ bool AArch64LDBackend::finalizeTargetSymbols() {
 }
 
 bool AArch64LDBackend::finalizeScanRelocations() {
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return true;
 
   if (!getPLT())
@@ -550,7 +549,7 @@ bool AArch64LDBackend::finalizeScanRelocations() {
 }
 
 void AArch64LDBackend::setupStaticTCBForTLSSupport() {
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return;
   const uint32_t WordSize = 0x8;
   auto OptFirstTLSSegVirtualAddr =

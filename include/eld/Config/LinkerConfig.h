@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef ELD_CONFIG_LINKERCONFIG_H
@@ -142,7 +142,7 @@ public:
 
   bool isLinkPartial() const { return CodeGen == LinkerConfig::Object; }
 
-  bool isCodeStatic() const { return (StaticDependent == CodePos); }
+  bool isStaticLink() const { return (StaticDependent == CodePos); }
 
   static const char *version();
 

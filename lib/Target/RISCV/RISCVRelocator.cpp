@@ -416,7 +416,7 @@ bool RISCVRelocator::needsSerialScan(const Relocation &Reloc,
            m_Target.isSymbolPreemptible(*Sym);
   }
 
-  if (!Sym->isLocal() && Sym->isIFunc() && config().isCodeStatic())
+  if (!Sym->isLocal() && Sym->isIFunc() && config().isStaticLink())
     return true;
 
   switch (Kind) {
@@ -430,7 +430,7 @@ bool RISCVRelocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::TLSGOT:
     return true;
   case RelocationScanKind::Calls:
-    return !Sym->isLocal() && !config().isCodeStatic() &&
+    return !Sym->isLocal() && !config().isStaticLink() &&
            m_Target.isSymbolPreemptible(*Sym);
   case RelocationScanKind::None:
   case RelocationScanKind::TLSDESC:
@@ -565,7 +565,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       return;
     // If the GOT is used in statically linked binaries,
     // the GOT entry is enough and no relocation is needed.
-    CreateGOT(Obj, pReloc, !config().isCodeStatic(), m_Target,
+    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target,
               (config().codeGenType() == LinkerConfig::Exec));
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -580,7 +580,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       return;
     RISCVGOT *G = m_Target.createGOT(GOT::TLS_LD, rsym);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
-    if (config().isCodeStatic()) {
+    if (config().isStaticLink()) {
       if (config().targets().is32Bits())
         G->getFirst()->setReservedValue(static_cast<uint32_t>(1));
       else
@@ -606,7 +606,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       return;
     RISCVGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
-    if (config().isCodeStatic() || config().isBuildingExecutable()) {
+    if (config().isStaticLink() || config().isBuildingExecutable()) {
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
@@ -633,7 +633,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
   // rsym - The relocation target symbol
   ResolveInfo *rsym = pReloc.symInfo();
 
-  if (rsym && rsym->isIFunc() && config().isCodeStatic())
+  if (rsym && rsym->isIFunc() && config().isStaticLink())
     return handleScanForNonPreemptibleIFunc(pReloc, Obj);
 
   RISCVLDBackend &ld_backend = getTarget();
@@ -690,7 +690,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       return;
     // If the GOT is used in statically linked binaries,
     // the GOT entry is enough and no relocation is needed.
-    if (config().isCodeStatic())
+    if (config().isStaticLink())
       CreateGOT(Obj, pReloc, false, m_Target,
                 (config().codeGenType() == LinkerConfig::Exec));
     else
@@ -703,7 +703,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
   case RelocationScanKind::Calls: {
     if (rsym->reserved() & ReservePLT)
       return;
-    if (!config().isCodeStatic() && ld_backend.isSymbolPreemptible(*rsym)) {
+    if (!config().isStaticLink() && ld_backend.isSymbolPreemptible(*rsym)) {
       m_Target.createPLT(rsym);
       rsym->setReserved(rsym->reserved() | ReservePLT);
     }
@@ -720,7 +720,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       return;
     RISCVGOT *G = m_Target.createGOT(GOT::TLS_GD, rsym);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
-    if (config().isCodeStatic()) {
+    if (config().isStaticLink()) {
       if (is32bit())
         G->getFirst()->setReservedValue(static_cast<uint32_t>(1));
       else
@@ -750,7 +750,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       return;
     RISCVGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
-    if (config().isCodeStatic() || (config().isBuildingExecutable() &&
+    if (config().isStaticLink() || (config().isBuildingExecutable() &&
                                     !m_Target.isSymbolPreemptible(*rsym))) {
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
@@ -949,7 +949,7 @@ RISCVRelocator::Result applyRel(Relocation &pReloc, RISCVLDBackend &Backend,
     // b. If the relocation overflows PCREL
     //             and
     // c. if the relocation would fit within LUI
-    if (Backend.config().isCodeStatic() && !llvm::isInt<32>(Value + 0x800) &&
+    if (Backend.config().isStaticLink() && !llvm::isInt<32>(Value + 0x800) &&
         llvm::isInt<32>(AbsoluteValue + 0x800)) {
       Value = AbsoluteValue;
       uint64_t instr = pReloc.target();
@@ -1004,7 +1004,7 @@ RISCVRelocator::Result applyRelLO(Relocation &pReloc, RISCVLDBackend &Backend,
   // encounter the original or converted one here.
   if ((HIReloc->type() == llvm::ELF::R_RISCV_HI20 ||
        HIReloc->type() == llvm::ELF::R_RISCV_PCREL_HI20) &&
-      Backend.config().isCodeStatic() &&
+      Backend.config().isStaticLink() &&
       !llvm::isInt<32>(Value + 0x800 - HIReloc->place(Backend.getModule())) &&
       llvm::isInt<32>(Value + 0x800)) {
     pReloc.setType(pReloc.type() == llvm::ELF::R_RISCV_PCREL_LO12_I

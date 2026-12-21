@@ -17,8 +17,6 @@ bool GNULDBackend::createScriptProgramHdrs() {
   std::vector<ELFSegment *> segmentsForSection;
   ELFSection *prev = nullptr;
   SectionMap::OutputSectionEntryDescList::iterator out, outBegin, outEnd;
-  GeneralOptions::AddressMapType::iterator addr,
-      addrEnd = config().options().addressMap().end();
   bool hasInterp = false;
   // Dot symbol.
   LDSymbol *dotSymbol = m_Module.getNamePool().findSymbol(".");
@@ -195,9 +193,8 @@ bool GNULDBackend::createScriptProgramHdrs() {
     }
 
     // If we find that a section is specified with an address
-    addr = config().options().addressMap().find(cur->name());
-    if (addr != addrEnd) {
-      vma = addr->getValue();
+    if (auto Address = config().options().sectionStart(cur->name())) {
+      vma = *Address;
       scriptvma = vma;
       if (isCurAllocSection)
         dotSymbol->setValue(vma);

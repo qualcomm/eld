@@ -284,6 +284,8 @@ public:
   // In case of Unary operator, returns the only expression needed.
   virtual Expression *getRightExpression() const = 0;
 
+  void recordSegmentStarts();
+
   // Casting support
   static bool classof(const Expression *Exp) { return true; }
 

@@ -35,10 +35,6 @@ RUN: %link --help 2>&1 | %filecheck %s
 #CHECK:   --rpath-link <path>
 #CHECK:   -rpath-link <path>
 #CHECK:   -thin-archive-rule-matching-compatibility
-#CHECK:   --Ttext-segment=<address>
-#CHECK:   -Ttext-segment=<address>
-#CHECK:   --Ttext-segment <address>
-#CHECK:   -Ttext-segment <address>
 #CHECK:   --use-shlib-undefines
 #CHECK:   --color=<never/always/auto>
 #CHECK:   -color=<never/always/auto>
@@ -474,6 +470,10 @@ RUN: %link --help 2>&1 | %filecheck %s
 #CHECK:   -Tdata=<address>
 #CHECK:   --Tdata <address>
 #CHECK:   -Tdata <address>
+#CHECK:   --Ttext-segment=<address>
+#CHECK:   -Ttext-segment=<address>
+#CHECK:   --Ttext-segment <address>
+#CHECK:   -Ttext-segment <address>
 #CHECK:   --Ttext=<address>
 #CHECK:   -Ttext=<address>
 #CHECK:   --Ttext <address>

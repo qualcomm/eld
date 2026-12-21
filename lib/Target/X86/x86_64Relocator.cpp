@@ -90,7 +90,7 @@ bool x86_64Relocator::needsSerialScan(const Relocation &Reloc,
     return config().isCodeIndep() ||
            (!Sym->isLocal() && m_Target.isSymbolPreemptible(*Sym));
   case RelocationScanKind::PLT:
-    return !Sym->isLocal() && ((Sym->isIFunc() && config().isCodeStatic()) ||
+    return !Sym->isLocal() && ((Sym->isIFunc() && config().isStaticLink()) ||
                                m_Target.isSymbolPreemptible(*Sym));
   case RelocationScanKind::GOT:
   case RelocationScanKind::GOTPCRELX:
@@ -286,19 +286,19 @@ void x86_64Relocator::scanLocalReloc(InputFile &pInputFile, Relocation &pReloc,
     }
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isCodeStatic(), m_Target);
+    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::GOT: {
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isCodeStatic(), m_Target);
+    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::TLSLD: {
-    getTLSModuleID(pReloc.symInfo(), config().isCodeStatic());
+    getTLSModuleID(pReloc.symInfo(), config().isStaticLink());
     return;
   }
   case RelocationScanKind::None:
@@ -380,7 +380,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       return;
 
     // create IRELATIVE for IFUNC symbol
-    if (rsym->type() == ResolveInfo::IndirectFunc && config().isCodeStatic()) {
+    if (rsym->type() == ResolveInfo::IndirectFunc && config().isStaticLink()) {
       m_Target.createPLT(rsym, true);
       rsym->setReserved(rsym->reserved() | ReservePLT);
       return;
@@ -413,14 +413,14 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
     }
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isCodeStatic(), m_Target);
+    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::GOT: {
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isCodeStatic(), m_Target);
+    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
@@ -470,7 +470,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
     return;
   }
   case RelocationScanKind::TLSLD: {
-    getTLSModuleID(pReloc.symInfo(), config().isCodeStatic());
+    getTLSModuleID(pReloc.symInfo(), config().isStaticLink());
     return;
   }
   case RelocationScanKind::None:

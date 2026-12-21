@@ -1,0 +1,42 @@
+#---SegmentStart.test--------------------------- Executable,LS -----------------#
+#BEGIN_COMMENT
+# SEGMENT_START uses the named command-line segment override or its default.
+# Segment bases are distinct from section addresses. Consuming -Ttext, -Tdata,
+# or -Tbss in SEGMENT_START must not force the corresponding section address.
+# Cover defaults, zero, hexadecimal addresses, image-base alias precedence,
+# PHDRS layout, default-expression symbols, and invalid command-line values.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangg0opts -fno-unwind-tables -fno-asynchronous-unwind-tables -c %p/Inputs/1.c -o %t.o
+
+RUN: %link %t.o -T %p/Inputs/text.t --defsym=expected_base=0x10000 -o %t.default
+RUN: %link %t.o -T %p/Inputs/text.t -Ttext-segment=0x1000000 --defsym=expected_base=0x1000000 -o %t.override
+RUN: %readelf -s %t.override | %filecheck %s --check-prefix=BASE
+RUN: %link %t.o -T %p/Inputs/text.t -Ttext-segment 0x1000000 --defsym=expected_base=0x1000000 -o %t.separate
+RUN: %link %t.o -T %p/Inputs/text.t -Ttext-segment=1000000 --defsym=expected_base=0x1000000 -o %t.hex
+RUN: %link %t.o -T %p/Inputs/text.t -Ttext-segment=0x2000000 -Ttext-segment=0x1000000 --defsym=expected_base=0x1000000 -o %t.last
+RUN: %link %t.o -T %p/Inputs/text.t --image-base=0x2000000 -Ttext-segment=0x1000000 --defsym=expected_base=0x1000000 -o %t.alias-last
+RUN: %link %t.o -T %p/Inputs/text.t -Ttext-segment=0x2000000 --image-base=0x1000000 --defsym=expected_base=0x1000000 -o %t.image-base-last
+RUN: %link %t.o -T %p/Inputs/text.t -Ttext-segment=0 --defsym=expected_base=0 -o %t.zero
+RUN: %link %t.o -T %p/Inputs/text-phdrs.t -Ttext-segment=0x1000000 --defsym=expected_base=0x1000000 -o %t.phdrs
+
+RUN: %link %t.o -T %p/Inputs/sections.t --defsym=expected_text=0x11000 --defsym=expected_data=0x31000 --defsym=expected_bss=0x51000 -o %t.sections-default
+RUN: %link %t.o -T %p/Inputs/sections.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --defsym=expected_text=0x21000 --defsym=expected_data=0x41000 --defsym=expected_bss=0x61000 -o %t.sections-override
+RUN: %link %t.o -T %p/Inputs/sections-phdrs.t -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 --defsym=expected_text=0x21000 --defsym=expected_data=0x41000 --defsym=expected_bss=0x61000 -o %t.sections-phdrs
+RUN: %link %t.o -T %p/Inputs/sections.t --section-start=.text=0x20000 --section-start=.data=0x40000 --section-start=.bss=0x60000 --defsym=expected_text=0x20000 --defsym=expected_data=0x40000 --defsym=expected_bss=0x60000 -o %t.section-start
+
+RUN: %link %t.o --defsym=__executable_start=0 -Ttext=0x20000 -Tdata=0x40000 -Tbss=0x60000 -o %t.no-script
+RUN: %readelf -S %t.no-script | %filecheck %s --check-prefix=SECTIONS
+RUN: %link %t.o --defsym=__executable_start=0 -Ttext-segment=0x1000000 -o %t.no-script-segment
+RUN: %readelf -l %t.no-script-segment | %filecheck %s --check-prefix=LOAD
+
+RUN: %not %link %t.o -Ttext-segment=invalid -o %t.invalid > %t.log 2>&1
+RUN: %filecheck %s --check-prefix=INVALID --input-file=%t.log
+#END_TEST
+
+#BASE: {{0*}}1000000 {{.*}} __executable_start
+#SECTIONS-DAG: .text {{.*}} {{0*}}20000
+#SECTIONS-DAG: .data {{.*}} {{0*}}40000
+#SECTIONS-DAG: .bss {{.*}} {{0*}}60000
+#LOAD: LOAD {{.*}} {{0x0*}}1000000
+#INVALID: Invalid value for--Ttext-segment: invalid

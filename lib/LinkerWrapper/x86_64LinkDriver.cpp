@@ -43,24 +43,9 @@ std::optional<int>
 x86_64LinkDriver::parseOptions(ArrayRef<const char *> Args,
                                llvm::opt::InputArgList &ArgList) {
   Table = eld::make<OPT_x86_64LinkOptTable>();
-  unsigned missingIndex;
-  unsigned missingCount;
-  ArgList = Table->ParseArgs(Args.slice(1), missingIndex, missingCount);
-  if (missingCount) {
-    Config.raise(eld::Diag::error_missing_arg_value)
-        << ArgList.getArgString(missingIndex) << missingCount;
-    return LINK_FAIL;
-  }
-  if (ArgList.hasArg(OPT_x86_64LinkOptTable::help)) {
-    Table->printHelp(outs(), Args[0], "X86_64 Linker", false,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
-  if (ArgList.hasArg(OPT_x86_64LinkOptTable::help_hidden)) {
-    Table->printHelp(outs(), Args[0], "X86_64 Linker", true,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
+  if (auto Ret =
+          parseArgs<OPT_x86_64LinkOptTable>(Args, ArgList, "X86_64 Linker"))
+    return Ret;
   if (llvm::opt::Arg *Arg = ArgList.getLastArg(
           OPT_x86_64LinkOptTable::v, OPT_x86_64LinkOptTable::version)) {
     if (Arg->getOption().matches(OPT_x86_64LinkOptTable::version)) {

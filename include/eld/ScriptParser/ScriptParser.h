@@ -46,7 +46,7 @@ private:
   /// read ENTRY linker script command
   void readEntry();
 
-  Expression *readAssert();
+  Expression *readAssert(bool DeferSegmentStarts = false);
 
   Expression *readPrint();
 
@@ -61,11 +61,11 @@ private:
 
   /// This is an operator-precedence parser to parse a linker
   /// script expression.
-  Expression *readExpr();
+  Expression *readExpr(bool DeferSegmentStarts = false);
 
   /// This is a part of the operator-precedence parser. This function
   /// assumes that the remaining token stream starts with an operator.
-  Expression *readExpr1(Expression *Lhs, int MinPrec);
+  Expression *readExpr1(Expression *Lhs, int MinPrec, bool DeferSegmentStarts);
 
   /// Returns operator precedence.
   int precedence(llvm::StringRef Op);
@@ -74,9 +74,9 @@ private:
   Expression &combine(llvm::StringRef Op, Expression &L, Expression &R);
 
   /// Reads an expression until a binary operator is found.
-  Expression *readPrimary();
+  Expression *readPrimary(bool DeferSegmentStarts);
 
-  Expression *readParenExpr(bool SetParen);
+  Expression *readParenExpr(bool SetParen, bool DeferSegmentStarts = false);
 
   /// Reads a string literal enclosed within parenthesis.
   llvm::StringRef readParenLiteral();
@@ -94,7 +94,7 @@ private:
   bool readSymbolAssignment(llvm::StringRef Tok,
                             Assignment::Type Type = Assignment::Type::DEFAULT);
 
-  Expression *readTernary(Expression *Cond);
+  Expression *readTernary(Expression *Cond, bool DeferSegmentStarts);
 
   void readProvideHidden(llvm::StringRef Tok);
 

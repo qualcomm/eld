@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 
@@ -45,7 +45,7 @@ std::string getEABIVersionString(uint64_t Flags) {
 bool ARMInfo::InitializeDefaultMappings(Module &pModule) {
   LinkerScript &pScript = pModule.getScript();
 
-  if (m_Config.codeGenType() != LinkerConfig::Object) {
+  if (!m_Config.isLinkPartial()) {
     // These entries will take precedence over platform-independent ones defined
     // later in TargetInfo::InitializeDefaultMappings.
     if (isAndroid()) {
@@ -61,7 +61,7 @@ bool ARMInfo::InitializeDefaultMappings(Module &pModule) {
   TargetInfo::InitializeDefaultMappings(pModule);
 
   // set up section map
-  if (m_Config.codeGenType() != LinkerConfig::Object) {
+  if (!m_Config.isLinkPartial()) {
     pScript.sectionMap().insert(".ARM.exidx.text.unlikely", "ARM.exidx");
     pScript.sectionMap().insert(".ARM.exidx.text.unlikely.*", "ARM.exidx");
     pScript.sectionMap().insert(".ARM.exidx.text.cold", "ARM.exidx");

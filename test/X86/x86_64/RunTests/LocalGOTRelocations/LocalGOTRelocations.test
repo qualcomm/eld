@@ -1,4 +1,4 @@
-REQUIRES: linux, x86_64
+REQUIRES: linux, x86_64, host-x86_64
 
 # Run local GOTPCREL and REX_GOTPCRELX references.
 # Both functions must return addresses of valid local data.

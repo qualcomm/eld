@@ -6,7 +6,6 @@ llvm_add_library(
   HexagonAbsoluteStub.cpp
   HexagonAttributeFragment.cpp
   HexagonEmulation.cpp
-  HexagonFindMask.cpp
   HexagonGOT.cpp
   HexagonLDBackend.cpp
   HexagonPLT.cpp
@@ -14,7 +13,7 @@ llvm_add_library(
   HexagonTLSStub.cpp
   HexagonInfo.cpp
   LINK_COMPONENTS
-  HexagonCodeGen)
+  HexagonUtils)
 
 if(HEXAGON_EXPERIMENTAL)
   add_definitions("-DHEXAGON_EXPERIMENTAL")

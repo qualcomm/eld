@@ -109,7 +109,7 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &pBuilder) {
   if (layoutInfo)
     layoutInfo->recordFragment(m_pRISCVAttributeSection->getInputFile(),
                             m_pRISCVAttributeSection, AttributeFragment);
-  if (LinkerConfig::Object == config().codeGenType())
+  if (config().isLinkPartial())
     return;
 
   if (config().options().getRISCVRelaxTbljal()) {
@@ -139,7 +139,7 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &pBuilder) {
 }
 
 void RISCVLDBackend::initTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return;
 
   if (TableJumpFragment) {
@@ -1463,7 +1463,7 @@ bool RISCVLDBackend::fitsInGP(Relocator::DWord G, Relocation::DWord Value,
 
 bool RISCVLDBackend::addSymbolToOutput(ResolveInfo *Info) {
   // For Partial Links, we want to preserve all the symbols.
-  if (LinkerConfig::Object == config().codeGenType())
+  if (config().isLinkPartial())
     return true;
   // If the linker is using emit relocs, all relocations need to be
   // emitted.
@@ -2104,7 +2104,7 @@ bool RISCVLDBackend::finalizeTargetSymbols() {
   if (attr_segment)
     attr_segment->setMemsz(0);
 
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return true;
 
   return true;
@@ -2152,7 +2152,7 @@ bool RISCVLDBackend::handleRelocation(ELFSection *pSection,
                                       Relocation::Type pType, LDSymbol &pSym,
                                       uint32_t pOffset,
                                       Relocation::Address pAddend) {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return false;
   if (SectionRelocMap.find(pSection) == SectionRelocMap.end())
     SectionRelocMap[pSection];
@@ -2576,7 +2576,7 @@ bool RISCVLDBackend::finalizeScanRelocations() {
   if (frag)
     defineGOTSymbol(*frag);
 
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return true;
 
   bool is32Bits = config().targets().is32Bits();
@@ -2758,7 +2758,7 @@ RISCVLDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
   if (m_Module.getScript().linkerScriptHasSectionsCommand())
     return SHO_UNDEFINED;
 
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     if (pSectHdr.name() == ".got") {
       if (config().options().hasNow())
         return SHO_RELRO;

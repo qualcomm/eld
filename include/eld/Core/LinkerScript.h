@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef ELD_CORE_LINKERSCRIPT_H
@@ -419,7 +419,7 @@ private:
   bool SeenSectionsForAssignmentLevels = false;
   bool HasExternCmd;
   PluginVectorT MPlugins;
-  std::atomic<uint64_t> NumWildCardPatterns;
+  std::atomic<size_t> NumWildCardPatterns;
   std::unordered_map<std::string, Plugin *> PluginForOutputSection;
   /// Mapping of plugin library to the first plugin that is loaded from
   /// the library.

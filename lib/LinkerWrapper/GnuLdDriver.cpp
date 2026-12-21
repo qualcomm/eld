@@ -30,6 +30,7 @@
 #include "eld/LayoutMap/TextLayoutPrinter.h"
 #include "eld/LayoutMap/YamlLayoutPrinter.h"
 #include "eld/Object/ArchiveMemberReport.h"
+#include "eld/Script/Plugin.h"
 #include "eld/Support/FileSystem.h"
 #include "eld/Support/MappingFileReader.h"
 #include "eld/Support/MsgHandling.h"
@@ -237,6 +238,32 @@ uint32_t GnuLdDriver::getUnsignedInteger(llvm::opt::Arg *arg,
 }
 
 template <class T>
+void GnuLdDriver::processSearchDirectories(llvm::opt::InputArgList &Args) {
+  if (const auto *Arg = Args.getLastArg(T::sysroot))
+    Config.setSysRoot(Arg->getValue());
+
+  std::vector<std::string> SearchDirs;
+  for (const auto *Arg : Args.filtered(T::L)) {
+    if (!Config.directories().insert(Arg->getValue()))
+      Config.raise(Diag::cannot_open_search_dir) << Arg->getValue();
+    SearchDirs.push_back(Arg->getValue());
+  }
+  Config.addCommandLine(Table->getOptionName(T::L), SearchDirs);
+
+  llvm::SmallString<128> CurrentPath;
+  llvm::sys::fs::current_path(CurrentPath);
+  Config.directories().insert(std::string(CurrentPath));
+}
+
+template <class T>
+void GnuLdDriver::processPluginOptions(llvm::opt::InputArgList &Args) {
+  for (const auto *Arg : Args.filtered(T::plugin_config))
+    Config.options().addPluginConfig(Arg->getValue());
+  if (Args.hasArg(T::noDefaultPlugins))
+    Config.options().setNoDefaultPlugins();
+}
+
+template <class T>
 bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // --color=mode
   bool res = Driver::shouldColorize();
@@ -334,10 +361,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.options().getUndefSymList().emplace_back(
         eld::make<StrToken>(arg->getValue()));
 
-  // --sysroot
-  if (llvm::opt::Arg *arg = Args.getLastArg(T::sysroot))
-    Config.setSysRoot(arg->getValue());
-
   // --verbose
   if (Args.hasArg(T::verbose))
     Config.options().setVerbose();
@@ -382,19 +405,8 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
   Config.addCommandLine(Table->getOptionName(T::display_hotness), remarks);
 
-  // add all search directories
-  std::vector<std::string> searchDirs;
-  for (auto *Ldir : Args.filtered(T::L)) {
-    if (!Config.directories().insert(Ldir->getValue()))
-      Config.raise(Diag::cannot_open_search_dir) << Ldir->getValue();
-    searchDirs.push_back(Ldir->getValue());
-  }
-  Config.addCommandLine(Table->getOptionName(T::L), searchDirs);
-
-  // Add current directory to search path.
-  llvm::SmallString<128> curPath;
-  llvm::sys::fs::current_path(curPath);
-  Config.directories().insert(std::string(curPath));
+  processSearchDirectories<T>(Args);
+  processPluginOptions<T>(Args);
 
   // -pie
   Config.options().setPIE(Args.hasFlag(T::pie, T::no_pie, false));
@@ -443,9 +455,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // -fini
   if (llvm::opt::Arg *arg = Args.getLastArg(T::fini))
     Config.options().setDtFini(arg->getValue());
-
-  // --no-undefined.
-  Config.options().setNoUndefined(Args.hasArg(T::no_undefined));
 
   // --allow-multiple-definition
   Config.options().setMulDefs(Args.hasArg(T::allow_multiple_definition));
@@ -804,18 +813,28 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // --image-base
-  if (llvm::opt::Arg *arg = Args.getLastArg(T::image_base)) {
+  if (llvm::opt::Arg *arg = Args.getLastArg(T::image_base, T::Ttext_segment)) {
     llvm::StringRef value = arg->getValue();
+    bool IsTextSegment = arg->getOption().matches(T::Ttext_segment);
+    llvm::StringRef AddressValue = value;
+    if (IsTextSegment)
+      AddressValue.consume_front_insensitive("0x");
     uint64_t addr = 0;
-    if (value.getAsInteger(0, addr)) {
-      Config.raise(Diag::err_invalid_image_base) << value;
+    if (AddressValue.getAsInteger(IsTextSegment ? 16 : 0, addr)) {
+      if (IsTextSegment)
+        errs() << "Invalid value for" << arg->getOption().getPrefixedName()
+               << ": " << arg->getValue() << "\n";
+      else
+        Config.raise(Diag::err_invalid_image_base) << value;
       return false;
     }
     Config.options().setImageBase(addr);
+    Config.options().segmentAddressMap()["text-segment"] = addr;
     if (Config.options().hasMaxPageSize() &&
         (addr % Config.options().maxPageSize()) != 0)
       Config.raise(Diag::warn_image_base_not_multiple_page_size) << value;
-    Config.addCommandLine(Table->getOptionName(T::image_base), value);
+    Config.addCommandLine(Table->getOptionName(arg->getOption().getID()),
+                          value);
   }
 
   // --section-start=section=addr
@@ -850,7 +869,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().addressMap().insert(std::make_pair(".bss", addr));
+    Config.options().segmentAddressMap()["bss"] = addr;
   }
 
   // -Tdata=value
@@ -862,7 +881,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().addressMap().insert(std::make_pair(".data", addr));
+    Config.options().segmentAddressMap()["data"] = addr;
   }
 
   // -Ttext=value
@@ -874,7 +893,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().addressMap().insert(std::make_pair(".text", addr));
+    Config.options().segmentAddressMap()["text"] = addr;
   }
 
   // --dynamic-list
@@ -1041,7 +1060,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // Disable --gc-sections, --print-gc-sections for Partial Linking.
-  if (Config.codeGenType() != eld::LinkerConfig::Object) {
+  if (!Config.isLinkPartial()) {
     // --[no-]gc-sections
     bool enableGC =
         Args.hasFlag(T::gc_sections, T::no_gc_sections, /*default=*/false);
@@ -1074,8 +1093,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.options().setEmitGNUCompatRelocs(false);
   }
 
-  if ((Config.options().emitRelocs() ||
-       Config.codeGenType() == eld::LinkerConfig::Object) &&
+  if ((Config.options().emitRelocs() || Config.isLinkPartial()) &&
       (Config.options().getStripSymbolMode() !=
        eld::GeneralOptions::KeepAllSymbols)) {
     Config.raise(Diag::warn_strip_symbols) << "-emit-relocs/-r";
@@ -1153,19 +1171,23 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.options().setSymDef(false);
   }
 
-  // --unresolved-symbols=ignore-all,report-all,ignore-in-object-files,
-  //                      ignore-in-shared-libs
-  if (llvm::opt::Arg *arg = Args.getLastArg(T::unresolved_symbols)) {
-    if (!Config.options().setUnresolvedSymbolPolicy(arg->getValue())) {
-      errs() << "Invalid value for" << arg->getOption().getPrefixedName()
-             << ": " << arg->getValue() << "\n";
-      return false;
+  // These options override the object-file undefined policy in argument order.
+  Config.options().setNoUndefined(false);
+  for (auto *Arg :
+       Args.filtered(T::no_undefined, T::dash_z, T::unresolved_symbols)) {
+    if (Arg->getOption().matches(T::no_undefined) ||
+        (Arg->getOption().matches(T::dash_z) &&
+         StringRef(Arg->getValue()) == "defs")) {
+      Config.options().setNoUndefined(true);
+    } else if (Arg->getOption().matches(T::unresolved_symbols)) {
+      if (!Config.options().setUnresolvedSymbolPolicy(Arg->getValue())) {
+        errs() << "Invalid value for" << Arg->getOption().getPrefixedName()
+               << ": " << Arg->getValue() << "\n";
+        return false;
+      }
+      Config.options().setNoUndefined(false);
     }
   }
-
-  // --plugin-config=<config>.yaml
-  for (const auto *Arg : Args.filtered(T::plugin_config))
-    Config.options().addPluginConfig(Arg->getValue());
 
   // --demangle-style, --[no-]demangle
   if (llvm::opt::Arg *arg =
@@ -1352,10 +1374,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // --ignore-unknown-opts
   if (Args.hasArg(T::ignore_unknown_opts))
     Config.options().setIgnoreUnknownOptions();
-
-  // --no-default-plugins
-  if (Args.hasArg(T::noDefaultPlugins))
-    Config.options().setNoDefaultPlugins();
 
   // --[no-]omagic, -N
   bool omagic = Args.hasFlag(T::omagic, T::no_omagic, /*default=*/false);
@@ -1795,6 +1813,9 @@ bool GnuLdDriver::processReproduceOption(
 
   const bool IsWindows = utility::isHostWindows();
   auto serializeResponseArgument = [&](llvm::StringRef value) {
+    if (!value.empty() &&
+        value.find_first_of(" \t\n\r\v\f\\\"'#") == llvm::StringRef::npos)
+      return value.str();
     return IsWindows ? utility::serializeWindowsResponseFileArgument(value)
                      : utility::serializeGNUResponseFileArgument(value);
   };
@@ -1807,10 +1828,12 @@ bool GnuLdDriver::processReproduceOption(
     llvm::StringRef originalValue = arg->getValue();
     llvm::StringRef renderedRef(rendered);
     if (renderedRef.ends_with(originalValue)) {
-      os << renderedRef.drop_back(originalValue.size()) << value << ' ';
+      os << renderedRef.drop_back(originalValue.size())
+         << serializeResponseArgument(value) << ' ';
       return;
     }
-    os << arg->getSpelling() << ' ' << value << ' ';
+    os << serializeResponseArgument(arg->getSpelling()) << ' ';
+    os << serializeResponseArgument(value) << ' ';
   };
 
   // Preserve unresolved arguments exactly as they appeared on the command
@@ -1818,13 +1841,11 @@ bool GnuLdDriver::processReproduceOption(
   auto appendOriginalArg = [&](const llvm::opt::Arg *arg) {
     const llvm::opt::Arg *spelledArg = arg->getAlias() ? arg->getAlias() : arg;
     llvm::StringRef originalSpelling = Args.getArgString(arg->getIndex());
-    os << originalSpelling;
+    os << serializeResponseArgument(originalSpelling) << ' ';
     if (originalSpelling == spelledArg->getSpelling())
       for (const char *value : spelledArg->getValues())
-        os << ' ' << value;
-    os << ' ';
+        os << serializeResponseArgument(value) << ' ';
   };
-
   auto zArgsRange = Args.filtered(T::dash_z);
   auto zArgIt = zArgsRange.begin();
 
@@ -1860,7 +1881,7 @@ bool GnuLdDriver::processReproduceOption(
           std::string key = ipt->getInputFile()
                                 ? ipt->getInputFile()->getMappedPath()
                                 : ipt->getName();
-          os << outputTar->rewritePath(key) << ' ';
+          os << serializeResponseArgument(outputTar->rewritePath(key)) << ' ';
           break;
         }
       }
@@ -1875,7 +1896,7 @@ bool GnuLdDriver::processReproduceOption(
                                               lastInputFileId, arg->getValue());
       if (!path)
         return false;
-      os << *path << ' ';
+      os << serializeResponseArgument(*path) << ' ';
       break;
     }
     case T::plugin_config: {
@@ -1932,7 +1953,7 @@ bool GnuLdDriver::processReproduceOption(
       break;
     }
     case T::remap_inputs:
-      appendArgWithValue(arg, serializeResponseArgument(arg->getValue()));
+      appendArgWithValue(arg, arg->getValue());
       break;
     case T::remap_inputs_file: {
       const eld::sys::fs::Path *P = Config.directories().findFile(
@@ -1948,19 +1969,28 @@ bool GnuLdDriver::processReproduceOption(
       ++zArgIt;
       break;
     }
-    default:
-      os << arg->getAsString(Args) << ' ';
+    default: {
+      llvm::opt::ArgStringList RenderedArgs;
+      const llvm::opt::Arg *RenderArg = arg->getAlias() ? arg->getAlias() : arg;
+      RenderArg->render(Args, RenderedArgs);
+      for (const char *RenderedArg : RenderedArgs)
+        os << serializeResponseArgument(RenderedArg) << ' ';
       break;
+    }
     }
   }
   if (!outputTar->getLTOObjects().empty()) {
-    os << "--flto-options=lto-output-file=";
+    std::string LTOOptions = "--flto-options=lto-output-file=";
     auto &LTOObjects = outputTar->getLTOObjects();
     for (size_t i = 0; i < LTOObjects.size() - 1; ++i)
-      os << outputTar->rewritePath(LTOObjects[i]) << ",";
-    os << outputTar->rewritePath(LTOObjects.back()) << " ";
+      LTOOptions += outputTar->rewritePath(LTOObjects[i]) + ",";
+    LTOOptions += outputTar->rewritePath(LTOObjects.back());
+    os << serializeResponseArgument(LTOOptions) << ' ';
   }
-  os << "--mapping-file=" << outputTar->getMappingFileName() << "\n";
+  std::string MappingFileArg = "--mapping-file=";
+  MappingFileArg += outputTar->getMappingFileName();
+  os << serializeResponseArgument(MappingFileArg) << ' ';
+  os << '\n';
   outputTar->createResponseFile(responseData.str());
   if (Config.options().getDumpResponse())
     writeDump(Config.options().getResponseDumpFile(), responseData.str());
@@ -2354,6 +2384,70 @@ std::vector<const char *> GnuLdDriver::getAllArgs(
   return allArgs;
 }
 
+template <class T>
+std::optional<int> GnuLdDriver::parseArgs(llvm::ArrayRef<const char *> Args,
+                                          llvm::opt::InputArgList &ArgList,
+                                          const char *Title) {
+  unsigned MissingIndex;
+  unsigned MissingCount;
+  ArgList = Table->ParseArgs(Args.slice(1), MissingIndex, MissingCount);
+
+  // Help needs plugin discovery, not link-specific option validation. Process
+  // only the shared setup needed to discover registered plugin options.
+  bool ShowHelp = ArgList.hasArg(T::help);
+  bool ShowHidden = ArgList.hasArg(T::help_hidden);
+  if (ShowHelp || ShowHidden) {
+    if (const auto *Arg = ArgList.getLastArg(T::chroot))
+      Config.setChroot(Arg->getValue());
+    processSearchDirectories<T>(ArgList);
+    processPluginOptions<T>(ArgList);
+    return printHelp(Args, Title, !ShowHelp && ShowHidden);
+  }
+
+  // Missing values on unrelated linker options must not block a help request.
+  if (MissingCount) {
+    Config.raise(eld::Diag::error_missing_arg_value)
+        << ArgList.getArgString(MissingIndex) << MissingCount;
+    return LINK_FAIL;
+  }
+  return {};
+}
+
+int GnuLdDriver::printHelp(llvm::ArrayRef<const char *> Args, const char *Title,
+                           bool ShowHidden) {
+  auto *HelpModule = eld::make<eld::Module>(m_Script, Config, nullptr);
+  eld::Linker HelpLinker(*HelpModule, Config);
+  HelpLinker.setLinkerDriver(this);
+  auto &PM = HelpModule->getPluginManager();
+  bool Success = HelpModule->readPluginConfig() &&
+                 m_Script.loadUniversalPlugins(*HelpModule);
+  if (Success) {
+    PM.storeUniversalPlugins();
+    Success = PM.callInitHook();
+    if (Success) {
+      Table->printHelp(outs(), Args[0], Title, ShowHidden,
+                       /*ShowAllAliases=*/true);
+      bool PrintedHeading = false;
+      for (const auto *Plugin : PM.getUniversalPlugins()) {
+        for (const auto &Option : Plugin->getPluginCommandLineOptions()) {
+          if (!PrintedHeading) {
+            outs() << "\nPlugin Command Line Options:\n";
+            PrintedHeading = true;
+          }
+          outs() << "  " << Option.Option;
+          if (Option.HasValue)
+            outs() << "=<value>";
+          outs() << "  " << Plugin->getPluginName() << "\n";
+        }
+      }
+    }
+    Success &= PM.callDestroyHook();
+  }
+  HelpLinker.printLayout();
+  HelpLinker.unloadPlugins();
+  return Success ? LINK_SUCCESS : LINK_FAIL;
+}
+
 int GnuLdDriver::link(llvm::ArrayRef<const char *> Args) {
   LinkerProgramName = llvm::sys::path::filename(Args[0]);
   return link(Args, Driver::getELDFlagsArgs());
@@ -2362,24 +2456,8 @@ int GnuLdDriver::link(llvm::ArrayRef<const char *> Args) {
 std::optional<int> GnuLdDriver::parseOptions(ArrayRef<const char *> Args,
                                              llvm::opt::InputArgList &ArgList) {
   Table = eld::make<OPT_GnuLdOptTable>();
-  unsigned missingIndex;
-  unsigned missingCount;
-  ArgList = Table->ParseArgs(Args.slice(1), missingIndex, missingCount);
-  if (missingCount) {
-    Config.raise(eld::Diag::error_missing_arg_value)
-        << ArgList.getArgString(missingIndex) << missingCount;
-    return LINK_FAIL;
-  }
-  if (ArgList.hasArg(OPT_GnuLdOptTable::help)) {
-    Table->printHelp(outs(), Args[0], "RISCV Linker", false,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
-  if (ArgList.hasArg(OPT_GnuLdOptTable::help_hidden)) {
-    Table->printHelp(outs(), Args[0], "RISCV Linker", true,
-                     /*ShowAllAliases=*/true);
-    return LINK_SUCCESS;
-  }
+  if (auto Ret = parseArgs<OPT_GnuLdOptTable>(Args, ArgList, "RISCV Linker"))
+    return Ret;
   if (llvm::opt::Arg *Arg = ArgList.getLastArg(OPT_GnuLdOptTable::v,
                                                OPT_GnuLdOptTable::version)) {
     if (Arg->getOption().matches(OPT_GnuLdOptTable::version)) {
@@ -2469,6 +2547,8 @@ int GnuLdDriver::link(llvm::ArrayRef<const char *> Args,
 
 #ifdef ELD_ENABLE_TARGET_HEXAGON
 // Hexagon -- force instantiate
+template std::optional<int> GnuLdDriver::parseArgs<OPT_HexagonLinkOptTable>(
+    llvm::ArrayRef<const char *>, llvm::opt::InputArgList &, const char *);
 template bool GnuLdDriver::checkOptions<OPT_HexagonLinkOptTable>(
     llvm::opt::InputArgList &args) const;
 template bool GnuLdDriver::processOptions<OPT_HexagonLinkOptTable>(
@@ -2490,6 +2570,8 @@ template bool GnuLdDriver::processLTOOptions<OPT_HexagonLinkOptTable>(
 
 #if defined(ELD_ENABLE_TARGET_ARM) || defined(ELD_ENABLE_TARGET_AARCH64)
 // ARM -- force instantiate
+template std::optional<int> GnuLdDriver::parseArgs<OPT_ARMLinkOptTable>(
+    llvm::ArrayRef<const char *>, llvm::opt::InputArgList &, const char *);
 template bool GnuLdDriver::checkOptions<OPT_ARMLinkOptTable>(
     llvm::opt::InputArgList &args) const;
 template bool
@@ -2512,6 +2594,8 @@ GnuLdDriver::processLTOOptions<OPT_ARMLinkOptTable>(llvm::lto::Config &,
 
 #if ELD_ENABLE_TARGET_RISCV
 // RISCV -- force instantiate
+template std::optional<int> GnuLdDriver::parseArgs<OPT_RISCVLinkOptTable>(
+    llvm::ArrayRef<const char *>, llvm::opt::InputArgList &, const char *);
 template bool GnuLdDriver::checkOptions<OPT_RISCVLinkOptTable>(
     llvm::opt::InputArgList &args) const;
 template bool GnuLdDriver::processOptions<OPT_RISCVLinkOptTable>(
@@ -2533,6 +2617,8 @@ template bool GnuLdDriver::processLTOOptions<OPT_RISCVLinkOptTable>(
 
 #if ELD_ENABLE_TARGET_TEMPLATE
 // Template -- force instantiate
+template std::optional<int> GnuLdDriver::parseArgs<OPT_TemplateLinkOptTable>(
+    llvm::ArrayRef<const char *>, llvm::opt::InputArgList &, const char *);
 template bool GnuLdDriver::checkOptions<OPT_TemplateLinkOptTable>(
     llvm::opt::InputArgList &args) const;
 template bool GnuLdDriver::processOptions<OPT_TemplateLinkOptTable>(
@@ -2554,6 +2640,8 @@ template bool GnuLdDriver::processLTOOptions<OPT_TemplateLinkOptTable>(
 
 #ifdef ELD_ENABLE_TARGET_X86
 // x86_64 -- force instantiate
+template std::optional<int> GnuLdDriver::parseArgs<OPT_x86_64LinkOptTable>(
+    llvm::ArrayRef<const char *>, llvm::opt::InputArgList &, const char *);
 template bool GnuLdDriver::checkOptions<OPT_x86_64LinkOptTable>(
     llvm::opt::InputArgList &args) const;
 template bool GnuLdDriver::processOptions<OPT_x86_64LinkOptTable>(

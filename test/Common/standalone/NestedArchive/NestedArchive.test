@@ -1,0 +1,21 @@
+#---NestedArchive.test--------------------- Executable ---------------------#
+#BEGIN_COMMENT
+# This test checks that eld reports a specific error, instead of suggesting
+# ranlib, when an archive has no symbol table because its member is itself an
+# archive (regular or thin).
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.main.o -c %p/Inputs/main.c
+RUN: %clang %clangopts -o %t1.foo.o -c %p/Inputs/foo.c
+RUN: %rm %t1.inner.a %t1.outer.a %t1.innerthin.a %t1.outerthin.a
+RUN: %ar --format=gnu cr %t1.inner.a %t1.foo.o
+RUN: %ar --format=gnu cr %t1.outer.a %t1.inner.a
+RUN: %not %link %linkopts -o %t1.out %t1.main.o %t1.outer.a 2>&1 | %filecheck %s
+RUN: %ar --format=gnu cr --thin %t1.innerthin.a %t1.foo.o
+RUN: %ar --format=gnu cr %t1.outerthin.a %t1.innerthin.a
+RUN: %not %link %linkopts -o %t1.out %t1.main.o %t1.outerthin.a 2>&1 | %filecheck %s --check-prefix=THIN
+#END_TEST
+CHECK: Error: `{{.*}}outer.a': member '{{.*}}inner.a' is an archive; nested archives are not supported
+CHECK-NOT: ranlib
+THIN: Error: `{{.*}}outerthin.a': member '{{.*}}innerthin.a' is an archive; nested archives are not supported
+THIN-NOT: ranlib

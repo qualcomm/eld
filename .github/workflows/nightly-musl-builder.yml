@@ -70,8 +70,8 @@ jobs:
       - name: Fetch nightly toolset
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
         with:
-          workflow-id: nightly-test.yml
-          artifact-name: install-nightly-toolchain.tar.xz
+          workflow-id: nightly.yml
+          artifact-name: install-eld-toolchain-main.tar.xz
           extract-archive: true
           extract-to: inst
           strip-components: "1"
@@ -85,7 +85,14 @@ jobs:
 
       - name: Download and Build musl
         run: |
-          git clone --depth 1 https://git.musl-libc.org/git/musl
+          for attempt in {1..10}; do
+          git clone --depth 1 https://git.musl-libc.org/git/musl && break
+            echo "libc-test clone attempt ${attempt}/10 failed"
+            if [[ "${attempt}" -eq 10 ]]; then
+              exit 1
+            fi
+            sleep 5
+          done
           cd musl
           which clang
           which clang++
@@ -105,7 +112,14 @@ jobs:
 
       - name: Download and Setup libc-test
         run: |
-          git clone https://repo.or.cz/libc-test.git
+          for attempt in {1..10}; do
+            git clone https://repo.or.cz/libc-test.git && break
+            echo "libc-test clone attempt ${attempt}/10 failed"
+            if [[ "${attempt}" -eq 10 ]]; then
+              exit 1
+            fi
+            sleep 5
+          done
           cd libc-test
           STABLE_COMMIT=f2bac7711bec93467b73bec1465579ea0b8d5071
           git checkout ${STABLE_COMMIT}
@@ -178,8 +192,8 @@ jobs:
       - name: Fetch nightly toolset
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
         with:
-          workflow-id: nightly-test.yml
-          artifact-name: install-nightly-toolchain.tar.xz
+          workflow-id: nightly.yml
+          artifact-name: install-eld-toolchain-main.tar.xz
           extract-archive: true
           extract-to: inst
           strip-components: "1"
@@ -226,7 +240,14 @@ jobs:
 
       - name: Download musl libc-test
         run: |
-          git clone https://repo.or.cz/libc-test.git
+          for attempt in {1..10}; do
+            git clone https://repo.or.cz/libc-test.git && break
+            echo "libc-test clone attempt ${attempt}/10 failed"
+            if [[ "${attempt}" -eq 10 ]]; then
+              exit 1
+            fi
+            sleep 5
+          done
           cd libc-test
           STABLE_COMMIT=f2bac7711bec93467b73bec1465579ea0b8d5071
           git checkout ${STABLE_COMMIT}

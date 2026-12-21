@@ -109,7 +109,7 @@ bool HexagonLDBackend::finalizeScanRelocations() {
 }
 
 void HexagonLDBackend::doPreLayout() {
-  if (config().isCodeStatic() && !config().options().forceDynamic())
+  if (config().isStaticLink() && !config().options().forceDynamic())
     return;
 
   if (getRelaPLT()) {
@@ -187,7 +187,7 @@ HexagonLDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
   if (m_Module.getScript().linkerScriptHasSectionsCommand())
     return SHO_UNDEFINED;
 
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     if (pSectHdr.name() == ".got") {
       if (config().options().hasNow())
         return SHO_RELRO;
@@ -253,7 +253,7 @@ void HexagonLDBackend::initTargetSections(ObjectBuilder &pBuilder) {
       Module::InternalInputType::SmallData, LinkerSectionKind::Internal,
       ".sdata", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_HEX_GPREL,
-      ((LinkerConfig::Object == config().codeGenType()) ? 0 : 4 * 1024));
+      (config().isLinkPartial() ? 0 : 4 * 1024));
 
   m_pscommon_1 = m_Module.createInternalSection(
       Module::InternalInputType::SmallData, LinkerSectionKind::Internal,
@@ -281,7 +281,7 @@ void HexagonLDBackend::initTargetSections(ObjectBuilder &pBuilder) {
 }
 
 void HexagonLDBackend::initTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return;
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
   // Define the symbol _GLOBAL_OFFSET_TABLE_ if there is a symbol with the
@@ -541,7 +541,7 @@ void HexagonLDBackend::mayBeRelax(int, bool &pFinished) {
 
 /// finalizeSymbol - finalize the symbol value
 bool HexagonLDBackend::finalizeTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return true;
 
   // Get the pointer to the real end of the image.
@@ -597,7 +597,7 @@ bool HexagonLDBackend::finalizeTargetSymbols() {
 }
 
 bool HexagonLDBackend::finalizeLayout() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return true;
   LDSymbol *LWChecksum =
       m_Module.getNamePool().findSymbol("__lw_image_layout_checksum");
@@ -624,7 +624,7 @@ bool HexagonLDBackend::DoesOverrideMerge(ELFSection *pInputSection) const {
   if (pInputSection->getKind() == LinkerSectionKind::Internal)
     return false;
   return (!m_Module.getScript().linkerScriptHasSectionsCommand() &&
-          LinkerConfig::Object != config().codeGenType() &&
+          !config().isLinkPartial() &&
           ((pInputSection->getFlags() & llvm::ELF::SHF_HEX_GPREL) ||
            (pInputSection->getKind() == LinkerSectionKind::LinkOnce)));
 }

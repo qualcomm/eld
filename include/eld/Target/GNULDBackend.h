@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef ELD_TARGET_GNULDBACKEND_H
@@ -425,6 +425,10 @@ public:
   /// sortRelocation - sort the dynamic relocations to let dynamic linker
   /// process relocations more efficiently
   virtual void sortRelocation(ELFSection &pSection);
+
+  /// Whether the relocation belongs in the DT_REL[A]COUNT prefix, not
+  /// IRELATIVE.
+  virtual bool isRelativeReloc(const Relocation *R) const;
 
   virtual bool maySkipRelocProcessing(Relocation *Reloc) const;
 
@@ -890,6 +894,8 @@ public:
 
   ELFSection *getPhdr() const { return m_phdr; }
 
+  uint64_t getSizeOfHeaders() const;
+
   /// Returns the common symbol associated with the section 'commonSection'.
   LDSymbol *getCommonSymbol(const CommonELFSection *commonSection) const;
 
@@ -1036,6 +1042,11 @@ private:
 
   void addProgramHeaderToLayout();
 
+  std::optional<std::pair<uint64_t, uint64_t>>
+  getFirstLoadSegmentAddresses() const;
+
+  void setHeaderAddresses(uint64_t VAddr, uint64_t PAddr);
+
   // ----------------------Handle Assert --------------------------
   void evaluateAsserts();
 
@@ -1137,10 +1148,10 @@ private:
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   void assignOutputVersionIDs();
 
-  /// Validates that dynamic symbols have valid versions. It reports an error
-  /// if: 1) A defined non-shared library dynamic symbol has a version not
-  /// present in version script. 2) An undefined dynamic symbol has a version.
-  bool validateVersionedSymbols();
+  /// Validates versioned dynamic symbols and adds missing version nodes for
+  /// executable-defined exports. Reports undefined versioned symbols and
+  /// missing version nodes for shared-library output.
+  bool validateVersionedSymbolsAndAddImplicitNodes();
 
   void setSymbolVersionID(const ResolveInfo *R, uint16_t VerID) {
     OutputVersionIDs[R] = VerID;

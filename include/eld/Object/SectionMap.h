@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef ELD_OBJECT_SECTIONMAP_H
@@ -136,11 +136,10 @@ public:
   void addEntrySection(ELFSection *Sec) { MEntrySections.push_back(Sec); }
 
   bool matched(const RuleContainer &PInput, InputFile *I,
-               std::string const &PInputFile,
-               std::string const &CurInputSection, bool IsArchive,
-               std::string const &Name, uint64_t CurInputSectionHash,
-               uint64_t FileNameHash, uint64_t NameHash,
-               bool IsCommonSection) const;
+               std::string const &PInputFile, llvm::StringRef CurInputSection,
+               bool IsArchive, std::string const &Name,
+               uint64_t CurInputSectionHash, uint64_t FileNameHash,
+               uint64_t NameHash, bool IsCommonSection) const;
 
   bool matched(const WildcardPattern &PPattern, llvm::StringRef PName,
                uint64_t Hash) const;
@@ -165,7 +164,7 @@ public:
 private:
   bool matchedSections(const WildcardPattern &PPattern,
                        std::string const &PName, std::string const &Filename,
-                       std::string const &CurInputSection, bool IsArchive,
+                       llvm::StringRef CurInputSection, bool IsArchive,
                        uint64_t CurInputSectionHash, uint64_t FileNameHash,
                        uint64_t NameHash, bool IsCommonSection,
                        const ExcludeFiles &EF) const;

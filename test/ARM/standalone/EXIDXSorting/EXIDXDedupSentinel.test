@@ -21,6 +21,10 @@ RUN: %readelf -x .ARM.exidx %t/real.out | %filecheck %s --check-prefix=REAL-HEX
 
 CANT-SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000010
 CANT-MAP: .ARM.exidx.text.a{{[[:space:]]+}}0x2004{{[[:space:]]+}}0x10
+CANT-MAP: #D[0]{{.*}}off=0x10{{.*}}unwind=0x1{{.*}}kept=0x{{[0-9a-f]+}}
+CANT-MAP: .ARM.exidx.text.b{{[[:space:]]+}}0x{{[0-9a-f]+}}{{[[:space:]]+}}0x0
+CANT-MAP-NEXT: #EXIDX{{.*}}sz=0x0{{.*}}n=0{{.*}}dedup=1
+CANT-MAP-NEXT: #D[0]{{.*}}off=0x0{{.*}}unwind=0x1{{.*}}kept=0x{{[0-9a-f]+}}
 CANT-MAP-NOT: #EXIDX-sentinel
 
 REAL-SEC: .ARM.exidx{{[[:space:]]+}}ARM_EXIDX{{[[:space:]]}}{{.*}}000010

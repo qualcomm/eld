@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #ifndef ELD_DIAGNOSTICS_DIAGNOSTIC_H
@@ -57,7 +57,7 @@ public:
     assert(getArgKind(PIdx) == DiagnosticEngine::ak_c_string &&
            "Invalid argument accessor!");
     return reinterpret_cast<const char *>(
-        DiagEngine.state().ArgumentVals[PIdx]);
+        static_cast<intptr_t>(DiagEngine.state().ArgumentVals[PIdx]));
   }
 
   int getArgSInt(unsigned int PIdx) const {
@@ -90,7 +90,7 @@ public:
     return (bool)DiagEngine.state().ArgumentVals[PIdx];
   }
 
-  intptr_t getRawVals(unsigned int PIdx) const {
+  int64_t getRawVals(unsigned int PIdx) const {
     assert(getArgKind(PIdx) != DiagnosticEngine::ak_std_string &&
            "Invalid argument accessor!");
     return DiagEngine.state().ArgumentVals[PIdx];

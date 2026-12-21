@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #include "eld/Writers/ELFObjectWriter.h"
@@ -182,7 +182,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
   bool IsDynobj = ThisModule.getConfig().codeGenType() == LinkerConfig::DynObj;
   bool IsExec = ThisModule.getConfig().codeGenType() == LinkerConfig::Exec;
   bool IsBinary = ThisModule.getConfig().codeGenType() == LinkerConfig::Binary;
-  bool IsObject = ThisModule.getConfig().codeGenType() == LinkerConfig::Object;
+  bool IsObject = ThisModule.getConfig().isLinkPartial();
 
   assert(IsDynobj || IsExec || IsBinary || IsObject);
 
@@ -284,7 +284,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
 }
 
 // getOutputSize - count the final output size
-template <typename ELFT> size_t ELFObjectWriter::getOutputSize() const {
+template <typename ELFT> uint64_t ELFObjectWriter::getOutputSize() const {
   return getLastStartOffset<ELFT>() +
          sizeof(typename ELFT::Shdr) * ThisModule.size();
 }
@@ -332,7 +332,7 @@ void ELFObjectWriter::writeELFHeader(llvm::FileOutputBuffer &CurOutput) const {
   Header->e_version = Header->e_ident[EI_VERSION];
   Header->e_entry = getEntryPoint();
 
-  if (LinkerConfig::Object != ThisModule.getConfig().codeGenType())
+  if (!ThisModule.getConfig().isLinkPartial())
     Header->e_phoff = sizeof(ElfXX_Ehdr);
   else
     Header->e_phoff = 0x0;
@@ -361,7 +361,7 @@ uint64_t ELFObjectWriter::getEntryPoint() const {
 
   bool IssueWarning =
       (ThisModule.getConfig().options().hasEntry() &&
-       LinkerConfig::Object != ThisModule.getConfig().codeGenType() &&
+       !ThisModule.getConfig().isLinkPartial() &&
        LinkerConfig::DynObj != ThisModule.getConfig().codeGenType());
 
   if (string::isValidCIdentifier(EntryName)) {
@@ -862,8 +862,8 @@ void ELFObjectWriter::emitRelocation(typename ELFT::Rela &pRel,
   pRel.setSymbolAndType(pSymIdx, pType, false);
 }
 
-template size_t ELFObjectWriter::getOutputSize<llvm::object::ELF32LE>() const;
-template size_t ELFObjectWriter::getOutputSize<llvm::object::ELF64LE>() const;
+template uint64_t ELFObjectWriter::getOutputSize<llvm::object::ELF32LE>() const;
+template uint64_t ELFObjectWriter::getOutputSize<llvm::object::ELF64LE>() const;
 template void ELFObjectWriter::writeELFHeader<llvm::object::ELF32LE>(
     llvm::FileOutputBuffer &CurOutput) const;
 template void ELFObjectWriter::writeELFHeader<llvm::object::ELF64LE>(

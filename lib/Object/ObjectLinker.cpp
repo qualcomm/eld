@@ -7,7 +7,7 @@
 //                     The MCLinker Project
 //
 // This file is distributed under the University of Illinois Open Source
-// License. See LICENSE.TXT for details.
+// License. See LICENSE-mclinker.txt for details.
 //
 //===----------------------------------------------------------------------===//
 #include "eld/Object/ObjectLinker.h"
@@ -181,7 +181,7 @@ bool ObjectLinker::initStdSections() {
   }
 
   // initialize dynamic sections
-  if (LinkerConfig::Object != ThisConfig.codeGenType()) {
+  if (!ThisConfig.isLinkPartial()) {
     getTargetBackend().initDynamicSections(*ThisModule->getInternalInput(
         Module::InternalInputType::DynamicSectionHeaders));
   }
@@ -189,8 +189,7 @@ bool ObjectLinker::initStdSections() {
   // Initialize symbol versioning sections only for dynamic artifacts when
   // enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (ThisConfig.shouldBuildDynamicArtifact() &&
-      getTargetBackend().shouldEmitVersioningSections())
+  if (ThisConfig.shouldBuildDynamicArtifact())
     getTargetBackend().initSymbolVersioningSections();
 #endif
 
@@ -1184,7 +1183,7 @@ bool ObjectLinker::createOutputSection(ObjectBuilder &Builder,
                                        OutputSectionEntry *Output,
                                        bool PostLayout) {
   uint64_t OutAlign = 0x0;
-  bool IsPartialLink = (LinkerConfig::Object == ThisConfig.codeGenType());
+  bool IsPartialLink = ThisConfig.isLinkPartial();
 
   ELFSection *OutSect = Output->getSection();
   OutSect->setOutputSection(Output);
@@ -1886,7 +1885,7 @@ bool ObjectLinker::addSymbolsToOutput() {
   }
 
   // The option --unresolved-symbols is ignored for partial linking
-  if (LinkerConfig::Object == ThisConfig.codeGenType())
+  if (ThisConfig.isLinkPartial())
     return true;
 
   // Note the string version is checked here. This is to make sure the default
@@ -1968,12 +1967,14 @@ bool ObjectLinker::addScriptSymbols() {
   bool Ret = true;
   // go through the entire symbol assignments
   for (auto &AssignCmd : Script.assignments()) {
-    InputFile *ScriptInput = ThisModule->getInternalInput(eld::Module::Script);
-    // FIXME: Ideally, assignCmd should always have a context. We should perhaps
-    // add an internal error if the context is missing.
-    if (AssignCmd->hasInputFileInContext())
-      ScriptInput = AssignCmd->getInputFileInContext();
     llvm::StringRef SymName = AssignCmd->name();
+    InputFile *ScriptInput = AssignCmd->getInputFileInContext();
+    if (!ScriptInput) {
+      ThisConfig.raise(Diag::internal_error_script_symbol_missing_context)
+          << SymName;
+      Ret = false;
+      continue;
+    }
     ResolveInfo::Type Type = ResolveInfo::NoType;
     ResolveInfo::Visibility Vis = ResolveInfo::Default;
     size_t Size = 0;
@@ -2421,8 +2422,7 @@ bool ObjectLinker::allocateCommonSymbols() {
 
   // Do not allocate common symbols for partial link unless define common
   // option is provided.
-  if (LinkerConfig::Object == ThisConfig.codeGenType() &&
-      !ThisConfig.options().isDefineCommon())
+  if (ThisConfig.isLinkPartial() && !ThisConfig.options().isDefineCommon())
     return true;
   if (!ThisModule->sortCommonSymbols())
     return false;
@@ -2523,7 +2523,7 @@ void ObjectLinker::finalizeSymbolValue(ResolveInfo *I) const {
 /// and push_back into the relocation section
 bool ObjectLinker::relocation(bool EmitRelocs) {
   // when producing relocatables, no need to apply relocation
-  if (LinkerConfig::Object == ThisConfig.codeGenType())
+  if (ThisConfig.isLinkPartial())
     return true;
 
   llvm::DenseMap<ELFSection *, unsigned> RelocCount;
@@ -2894,8 +2894,6 @@ void ObjectLinker::writeRelocationData(Relocation &PReloc, uint64_t Data,
 
   uint8_t *TargetAddr = POutput + OutOffset;
 
-  Off = PReloc.targetRef()->getOutputOffset(*ThisModule);
-
   std::memcpy(TargetAddr, &Data,
               PReloc.size(*getTargetBackend().getRelocator()) / 8);
 }
@@ -3127,7 +3125,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
     }
     // preserve all defined global symbol in bitcode when building
     // relocatable.
-    if (ThisConfig.codeGenType() == LinkerConfig::Object) {
+    if (ThisConfig.isLinkPartial()) {
       if (Info->isBitCode() &&
           (Info->desc() == ResolveInfo::Define ||
            Info->desc() == ResolveInfo::Common) &&
@@ -3751,7 +3749,7 @@ ObjectLinker::ltoCodegenModel() const {
   // Only
   // Non static builds, Shared library builds or PIE builds will set the LTO
   // Codegen model to be Dynamic.
-  if ((!ThisConfig.isCodeStatic() &&
+  if ((!ThisConfig.isStaticLink() &&
        ThisConfig.codeGenType() != LinkerConfig::Exec) ||
       (LinkerConfig::DynObj == ThisConfig.codeGenType()) ||
       ThisConfig.options().isPIE()) {
