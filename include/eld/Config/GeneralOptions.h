@@ -482,6 +482,10 @@ public:
 
   bool getUseMovVeneer() const { return BUseMovVeneer; }
 
+  void setMergeEXIDXEntries(bool Merge) { MergeEXIDXEntries = Merge; }
+
+  bool mergeEXIDXEntries() const { return MergeEXIDXEntries; }
+
   // -M, --print-map
   void setPrintMap(bool PEnable = true) { BPrintMap = PEnable; }
 
@@ -1287,6 +1291,7 @@ private:
   bool BCref = false;                // --cref
   bool BBuildCref = false;           // noflag, buildCRef
   bool BUseMovVeneer = false;        // --use-mov-veneer
+  bool MergeEXIDXEntries = true;     // --[no-]merge-exidx-entries
   bool BNoDelete = false;            // -z nodelete
   bool BNewDTags = false;            //--enable(disable)-new-dtags
   bool BWarnOnce = false;            // --warn-once

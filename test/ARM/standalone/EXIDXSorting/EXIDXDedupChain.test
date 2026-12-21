@@ -1,0 +1,68 @@
+REQUIRES: arm
+
+## Removing B's leading entry moves B after C on the next sorting pass.
+## B's entry for e was deduplicated into d, which is then deduplicated into f.
+## Both records must name f's surviving EXIDX entry in the map.
+
+RUN: split-file %s %t
+RUN: %llvm-mc -filetype=obj -triple=armv7a-none-linux-gnueabi %t/input.s -o %t/input.o
+RUN: %link %linkopts -T %t/script.t -MapStyle txt -Map %t/map %t/input.o -o %t/out
+RUN: %link %linkopts -shared -T %t/script.t -MapStyle txt -Map %t/shared.map %t/input.o -o %t/shared.out
+RUN: %link %linkopts -pie -T %t/script.t -MapStyle txt -Map %t/pie.map %t/input.o -o %t/pie.out
+RUN: %filecheck %s --check-prefix=MAP < %t/map
+RUN: %filecheck %s --check-prefix=MAP < %t/shared.map
+RUN: %filecheck %s --check-prefix=MAP < %t/pie.map
+
+MAP: .ARM.exidx.a
+MAP-NEXT: #EXIDX{{.*}}n=1{{.*}}dedup=0
+MAP-NEXT: #P[0]{{.*}}off=0x0{{.*}}addr=0x2000
+MAP: .ARM.exidx.c
+MAP-NEXT: #EXIDX{{.*}}n=1{{.*}}dedup=1
+MAP-NEXT: #P[0]{{.*}}off=0x8{{.*}}addr=0x2008
+MAP: #D[0]{{.*}}off=0x0{{.*}}sym=c{{.*}}kept=0x2000{{$}}
+MAP: .ARM.exidx.b
+MAP-NEXT: #EXIDX{{.*}}n=0{{.*}}dedup=3
+MAP-NEXT: #D[0]{{.*}}off=0x0{{.*}}sym=b{{.*}}kept=0x2000{{$}}
+MAP-NEXT: #D[1]{{.*}}off=0x10{{.*}}sym=e{{.*}}kept=0x2008{{$}}
+MAP-NEXT: #D[2]{{.*}}off=0x8{{.*}}sym=d{{.*}}kept=0x2008{{$}}
+
+#--- input.s
+.syntax unified
+.text
+.globl a, b, c, d, e, f
+a: bx lr
+b: bx lr
+c: bx lr
+d: bx lr
+e: bx lr
+f: bx lr
+
+.section .ARM.exidx.a, "ao", %0x70000001, .text
+.word 0
+.reloc .-4, R_ARM_PREL31, a
+.word 1
+
+.section .ARM.exidx.b, "ao", %0x70000001, .text
+.word 0
+.reloc .-4, R_ARM_PREL31, b
+.word 1
+.word 0
+.reloc .-4, R_ARM_PREL31, d
+.word 0x80b0b0b0
+.word 0
+.reloc .-4, R_ARM_PREL31, e
+.word 0x80b0b0b0
+
+.section .ARM.exidx.c, "ao", %0x70000001, .text
+.word 0
+.reloc .-4, R_ARM_PREL31, c
+.word 1
+.word 0
+.reloc .-4, R_ARM_PREL31, f
+.word 0x80b0b0b0
+
+#--- script.t
+SECTIONS {
+  .text 0x1000 : { *(.text) }
+  .ARM.exidx 0x2000 : { *(.ARM.exidx*) }
+}
