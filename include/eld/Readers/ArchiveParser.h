@@ -9,6 +9,7 @@
 #include "eld/Input/ArchiveFile.h"
 #include "eld/PluginAPI/Expected.h"
 #include "llvm/ADT/Hashing.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Object/Archive.h"
 #include "llvm/Object/Binary.h"
@@ -139,7 +140,16 @@ private:
                 llvm::object::Archive &archiveReader,
                 const llvm::object::Archive::Child &member) const;
 
+  /// Reads a thin archive member that refers to a member of a regular
+  /// archive (GNU "/N:M" member name). Returns the member name and data.
+  eld::Expected<std::pair<std::string, MemoryArea *>> getNestedThinMemberData(
+      const ArchiveFile &archiveFile, llvm::object::Archive &archiveReader,
+      llvm::StringRef nestedArchiveName, uint64_t memberOffset) const;
+
   void warnRepeatedMembers(const ArchiveFile &archiveFile) const;
+
+  /// Regular archives referenced by thin archive members, by path.
+  mutable llvm::StringMap<MemoryArea *> m_NestedThinArchives;
 };
 
 } // namespace eld
