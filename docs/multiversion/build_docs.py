@@ -152,8 +152,14 @@ def build_docs(
         "-DLLVM_TARGETS_TO_BUILD=ARM;AArch64;RISCV;Hexagon",
         "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
         "-DELD_ENABLE_PDF_DOCS=On",
-        str(llvm_worktree / "llvm"),
     ]
+    ccache_dir = os.environ.get("CCACHE_DIR")
+    if ccache_dir:
+        cmake_args.extend([
+            "-DLLVM_CCACHE_BUILD:BOOL=ON",
+            f"-DLLVM_CCACHE_DIR:STRING={ccache_dir}",
+        ])
+    cmake_args.append(str(llvm_worktree / "llvm"))
 
     run(cmake_args, cwd=build_dir)
 
