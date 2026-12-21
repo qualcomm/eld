@@ -73,4 +73,4 @@ jobs:
         with:
           persist-credentials: true # zizmor: ignore[artipacked] needed by the action's git push; no artifacts are uploaded
       - name: Cherry-pick pull request
-        uses: creydr/cherry-pick-action@c0d4224d89a75edc7a4596b0ca8b5b4e18ac02be # v1.0.15
+        uses: creydr/cherry-pick-action@9514a01e96e0ba8e53ceb5d73d88fd5c6286fe34 # v1.0.19
