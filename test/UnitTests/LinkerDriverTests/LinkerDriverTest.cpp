@@ -32,3 +32,13 @@ TEST_F(DriverTest, ValidTarget) {
   ASSERT_NE(driver->getLinkerDriver(), nullptr);
   delete driver;
 }
+
+TEST(LinkerConfigTest, HasMappingForHash) {
+  Driver LinkerDriver;
+  LinkerConfig &Config = LinkerDriver.getConfig();
+  Config.addMapping("libfoo.a", "Archives/libfoo.a.123");
+
+  EXPECT_TRUE(Config.hasMappingForHash("Archives/libfoo.a.123"));
+  EXPECT_FALSE(Config.hasMappingForHash("libfoo.a"));
+  EXPECT_FALSE(Config.hasMappingForHash("Archives/libfoo.a.456"));
+}
