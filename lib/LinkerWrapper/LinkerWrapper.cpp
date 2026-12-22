@@ -780,13 +780,13 @@ plugin::LinkerWrapper::LinkMode LinkerWrapper::getLinkMode() const {
   if (Config.isBuildingExecutable()) {
     if (Config.options().isPIE())
       return plugin::LinkerWrapper::LinkMode::PIE;
-    if (Config.isCodeDynamic() || Config.options().forceDynamic())
+    if (Config.isDynamicLink() || Config.options().forceDynamic())
       return plugin::LinkerWrapper::LinkMode::DynamicExecutable;
     return plugin::LinkerWrapper::LinkMode::StaticExecutable;
   }
   if (Config.isLinkPartial())
     return plugin::LinkerWrapper::LinkMode::PartialLink;
-  if (Config.codeGenType() == eld::LinkerConfig::DynObj)
+  if (Config.isSharedLibraryOutput())
     return plugin::LinkerWrapper::LinkMode::SharedLibrary;
   return plugin::LinkerWrapper::LinkMode::UnknownLinkMode;
 }

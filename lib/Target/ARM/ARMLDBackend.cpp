@@ -220,8 +220,7 @@ Relocator *ARMGNULDBackend::getRelocator() const {
 
 void ARMGNULDBackend::doPreLayout() {
   if (isMicroController() &&
-      ((config().codeGenType() == LinkerConfig::DynObj) ||
-       (config().options().isPIE()))) {
+      (config().isSharedLibraryOrPIE() || (config().options().isPIE()))) {
     config().raise(Diag::not_supported) << "SharedLibrary/PIE"
                                         << "Cortex-M";
     m_Module.setFailure(true);
@@ -1006,7 +1005,7 @@ bool ARMGNULDBackend::initTargetStubs() {
   StubFactory *factory = getStubFactory();
   if (nullptr != factory) {
     uint32_t type = VENEER_ABS;
-    if (config().isCodeIndep() || config().options().getPicVeneer())
+    if (config().isSharedLibraryOrPIE() || config().options().getPicVeneer())
       type = VENEER_PIC;
     else if (config().options().getUseMovVeneer())
       type = VENEER_MOV;

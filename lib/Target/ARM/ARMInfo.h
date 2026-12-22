@@ -51,7 +51,7 @@ public:
       return 0;
 
     // Handle non-shared library executables & Linux.
-    if (m_Config.codeGenType() == LinkerConfig::Exec &&
+    if (m_Config.isNonPIEExecutable() &&
         m_Config.targets().triple().isOSLinux())
       return 0x08048000;
 

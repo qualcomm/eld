@@ -36,29 +36,12 @@ class SearchDirs;
 class ReproduceTarReader;
 class LinkerConfig {
 public:
-  enum CodeGenType { Unknown, Object, DynObj, Exec, External, Binary };
-
-  /** \enum CodePosition
-   *  CodePosition indicates the ability of the generated output to be
-   *  loaded at different addresses. If the output can be loaded at different
-   *  addresses, we say the output is position independent. Shared libraries
-   *  and position-independent executable programs (PIE) are in this category.
-   *  ::Independent indicates the output is position independent.
-   *  If a executable program can not be loaded at arbitrary addresses, but it
-   *  can call outside functions, we say the program is dynamic dependent on
-   *  the address to be loaded. ::DynamicDependent indicates the output is not
-   *  only a executable program, but also dynamic dependent. In general,
-   *  executable programs are dynamic dependent.
-   *  If a executable program can not be loaded at different addresses, and
-   *  only call inner functions, then we say the program is static dependent on
-   *  its loaded address. ::StaticDependent is used to indicate this kind of
-   *  output.
-   */
-  enum CodePosition {
-    Independent,      ///< Position Independent
-    DynamicDependent, ///< Can call outside libraries
-    StaticDependent,  ///< Can not call outside libraries
-    Unset             ///< Undetermine code position mode
+  enum class OutputKind {
+    Unknown,
+    Relocatable,
+    SharedLibrary,
+    Executable,
+    Binary,
   };
 
   // FIXME: ARM/RISCV/X86 disable multithreading in ApplyRelocations by
@@ -124,25 +107,39 @@ public:
   const TargetOptions &targets() const { return Targets; }
   TargetOptions &targets() { return Targets; }
 
-  CodeGenType codeGenType() const { return CodeGen; }
+  OutputKind outputKind() const { return Kind; }
 
-  void setCodeGenType(CodeGenType PType) { CodeGen = PType; }
+  void setOutputKind(OutputKind NewKind) { Kind = NewKind; }
 
-  CodePosition codePosition() const { return CodePos; }
-  void setCodePosition(CodePosition PPosition) { CodePos = PPosition; }
+  bool isSharedLibraryOutput() const {
+    return Kind == OutputKind::SharedLibrary;
+  }
+  bool isSharedLibraryOrPIE() const {
+    return isSharedLibraryOutput() ||
+           (Kind == OutputKind::Executable && GenOptions.isPIE());
+  }
+  bool isNonPIEExecutable() const {
+    return Kind == OutputKind::Executable && !GenOptions.isPIE();
+  }
+  bool isBinaryOutput() const { return Kind == OutputKind::Binary; }
 
-  bool isCodeIndep() const { return (Independent == CodePos); }
-  bool isCodeDynamic() const {
-    return ((CodeGen == DynObj) || (DynamicDependent == CodePos));
+  void setHasDynamicLibraryInputs(bool HasInputs) {
+    HasDynamicLibraryInputs = HasInputs;
+  }
+
+  bool isDynamicLink() const {
+    return isSharedLibraryOrPIE() || HasDynamicLibraryInputs.value_or(false);
   }
 
   bool isBuildingExecutable() const {
-    return (CodeGen == Exec || GenOptions.isPIE());
+    return Kind == OutputKind::Executable || GenOptions.isPIE();
   }
 
-  bool isLinkPartial() const { return CodeGen == LinkerConfig::Object; }
+  bool isLinkPartial() const { return Kind == OutputKind::Relocatable; }
 
-  bool isStaticLink() const { return (StaticDependent == CodePos); }
+  bool isStaticLink() const {
+    return !isSharedLibraryOrPIE() && !HasDynamicLibraryInputs.value_or(true);
+  }
 
   static const char *version();
 
@@ -483,8 +480,8 @@ private:
   // -----  General Options  ----- //
   GeneralOptions GenOptions;
   TargetOptions Targets;
-  CodeGenType CodeGen;
-  CodePosition CodePos;
+  OutputKind Kind = OutputKind::Unknown;
+  std::optional<bool> HasDynamicLibraryInputs;
   SymDefStyle SymDefStyleValue = Default;
   std::unordered_map<std::string, std::string> HashToPath;
   std::unordered_map<std::string, std::string> PathToHash;

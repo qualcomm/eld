@@ -96,8 +96,7 @@ bool GNULDBackend::createProgramHdrs() {
   wantPhdr =
       m_pInfo->needEhdr(m_Module, linkerScriptHasSectionsCommand, wantPhdr);
 
-  if (!linkerScriptHasSectionsCommand &&
-      LinkerConfig::DynObj == config().codeGenType())
+  if (!linkerScriptHasSectionsCommand && config().isSharedLibraryOrPIE())
     wantPhdr = true;
 
   if (!linkerScriptHasSectionsCommand && wantPhdr)

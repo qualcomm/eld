@@ -422,8 +422,9 @@ bool RISCVRelocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::Address:
     if (Sym->isLocal())
       return (Type == llvm::ELF::R_RISCV_32 || Type == llvm::ELF::R_RISCV_64) &&
-             config().isCodeIndep();
-    return config().isCodeIndep() || m_Target.isSymbolPreemptible(*Sym);
+             config().isSharedLibraryOrPIE();
+    return config().isSharedLibraryOrPIE() ||
+           m_Target.isSymbolPreemptible(*Sym);
   case RelocationScanKind::GOT:
   case RelocationScanKind::TLSGD:
   case RelocationScanKind::TLSGOT:
@@ -547,7 +548,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     // If building PIC object (shared library or PIC executable),
     // a dynamic relocations with RELATIVE type to this location is needed.
     // Reserve an entry in .rel.dyn
-    if (config().isCodeIndep()) {
+    if (config().isSharedLibraryOrPIE()) {
       if (!checkDynamicRelocAllowed(pReloc, pSection, true))
         return;
       helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
@@ -565,7 +566,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     // If the GOT is used in statically linked binaries,
     // the GOT entry is enough and no relocation is needed.
     CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target,
-              (config().codeGenType() == LinkerConfig::Exec));
+              config().isNonPIEExecutable());
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
@@ -690,11 +691,9 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
     // If the GOT is used in statically linked binaries,
     // the GOT entry is enough and no relocation is needed.
     if (config().isStaticLink())
-      CreateGOT(Obj, pReloc, false, m_Target,
-                (config().codeGenType() == LinkerConfig::Exec));
+      CreateGOT(Obj, pReloc, false, m_Target, config().isNonPIEExecutable());
     else
-      CreateGOT(Obj, pReloc, true, m_Target,
-                (config().codeGenType() == LinkerConfig::Exec));
+      CreateGOT(Obj, pReloc, true, m_Target, config().isNonPIEExecutable());
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }

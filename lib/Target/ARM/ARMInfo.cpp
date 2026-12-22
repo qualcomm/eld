@@ -127,8 +127,8 @@ uint64_t ARMInfo::flags() const {
   uint64_t Flags = OutputFlags.value_or(llvm::ELF::EF_ARM_EABI_VER5);
   // AAELF32 defines EF_ARM_ABI_FLOAT_{SOFT,HARD} only for ET_EXEC and ET_DYN
   // outputs, so partial links (-r) must not carry them.
-  const bool IsExecOrDyn = m_Config.codeGenType() == LinkerConfig::Exec ||
-                           m_Config.codeGenType() == LinkerConfig::DynObj;
+  const bool IsExecOrDyn =
+      m_Config.isNonPIEExecutable() || m_Config.isSharedLibraryOrPIE();
   if (IsExecOrDyn && getEABIVersion(Flags) >= llvm::ELF::EF_ARM_EABI_VER5)
     Flags |= FloatABIFlag;
   return Flags;

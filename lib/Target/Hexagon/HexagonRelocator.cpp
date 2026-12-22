@@ -76,7 +76,7 @@ void HexagonRelocator::CreateGOTAbsolute(ELFObjectFile *Obj,
   // then try to use a relative reloc. We use a relative reloc if the symbol is
   // hidden otherwise.
   bool useRelative =
-      (rsym->isHidden() || (config().codeGenType() != LinkerConfig::Exec &&
+      (rsym->isHidden() || (!config().isNonPIEExecutable() &&
                             !m_Target.isSymbolPreemptible(*rsym)));
   helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0,
                      useRelative ? llvm::ELF::R_HEX_RELATIVE
@@ -283,7 +283,7 @@ bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
       return false;
     switch (Kind) {
     case RelocationScanKind::Absolute:
-      return Type == llvm::ELF::R_HEX_32 && config().isCodeIndep();
+      return Type == llvm::ELF::R_HEX_32 && config().isSharedLibraryOrPIE();
     case RelocationScanKind::GOTRelative:
     case RelocationScanKind::TLSGD:
     case RelocationScanKind::TLSLD:
@@ -298,7 +298,8 @@ bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
 
   switch (Kind) {
   case RelocationScanKind::Absolute:
-    return config().isCodeIndep() || m_Target.isSymbolPreemptible(*Sym);
+    return config().isSharedLibraryOrPIE() ||
+           m_Target.isSymbolPreemptible(*Sym);
   case RelocationScanKind::GOTRelative:
   case RelocationScanKind::GOT:
   case RelocationScanKind::TLSGD:
@@ -450,7 +451,7 @@ void HexagonRelocator::scanLocalReloc(InputFile &InputFile, Relocation &pReloc,
     // If building PIC object (shared library or PIC executable),
     // a dynamic relocations with RELATIVE type to this location is needed.
     // Reserve an entry in .rel.dyn
-    if (config().isCodeIndep()) {
+    if (config().isSharedLibraryOrPIE()) {
       if (!checkDynamicRelocAllowed(pReloc, pSection, true))
         return;
       helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
@@ -761,8 +762,7 @@ Relocator::Result relocAbs(Relocation &pReloc, HexagonRelocator &pParent,
   // the symbol is a weak undefined symbol, it should still use the undefined
   // symbol value which is 0. For non absolute relocations, the call is set to a
   // symbol defined by the linker which returns back to the caller.
-  if (rsym && rsym->isWeakUndef() &&
-      (pParent.config().codeGenType() == LinkerConfig::Exec)) {
+  if (rsym && rsym->isWeakUndef() && pParent.config().isNonPIEExecutable()) {
     S = 0;
     return ApplyReloc(pReloc, S + A, pRelocDesc, DiagEngine, options, pParent);
   }

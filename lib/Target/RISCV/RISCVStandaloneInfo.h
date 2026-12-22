@@ -24,7 +24,7 @@ public:
       return 0x0;
 
     // Shared libraries have a load address that begins at 0.
-    if (m_Config.codeGenType() == LinkerConfig::DynObj)
+    if (m_Config.isSharedLibraryOrPIE())
       return 0;
 
     // 64-bit dynamic executables also needs starting address

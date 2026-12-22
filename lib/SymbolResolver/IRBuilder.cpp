@@ -446,7 +446,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
     // executable, either case it must be in .dynsym
     ResolveInfo *InputSymRI = InputSym->resolveInfo();
     LDSymbol *OutSym = InputSymRI->outSymbol();
-    if (ThisConfig.codeGenType() != LinkerConfig::DynObj &&
+    if (!ThisConfig.isSharedLibraryOrPIE() &&
         ((OutSym && OutSym->hasFragRef()) || InputSymRI->isCommon()))
       InputSymRI->setExportToDyn();
     return InputSym;

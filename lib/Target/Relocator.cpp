@@ -367,9 +367,8 @@ void Relocator::issueInvisibleRef(Relocation &pReloc, InputFile &pInput) {
     UndefHits.insert(std::make_pair(hash, true));
   }
 
-  llvm::StringRef link_type = m_Config.codeGenType() == LinkerConfig::DynObj
-                                  ? "a shared object"
-                                  : "an executable";
+  llvm::StringRef link_type =
+      m_Config.isSharedLibraryOrPIE() ? "a shared object" : "an executable";
   config().raise(Diag::undef_sym_visibility)
       << pInput.getInput()->decoratedPath() << getName(pReloc.type())
       << getSymbolName(rsym) << rsym->getVisibilityString() << link_type;
@@ -491,7 +490,7 @@ bool Relocator::reportNonPICRelocation(const Relocation &reloc) const {
 }
 
 bool Relocator::checkPICRelocSupported(const Relocation &reloc) const {
-  if (!config().isCodeIndep())
+  if (!config().isSharedLibraryOrPIE())
     return true;
   if (isPICRelocTypeSupported(reloc))
     return true;
@@ -501,7 +500,7 @@ bool Relocator::checkPICRelocSupported(const Relocation &reloc) const {
 bool Relocator::checkDynamicRelocAllowed(const Relocation &reloc,
                                          const ELFSection &section,
                                          bool isAbs) const {
-  if (!config().isCodeIndep())
+  if (!config().isSharedLibraryOrPIE())
     return true;
 
   // -z text (default) rejects dynamic relocations in read-only output sections.
