@@ -18,12 +18,15 @@ Example:
 """
 
 import argparse
+import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
+BUILD_INFO_FILE = ".eld-docs-build.json"
 
 
 def run(cmd: list, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess:
@@ -60,6 +63,20 @@ def create_worktree(repo_path: Path, worktree_path: Path, branch: str) -> None:
     run(["git", "worktree", "add", "--detach", str(worktree_path), f"origin/{branch}"], cwd=repo_path)
 
 
+def get_build_info(branch: str, eld_repo: Path, remote: bool) -> dict:
+    command = (
+        ["git", "ls-remote", "--exit-code", "origin", f"refs/heads/{branch}"]
+        if remote else ["git", "rev-parse", "HEAD"]
+    )
+    result = subprocess.run(
+        command, cwd=eld_repo, check=True, capture_output=True, text=True
+    )
+    return {
+        "branch": branch,
+        "eld_revision": result.stdout.split()[0],
+    }
+
+
 def build_docs(
     eld_branch: str,
     eld_repo: Path,
@@ -80,6 +97,21 @@ def build_docs(
     Returns:
         Path to the output HTML directory
     """
+    if eld_branch.startswith("release/"):
+        try:
+            published_info = json.loads((output_dir / BUILD_INFO_FILE).read_text())
+        except (OSError, ValueError):
+            published_info = None
+        current_info = None
+        if published_info and (output_dir / "index.html").is_file():
+            try:
+                current_info = get_build_info(eld_branch, eld_repo, remote=True)
+            except (subprocess.CalledProcessError, OSError, IndexError) as error:
+                print(f"Cache check failed for {eld_branch}, rebuilding: {error}")
+        if published_info and published_info == current_info:
+            print(f"Reusing documentation for {eld_branch}: {output_dir}")
+            return output_dir
+
     # Paths - use fixed names within work_dir
     llvm_worktree = work_dir / "llvm-project"
     eld_worktree = llvm_worktree / "llvm" / "tools" / "eld"
@@ -137,7 +169,11 @@ def build_docs(
         raise RuntimeError(f"HTML output not found: {html_src}")
 
     output_dir.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(html_src, output_dir, dirs_exist_ok=True)
+    if output_dir.exists():
+        shutil.rmtree(output_dir)
+    shutil.copytree(html_src, output_dir)
+    build_info = get_build_info(eld_branch, eld_worktree, remote=False)
+    (output_dir / BUILD_INFO_FILE).write_text(json.dumps(build_info, indent=2) + "\n")
 
     print(f"\n{'=' * 70}")
     print(f"SUCCESS: Docs built at: {output_dir}")
