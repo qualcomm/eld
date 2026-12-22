@@ -769,7 +769,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
 
 void RISCVRelocator::partialScanRelocation(Relocation &pReloc,
                                            const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module);
+  pReloc.updateAddend(m_Module, config());
 
   // if we meet a section symbol
   if (pReloc.symInfo()->type() == ResolveInfo::Section) {
@@ -935,7 +935,7 @@ RISCVRelocator::Result applyRel(Relocation &pReloc, RISCVLDBackend &Backend,
 
   int64_t S = Backend.getSymbolValuePLT(pReloc);
   int64_t A = pReloc.addend();
-  int64_t P = pReloc.place(Backend.getModule());
+  int64_t P = pReloc.place(Backend.getModule(), Parent.config());
   int64_t Value = S + A - P;
 
   // TODO: This should be moved to the separate relaxation/transformation pass.
@@ -1003,13 +1003,14 @@ RISCVRelocator::Result applyRelLO(Relocation &pReloc, RISCVLDBackend &Backend,
   if ((HIReloc->type() == llvm::ELF::R_RISCV_HI20 ||
        HIReloc->type() == llvm::ELF::R_RISCV_PCREL_HI20) &&
       Backend.config().isStaticLink() &&
-      !llvm::isInt<32>(Value + 0x800 - HIReloc->place(Backend.getModule())) &&
+      !llvm::isInt<32>(Value + 0x800 -
+                       HIReloc->place(Backend.getModule(), Parent.config())) &&
       llvm::isInt<32>(Value + 0x800)) {
     pReloc.setType(pReloc.type() == llvm::ELF::R_RISCV_PCREL_LO12_I
                        ? llvm::ELF::R_RISCV_LO12_I
                        : llvm::ELF::R_RISCV_LO12_S);
   } else
-    Value -= HIReloc->place(Backend.getModule());
+    Value -= HIReloc->place(Backend.getModule(), Parent.config());
 
   return ApplyReloc(pReloc, Value, pRelocDesc, Backend.config(), Parent);
 }
@@ -1041,7 +1042,7 @@ RISCVRelocator::Result applyGOT(Relocation &pReloc, RISCVLDBackend &Backend,
     return RISCVRelocator::BadReloc;
   int64_t S = GOTEntry->getAddr(Backend.config().getDiagEngine());
   int64_t A = BaseReloc->addend();
-  int64_t P = BaseReloc->place(Backend.getModule());
+  int64_t P = BaseReloc->place(Backend.getModule(), Parent.config());
   int64_t Result = S + A - P;
 
   return ApplyReloc(pReloc, Result, pRelocDesc, Backend.config(), Parent);
@@ -1058,7 +1059,7 @@ RISCVRelocator::Result applyJumpOrCall(Relocation &pReloc,
   // Direct calls can be optimized to use the real symbol.
   int64_t S = Backend.getSymbolValuePLT(pReloc);
   int64_t A = pReloc.addend();
-  int64_t P = pReloc.place(Backend.getModule());
+  int64_t P = pReloc.place(Backend.getModule(), Parent.config());
 
   return ApplyReloc(pReloc, S + A - P, pRelocDesc, Backend.config(), Parent);
 }

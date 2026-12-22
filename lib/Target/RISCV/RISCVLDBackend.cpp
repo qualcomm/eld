@@ -115,7 +115,7 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &pBuilder) {
         ".riscv.jvt", llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC,
         /*Align=*/64);
     TableJumpFragment =
-        make<RISCVTableJumpFragment>(*this, m_pRISCVTableJumpSection);
+        make<RISCVTableJumpFragment>(*this, config(), m_pRISCVTableJumpSection);
     m_pRISCVTableJumpSection->addFragmentAndUpdateSize(TableJumpFragment);
     if (layoutInfo)
       layoutInfo->recordFragment(m_pRISCVTableJumpSection->getInputFile(),
@@ -328,7 +328,7 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
 
   Relocator::DWord S = getSymbolValuePLT(*reloc);
   Relocator::DWord A = reloc->addend();
-  Relocator::DWord P = reloc->place(m_Module);
+  Relocator::DWord P = reloc->place(m_Module, config());
   Relocator::DWord X = S + A - P;
 
   uint64_t offset = reloc->targetRef()->offset();
@@ -481,7 +481,7 @@ bool RISCVLDBackend::doRelaxationQCCall(Relocation *reloc) {
 
   Relocator::DWord S = getSymbolValuePLT(*reloc);
   Relocator::DWord A = reloc->addend();
-  Relocator::DWord P = reloc->place(m_Module);
+  Relocator::DWord P = reloc->place(m_Module, config());
   Relocator::DWord X = S + A - P;
 
   bool doRelax = config().options().getRISCVRelax();
@@ -1246,8 +1246,8 @@ bool RISCVLDBackend::doRelaxationAlign(Relocation *pReloc) {
   while (Alignment <= pReloc->addend())
     Alignment = Alignment * 2;
 
-  uint64_t SymValue =
-      frag->getOutputELFSection()->addr() + Ref->getOutputOffset(m_Module);
+  uint64_t SymValue = frag->getOutputELFSection()->addr() +
+                      Ref->getOutputOffset(m_Module, config());
 
   // Figure out how far we are from the TargetAddress
   uint64_t TargetAddress = SymValue;
@@ -1479,7 +1479,7 @@ bool RISCVLDBackend::doRelaxationGOT(Relocation &Reloc) {
     return false;
   }
 
-  Relocator::Address P = BaseReloc->place(m_Module);
+  Relocator::Address P = BaseReloc->place(m_Module, config());
   // Again avoid relaxing symbols with value zero in case they indicate a symbol
   // with an unknown value. Make an exception for RV32 as a
   // PCREL_HI20/PCREL_LO12_I pair can reach the entire address space.
@@ -1817,7 +1817,7 @@ bool RISCVLDBackend::verifyAndRollbackCallRelaxations() {
 
     Relocator::DWord S = getSymbolValuePLT(*Reloc);
     Relocator::DWord A = Reloc->addend();
-    Relocator::DWord P = Reloc->place(m_Module);
+    Relocator::DWord P = Reloc->place(m_Module, config());
     int64_t X = static_cast<int64_t>(S + A - P);
 
     bool Fits = (Rec.Kind == RelaxKind::CallToCJ) ? llvm::isInt<12>(X)
@@ -2719,7 +2719,8 @@ RISCVLDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
     const Relocation *pReloc = RelocPair.first;
     if (pReloc->type() != llvm::ELF::R_RISCV_SUB_ULEB128)
       continue;
-    FragmentRef::Offset Off = pReloc->targetRef()->getOutputOffset(m_Module);
+    FragmentRef::Offset Off =
+        pReloc->targetRef()->getOutputOffset(m_Module, config());
     if (Off >= pReloc->targetRef()->getOutputELFSection()->size())
       continue;
     size_t out_offset =
@@ -2729,7 +2730,8 @@ RISCVLDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
       /// FIXME: this is not the right error message:
       /// lld: error: overflow.o:(.alloc+0x8): ULEB128 value 128 exceeds
       /// available space; references 'w2'
-      pReloc->issueSignedOverflow(*getRelocator(), pReloc->target(), -1, -1);
+      pReloc->issueSignedOverflow(*getRelocator(), config(), pReloc->target(),
+                                  -1, -1);
     }
   }
   return {};

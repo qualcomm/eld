@@ -50,15 +50,16 @@ public:
 
   /// doClone
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
-              DiagnosticEngine *DiagEngine) override;
+              const LinkerConfig &Config) override;
 
   // Check if this is valid stub for state of execution and if the
   // range is beyond branch range.
-  bool isNeeded(const Relocation *pReloc, int64_t targetValue,
-                Module &Module) const override;
+  bool isNeeded(const Relocation *pReloc, int64_t targetValue, Module &Module,
+                const LinkerConfig &Config) const override;
 
   bool isRelocInRange(const Relocation *pReloc, int64_t pTargetAddr,
-                      int64_t &Offset, Module &Module) const override;
+                      int64_t &Offset, Module &Module,
+                      const LinkerConfig &Config) const override;
 
   bool supportsPIC() const override { return true; }
 

@@ -359,8 +359,9 @@ bool ARMGNULDBackend::sortEXIDX() {
         if (RelocOffset != Piece.InputOffset)
           continue;
 
-        int64_t Candidate = static_cast<int64_t>(R->symValue(m_Module)) +
-                            static_cast<int64_t>(R->addend());
+        int64_t Candidate =
+            static_cast<int64_t>(R->symValue(m_Module, config())) +
+            static_cast<int64_t>(R->addend());
         uint64_t &Key = SortKeys[Piece.InputOffset];
         Key = std::min(Key, static_cast<uint64_t>(Candidate));
       }
@@ -925,7 +926,7 @@ Stub *ARMGNULDBackend::getBranchIslandStub(Relocation *pReloc,
   if (pReloc->shouldUsePLTAddr())
     pTargetValue = getPLTAddr(pReloc->symInfo());
   for (auto &i : getStubFactory()->getAllStubs()) {
-    if (i->isNeeded(pReloc, pTargetValue, m_Module))
+    if (i->isNeeded(pReloc, pTargetValue, m_Module, config()))
       return i;
   }
   return nullptr;
@@ -971,7 +972,7 @@ void ARMGNULDBackend::mayBeRelax(int, bool &pFinished) {
           std::pair<BranchIsland *, bool> branchIsland =
               getStubFactory()->create(*relocation, // relocation
                                        *m_Module.getIRBuilder(),
-                                       *getBRIslandFactory(), *this);
+                                       *getBRIslandFactory(), *this, config());
           if (branchIsland.first && !branchIsland.second) {
             switch (config().options().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:

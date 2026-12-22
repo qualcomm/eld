@@ -626,8 +626,8 @@ void HexagonRelocator::defineSymbolforGuard(eld::IRBuilder &pBuilder,
         make<FragmentRef>(*frag, 0), ResolveInfo::Default,
         true /* isPostLTOPhase */);
     m_Guard->setShouldIgnore(false);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
+    if (config().options().isSymbolTracingRequested() &&
+        config().options().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
     if (layoutInfo)
       layoutInfo->recordFragment(guardSection->getInputFile(), guardSection,
@@ -642,7 +642,7 @@ void HexagonRelocator::defineSymbolforGuard(eld::IRBuilder &pBuilder,
 
 void HexagonRelocator::partialScanRelocation(Relocation &pReloc,
                                              const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module);
+  pReloc.updateAddend(m_Module, config());
 
   // if we meet a section symbol
   if (pReloc.symInfo()->type() == ResolveInfo::Section) {
@@ -723,10 +723,12 @@ Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
   if (CheckRange && !LLVMHexagonVerifyRange(RelocType, Shifted)) {
     const unsigned Bits = Info.EffectiveBits + Info.Shift;
     if (Info.IsSigned)
-      pReloc.issueSignedOverflow(Parent, static_cast<int32_t>(Result),
+      pReloc.issueSignedOverflow(Parent, Parent.config(),
+                                 static_cast<int32_t>(Result),
                                  llvm::minIntN(Bits), llvm::maxIntN(Bits));
     else
-      pReloc.issueUnsignedOverflow(Parent, Result, 0, llvm::maxUIntN(Bits));
+      pReloc.issueUnsignedOverflow(Parent, Parent.config(), Result, 0,
+                                   llvm::maxUIntN(Bits));
     return Relocator::Overflow;
   }
 
@@ -787,7 +789,7 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
 
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
 
   FragmentRef *target_fragref = pReloc.targetRef();
   Fragment *target_frag = target_fragref->frag();
@@ -855,7 +857,7 @@ Relocator::Result relocPLTB22PCREL(Relocation &pReloc,
                 ->getAddr(DiagEngine);
   else
     PLT_S = pParent.getSymValue(&pReloc);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   uint32_t Result = (PLT_S + pReloc.addend() - P);
   return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
                     pParent.config().options(), pParent);
@@ -975,7 +977,7 @@ Relocator::Result relocGDLDPLT(Relocation &pReloc, HexagonRelocator &pParent,
                                RelocationDescription &pRelocDesc) {
   Relocator::DWord A = pReloc.addend();
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   uint32_t Result = 0;
 
   if (pParent.config().isStaticLink()) {

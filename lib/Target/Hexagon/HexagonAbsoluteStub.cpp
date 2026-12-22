@@ -77,8 +77,9 @@ HexagonAbsoluteStub::~HexagonAbsoluteStub() {}
 
 bool HexagonAbsoluteStub::isRelocInRange(const Relocation *pReloc,
                                          int64_t targetAddr, int64_t &Offset,
-                                         Module &Module) const {
-  Offset = targetAddr - pReloc->place(Module) + pReloc->addend();
+                                         Module &Module,
+                                         const LinkerConfig &Config) const {
+  Offset = targetAddr - pReloc->place(Module, Config) + pReloc->addend();
   switch (pReloc->type()) {
   case llvm::ELF::R_HEX_B22_PCREL:
   case llvm::ELF::R_HEX_PLT_B22_PCREL:
@@ -110,17 +111,16 @@ const uint8_t *HexagonAbsoluteStub::getContent() const {
 size_t HexagonAbsoluteStub::alignment() const { return 4u; }
 
 Stub *HexagonAbsoluteStub::clone(InputFile *, Relocation *, eld::IRBuilder *,
-                                 DiagnosticEngine *) {
+                                 const LinkerConfig &Config) {
   std::lock_guard<std::mutex> Guard(Mutex);
   return make<HexagonAbsoluteStub>(m_pData, ThisSize, fixups().begin(),
                                    fixups().end(), Alignment);
 }
 
 Stub *HexagonAbsoluteStub::clone(InputFile *, Relocation *, Fragment *frag,
-                                 eld::IRBuilder *,
-                                 DiagnosticEngine *DiagEngine) {
+                                 eld::IRBuilder *, const LinkerConfig &Config) {
   if (frag->getKind() != Fragment::Region) {
-    DiagEngine->raise(Diag::clone_is_not_supported)
+    Config.getDiagEngine()->raise(Diag::clone_is_not_supported)
         << frag->getOwningSection()->name();
     return nullptr;
   }

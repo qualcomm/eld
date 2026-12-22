@@ -63,19 +63,20 @@ ARMToARMStub::~ARMToARMStub() {}
 // stub for the StubFactory to use when creating
 // a branch island.
 bool ARMToARMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
-                            Module &Module) const {
+                            Module &Module, const LinkerConfig &Config) const {
   int64_t Offset = 0;
   // If target is thumb, ARM to ARM stub is of no use
   if ((pTargetValue & 0x1) != 0)
     return false;
   // This stub is useful only if the target is ARM and
   // unreachable by the reloc.
-  return !isRelocInRange(pReloc, pTargetValue, Offset, Module);
+  return !isRelocInRange(pReloc, pTargetValue, Offset, Module, Config);
 }
 
 bool ARMToARMStub::isRelocInRange(const Relocation *pReloc,
                                   int64_t pTargetValue, int64_t &Offset,
-                                  Module &Module) const {
+                                  Module &Module,
+                                  const LinkerConfig &Config) const {
   switch (pReloc->type()) {
   case llvm::ELF::R_ARM_PC24:
   case llvm::ELF::R_ARM_CALL:
@@ -85,7 +86,8 @@ bool ARMToARMStub::isRelocInRange(const Relocation *pReloc,
     // TODO: find addend stored in opcode
     // 8 is the bias addend for branch target
     int addend = pReloc->addend() + 8;
-    int64_t Offset = llvm::SignExtend64<32>(pTargetValue + addend - pReloc->place(Module));
+    int64_t Offset = llvm::SignExtend64<32>(pTargetValue + addend -
+                                            pReloc->place(Module, Config));
     if ((Offset > ARMGNULDBackend::ARM_MAX_FWD_BRANCH_OFFSET) ||
         (Offset < ARMGNULDBackend::ARM_MAX_BWD_BRANCH_OFFSET)) {
       return false;
@@ -107,7 +109,7 @@ const uint8_t *ARMToARMStub::getContent() const {
 size_t ARMToARMStub::alignment() const { return 4u; }
 
 Stub *ARMToARMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *pBuilder,
-                          DiagnosticEngine *) {
+                          const LinkerConfig &Config) {
   Stub *S = make<ARMToARMStub>(m_pData, ThisSize, fixups().begin(),
                                fixups().end(), Alignment, m_NumStub++);
   pBuilder->addLinkerInternalLocalSymbol(F,

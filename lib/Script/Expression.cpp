@@ -177,7 +177,7 @@ eld::Expected<uint64_t> Symbol::evalImpl() {
 
     ASSERT(IsAllocSection,
            "using a symbol that points to a non allocatable section!");
-    return Section->addr() + FragRef->getOutputOffset(ThisModule);
+    return Section->addr() + FragRef->getOutputOffset(ThisModule, ThisConfig);
   }
   if (hasDot())
     return ThisSymbol->value();

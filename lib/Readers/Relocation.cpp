@@ -77,12 +77,14 @@ Relocation::Relocation(const Relocator *pRelocator, Relocation::Type pType,
 
 Relocation::~Relocation() {}
 
-Relocation::Address Relocation::place(Module &M) const {
+Relocation::Address Relocation::place(Module &M,
+                                      const LinkerConfig &Config) const {
   Address sect_addr = m_TargetAddress->getOutputELFSection()->addr();
-  return sect_addr + m_TargetAddress->getOutputOffset(M);
+  return sect_addr + m_TargetAddress->getOutputOffset(M, Config);
 }
 
-Relocation::Address Relocation::symValue(Module &M) const {
+Relocation::Address Relocation::symValue(Module &M,
+                                         const LinkerConfig &Config) const {
   const ELFSection *section = nullptr;
   const FragmentRef *fragRef = nullptr;
   ResolveInfo *info = m_pSymInfo;
@@ -106,16 +108,17 @@ Relocation::Address Relocation::symValue(Module &M) const {
 
   // If allocatable section, value => (address + offset)
   if (isAllocSection)
-    return section->addr() + fragRef->getOutputOffset(M);
+    return section->addr() + fragRef->getOutputOffset(M, Config);
 
   // If non allocatable section, value => (offset)
   if (section && !isAllocSection)
-    return fragRef->getOutputOffset(M);
+    return fragRef->getOutputOffset(M, Config);
 
   return info->outSymbol()->value();
 }
 
-Relocation::Address Relocation::symOffset(Module &M) const {
+Relocation::Address Relocation::symOffset(Module &M,
+                                          const LinkerConfig &Config) const {
   const ELFSection *section = nullptr;
   const FragmentRef *fragRef = nullptr;
   ResolveInfo *info = symInfo();
@@ -133,11 +136,11 @@ Relocation::Address Relocation::symOffset(Module &M) const {
 
   // If allocatable section, value => (address + offset)
   if (isAllocSection)
-    return (fragRef->getOutputOffset(M) + addend());
+    return (fragRef->getOutputOffset(M, Config) + addend());
 
   // If non allocatable section, value => (offset)
   if (section && !isAllocSection)
-    return fragRef->getOutputOffset(M);
+    return fragRef->getOutputOffset(M, Config);
 
   return info->outSymbol()->value();
 }
@@ -208,12 +211,12 @@ std::string Relocation::getFragmentPath(ResolveInfo *symInfo, Fragment *frag,
   return "(Not Applicable)";
 }
 
-static std::string getLocation(FragmentRef *Ref, Relocator &R) {
+static std::string getLocation(FragmentRef *Ref, const LinkerConfig &Config) {
   if (!Ref)
     return "";
   if (Fragment *F = Ref->frag())
     if (ELFSection *S = F->getOwningSection())
-      return S->getLocation(Ref->offset(), R.config().options());
+      return S->getLocation(Ref->offset(), Config.options());
   return "";
 }
 
@@ -247,53 +250,58 @@ static std::string getReferenceClause(const Relocation &Reloc, Relocator &R,
 }
 
 template <typename ValueT>
-static void raiseOverflow(const Relocation &Reloc, Relocator &R, ValueT Value,
-                          ValueT Min, ValueT Max) {
-  std::string Location = getLocation(Reloc.targetRef(), R);
+static void raiseOverflow(const Relocation &Reloc, Relocator &R,
+                          const LinkerConfig &Config, ValueT Value, ValueT Min,
+                          ValueT Max) {
+  std::string Location = getLocation(Reloc.targetRef(), Config);
   std::string SymName =
       Relocation::getSymbolName(Reloc.symInfo(), R.doDeMangle());
   std::string Reference = getReferenceClause(Reloc, R, SymName);
-  R.config().getDiagEngine()->raise(Diag::result_overflow_moreinfo)
+  Config.getDiagEngine()->raise(Diag::result_overflow_moreinfo)
       << Location << R.getName(Reloc.type()) << Value << Min << Max
       << Reference;
   ASSERT(!Location.empty(), "expected a section location.");
 }
 
-void Relocation::issueSignedOverflow(Relocator &R, int64_t Value, int64_t Min,
+void Relocation::issueSignedOverflow(Relocator &R, const LinkerConfig &Config,
+                                     int64_t Value, int64_t Min,
                                      int64_t Max) const {
-  raiseOverflow(*this, R, Value, Min, Max);
+  raiseOverflow(*this, R, Config, Value, Min, Max);
 }
 
-void Relocation::issueUnsignedOverflow(Relocator &R, uint64_t Value,
-                                       uint64_t Min, uint64_t Max) const {
-  raiseOverflow(*this, R, Value, Min, Max);
+void Relocation::issueUnsignedOverflow(Relocator &R, const LinkerConfig &Config,
+                                       uint64_t Value, uint64_t Min,
+                                       uint64_t Max) const {
+  raiseOverflow(*this, R, Config, Value, Min, Max);
 }
 
-bool Relocation::issueUnencodableImmediate(Relocator &R, int64_t Imm) const {
-  std::string Location = getLocation(targetRef(), R);
-  R.config().raise(Diag::error_unencodable_imm)
+bool Relocation::issueUnencodableImmediate(Relocator &R,
+                                           const LinkerConfig &Config,
+                                           int64_t Imm) const {
+  std::string Location = getLocation(targetRef(), Config);
+  Config.raise(Diag::error_unencodable_imm)
       << Location << Imm << R.getName(type())
       << getSymbolName(symInfo(), R.doDeMangle());
   ASSERT(!Location.empty(), "expected a section location.");
   return false;
 }
 
-bool Relocation::apply(Relocator &pRelocator) {
+bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
   // Issue undefined references for section magic symbols here
   pRelocator.issueUndefRefForMagicSymbol(*this);
 
   Module &module = pRelocator.module();
   if (symInfo() && module.getPrinter()->traceSym() &&
-      pRelocator.config().options().traceSymbol(*symInfo())) {
-    pRelocator.config().raise(Diag::apply_relocation)
+      Config.options().traceSymbol(*symInfo())) {
+    Config.raise(Diag::apply_relocation)
         << symInfo()->name()
-        << llvm::utohexstr(place(module),
+        << llvm::utohexstr(place(module, Config),
                            /*LowerCase*/ true);
   }
 
   Relocator::Result result = pRelocator.applyRelocation(*this);
-  DiagnosticEngine *DiagEngine = pRelocator.config().getDiagEngine();
-  const GeneralOptions &options = pRelocator.config().options();
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
+  const GeneralOptions &options = Config.options();
   switch (result) {
   case Relocator::OK: {
     // do nothing
@@ -374,11 +382,11 @@ Relocation::Size Relocation::size(Relocator &pRelocator) const {
 }
 
 // Pass diagnostic engine here as argument.
-void Relocation::updateAddend(Module &M) {
+void Relocation::updateAddend(Module &M, const LinkerConfig &Config) {
   ResolveInfo *info = m_pSymInfo;
   // Update value keep in addend if we meet a section symbol
   if (info->type() == ResolveInfo::Section) {
-    uint32_t offset = info->outSymbol()->fragRef()->getOutputOffset(M);
+    uint32_t offset = info->outSymbol()->fragRef()->getOutputOffset(M, Config);
     m_Addend += offset;
   }
 }

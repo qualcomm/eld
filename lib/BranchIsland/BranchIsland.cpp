@@ -26,11 +26,12 @@ BranchIsland::BranchIsland(Stub *Stub) : S(Stub), Reloc(nullptr) {}
 
 BranchIsland::~BranchIsland() {}
 
-int64_t BranchIsland::branchIslandAddr(Module &M) {
+int64_t BranchIsland::branchIslandAddr(Module &M, const LinkerConfig &Config) {
   ResolveInfo *BranchIslandInfo = S->symInfo();
   if (BranchIslandInfo->outSymbol()->hasFragRef()) {
     const FragmentRef *FragRef = BranchIslandInfo->outSymbol()->fragRef();
-    return FragRef->getOutputELFSection()->addr() + FragRef->getOutputOffset(M);
+    return FragRef->getOutputELFSection()->addr() +
+           FragRef->getOutputOffset(M, Config);
   }
   return BranchIslandInfo->outSymbol()->value();
 }

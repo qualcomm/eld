@@ -66,7 +66,7 @@ bool AArch64LDBackend::initBRIslandFactory() {
     m_pBRIslandFactory = make<BranchIslandFactory>(false, config());
   }
   if (nullptr == m_pAArch64ErrataIslandFactory)
-    m_pAArch64ErrataIslandFactory = make<AArch64ErrataIslandFactory>();
+    m_pAArch64ErrataIslandFactory = make<AArch64ErrataIslandFactory>(config());
 
   return true;
 }
@@ -307,7 +307,7 @@ void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
           std::pair<BranchIsland *, bool> branchIsland =
               getStubFactory()->create(*relocation, // relocation
                                        *m_Module.getIRBuilder(),
-                                       *getBRIslandFactory(), *this);
+                                       *getBRIslandFactory(), *this, config());
           if (branchIsland.first && !branchIsland.second) {
             switch (config().options().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:

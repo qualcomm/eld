@@ -128,7 +128,8 @@ void FragmentRef::memcpy(void *PDest, size_t PNBytes, Offset POffset) const {
   }
 }
 
-FragmentRef::Offset FragmentRef::getOutputOffset(Module &M) const {
+FragmentRef::Offset
+FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
   if (ThisFragment->getOwningSection()->getKind() ==
       LinkerSectionKind::EhFrame) {
     // Find the proper piece
@@ -157,9 +158,9 @@ FragmentRef::Offset FragmentRef::getOutputOffset(Module &M) const {
     uint64_t SectionSize = MSF->getOwningSection()->size();
     if (ThisOffset >= SectionSize) {
       if (ThisOffset > SectionSize)
-        M.getConfig().raise(Diag::warn_merge_string_offset_beyond_end)
+        Config.raise(Diag::warn_merge_string_offset_beyond_end)
             << ThisOffset
-            << MSF->getOwningSection()->getLocation(0, M.getConfig().options())
+            << MSF->getOwningSection()->getLocation(0, Config.options())
             << SectionSize << O->getSection()->name();
       return O->getSection()->size();
     }
@@ -167,7 +168,7 @@ FragmentRef::Offset FragmentRef::getOutputOffset(Module &M) const {
     assert(S);
     /// The target string could be a suffix
     uint32_t OffsetInString = ThisOffset - S->InputOffset;
-    bool GlobalMerge = M.getConfig().options().shouldGlobalStringMerge();
+    bool GlobalMerge = Config.options().shouldGlobalStringMerge();
     if (const MergeableString *Merged =
             (!S->isAlloc() && GlobalMerge) ? M.getMergedNonAllocString(S)
                                            : O->getMergedString(S)) {
@@ -189,9 +190,9 @@ FragmentRef::Offset FragmentRef::getOutputOffset(Module &M) const {
     uint64_t SectionSize = MDF->getOwningSection()->size();
     if (ThisOffset >= SectionSize) {
       if (ThisOffset > SectionSize)
-        M.getConfig().raise(Diag::warn_merge_string_offset_beyond_end)
+        Config.raise(Diag::warn_merge_string_offset_beyond_end)
             << ThisOffset
-            << MDF->getOwningSection()->getLocation(0, M.getConfig().options())
+            << MDF->getOwningSection()->getLocation(0, Config.options())
             << SectionSize << O->getSection()->name();
       return O->getSection()->size();
     }
@@ -211,12 +212,11 @@ FragmentRef::Offset FragmentRef::getOutputOffset(Module &M) const {
   /// Correct the output offset for pending RISC-V relaxation deletions that
   /// haven't been physically applied to the fragment yet.
   if (auto *RFE = llvm::dyn_cast<RegionFragmentEx>(ThisFragment))
-    return RFE->getOffset(M.getConfig().getDiagEngine()) +
-           RFE->mapOffset(ThisOffset);
+    return RFE->getOffset(Config.getDiagEngine()) + RFE->mapOffset(ThisOffset);
 
   Offset Result = 0;
   if (nullptr != ThisFragment)
-    Result = ThisFragment->getOffset(M.getConfig().getDiagEngine());
+    Result = ThisFragment->getOffset(Config.getDiagEngine());
   return (Result + ThisOffset);
 }
 

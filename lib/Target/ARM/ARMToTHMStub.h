@@ -46,15 +46,16 @@ public:
 
   /// doClone
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
-              DiagnosticEngine *) override;
+              const LinkerConfig &Config) override;
 
-  bool isNeeded(const Relocation *pReloc, int64_t pTargetValue,
-                Module &Module) const override;
+  bool isNeeded(const Relocation *pReloc, int64_t pTargetValue, Module &Module,
+                const LinkerConfig &Config) const override;
 
   bool supportsPIC() const override { return true; }
 
   bool isRelocInRange(const Relocation *pReloc, int64_t targetAddr,
-                      int64_t &Offset, Module &Module) const override;
+                      int64_t &Offset, Module &Module,
+                      const LinkerConfig &Config) const override;
 
   std::string getStubName(const Relocation &pReloc, bool isClone,
                           bool isSectionRelative, int64_t numBranchIsland,

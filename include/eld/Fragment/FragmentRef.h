@@ -19,6 +19,7 @@
 
 namespace eld {
 
+class LinkerConfig;
 class Module;
 class DiagnosticEngine;
 class ELFSection;
@@ -79,7 +80,7 @@ public:
 
   bool operator!=(const FragmentRef &O) const { return !(*this == O); }
 
-  Offset getOutputOffset(Module &M) const;
+  Offset getOutputOffset(Module &M, const LinkerConfig &Config) const;
 
   ELFSection *getOutputELFSection() const;
 

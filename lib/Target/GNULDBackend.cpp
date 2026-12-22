@@ -651,7 +651,7 @@ void GNULDBackend::defineStandardAndSectionMagicSymbol(const ResolveInfo &R) {
     // all symbols are already finalized, hence define the symbols address
     if (magic_sym)
       magic_sym->setValue(section->addr() +
-                          magic_fragref->getOutputOffset(m_Module));
+                          magic_fragref->getOutputOffset(m_Module, config()));
   }
 }
 
@@ -772,7 +772,7 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
   if (config().isLinkPartial()) {
     if (!pSymbol->hasFragRef())
       return pSymbol->value();
-    return pSymbol->fragRef()->getOutputOffset(m_Module);
+    return pSymbol->fragRef()->getOutputOffset(m_Module, config());
   }
 
   // ignore if symbol has no fragRef
@@ -803,7 +803,7 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
     return false;
   }
 
-  uint64_t value = pSymbol->fragRef()->getOutputOffset(m_Module);
+  uint64_t value = pSymbol->fragRef()->getOutputOffset(m_Module, config());
   uint64_t addr = pSymbol->fragRef()->getOutputELFSection()->addr();
   return value + addr - tls_seg->vaddr();
 }
@@ -3895,7 +3895,7 @@ void GNULDBackend::applyPluginFragmentReplacements(
   for (auto &V : m_Module.getReplaceFrags()) {
     FragmentRef *F = V.first;
     MemoryArea *M = V.second;
-    FragmentRef::Offset Off = F->getOutputOffset(m_Module);
+    FragmentRef::Offset Off = F->getOutputOffset(m_Module, config());
     size_t OutOffset = F->getOutputELFSection()->offset() + Off;
     uint8_t *TargetAddr = Output.getBufferStart() + OutOffset;
     llvm::StringRef Contents = M->getContents();
@@ -4207,9 +4207,9 @@ void GNULDBackend::sortRelocation(ELFSection &pSection) {
               }
 
               // 3. compare the relocation address
-              if (X->place(m_Module) < Y->place(m_Module))
+              if (X->place(m_Module, config()) < Y->place(m_Module, config()))
                 return true;
-              if (X->place(m_Module) > Y->place(m_Module))
+              if (X->place(m_Module, config()) > Y->place(m_Module, config()))
                 return false;
 
               // 4. compare the relocation type
@@ -5203,7 +5203,7 @@ size_t GNULDBackend::getGOTSymbolAddr() const {
     return info->outSymbol()->value();
   FragmentRef *fragRef = info->outSymbol()->fragRef();
   ELFSection *section = fragRef->getOutputELFSection();
-  return (fragRef->getOutputOffset(m_Module) + section->addr());
+  return (fragRef->getOutputOffset(m_Module, config()) + section->addr());
 }
 
 std::string

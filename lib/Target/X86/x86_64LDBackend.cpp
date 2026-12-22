@@ -187,9 +187,9 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
       reinterpret_cast<const uint8_t *>(RF->getRegion().data()) + offset;
 
   ResolveInfo *rsym = reloc->symInfo();
-  Relocator::Address S = reloc->symValue(m_Module);
+  Relocator::Address S = reloc->symValue(m_Module, config());
   Relocator::DWord A = reloc->addend();
-  Relocator::DWord P = reloc->place(m_Module);
+  Relocator::DWord P = reloc->place(m_Module, config());
   // Relaxed form is a direct PC-relative access: displacement = S + A - P.
   int64_t val = static_cast<int64_t>(S) + static_cast<int64_t>(A) -
                 static_cast<int64_t>(P);
@@ -212,7 +212,8 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
          std::string(rsym->name())}));
   }
 
-  FragmentRef::Offset off = reloc->targetRef()->getOutputOffset(m_Module);
+  FragmentRef::Offset off =
+      reloc->targetRef()->getOutputOffset(m_Module, config());
   if (off == (FragmentRef::Offset)-1)
     return {};
   size_t out_off = reloc->targetRef()->getOutputELFSection()->offset() + off;

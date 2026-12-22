@@ -77,7 +77,7 @@ ARMToTHMStub::~ARMToTHMStub() {}
 // stub for the StubFactory to use when creating
 // a branch island.
 bool ARMToTHMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
-                            Module &Module) const {
+                            Module &Module, const LinkerConfig &Config) const {
   int64_t Offset = 0;
   // Cannot have ARM to THM stub for an ARM target
   if ((pTargetValue & 0x1) == 0)
@@ -91,13 +91,14 @@ bool ARMToTHMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
   case llvm::ELF::R_ARM_PLT32:
     return true;
   }
-  return !isRelocInRange(pReloc, pTargetValue, Offset, Module);
+  return !isRelocInRange(pReloc, pTargetValue, Offset, Module, Config);
 }
 
 // Check is the stub can be reused or a new one is needed.
 bool ARMToTHMStub::isRelocInRange(const Relocation *pReloc,
                                   int64_t pTargetValue, int64_t &Offset,
-                                  Module &Module) const {
+                                  Module &Module,
+                                  const LinkerConfig &Config) const {
   switch (pReloc->type()) {
   case llvm::ELF::R_ARM_CALL:
   case llvm::ELF::R_ARM_PC24:
@@ -107,7 +108,7 @@ bool ARMToTHMStub::isRelocInRange(const Relocation *pReloc,
     // then, we do not need a stub unless the branch target is too far.
     // TODO: Find real addend from opcode and add to bias below
     int addend = pReloc->addend() + 8;
-    Offset = pTargetValue + addend - pReloc->place(Module);
+    Offset = pTargetValue + addend - pReloc->place(Module, Config);
     if ((Offset > ARMGNULDBackend::ARM_MAX_FWD_BRANCH_OFFSET) ||
         (Offset < ARMGNULDBackend::ARM_MAX_BWD_BRANCH_OFFSET)) {
       return false;
@@ -129,7 +130,7 @@ const uint8_t *ARMToTHMStub::getContent() const {
 size_t ARMToTHMStub::alignment() const { return 4u; }
 
 Stub *ARMToTHMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *pBuilder,
-                          DiagnosticEngine *) {
+                          const LinkerConfig &Config) {
   Stub *S = make<ARMToTHMStub>(m_pData, ThisSize, fixups().begin(),
                                fixups().end(), Alignment, m_NumStub++);
   pBuilder->addLinkerInternalLocalSymbol(F,

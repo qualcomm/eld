@@ -109,9 +109,9 @@ int64_t LayoutInfo::calculateSymbolValue(LDSymbol *Symbol, Module &M) {
                   !Frag->getOwningSection()->isIgnore() &&
                   !Frag->getOwningSection()->isDiscard())) {
     if (Section->isAlloc())
-      SymbolValue = Section->addr() + FragRef->getOutputOffset(M);
+      SymbolValue = Section->addr() + FragRef->getOutputOffset(M, ThisConfig);
     else
-      SymbolValue = FragRef->getOutputOffset(M);
+      SymbolValue = FragRef->getOutputOffset(M, ThisConfig);
   } else
     SymbolValue = Symbol->resolveInfo()->outSymbol()->value();
   return SymbolValue;

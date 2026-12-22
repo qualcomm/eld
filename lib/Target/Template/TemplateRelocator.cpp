@@ -86,7 +86,7 @@ void TemplateRelocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
 void TemplateRelocator::partialScanRelocation(Relocation &pReloc,
                                               const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module);
+  pReloc.updateAddend(m_Module, config());
 
   // if we meet a section symbol
   if (pReloc.symInfo()->type() == ResolveInfo::Section) {

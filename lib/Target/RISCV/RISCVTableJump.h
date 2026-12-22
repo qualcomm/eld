@@ -27,7 +27,8 @@ struct RISCVTableJumpEntry {
 // before jumping, so the target address remains aligned.
 class RISCVTableJumpFragment final : public TargetFragment {
 public:
-  RISCVTableJumpFragment(RISCVLDBackend &B, ELFSection *O);
+  RISCVTableJumpFragment(RISCVLDBackend &B, const LinkerConfig &Config,
+                         ELFSection *O);
 
   size_t size() const override;
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
@@ -48,6 +49,7 @@ private:
   static constexpr size_t StartCMJALTEntryIdx = 32;
 
   RISCVLDBackend &Backend;
+  const LinkerConfig &ThisConfig;
   llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry> CMJTCandidates;
   llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry> CMJALTCandidates;
   // Xqccmt lets qc.cm.jalt write the return address to t0 (x5). The table

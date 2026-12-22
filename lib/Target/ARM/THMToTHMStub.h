@@ -51,13 +51,14 @@ public:
 
   /// doClone
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
-              DiagnosticEngine *) override;
+              const LinkerConfig &Config) override;
 
-  bool isNeeded(const Relocation *pReloc, int64_t targetValue,
-                Module &Module) const override;
+  bool isNeeded(const Relocation *pReloc, int64_t targetValue, Module &Module,
+                const LinkerConfig &Config) const override;
 
   bool isRelocInRange(const Relocation *pReloc, int64_t pTargetAddr,
-                      int64_t &Offset, Module &Module) const override;
+                      int64_t &Offset, Module &Module,
+                      const LinkerConfig &Config) const override;
 
   bool supportsPIC() const override { return true; }
 

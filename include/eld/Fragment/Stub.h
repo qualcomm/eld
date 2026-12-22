@@ -66,21 +66,22 @@ public:
 
   /// clone - clone function for stub factory to create the corresponding stub
   virtual Stub *clone(InputFile *, Relocation *R, eld::IRBuilder *,
-                      DiagnosticEngine *) = 0;
+                      const LinkerConfig &Config) = 0;
 
   /// clone - clone function for stub factory to create the corresponding stub
   /// from a fragment instead.
   virtual Stub *clone(InputFile *, Relocation *R, Fragment *Frag,
-                      eld::IRBuilder *, DiagnosticEngine *) {
+                      eld::IRBuilder *, const LinkerConfig &Config) {
     return nullptr;
   }
 
   // Check if reloc is in range.
   virtual bool isRelocInRange(const Relocation *PReloc, int64_t TargetAddr,
-                              int64_t &Offset, Module &Module) const = 0;
+                              int64_t &Offset, Module &Module,
+                              const LinkerConfig &Config) const = 0;
 
   virtual bool isNeeded(const Relocation *PReloc, int64_t PTargetAddr,
-                        Module &Module) const {
+                        Module &Module, const LinkerConfig &Config) const {
     return false;
   }
 

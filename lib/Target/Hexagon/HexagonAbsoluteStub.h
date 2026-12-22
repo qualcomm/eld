@@ -49,13 +49,14 @@ public:
   HexagonAbsoluteStub(const uint8_t *pData, size_t pSize, uint32_t align);
 
   virtual Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
-                      DiagnosticEngine *) override;
+                      const LinkerConfig &Config) override;
 
   virtual Stub *clone(InputFile *, Relocation *, Fragment *frag,
-                      eld::IRBuilder *, DiagnosticEngine *DiagEngine) override;
+                      eld::IRBuilder *, const LinkerConfig &Config) override;
 
   virtual bool isRelocInRange(const Relocation *pReloc, int64_t targetAddr,
-                              int64_t &Offset, Module &Module) const override;
+                              int64_t &Offset, Module &Module,
+                              const LinkerConfig &Config) const override;
 
   virtual uint32_t getRealAddend(const Relocation &,
                                  DiagnosticEngine *) const override;

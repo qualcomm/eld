@@ -47,7 +47,7 @@ BranchIsland *BranchIslandFactory::findBranchIsland(Module &PModule,
 
   llvm::StringRef SymName = PReloc.symInfo()->name();
 
-  if (!PModule.getConfig().options().noReuseOfTrampolinesFile().empty() &&
+  if (!Config.options().noReuseOfTrampolinesFile().empty() &&
       PModule.findCanReuseTrampolinesForSymbol(SymName))
     return nullptr;
 
@@ -61,8 +61,8 @@ BranchIsland *BranchIslandFactory::findBranchIsland(Module &PModule,
   std::vector<std::pair<BranchIsland *, int64_t>> BranchIslandWithOffsetsVector;
 
   for (auto &I : Islands) {
-    if ((S->isRelocInRange(&PReloc, I->branchIslandAddr(PModule), Offset,
-                           PModule)) &&
+    if ((S->isRelocInRange(&PReloc, I->branchIslandAddr(PModule, Config),
+                           Offset, PModule, Config)) &&
         (I->canReuseBranchIsland(PReloc.symInfo(), Addend, UseAddends, S))) {
       BranchIslandWithOffsetsVector.push_back(std::make_pair(I, Offset));
     }
@@ -164,11 +164,9 @@ BranchIslandFactory::createBranchIsland(Relocation &PReloc, Stub *S,
         Module::InternalInputType::Trampoline);
 
     if (CloneFrag)
-      Clone = S->clone(TrampolineInput, &PReloc, RelocFrag, &PBuilder,
-                       Config.getDiagEngine());
+      Clone = S->clone(TrampolineInput, &PReloc, RelocFrag, &PBuilder, Config);
     else
-      Clone =
-          S->clone(TrampolineInput, &PReloc, &PBuilder, Config.getDiagEngine());
+      Clone = S->clone(TrampolineInput, &PReloc, &PBuilder, Config);
 
     if (!Clone) {
       std::lock_guard<std::mutex> Guard(Mutex);
@@ -301,7 +299,7 @@ BranchIslandFactory::createBranchIsland(Relocation &PReloc, Stub *S,
 
     // Lets use the map information to produce more diagnostics, adding
     // information to the data structures will increase memory!
-    if (!S->isRelocInRange(&PReloc, FragAddr, Offset, PModule)) {
+    if (!S->isRelocInRange(&PReloc, FragAddr, Offset, PModule, Config)) {
       std::lock_guard<std::mutex> Guard(Mutex);
       Config.raise(Diag::unable_to_insert_trampoline)
           << Str
@@ -344,7 +342,7 @@ BranchIslandFactory::createBranchIsland(Relocation &PReloc, Stub *S,
     Island->saveTrampolineInfo(PReloc, RelocAddend);
 
     // Add the branch island to the output section.
-    ASSERT((Island->branchIslandAddr(PModule) & ~0x1) == FragAddr,
+    ASSERT((Island->branchIslandAddr(PModule, Config) & ~0x1) == FragAddr,
            "Stub address not the same as island!");
   }
 

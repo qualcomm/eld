@@ -58,10 +58,10 @@ public:
   Type type() const { return m_Type; }
 
   /// symValue - S value - the symbol address
-  Address symValue(Module &M) const;
+  Address symValue(Module &M, const LinkerConfig &Config) const;
 
   /// symOffset - Offset of the symbol
-  Address symOffset(Module &M) const;
+  Address symOffset(Module &M, const LinkerConfig &Config) const;
 
   // Return the relocation target section.
   ELFSection *targetSection() const;
@@ -73,7 +73,7 @@ public:
   Address addend() const { return m_Addend; }
 
   /// place - P value - address of the place being relocated
-  Address place(Module &M) const;
+  Address place(Module &M, const LinkerConfig &Config) const;
 
   /// size - the size of the relocation in bit
   Size size(Relocator &pRelocator) const;
@@ -95,7 +95,7 @@ public:
 
   /// Returns true if the relocation is successfully applied; Otherwise returns
   /// false.
-  bool apply(Relocator &pRelocator);
+  bool apply(Relocator &pRelocator, const LinkerConfig &Config);
 
   std::string getSourcePath(const GeneralOptions &options) const;
 
@@ -103,7 +103,7 @@ public:
 
   /// updateAddend - A relocation with a section symbol must update addend
   /// before reading its value.
-  void updateAddend(Module &M);
+  void updateAddend(Module &M, const LinkerConfig &Config);
 
   /// ----- modifiers ----- ///
   void setType(Type pType);
@@ -132,13 +132,14 @@ public:
 
   bool isMergeKind() const;
 
-  void issueSignedOverflow(Relocator &R, int64_t Value, int64_t Min,
-                           int64_t Max) const;
+  void issueSignedOverflow(Relocator &R, const LinkerConfig &Config,
+                           int64_t Value, int64_t Min, int64_t Max) const;
 
-  void issueUnsignedOverflow(Relocator &R, uint64_t Value, uint64_t Min,
-                             uint64_t Max) const;
+  void issueUnsignedOverflow(Relocator &R, const LinkerConfig &Config,
+                             uint64_t Value, uint64_t Min, uint64_t Max) const;
 
-  bool issueUnencodableImmediate(Relocator &R, int64_t Imm) const;
+  bool issueUnencodableImmediate(Relocator &R, const LinkerConfig &Config,
+                                 int64_t Imm) const;
 
 private:
   /// m_pSymInfo - resolved symbol info of relocation target symbol

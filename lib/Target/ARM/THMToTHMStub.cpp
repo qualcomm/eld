@@ -89,22 +89,23 @@ THMToTHMStub::~THMToTHMStub() {}
 // stub for the StubFactory to use when creating
 // a branch island.
 bool THMToTHMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
-                            Module &Module) const {
+                            Module &Module, const LinkerConfig &Config) const {
   int64_t Offset = 0;
   // This stub cannot be used for ARM target.
   if ((pTargetValue & 0x1) == 0)
     return false;
   // The stub is needed only if the target is unreachable
-  return !isRelocInRange(pReloc, pTargetValue, Offset, Module);
+  return !isRelocInRange(pReloc, pTargetValue, Offset, Module, Config);
 }
 
 bool THMToTHMStub::isRelocInRange(const Relocation *pReloc,
                                   int64_t pTargetValue, int64_t &Offset,
-                                  Module &Module) const {
+                                  Module &Module,
+                                  const LinkerConfig &Config) const {
   // TODO: find addend stored in opcode
   //  is the bias addend for branch target
   int addend = pReloc->addend() + 4;
-  Offset = pTargetValue + addend - pReloc->place(Module);
+  Offset = pTargetValue + addend - pReloc->place(Module, Config);
   switch (pReloc->type()) {
   case llvm::ELF::R_ARM_THM_JUMP24:
   case llvm::ELF::R_ARM_THM_CALL: {
@@ -129,7 +130,7 @@ size_t THMToTHMStub::alignment() const { return 4u; }
 uint64_t THMToTHMStub::initSymValue() const { return 0x1; }
 
 Stub *THMToTHMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *pBuilder,
-                          DiagnosticEngine *) {
+                          const LinkerConfig &Config) {
   Stub *S = make<THMToTHMStub>(m_pData, ThisSize, fixups().begin(),
                                fixups().end(), Alignment, m_NumStub++);
   uint32_t DataOffset = 0;

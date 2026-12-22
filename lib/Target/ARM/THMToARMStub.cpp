@@ -80,7 +80,7 @@ THMToARMStub::~THMToARMStub() {}
 // stub for the StubFactory to use when creating
 // a branch island.
 bool THMToARMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
-                            Module &Module) const {
+                            Module &Module, const LinkerConfig &Config) const {
   int64_t Offset = 0;
   // Microcontrollers cannot branch to ARM.
   if (pReloc && m_Target->isMicroController())
@@ -94,14 +94,15 @@ bool THMToARMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
   }
   // Other relocation needs stub only if it cannot reach
   // the target (a code rewrite is not enough)
-  return !isRelocInRange(pReloc, pTargetValue, Offset, Module);
+  return !isRelocInRange(pReloc, pTargetValue, Offset, Module, Config);
 }
 
 bool THMToARMStub::isRelocInRange(const class Relocation *pReloc,
                                   int64_t pTargetValue, int64_t &Offset,
-                                  Module &Module) const {
+                                  Module &Module,
+                                  const LinkerConfig &Config) const {
   int addend = pReloc->addend() + 4;
-  Offset = pTargetValue + addend - pReloc->place(Module);
+  Offset = pTargetValue + addend - pReloc->place(Module, Config);
   switch (pReloc->type()) {
   case llvm::ELF::R_ARM_THM_JUMP24:
   case llvm::ELF::R_ARM_THM_CALL: {
@@ -127,10 +128,10 @@ size_t THMToARMStub::alignment() const { return 4u; }
 uint64_t THMToARMStub::initSymValue() const { return 0x1; }
 
 Stub *THMToARMStub::clone(InputFile *F, Relocation *R, eld::IRBuilder *pBuilder,
-                          DiagnosticEngine *DiagEngine) {
+                          const LinkerConfig &Config) {
   if (R && m_Target->isMicroController()) {
-    const GeneralOptions &options = pBuilder->getConfig().options();
-    DiagEngine->raise(Diag::branch_to_arm_code_not_allowed)
+    const GeneralOptions &options = Config.options();
+    Config.getDiagEngine()->raise(Diag::branch_to_arm_code_not_allowed)
         << R->symInfo()->name()
         << Relocation::getFragmentPath(nullptr, R->targetRef()->frag(),
                                        options);

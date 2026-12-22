@@ -494,7 +494,7 @@ void HexagonLDBackend::mayBeRelax(int, bool &pFinished) {
           std::pair<BranchIsland *, bool> branchIsland =
               getStubFactory()->create(*relocation, // relocation
                                        *m_Module.getIRBuilder(),
-                                       *getBRIslandFactory(), *this);
+                                       *getBRIslandFactory(), *this, config());
           if (branchIsland.first && !branchIsland.second) {
             switch (config().options().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:

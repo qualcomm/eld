@@ -501,10 +501,12 @@ void ELFObjectWriter::emitRel(ELFSection *CurSection, MemoryRegion &CurRegion,
          ThisConfig.options().emitGNUCompatRelocs()) &&
         (ThisConfig.isSharedLibraryOrPIE() ||
          ThisConfig.isNonPIEExecutable())) {
-      ROffset = static_cast<ElfXX_Addr>(FragRef->getOutputELFSection()->addr() +
-                                        FragRef->getOutputOffset(ThisModule));
+      ROffset = static_cast<ElfXX_Addr>(
+          FragRef->getOutputELFSection()->addr() +
+          FragRef->getOutputOffset(ThisModule, ThisConfig));
     } else {
-      ROffset = static_cast<ElfXX_Addr>(FragRef->getOutputOffset(ThisModule));
+      ROffset = static_cast<ElfXX_Addr>(
+          FragRef->getOutputOffset(ThisModule, ThisConfig));
     }
 
     if (!isDyn) {
@@ -584,10 +586,12 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
          ThisConfig.options().emitGNUCompatRelocs()) &&
         (ThisConfig.isSharedLibraryOrPIE() ||
          ThisConfig.isNonPIEExecutable())) {
-      ROffset = static_cast<ElfXX_Addr>(FragRef->getOutputELFSection()->addr() +
-                                        FragRef->getOutputOffset(ThisModule));
+      ROffset = static_cast<ElfXX_Addr>(
+          FragRef->getOutputELFSection()->addr() +
+          FragRef->getOutputOffset(ThisModule, ThisConfig));
     } else {
-      ROffset = static_cast<ElfXX_Addr>(FragRef->getOutputOffset(ThisModule));
+      ROffset = static_cast<ElfXX_Addr>(
+          FragRef->getOutputOffset(ThisModule, ThisConfig));
     }
 
     auto RAddend = R->addend();

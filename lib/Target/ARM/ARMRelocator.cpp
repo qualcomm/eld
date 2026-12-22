@@ -1009,7 +1009,7 @@ Relocator::Result none(Relocation &pReloc, ARMRelocator &pParent) {
 static Relocator::Result ldr_pc_group(Relocation &pReloc, ARMRelocator &pParent,
                                       unsigned pGroup) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   if (getThumbBit(pParent, pReloc, /*IsJump*/ false))
     helper_clear_thumb_bit(S);
 
@@ -1055,7 +1055,7 @@ Relocator::Result ldr_pc_g2(Relocation &pReloc, ARMRelocator &pParent) {
 
 Relocator::Result thm_pc8(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   // Pa = (PC + 4) & ~3 per ARM ABI for Thumb PC8 relocation
   Relocator::Address Pa = (P + 4) & ~3;
   Relocator::DWord A = pReloc.addend();
@@ -1063,7 +1063,7 @@ Relocator::Result thm_pc8(Relocation &pReloc, ARMRelocator &pParent) {
     helper_clear_thumb_bit(S);
   int64_t val = (int64_t)(S + A) - (int64_t)Pa;
   if (val < 0 || val > 0x3ff) {
-    pReloc.issueUnsignedOverflow(pParent, val, 0, 0x3ff);
+    pReloc.issueUnsignedOverflow(pParent, pParent.config(), val, 0, 0x3ff);
     return ARMRelocator::Overflow;
   }
   if (val & 0x3)
@@ -1074,7 +1074,7 @@ Relocator::Result thm_pc8(Relocation &pReloc, ARMRelocator &pParent) {
 
 Relocator::Result thm_pc12(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::Address Pa = P & ~3;
 
   // 32-bit Thumb instruction stored as two 16-bit halfwords.
@@ -1110,7 +1110,7 @@ Relocator::Result thm_pc12(Relocation &pReloc, ARMRelocator &pParent) {
 
   // imm12 must fit in 12 bits.
   if (val > 0xfff) {
-    pReloc.issueUnsignedOverflow(pParent, val, 0, 0xfff);
+    pReloc.issueUnsignedOverflow(pParent, pParent.config(), val, 0, 0xfff);
     return ARMRelocator::Overflow;
   }
 
@@ -1207,7 +1207,7 @@ Relocator::Result rel32(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ false);
   Relocator::DWord A = pReloc.target() + pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
 
   // An external symbol may need PLT (this reloc is from a stub/veneer)
   if (!pReloc.symInfo()->isLocal()) {
@@ -1237,8 +1237,8 @@ Relocator::Result rel32(Relocation &pReloc, ARMRelocator &pParent) {
 Relocator::Result base_prel(Relocation &pReloc, ARMRelocator &pParent) {
   // perform static relocation
   Relocator::DWord A = pReloc.target() + pReloc.addend();
-  pReloc.target() =
-      pParent.getSymValue(&pReloc) + A - pReloc.place(pParent.module());
+  pReloc.target() = pParent.getSymValue(&pReloc) + A -
+                    pReloc.place(pParent.module(), pParent.config());
   return Relocator::OK;
 }
 
@@ -1303,7 +1303,7 @@ Relocator::Result got_prel(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address GOT_S = G->getAddr(DiagEngine);
 
   Relocator::DWord A = pReloc.addend() + pReloc.target();
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
 
   // Apply relocation.
   pReloc.target() = GOT_S + A - P;
@@ -1314,7 +1314,7 @@ Relocator::Result got_prel(Relocation &pReloc, ARMRelocator &pParent) {
 // R_ARM_THM_JUMP8: S + A - P
 Relocator::Result thm_jump8(Relocation &pReloc, ARMRelocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord A =
       llvm::SignExtend64((pReloc.target() & 0x00ff) << 1, 8) + pReloc.addend();
   // S depends on PLT exists or not
@@ -1336,7 +1336,7 @@ Relocator::Result thm_jump8(Relocation &pReloc, ARMRelocator &pParent) {
 // R_ARM_THM_JUMP11: S + A - P
 Relocator::Result thm_jump11(Relocation &pReloc, ARMRelocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord A =
       llvm::SignExtend64((pReloc.target() & 0x07ff) << 1, 11) + pReloc.addend();
   // S depends on PLT exists or not
@@ -1365,7 +1365,7 @@ Relocator::Result thm_jump19(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ true);
   Relocator::DWord A =
       helper_thumb32_cond_branch_offset(upper_inst, lower_inst);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::Address S;
   // if symbol has plt
   if (pReloc.symInfo()->reserved() & Relocator::ReservePLT) {
@@ -1403,7 +1403,7 @@ Relocator::Result thm_jump19(Relocation &pReloc, ARMRelocator &pParent) {
 static Relocator::Result ldrs_pc_group(Relocation &pReloc,
                                        ARMRelocator &pParent, unsigned pGroup) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ false);
 
   uint32_t I = pReloc.target();
@@ -1490,7 +1490,7 @@ static Relocator::Result ldc_group(Relocation &pReloc, ARMRelocator &pParent,
       helper_get_rem_for_group(pGroup, static_cast<uint32_t>(Magnitude));
 
   if (Residual >= 0x400) {
-    pReloc.issueUnsignedOverflow(pParent, Residual, 0, 0x3ff);
+    pReloc.issueUnsignedOverflow(pParent, pParent.config(), Residual, 0, 0x3ff);
     return Relocator::Overflow;
   }
 
@@ -1506,13 +1506,13 @@ static Relocator::Result ldc_group(Relocation &pReloc, ARMRelocator &pParent,
 // R_ARM_LDC_PC_G0: S + A - P
 Relocator::Result ldc_pc_g0(Relocation &pReloc, ARMRelocator &pParent) {
   return ldc_group(pReloc, pParent, /*pGroup=*/0,
-                   pReloc.place(pParent.module()));
+                   pReloc.place(pParent.module(), pParent.config()));
 }
 
 // R_ARM_LDC_PC_G1: S + A - P
 Relocator::Result ldc_pc_g1(Relocation &pReloc, ARMRelocator &pParent) {
   return ldc_group(pReloc, pParent, /*pGroup=*/1,
-                   pReloc.place(pParent.module()));
+                   pReloc.place(pParent.module(), pParent.config()));
 }
 
 // R_ARM_LDC_SB_G0: S + A - B(S)
@@ -1528,7 +1528,7 @@ Relocator::Result ldc_sb_g0(Relocation &pReloc, ARMRelocator &pParent) {
 // R_ARM_LDC_PC_G2: S + A - P
 Relocator::Result ldc_pc_g2(Relocation &pReloc, ARMRelocator &pParent) {
   return ldc_group(pReloc, pParent, /*pGroup=*/2,
-                   pReloc.place(pParent.module()));
+                   pReloc.place(pParent.module(), pParent.config()));
 }
 
 // R_ARM_ALU_PC_Gn / R_ARM_ALU_PC_Gn_NC: ((S + A) | T) - P
@@ -1539,7 +1539,7 @@ static Relocator::Result alu_pc_group(Relocation &pReloc, ARMRelocator &pParent,
                                       unsigned pGroup, bool pCheck) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ false);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
 
   if (T != 0x0)
     helper_clear_thumb_bit(S);
@@ -1577,7 +1577,7 @@ static Relocator::Result alu_pc_group(Relocation &pReloc, ARMRelocator &pParent,
   }
 
   if (pCheck && RotImm > 0xff) {
-    pReloc.issueUnencodableImmediate(pParent, Imm);
+    pReloc.issueUnencodableImmediate(pParent, pParent.config(), Imm);
     return Relocator::BadImm;
   }
 
@@ -1627,7 +1627,7 @@ Relocator::Result call(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::DWord A =
       llvm::SignExtend64((pReloc.target() & 0x00FFFFFFu) << 2, 26) +
       pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::Address S = pParent.getSymValue(&pReloc);
   if (T != 0x0)
     helper_clear_thumb_bit(S);
@@ -1688,7 +1688,7 @@ Relocator::Result thm_call(Relocation &pReloc, ARMRelocator &pParent) {
 
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ true);
   Relocator::DWord A = helper_thumb32_branch_offset(upper_inst, lower_inst);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::Address S;
 
   // if symbol has plt
@@ -1770,7 +1770,7 @@ Relocator::Result movw_abs_nc(Relocation &pReloc, ARMRelocator &pParent) {
 Relocator::Result movw_prel_nc(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ false);
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord A =
       helper_extract_movw_movt_addend(pReloc.target()) + pReloc.addend();
   if (T != 0x0)
@@ -1818,7 +1818,7 @@ Relocator::Result movt_abs(Relocation &pReloc, ARMRelocator &pParent) {
 // R_ARM_MOVT_PREL: S + A - P
 Relocator::Result movt_prel(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord A =
       helper_extract_movw_movt_addend(pReloc.target()) + pReloc.addend();
   ResolveInfo *rsym = pReloc.symInfo();
@@ -1874,7 +1874,7 @@ Relocator::Result thm_movw_abs_nc(Relocation &pReloc, ARMRelocator &pParent) {
 Relocator::Result thm_movw_prel_nc(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ false);
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   if (T != 0x0)
     helper_clear_thumb_bit(S);
 
@@ -1906,7 +1906,7 @@ Relocator::Result thm_movw_prel_nc(Relocation &pReloc, ARMRelocator &pParent) {
 Relocator::Result thm_movw_brel(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ false);
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   ;
   if (T != 0x0)
     helper_clear_thumb_bit(S);
@@ -1963,7 +1963,7 @@ Relocator::Result thm_movt_abs(Relocation &pReloc, ARMRelocator &pParent) {
 // R_ARM_THM_MOVT_BREL: S + A - B(S)
 Relocator::Result thm_movt_prel(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
 
   // get lower and upper 16 bit instructions from relocation targetData
   uint16_t upper_inst = *(reinterpret_cast<uint16_t *>(&pReloc.target()));
@@ -2005,7 +2005,7 @@ Relocator::Result prel31(Relocation &pReloc, ARMRelocator &pParent) {
   Relocator::DWord target = pReloc.target();
   Relocator::DWord T = getThumbBit(pParent, pReloc, /*IsJump*/ false);
   Relocator::DWord A = llvm::SignExtend64(target, 31) + pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::Address S = pParent.getSymValue(&pReloc);
   if (T != 0x0)
     helper_clear_thumb_bit(S);
@@ -2034,7 +2034,7 @@ Relocator::Result tls(Relocation &pReloc, ARMRelocator &pParent) {
   ARMGOT *entry = pParent.getTarget().findEntryInGOT(pReloc.symInfo());
   ARMRelocator::Address GOT_S = entry->getAddr(DiagEngine);
   Relocator::DWord A = pReloc.addend();
-  ARMRelocator::Address P = pReloc.place(pParent.module());
+  ARMRelocator::Address P = pReloc.place(pParent.module(), pParent.config());
 
   // Apply relocation.
   pReloc.target() += GOT_S + A - P;
@@ -2068,7 +2068,8 @@ Relocator::Result relocAddPREL1(Relocation &pReloc, ARMRelocator &pParent) {
   // perform static relocation
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord X = (S + A) - pReloc.place(pParent.module());
+  Relocator::DWord X =
+      (S + A) - pReloc.place(pParent.module(), pParent.config());
   pReloc.target() = pReloc.target() | ((X >> 20) & 0xff);
   return Relocator::OK;
 }
@@ -2078,7 +2079,8 @@ Relocator::Result relocAddPREL2(Relocation &pReloc, ARMRelocator &pParent) {
   // perform static relocation
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord X = (S + A) - pReloc.place(pParent.module());
+  Relocator::DWord X =
+      (S + A) - pReloc.place(pParent.module(), pParent.config());
   pReloc.target() = pReloc.target() | ((X >> 12) & 0xff);
   return Relocator::OK;
 }
@@ -2088,7 +2090,8 @@ Relocator::Result relocLDR12(Relocation &pReloc, ARMRelocator &pParent) {
   // perform static relocation
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord X = (S + A) - pReloc.place(pParent.module());
+  Relocator::DWord X =
+      (S + A) - pReloc.place(pParent.module(), pParent.config());
   pReloc.target() = pReloc.target() | (X & 0xfff);
   return Relocator::OK;
 }

@@ -24,6 +24,7 @@
 
 namespace eld {
 
+class LinkerConfig;
 class Module;
 class Stub;
 class ELFSection;
@@ -78,7 +79,7 @@ public:
     return true;
   }
 
-  int64_t branchIslandAddr(Module &M);
+  int64_t branchIslandAddr(Module &M, const LinkerConfig &Config);
 
   ResolveInfo *symInfo() const;
 

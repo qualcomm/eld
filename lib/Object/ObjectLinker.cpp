@@ -2500,7 +2500,8 @@ void ObjectLinker::finalizeSymbolValue(ResolveInfo *I) const {
     // set the virtual address of the symbol. If the output file is
     // relocatable object file, the section's virtual address becomes zero.
     // And the symbol's value become section relative offset.
-    uint64_t Value = I->outSymbol()->fragRef()->getOutputOffset(*ThisModule);
+    uint64_t Value =
+        I->outSymbol()->fragRef()->getOutputOffset(*ThisModule, ThisConfig);
     assert(nullptr != I->outSymbol()->fragRef()->frag());
     // For sections that are zero in size, there is no output section. Just
     // rely on the owning section name for now.
@@ -2567,7 +2568,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
       SymInfo = ThisModule->getSectionSymbol(Relocation->outputSection());
       // Get symbol offset from the relocation itself.
       if (!ThisConfig.options().emitGNUCompatRelocs()) {
-        R->setAddend(Relocation->symOffset(*ThisModule));
+        R->setAddend(Relocation->symOffset(*ThisModule, ThisConfig));
       }
     }
 
@@ -2592,7 +2593,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
       if (Section->isRelocationSection())
         continue;
       for (auto &Relocation : Section->getRelocations()) {
-        Relocation->apply(*getTargetBackend().getRelocator());
+        Relocation->apply(*getTargetBackend().getRelocator(), ThisConfig);
       }
     }
 
@@ -2655,7 +2656,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
         if (ProcessReloc(Relocation)) {
           if (EmitRelocs)
             EmitOneReloc(Relocation);
-          Relocation->apply(*getTargetBackend().getRelocator());
+          Relocation->apply(*getTargetBackend().getRelocator(), ThisConfig);
         }
       } // for all relocations
     } // for all relocation section
@@ -2702,13 +2703,13 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
        ++Out) {
     for (auto *BI : (*Out)->branchIslands()) {
       for (auto *Reloc : BI->getRelocations())
-        Reloc->apply(*getTargetBackend().getRelocator());
+        Reloc->apply(*getTargetBackend().getRelocator(), ThisConfig);
     }
   }
 
   // apply linker created relocations
   for (auto *R : getTargetBackend().getInternalRelocs()) {
-    R->apply(*getTargetBackend().getRelocator());
+    R->apply(*getTargetBackend().getRelocator(), ThisConfig);
   }
 
   // apply relocations
@@ -2881,7 +2882,8 @@ void ObjectLinker::writeRelocationData(Relocation &PReloc, uint64_t Data,
   if (!PReloc.targetRef()->getOutputELFSection()->hasOffset())
     return;
 
-  FragmentRef::Offset Off = PReloc.targetRef()->getOutputOffset(*ThisModule);
+  FragmentRef::Offset Off =
+      PReloc.targetRef()->getOutputOffset(*ThisModule, ThisConfig);
   if (Off == (FragmentRef::Offset)-1)
     return;
 
