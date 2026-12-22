@@ -101,3 +101,20 @@ jobs:
       nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
       nightly_branch: ${{ matrix.eld_branch }}
       busybox_run_id: ${{ github.run_id }}
+
+  relocation-testing:
+    name: Relocation testing (${{ matrix.eld_branch }})
+    if: github.repository == 'qualcomm/eld'
+    needs: [select-nightly-branches, nightly-check]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/relocation-testing.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.run_id }}
+      nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
+      nightly_branch: ${{ matrix.eld_branch }}
