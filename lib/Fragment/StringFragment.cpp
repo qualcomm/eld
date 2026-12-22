@@ -26,15 +26,15 @@ size_t StringFragment::size() const {
   return (FragmentString.size() + 1);
 }
 
-eld::Expected<void> StringFragment::emit(MemoryRegion &Mr, Module &M) {
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+eld::Expected<void> StringFragment::emit(MemoryRegion &Mr, Module &M,
+                                         const LinkerConfig &Config) {
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   memcpy(Out, FragmentString.c_str(), size());
 
   // Fill with padding value as requested by the user.
   if (this->paddingSize() == 0)
     return {};
-  Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine()) -
-        this->paddingSize();
+  Out = Mr.begin() + getOffset(Config.getDiagEngine()) - this->paddingSize();
   std::optional<uint64_t> optPaddingValue = M.getFragmentPaddingValue(this);
   if (!optPaddingValue)
     return {};

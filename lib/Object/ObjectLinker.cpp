@@ -4470,7 +4470,7 @@ BinaryFileParser *ObjectLinker::createBinaryFileParser() {
 }
 
 ELFObjectWriter *ObjectLinker::createWriter() {
-  return make<eld::ELFObjectWriter>(*ThisModule);
+  return make<eld::ELFObjectWriter>(ThisConfig, *ThisModule);
 }
 
 bool ObjectLinker::initializeTarget(InputFile *I) {

@@ -75,7 +75,8 @@ public:
   size_t size() const override;
 
   void dump(llvm::raw_ostream &OS) override;
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 
 private:
   llvm::SmallVector<EXIDXPiece, 0> Pieces;
@@ -107,7 +108,8 @@ public:
   // Called by sortEXIDX() once all output addresses are known.
   void setTargetAddr(uint64_t Addr) { TargetAddr = Addr; }
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
   void dump(llvm::raw_ostream &OS) override;
 
 private:

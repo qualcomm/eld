@@ -29,6 +29,7 @@ EhFramePiece &EhFrameFragment::addPiece(size_t Off, size_t Sz, Relocation *R) {
 }
 
 eld::Expected<void> FDEPiece::emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config,
                                    const EhFrameFragment &F) {
   assert(FDE.hasOutputOffset() && "FDE output offset must be assigned");
   uint8_t *Buf = Mr.begin() + FDE.getOutputOffset();
@@ -62,6 +63,7 @@ void EhFrameCIE::setOffset(uint32_t CieOff) {
 }
 
 eld::Expected<void> EhFrameCIE::emit(MemoryRegion &Mr, Module &M,
+                                     const LinkerConfig &Config,
                                      uint32_t CieOff,
                                      const EhFrameFragment &F) {
   if (!FDEs.size())
@@ -70,7 +72,7 @@ eld::Expected<void> EhFrameCIE::emit(MemoryRegion &Mr, Module &M,
   memcpy(Buf, getContent(F).data(), CIE.getSize());
   llvm::support::endian::write32le(Buf, CIE.getSize() - 4);
   for (auto *Fde : FDEs) {
-    auto ExpEmit = Fde->emit(Mr, M, F);
+    auto ExpEmit = Fde->emit(Mr, M, Config, F);
     if (!ExpEmit)
       return ExpEmit;
     uint32_t FdeOff = Fde->getFDE().getOutputOffset();
@@ -108,14 +110,15 @@ void EhFrameFragment::setOffset(uint32_t O) {
   }
 }
 
-eld::Expected<void> EhFrameFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> EhFrameFragment::emit(MemoryRegion &Mr, Module &M,
+                                          const LinkerConfig &Config) {
   if (CIEs.empty())
-    return RegionFragment::emit(Mr, M);
-  uint32_t Off = getOffset(M.getConfig().getDiagEngine());
+    return RegionFragment::emit(Mr, M, Config);
+  uint32_t Off = getOffset(Config.getDiagEngine());
   for (auto *C : CIEs) {
     if (!C->size())
       continue;
-    auto ExpEmit = C->emit(Mr, M, Off, *this);
+    auto ExpEmit = C->emit(Mr, M, Config, Off, *this);
     if (!ExpEmit)
       return ExpEmit;
     Off += C->size();

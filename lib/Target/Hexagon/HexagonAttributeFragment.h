@@ -25,7 +25,8 @@ public:
 
   static bool classof(const Fragment *F);
 
-  eld::Expected<void> emit(MemoryRegion &R, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &R, Module &M,
+                           const LinkerConfig &Config) override;
 
   bool update(ELFSection &S, DiagnosticEngine &E, ObjectFile &O,
               bool AddFeatures);

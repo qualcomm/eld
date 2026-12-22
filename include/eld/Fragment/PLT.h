@@ -55,7 +55,8 @@ public:
 
   static bool classof(const PLT *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   // -- PLT Type
   PLTType getType() const { return ThisPltType; }

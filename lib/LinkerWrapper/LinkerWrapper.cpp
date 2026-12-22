@@ -197,7 +197,7 @@ LinkerWrapper::getOutputSectionContents(OutputSection &O) const {
     for (Chunk &C : R.getChunks()) {
       if (C.isNoBits())
         continue;
-      C.getFragment()->emit(Region, m_Module);
+      C.getFragment()->emit(Region, m_Module, m_Config);
     }
   }
   // The section could have a fill expression

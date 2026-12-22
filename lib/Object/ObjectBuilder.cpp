@@ -206,7 +206,7 @@ void ObjectBuilder::mergeStrings(MergeStringFragment *F,
                                  OutputSectionEntry *O) {
   for (MergeableString &S : F->getStrings()) {
     MergeableString &MergedString =
-        MergeStringFragment::mergeStrings(&S, O, module());
+        MergeStringFragment::mergeStrings(&S, O, module(), config());
     if (&MergedString == &S)
       continue;
     if (config().getPrinter()->traceMergeStrings() ||

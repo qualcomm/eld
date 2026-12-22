@@ -33,7 +33,7 @@ class Output;
  */
 class ELFObjectWriter {
 public:
-  ELFObjectWriter(Module &M);
+  ELFObjectWriter(LinkerConfig &Config, Module &M);
 
   ~ELFObjectWriter();
 
@@ -110,6 +110,7 @@ private:
                       int64_t CurAddend) const;
 
 private:
+  LinkerConfig &ThisConfig;
   Module &ThisModule;
 };
 

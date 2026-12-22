@@ -25,15 +25,16 @@ size_t DynSymFragment::size() const {
                                            : sizeof(llvm::ELF::Elf64_Sym));
 }
 
-eld::Expected<void> DynSymFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> DynSymFragment::emit(MemoryRegion &Mr, Module &M,
+                                         const LinkerConfig &Config) {
   ELFSection *DynStrSect = M.getBackend().getDynStrSection();
   if (!DynStrSect || DynStrSect->isIgnore() || DynStrSect->isDiscard() ||
       !DynStrSect->size()) {
-    M.getConfig().raise(Diag::section_ignored) << ".dynstr";
+    Config.raise(Diag::section_ignored) << ".dynstr";
     return {};
   }
 
-  uint8_t *Buf = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Buf = Mr.begin() + getOffset(Config.getDiagEngine());
   auto *Symtab32 = reinterpret_cast<llvm::ELF::Elf32_Sym *>(Buf);
   auto *Symtab64 = reinterpret_cast<llvm::ELF::Elf64_Sym *>(Buf);
 

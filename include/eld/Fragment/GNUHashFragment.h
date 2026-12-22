@@ -36,7 +36,8 @@ public:
 
   static bool classof(const GNUHashFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
 private:
   unsigned calcNBuckets(unsigned NumHashed) const;

@@ -61,7 +61,8 @@ public:
   /// a non-alloc string. Returns the string S was merged with; if S is unique
   /// it returns S.
   static MergeableString &mergeStrings(MergeableString *S,
-                                       OutputSectionEntry *O, Module &M);
+                                       OutputSectionEntry *O, Module &M,
+                                       const LinkerConfig &Config);
 
   bool readStrings(LinkerConfig &Config);
 
@@ -73,7 +74,8 @@ public:
 
   bool isZeroSizedFrag() const override { return Strings.empty(); }
 
-  eld::Expected<void> emit(MemoryRegion &Region, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Region, Module &M,
+                           const LinkerConfig &Config) override;
 
   llvm::SmallVectorImpl<MergeableString> &getStrings() { return Strings; }
 

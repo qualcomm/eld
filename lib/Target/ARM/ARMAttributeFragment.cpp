@@ -99,10 +99,11 @@ size_t ARMAttributeFragment::size() const {
   return ARMAttributeContents.size();
 }
 
-eld::Expected<void> ARMAttributeFragment::emit(MemoryRegion &mr, Module &M) {
+eld::Expected<void> ARMAttributeFragment::emit(MemoryRegion &mr, Module &M,
+                                               const LinkerConfig &Config) {
   if (!size())
     return {};
-  uint8_t *out = mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *out = mr.begin() + getOffset(Config.getDiagEngine());
   memcpy(out, ARMAttributeContents.begin(), size());
   return {};
 }

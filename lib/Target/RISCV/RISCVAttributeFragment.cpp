@@ -38,7 +38,8 @@ const std::string RISCVAttributeFragment::name() const {
 
 size_t RISCVAttributeFragment::size() const { return m_Size; }
 
-eld::Expected<void> RISCVAttributeFragment::emit(MemoryRegion &mr, Module &M) {
+eld::Expected<void> RISCVAttributeFragment::emit(MemoryRegion &mr, Module &M,
+                                                 const LinkerConfig &Config) {
   uint8_t *buf = reinterpret_cast<uint8_t *>(mr.begin());
   size_t sz = size();
   uint8_t *const end = buf + size();

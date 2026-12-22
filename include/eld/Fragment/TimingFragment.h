@@ -27,7 +27,8 @@ public:
 
   size_t size() const override;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 
   void dump(llvm::raw_ostream &OS) override;
 

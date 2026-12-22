@@ -47,7 +47,8 @@ public:
 
   static bool classof(const EhFrameHdrFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   virtual void dump(llvm::raw_ostream &OS) override;
 

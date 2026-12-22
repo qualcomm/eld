@@ -1048,11 +1048,11 @@ void GNULDBackend::sizeDynNamePools() {
         make<GNUVerDefFragment>(GNUVerDefSection, sizeof(uint32_t));
     bool is32Bits = config().targets().is32Bits();
     if (is32Bits)
-      F->computeVersionDefs<llvm::object::ELF32LE>(m_Module, m_pDynStrFrag,
-                                                   *DE);
+      F->computeVersionDefs<llvm::object::ELF32LE>(m_Module, config(),
+                                                   m_pDynStrFrag, *DE);
     else
-      F->computeVersionDefs<llvm::object::ELF64LE>(m_Module, m_pDynStrFrag,
-                                                   *DE);
+      F->computeVersionDefs<llvm::object::ELF64LE>(m_Module, config(),
+                                                   m_pDynStrFrag, *DE);
     GNUVerDefSection->addFragmentAndUpdateSize(F);
     GNUVerDefFrag = F;
     GNUVerDefSection->setInfo(F->defCount());
@@ -1280,7 +1280,7 @@ eld::Expected<uint64_t> GNULDBackend::emitSection(ELFSection *pSection,
     return pRegion.size();
 
   for (auto &frag : pSection->getFragmentList()) {
-    eld::Expected<void> expEmit = frag->emit(pRegion, getModule());
+    eld::Expected<void> expEmit = frag->emit(pRegion, getModule(), config());
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expEmit);
   }
 
@@ -3872,7 +3872,7 @@ GNULDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
     MemoryRegion region =
         getFileOutputRegion(pOutput, 0, pOutput.getBufferSize());
     eld::Expected<void> expEmit =
-        m_pEhFrameHdrFragment->emit(region, getModule());
+        m_pEhFrameHdrFragment->emit(region, getModule(), config());
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expEmit);
   }
 
@@ -3881,7 +3881,8 @@ GNULDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
                          config().options().printTimingStats());
     MemoryRegion region =
         getFileOutputRegion(pOutput, 0, pOutput.getBufferSize());
-    eld::Expected<void> expEmit = m_pSFrameFragment->emit(region, getModule());
+    eld::Expected<void> expEmit =
+        m_pSFrameFragment->emit(region, getModule(), config());
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expEmit);
   }
   return {};
@@ -5367,7 +5368,7 @@ GNULDBackend::finalizeAndEmitBuildID(llvm::FileOutputBuffer &buffer) {
       m_pBuildIDSection->getOutputELFSection()->size());
   if (!region.size())
     return eld::Expected<void>();
-  m_pBuildIDFragment->emit(region, getModule());
+  m_pBuildIDFragment->emit(region, getModule(), config());
   return eld::Expected<void>();
 }
 

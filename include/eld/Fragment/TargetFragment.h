@@ -63,7 +63,8 @@ public:
 
   static bool classof(const TargetFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   virtual bool updateInfo(GNULDBackend *G) { return false; }
 

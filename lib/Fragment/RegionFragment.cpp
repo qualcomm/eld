@@ -35,17 +35,17 @@ size_t RegionFragment::size() const {
   return FragmentRegion.size();
 }
 
-eld::Expected<void> RegionFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> RegionFragment::emit(MemoryRegion &Mr, Module &M,
+                                         const LinkerConfig &Config) {
   if (!size())
     return {};
 
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   memcpy(Out, FragmentRegion.begin(), size());
   // Fill with padding value as requested by the user.
   if (this->paddingSize() == 0)
     return {};
-  Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine()) -
-        this->paddingSize();
+  Out = Mr.begin() + getOffset(Config.getDiagEngine()) - this->paddingSize();
   std::optional<uint64_t> OptPaddingValue = M.getFragmentPaddingValue(this);
   if (!OptPaddingValue)
     return {};

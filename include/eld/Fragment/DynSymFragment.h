@@ -25,7 +25,8 @@ public:
 
   size_t size() const override;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 
 private:
   const std::vector<ResolveInfo *> &DynamicSymbols;

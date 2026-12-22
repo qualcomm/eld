@@ -85,7 +85,8 @@ template <class ELFT> size_t GNUHashFragment<ELFT>::size() const {
 }
 
 template <class ELFT>
-eld::Expected<void> GNUHashFragment<ELFT>::emit(MemoryRegion &mr, Module &M) {
+eld::Expected<void> GNUHashFragment<ELFT>::emit(MemoryRegion &mr, Module &M,
+                                                const LinkerConfig &Config) {
   uint8_t *Buf = reinterpret_cast<uint8_t *>(mr.begin());
   writeHeader(Buf);
   // If there are no symbols that can be hashed, dont do anything.

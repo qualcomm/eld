@@ -59,11 +59,12 @@ void TimingFragment::dump(llvm::raw_ostream &OS) {
   delete[] Buf;
 }
 
-eld::Expected<void> TimingFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> TimingFragment::emit(MemoryRegion &Mr, Module &M,
+                                         const LinkerConfig &Config) {
   std::string S;
   llvm::raw_string_ostream OS(S);
   dump(OS);
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   memcpy(Out, OS.str().c_str(), size());
   return {};
 }

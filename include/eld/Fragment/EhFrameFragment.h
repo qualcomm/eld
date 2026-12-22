@@ -79,7 +79,8 @@ public:
 
   llvm::ArrayRef<uint8_t> getContent(const EhFrameFragment &F) const;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M, uint32_t CieOff,
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config, uint32_t CieOff,
                            const EhFrameFragment &F);
 
   void dump(llvm::raw_ostream &OS) {}
@@ -117,7 +118,8 @@ public:
 
   void setOffset(uint32_t O) override;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 
   void dump(llvm::raw_ostream &OS) override;
 
@@ -137,6 +139,7 @@ public:
   }
 
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config,
                            const EhFrameFragment &F);
 
   EhFramePiece &getFDE() { return FDE; }

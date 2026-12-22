@@ -31,10 +31,11 @@ void TargetFragment::setSymInfo(ResolveInfo *PSymInfo) { SymInfo = PSymInfo; }
 
 size_t TargetFragment::size() const { return ThisSize; }
 
-eld::Expected<void> TargetFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> TargetFragment::emit(MemoryRegion &Mr, Module &M,
+                                         const LinkerConfig &Config) {
   if (getContent().data())
-    memcpy(Mr.begin() + getOffset(M.getConfig().getDiagEngine()),
-           getContent().data(), size());
+    memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent().data(),
+           size());
   return {};
 }
 

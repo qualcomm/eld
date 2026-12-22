@@ -66,9 +66,10 @@ size_t GNUVerNeedFragment::size() const {
   return VerNeedSize + VernAuxSize;
 }
 
-eld::Expected<void> GNUVerNeedFragment::emit(MemoryRegion &Mr, Module &M) {
-  uint8_t *Buf = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
-  bool Is32Bits = M.getConfig().targets().is32Bits();
+eld::Expected<void> GNUVerNeedFragment::emit(MemoryRegion &Mr, Module &M,
+                                             const LinkerConfig &Config) {
+  uint8_t *Buf = Mr.begin() + getOffset(Config.getDiagEngine());
+  bool Is32Bits = Config.targets().is32Bits();
   if (Is32Bits) {
     return emitImpl<llvm::object::ELF32LE>(Buf, M);
   } else {

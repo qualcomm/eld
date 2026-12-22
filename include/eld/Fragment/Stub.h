@@ -133,7 +133,8 @@ public:
 
   static bool classof(const Stub *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   virtual bool isCompatible(Stub *S) const { return true; }
 

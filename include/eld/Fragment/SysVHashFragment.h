@@ -33,7 +33,8 @@ public:
 
   static bool classof(const SysVHashFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
 protected:
   std::vector<ResolveInfo *> &DynamicSymbols;

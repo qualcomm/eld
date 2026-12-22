@@ -41,10 +41,11 @@ RISCVTableJumpFragment::RISCVTableJumpFragment(RISCVLDBackend &B, ELFSection *O)
 
 size_t RISCVTableJumpFragment::size() const { return ThisSize; }
 
-eld::Expected<void> RISCVTableJumpFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> RISCVTableJumpFragment::emit(MemoryRegion &Mr, Module &M,
+                                                 const LinkerConfig &Config) {
   if (size() == 0)
     return {};
-  uint8_t *Buf = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Buf = Mr.begin() + getOffset(Config.getDiagEngine());
   memset(Buf, 0, size());
   writeTo(Buf);
   return {};
