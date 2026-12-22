@@ -7,6 +7,9 @@ footprint, faster link times and a customizable link behavior.
 ELD supports targets Hexagon, ARM, AArch64 and RISCV
 and is designed for easy addition of more backends.
 
+ELD supports little-endian build hosts only. CMake configuration fails on a
+big-endian host.
+
 ## Supported features
 - Static linking
 - Dynamic linking
