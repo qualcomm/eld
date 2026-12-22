@@ -8,6 +8,9 @@ ELD still produces ELF images and does not link Mach-O. On macOS the linker
 binary is built natively for the host architecture (`arm64` or `x86_64`);
 universal binaries are not required.
 
+> [!IMPORTANT]
+> ELD supports little-endian build hosts only. CMake rejects configuration on a big-endian host.
+
 ELD depends on LLVM. You can build ELD either:
 - Integrated into an `llvm-project` build, or
 - Against an external, prebuilt LLVM installation, such as an LLVM release or
