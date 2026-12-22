@@ -1,8 +1,14 @@
 option(USE_LLVM_UTILS_FROM_INSTALL "Use LLVM tools from installation" OFF)
 
+if(ELD_USE_EXTERNAL_LLVM)
+  set(ELD_INSTALLED_LLVM_CONFIG llvm-config)
+else()
+  set(ELD_IN_TREE_LLVM_CONFIG llvm-config)
+endif()
+
 set(ELD_TEST_TOOLS
     clang
-    llvm-config
+    ${ELD_INSTALLED_LLVM_CONFIG}
     count
     FileCheck
     not
@@ -29,6 +35,7 @@ set(ELD_TEST_TOOLS
 
 set(ELD_TEST_DEPENDS
     ld.eld
+    ${ELD_IN_TREE_LLVM_CONFIG}
     ${ELD_DEPENDS}
     ELDUnitTests
     ELDExpectedUsage
