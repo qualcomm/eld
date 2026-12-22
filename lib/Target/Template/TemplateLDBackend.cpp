@@ -17,8 +17,9 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // TemplateLDBackend
 //===----------------------------------------------------------------------===//
-TemplateLDBackend::TemplateLDBackend(Module &pModule, TemplateInfo *pInfo)
-    : GNULDBackend(pModule, pInfo) {}
+TemplateLDBackend::TemplateLDBackend(LinkerConfig &Config, Module &pModule,
+                                     TemplateInfo *pInfo)
+    : GNULDBackend(Config, pModule, pInfo) {}
 
 TemplateLDBackend::~TemplateLDBackend() {}
 
@@ -106,9 +107,10 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createTemplateLDBackend - the help function to create corresponding
 /// TemplateLDBackend
-GNULDBackend *createTemplateLDBackend(eld::Module &pModule) {
-  return make<TemplateLDBackend>(
-      pModule, make<TemplateStandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createTemplateLDBackend(LinkerConfig &Config,
+                                      eld::Module &pModule) {
+  return make<TemplateLDBackend>(Config, pModule,
+                                 make<TemplateStandaloneInfo>(Config));
 }
 
 } // namespace eld

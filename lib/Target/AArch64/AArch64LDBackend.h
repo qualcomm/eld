@@ -35,7 +35,7 @@ class AArch64PLT;
 ///
 class AArch64LDBackend : public GNULDBackend {
 public:
-  AArch64LDBackend(Module &pModule, TargetInfo *pInfo);
+  AArch64LDBackend(LinkerConfig &Config, Module &pModule, TargetInfo *pInfo);
   ~AArch64LDBackend();
 
 public:

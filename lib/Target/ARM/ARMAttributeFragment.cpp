@@ -110,8 +110,9 @@ eld::Expected<void> ARMAttributeFragment::emit(MemoryRegion &mr, Module &M) {
 void ARMAttributeFragment::dump(llvm::raw_ostream &OS) {}
 
 void ARMAttributeFragment::updateSupportedARMFeatures(
-    const llvm::ARMAttributeParser &Parser, eld::Module &M, ObjectFile *Obj) {
-  DiagnosticEngine *DiagEngine = M.getConfig().getDiagEngine();
+    const llvm::ARMAttributeParser &Parser, eld::Module &M, ObjectFile *Obj,
+    const LinkerConfig &Config) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::optional<unsigned> attr =
       Parser.getAttributeValue(llvm::ARMBuildAttrs::CPU_arch);
   if (!attr.has_value())
@@ -393,7 +394,7 @@ bool ARMAttributeFragment::updateAttributes(llvm::StringRef Contents,
     retval = false;
     return retval;
   }
-  updateSupportedARMFeatures(Parser, M, Obj);
+  updateSupportedARMFeatures(Parser, M, Obj, Config);
   if (!updateARMVFPArgs(Parser, M, Obj, Config))
     retval = false;
   if (!updatePCS(Parser, M, Obj, Config))

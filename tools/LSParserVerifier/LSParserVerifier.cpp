@@ -46,8 +46,9 @@ public:
 
 class CommonLDBackend : public eld::GNULDBackend {
 public:
-  CommonLDBackend(eld::Module &module, eld::TargetInfo *info)
-      : GNULDBackend(module, info) {}
+  CommonLDBackend(eld::LinkerConfig &Config, eld::Module &module,
+                  eld::TargetInfo *info)
+      : GNULDBackend(Config, module, info) {}
 
   bool finalizeTargetSymbols() override { return false; }
   eld::Relocator *getRelocator() const override { return nullptr; }
@@ -89,7 +90,7 @@ public:
     m_Module = eld::make<eld::Module>(*m_LinkerScript, *m_Config,
                                       /*layoutInfo=*/nullptr);
     targetInfo = eld::make<CommonTargetInfo>(*m_Config);
-    m_Backend = eld::make<CommonLDBackend>(*m_Module, targetInfo);
+    m_Backend = eld::make<CommonLDBackend>(*m_Config, *m_Module, targetInfo);
     m_Builder = eld::make<eld::IRBuilder>(*m_Module, *m_Config);
   }
 

@@ -32,8 +32,9 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // x86_64LDBackend
 //===----------------------------------------------------------------------===//
-x86_64LDBackend::x86_64LDBackend(Module &pModule, x86_64Info *pInfo)
-    : GNULDBackend(pModule, pInfo), m_pRelocator(nullptr),
+x86_64LDBackend::x86_64LDBackend(LinkerConfig &Config, Module &pModule,
+                                 x86_64Info *pInfo)
+    : GNULDBackend(Config, pModule, pInfo), m_pRelocator(nullptr),
       m_pEndOfImage(nullptr) {}
 
 x86_64LDBackend::~x86_64LDBackend() {}
@@ -457,9 +458,9 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createx86_64LDBackend - the help function to create corresponding
 /// x86_64LDBackend
-GNULDBackend *createx86_64LDBackend(Module &pModule) {
-  return make<x86_64LDBackend>(pModule,
-                               make<x86_64StandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createx86_64LDBackend(LinkerConfig &Config, Module &pModule) {
+  return make<x86_64LDBackend>(Config, pModule,
+                               make<x86_64StandaloneInfo>(Config));
 }
 
 } // namespace eld

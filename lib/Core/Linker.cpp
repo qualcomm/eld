@@ -839,7 +839,7 @@ bool Linker::initBackend(const eld::Target *PTarget) {
     ThisConfig->raise(Diag::initializing_backend);
   eld::RegisterTimer T("Initialize Backend", "Initialize",
                        ThisConfig->options().printTimingStats());
-  Backend = PTarget->createLDBackend(*ThisModule);
+  Backend = PTarget->createLDBackend(*ThisConfig, *ThisModule);
   LinkerProgress->incrementAndDisplayProgress("Initialize backend");
   bool HasError = false;
   if (nullptr == Backend) {

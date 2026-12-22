@@ -20,6 +20,7 @@ namespace eld {
 class TargetRegistry;
 class LinkerScript;
 class LinkerConfig;
+class LinkerConfig;
 class Module;
 class GNULDBackend;
 
@@ -29,7 +30,7 @@ class GNULDBackend;
 struct Target {
   typedef bool (*EmulationFnTy)(LinkerScript &, LinkerConfig &);
 
-  typedef GNULDBackend *(*GNULDBackendCtorTy)(Module &);
+  typedef GNULDBackend *(*GNULDBackendCtorTy)(LinkerConfig &, Module &);
 
   Target();
 
@@ -41,7 +42,7 @@ struct Target {
   bool emulate(LinkerScript &pScript, LinkerConfig &pConfig) const;
 
   /// createLDBackend - create target-specific LDBackend
-  GNULDBackend *createLDBackend(Module &pModule) const;
+  GNULDBackend *createLDBackend(LinkerConfig &Config, Module &pModule) const;
 
   /// Name - The target name
   llvm::StringRef Name;

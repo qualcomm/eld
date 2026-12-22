@@ -84,7 +84,8 @@ private:
   size_t calculateContentSize() const;
 
   void updateSupportedARMFeatures(const llvm::ARMAttributeParser &Parser,
-                                  eld::Module &M, ObjectFile *f);
+                                  eld::Module &M, ObjectFile *f,
+                                  const LinkerConfig &Config);
 
   bool updateARMVFPArgs(const llvm::ARMAttributeParser &attributes,
                         eld::Module &M, ObjectFile *f, const LinkerConfig &);

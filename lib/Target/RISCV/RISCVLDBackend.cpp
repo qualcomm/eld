@@ -48,8 +48,9 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // RISCVLDBackend
 //===----------------------------------------------------------------------===//
-RISCVLDBackend::RISCVLDBackend(eld::Module &pModule, RISCVInfo *pInfo)
-    : GNULDBackend(pModule, pInfo) {}
+RISCVLDBackend::RISCVLDBackend(LinkerConfig &Config, eld::Module &pModule,
+                               RISCVInfo *pInfo)
+    : GNULDBackend(Config, pModule, pInfo) {}
 
 RISCVLDBackend::~RISCVLDBackend() {}
 
@@ -140,8 +141,8 @@ void RISCVLDBackend::initTargetSymbols() {
                 ResolveInfo::Hidden);
     if (m_pJvtBase)
       m_pJvtBase->setShouldIgnore(false);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(JvtName))
+    if (config().options().isSymbolTracingRequested() &&
+        config().options().traceSymbol(JvtName))
       config().raise(Diag::target_specific_symbol) << JvtName;
 
     // We put a data marker symbol at the start of the `.riscv.jvt` section to
@@ -170,8 +171,8 @@ void RISCVLDBackend::initTargetSymbols() {
           FragmentRef::null(), ResolveInfo::Hidden);
   if (m_pGlobalPointer)
     m_pGlobalPointer->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
 }
 
@@ -2423,8 +2424,8 @@ void RISCVLDBackend::defineGOTSymbol(Fragment &pFrag) {
   }
   if (m_pGOTSymbol)
     m_pGOTSymbol->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
 }
 
@@ -2751,9 +2752,9 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createRISCVLDBackend - the help function to create corresponding
 /// RISCVLDBackend
-GNULDBackend *createRISCVLDBackend(Module &pModule) {
-  return make<RISCVLDBackend>(pModule,
-                              make<RISCVStandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createRISCVLDBackend(LinkerConfig &Config, Module &pModule) {
+  return make<RISCVLDBackend>(Config, pModule,
+                              make<RISCVStandaloneInfo>(Config));
 }
 
 } // namespace eld

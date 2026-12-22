@@ -46,7 +46,8 @@ public:
 
 class FakeBackend final : public GNULDBackend {
 public:
-  FakeBackend(Module &M, TargetInfo *Info) : GNULDBackend(M, Info) {}
+  FakeBackend(LinkerConfig &Config, Module &M, TargetInfo *Info)
+      : GNULDBackend(Config, M, Info) {}
 
   bool finalizeTargetSymbols() override { return true; }
   Relocator *getRelocator() const override { return nullptr; }
@@ -86,7 +87,7 @@ static Harness createHarness() {
   H.L = make<Linker>(*H.Mod, *H.Config);
   EXPECT_TRUE(H.Mod->createInternalInputs());
   H.Info = make<FakeTargetInfo>(*H.Config);
-  H.Backend = make<FakeBackend>(*H.Mod, H.Info);
+  H.Backend = make<FakeBackend>(*H.Config, *H.Mod, H.Info);
   return H;
 }
 

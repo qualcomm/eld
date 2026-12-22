@@ -26,7 +26,7 @@ class x86_64Info;
 ///
 class x86_64LDBackend : public GNULDBackend {
 public:
-  x86_64LDBackend(Module &pModule, x86_64Info *pInfo);
+  x86_64LDBackend(LinkerConfig &Config, Module &pModule, x86_64Info *pInfo);
 
   ~x86_64LDBackend();
 

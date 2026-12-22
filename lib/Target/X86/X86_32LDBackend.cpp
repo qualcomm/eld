@@ -12,8 +12,9 @@
 #include "llvm/BinaryFormat/ELF.h"
 
 namespace eld {
-X86_32LDBackend::X86_32LDBackend(Module &pModule, X86_32Info *pInfo)
-    : GNULDBackend(pModule, pInfo) {}
+X86_32LDBackend::X86_32LDBackend(LinkerConfig &Config, Module &pModule,
+                                 X86_32Info *pInfo)
+    : GNULDBackend(Config, pModule, pInfo) {}
 
 X86_32LDBackend::~X86_32LDBackend() = default;
 
@@ -82,8 +83,8 @@ bool X86_32LDBackend::defineGOTSymbol() {
     return false;
 
   m_pGOTSymbol->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(GOTSymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(GOTSymbolName))
     config().raise(Diag::target_specific_symbol) << GOTSymbolName;
   return true;
 }
@@ -107,9 +108,9 @@ void X86_32LDBackend::initializeAttributes() {
   getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
 }
 
-GNULDBackend *createX86_32LDBackend(Module &pModule) {
-  return make<X86_32LDBackend>(pModule,
-                               make<X86_32StandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createX86_32LDBackend(LinkerConfig &Config, Module &pModule) {
+  return make<X86_32LDBackend>(Config, pModule,
+                               make<X86_32StandaloneInfo>(Config));
 }
 
 } // namespace eld

@@ -18,7 +18,7 @@ class X86_32GOTPLT0;
 
 class X86_32LDBackend : public GNULDBackend {
 public:
-  X86_32LDBackend(Module &pModule, X86_32Info *pInfo);
+  X86_32LDBackend(LinkerConfig &Config, Module &pModule, X86_32Info *pInfo);
   ~X86_32LDBackend() override;
 
   bool finalizeTargetSymbols() override;
@@ -54,7 +54,7 @@ private:
   bool m_HasGOTBaseRelocations = false;
 };
 
-GNULDBackend *createX86_32LDBackend(Module &pModule);
+GNULDBackend *createX86_32LDBackend(LinkerConfig &, Module &pModule);
 
 } // namespace eld
 

@@ -66,8 +66,9 @@ static bool isExtabRef(uint32_t unwind) {
 //===----------------------------------------------------------------------===//
 // ARMGNULDBackend
 //===----------------------------------------------------------------------===//
-ARMGNULDBackend::ARMGNULDBackend(eld::Module &pModule, TargetInfo *pInfo)
-    : GNULDBackend(pModule, pInfo), m_pRelocator(nullptr),
+ARMGNULDBackend::ARMGNULDBackend(LinkerConfig &Config, eld::Module &pModule,
+                                 TargetInfo *pInfo)
+    : GNULDBackend(Config, pModule, pInfo), m_pRelocator(nullptr),
       m_pEXIDXStart(nullptr), m_pEXIDXEnd(nullptr), m_pEXIDX(nullptr),
       m_pRWPIBase(nullptr), m_pSBRELSegment(nullptr),
       m_pARMAttributeSection(nullptr), AttributeFragment(nullptr) {}
@@ -142,8 +143,8 @@ void ARMGNULDBackend::initTargetSymbols() {
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Hidden);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
+    if (config().options().isSymbolTracingRequested() &&
+        config().options().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
     if (m_pGOTSymbol)
       m_pGOTSymbol->setShouldIgnore(false);
@@ -167,8 +168,8 @@ void ARMGNULDBackend::initTargetSymbols() {
                 FragmentRef::null(), ResolveInfo::Visibility::Hidden);
     if (m_pEXIDXStart) {
       m_pEXIDXStart->setShouldIgnore(false);
-      if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-          m_Module.getConfig().options().traceSymbol(SymbolName))
+      if (config().options().isSymbolTracingRequested() &&
+          config().options().traceSymbol(SymbolName))
         config().raise(Diag::target_specific_symbol) << SymbolName;
     }
   }
@@ -186,8 +187,8 @@ void ARMGNULDBackend::initTargetSymbols() {
 
     if (m_pEXIDXEnd) {
       m_pEXIDXEnd->setShouldIgnore(false);
-      if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-          m_Module.getConfig().options().traceSymbol(SymbolName))
+      if (config().options().isSymbolTracingRequested() &&
+          config().options().traceSymbol(SymbolName))
         config().raise(Diag::target_specific_symbol) << SymbolName;
     }
   }
@@ -199,8 +200,8 @@ void ARMGNULDBackend::initTargetSymbols() {
           0x0, // size
           0x0, // value
           FragmentRef::null());
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
   if (m_pRWPIBase)
     m_pRWPIBase->setShouldIgnore(false);
@@ -639,7 +640,7 @@ void ARMGNULDBackend::updateFloatABIFlag() {
 void ARMGNULDBackend::doPostLayout() {
   if (config().isLinkPartial()) {
     eld::RegisterTimer T("Sort EXIDX Fragments if Present", "Do Post Layout",
-                         m_Module.getConfig().options().printTimingStats());
+                         config().options().printTimingStats());
     sortEXIDX();
   }
 
@@ -719,8 +720,8 @@ void ARMGNULDBackend::defineGOTSymbol(Fragment &pFrag) {
                 0x0, // value
                 make<FragmentRef>(pFrag, 0x0), ResolveInfo::Hidden);
   }
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
   m_pGOTSymbol->setShouldIgnore(false);
 }
@@ -1306,8 +1307,8 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createARMLDBackend - the help function to create corresponding ARMLDBackend
 ///
-GNULDBackend *createARMLDBackend(Module &pModule) {
-  return make<ARMGNULDBackend>(pModule, make<ARMInfo>(pModule.getConfig()));
+GNULDBackend *createARMLDBackend(LinkerConfig &Config, Module &pModule) {
+  return make<ARMGNULDBackend>(Config, pModule, make<ARMInfo>(Config));
 }
 
 } // namespace eld
