@@ -158,20 +158,11 @@ bool AArch64LDBackend::processInputFile(InputFile *In) {
         << "PAC features recorded" << In->getInput()->decoratedPath();
     hasWarning = true;
   }
-  static bool hasBTIFlag = true;
-  static bool hasPACFlag = true;
-  // reset BTI feature if BTI flag is not seen
-  if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI)) ||
-      (!hasBTIFlag)) {
-    hasBTIFlag = false;
-    m_pGPF->resetFlag(llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI);
-  }
-  // reset PAC feature if PAC flag is not seen
-  if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC)) ||
-      (!hasPACFlag)) {
-    hasPACFlag = false;
-    m_pGPF->resetFlag(llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC);
-  }
+  // GNU_PROPERTY_AARCH64_FEATURE_1_AND bits (BTI, PAC, GCS, ...) must be
+  // ANDed across all inputs. Remember every bit that some input lacks and
+  // clear all of them, since updateInfo() above may OR a bit back in.
+  m_MissingGNUPropertyFeatures |= ~features;
+  m_pGPF->resetFlag(m_MissingGNUPropertyFeatures);
   return !hasWarning;
 }
 
