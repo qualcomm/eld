@@ -80,8 +80,8 @@ public:
   typedef CommandQueue::reference reference;
 
 public:
-  ScriptFile(Kind PKind, Module &CurModule, LinkerScriptFile &PInput,
-             InputBuilder &PBuilder);
+  ScriptFile(Kind PKind, LinkerConfig &Config, Module &CurModule,
+             LinkerScriptFile &PInput, InputBuilder &PBuilder);
 
   ~ScriptFile();
 
@@ -340,6 +340,7 @@ private:
   eld::Expected<void> earlyActivate(Module &CurModule, ScriptCommand *Cmd);
 
   Kind ScriptFileKind;
+  LinkerConfig &ThisConfig;
   Module &ThisModule;
   LinkerScriptFile &ThisLinkerScriptFile;
   std::string Name;

@@ -151,7 +151,8 @@ public:
            LinkerScriptCommand->getKind() == ScriptCommand::OUTPUT_SECT_DATA;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   /// Rule Container.
   RuleContainer *getRuleContainer() const { return ThisRuleContainer; }

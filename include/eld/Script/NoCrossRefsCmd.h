@@ -30,7 +30,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::NOCROSSREFS;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   StringList ThisSectionions;

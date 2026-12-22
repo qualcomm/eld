@@ -21,6 +21,7 @@ void OutputArchCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "OUTPUT_ARCH(" << OutputArch << ")\n";
 }
 
-eld::Expected<void> OutputArchCmd::activate(Module &CurModule) {
+eld::Expected<void> OutputArchCmd::activate(Module &CurModule,
+                                            LinkerConfig &Config) {
   return eld::Expected<void>();
 }

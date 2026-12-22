@@ -39,8 +39,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::MEMORY;
   }
 
-
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   void pushBack(ScriptCommand *Cmd) override;
 

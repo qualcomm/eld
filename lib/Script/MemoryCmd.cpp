@@ -34,9 +34,10 @@ void MemoryCmd::pushBack(ScriptCommand *Desc) {
   MemoryDescriptors.push_back(llvm::cast<MemoryDesc>(Desc));
 }
 
-eld::Expected<void> MemoryCmd::activate(Module &CurModule) {
+eld::Expected<void> MemoryCmd::activate(Module &CurModule,
+                                        LinkerConfig &Config) {
   for (auto &Elem : MemoryDescriptors) {
-    eld::Expected<void> E = Elem->activate(CurModule);
+    eld::Expected<void> E = Elem->activate(CurModule, Config);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
   }
   CurModule.getScript().setMemoryCommand(this);

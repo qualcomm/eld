@@ -308,8 +308,8 @@ protected:
     ScriptInput->setMemArea(make<MemoryArea>(
         llvm::MemoryBuffer::getMemBufferCopy(Text, "rules.t")));
     auto *InputFile = make<LinkerScriptFile>(ScriptInput, Diag.get());
-    auto *File =
-        make<ScriptFile>(ScriptFile::LDScript, *Mod, *InputFile, *Builder);
+    auto *File = make<ScriptFile>(ScriptFile::LDScript, *Config, *Mod,
+                                  *InputFile, *Builder);
     eld::v2::ScriptParser Parser(*Config, *File);
     Parser.readLinkerScript();
     EXPECT_EQ(Config->getPrinter()->getNumErrors(), 0u) << Text;

@@ -23,6 +23,7 @@
 namespace eld {
 class InputFile;
 class LinkerScript;
+class LinkerConfig;
 class Module;
 class NamePool;
 class ScriptFile;
@@ -88,7 +89,8 @@ public:
     NULLEXPR
   };
 
-  Expression(std::string Name, Type Type, Module &Module, uint64_t Value = 0);
+  Expression(std::string Name, Type Type, Module &Module, LinkerConfig &Config,
+             uint64_t Value = 0);
   virtual ~Expression() {}
 
 public:
@@ -306,6 +308,7 @@ public:
 protected:
   std::string Name;   /// string representation of the expression
   Type ThisType;      /// type of expression which is being evaluated
+  LinkerConfig &ThisConfig;
   Module &ThisModule; /// pointer to Module to be used for evaluation purposes.
   bool ExpressionHasParenthesis = false;
   bool ExpressionIsAssignment =
@@ -323,7 +326,7 @@ private:
  */
 class Symbol : public Expression {
 public:
-  Symbol(Module &Module, std::string Name);
+  Symbol(Module &Module, LinkerConfig &Config, std::string Name);
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isSymbol(); }
@@ -348,8 +351,9 @@ private:
  */
 class Integer : public Expression {
 public:
-  Integer(Module &Module, std::string Name, uint64_t Value)
-      : Expression(Name, Expression::INTEGER, Module, Value),
+  Integer(Module &Module, LinkerConfig &Config, std::string Name,
+          uint64_t Value)
+      : Expression(Name, Expression::INTEGER, Module, Config, Value),
         ExpressionValue(Value) {}
 
   // Casting support
@@ -376,8 +380,8 @@ private:
 class BinaryOp : public Expression {
 public:
   BinaryOp(llvm::StringRef OpName, Expression::Type T, Module &Module,
-           Expression &Left, Expression &Right)
-      : Expression(OpName.str(), T, Module), LeftExpression(Left),
+           LinkerConfig &Config, Expression &Left, Expression &Right)
+      : Expression(OpName.str(), T, Module, Config), LeftExpression(Left),
         RightExpression(Right) {}
 
   // Casting support
@@ -429,7 +433,7 @@ private:
  */
 class SizeOf : public Expression {
 public:
-  SizeOf(Module &Module, std::string Name);
+  SizeOf(Module &Module, LinkerConfig &Config, std::string Name);
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isSizeOf(); }
@@ -452,7 +456,7 @@ private:
  */
 class SizeOfHeaders : public Expression {
 public:
-  SizeOfHeaders(Module &Module, ScriptFile *S);
+  SizeOfHeaders(Module &Module, LinkerConfig &Config, ScriptFile *S);
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isSizeOfHeaders(); }
@@ -472,10 +476,11 @@ private:
  */
 class OffsetOf : public Expression {
 public:
-  OffsetOf(Module &Module, std::string Name)
-      : Expression(Name, Expression::OFFSETOF, Module), ThisSection(nullptr) {}
-  OffsetOf(Module &Module, ELFSection *Sect)
-      : Expression(Sect->name().str(), Expression::OFFSETOF, Module),
+  OffsetOf(Module &Module, LinkerConfig &Config, std::string Name)
+      : Expression(Name, Expression::OFFSETOF, Module, Config),
+        ThisSection(nullptr) {}
+  OffsetOf(Module &Module, LinkerConfig &Config, ELFSection *Sect)
+      : Expression(Sect->name().str(), Expression::OFFSETOF, Module, Config),
         ThisSection(Sect) {}
 
   // Casting support
@@ -499,8 +504,9 @@ private:
  */
 class Addr : public Expression {
 public:
-  Addr(Module &Module, std::string Name)
-      : Expression(Name, Expression::ADDR, Module), ThisSection(nullptr) {}
+  Addr(Module &Module, LinkerConfig &Config, std::string Name)
+      : Expression(Name, Expression::ADDR, Module, Config),
+        ThisSection(nullptr) {}
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isAddr(); }
@@ -523,7 +529,7 @@ private:
  */
 class LoadAddr : public Expression {
 public:
-  LoadAddr(Module &Module, std::string Name);
+  LoadAddr(Module &Module, LinkerConfig &Config, std::string Name);
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isLoadAddr(); }
@@ -546,9 +552,9 @@ private:
  */
 class AlignExpr : public Expression {
 public:
-  AlignExpr(Module &Module, const std::string &Context, Expression &Align,
-            Expression &Expr)
-      : Expression("ALIGN", Expression::ALIGN, Module),
+  AlignExpr(Module &Module, LinkerConfig &Config, const std::string &Context,
+            Expression &Align, Expression &Expr)
+      : Expression("ALIGN", Expression::ALIGN, Module, Config),
         AlignmentExpression(Align), ExpressionToEvaluate(Expr) {
     setContext(Context);
   }
@@ -581,10 +587,11 @@ private:
  */
 class AlignOf : public Expression {
 public:
-  AlignOf(Module &Module, std::string Name)
-      : Expression(Name, Expression::ALIGNOF, Module), ThisSection(nullptr) {}
-  AlignOf(Module &Module, ELFSection *Sect)
-      : Expression(Sect->name().str(), Expression::ALIGNOF, Module),
+  AlignOf(Module &Module, LinkerConfig &Config, std::string Name)
+      : Expression(Name, Expression::ALIGNOF, Module, Config),
+        ThisSection(nullptr) {}
+  AlignOf(Module &Module, LinkerConfig &Config, ELFSection *Sect)
+      : Expression(Sect->name().str(), Expression::ALIGNOF, Module, Config),
         ThisSection(Sect) {}
 
   // Casting support
@@ -608,8 +615,8 @@ private:
  */
 class Absolute : public Expression {
 public:
-  Absolute(Module &Module, Expression &Expr)
-      : Expression("ABSOLUTE", Expression::ABSOLUTE, Module),
+  Absolute(Module &Module, LinkerConfig &Config, Expression &Expr)
+      : Expression("ABSOLUTE", Expression::ABSOLUTE, Module, Config),
         ExpressionToEvaluate(Expr) {}
 
   // Casting support
@@ -636,9 +643,11 @@ private:
  */
 class Ternary : public Expression {
 public:
-  Ternary(Module &Module, Expression &Cond, Expression &Left, Expression &Right)
-      : Expression("?", Expression::TERNARY, Module), ConditionExpression(Cond),
-        LeftExpression(Left), RightExpression(Right) {}
+  Ternary(Module &Module, LinkerConfig &Config, Expression &Cond,
+          Expression &Left, Expression &Right)
+      : Expression("?", Expression::TERNARY, Module, Config),
+        ConditionExpression(Cond), LeftExpression(Left),
+        RightExpression(Right) {}
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isTernary(); }
@@ -669,8 +678,9 @@ private:
 class UnaryOp : public Expression {
 public:
   UnaryOp(llvm::StringRef OpName, Expression::Type T, Module &Module,
-          Expression &Expr)
-      : Expression(OpName.str(), T, Module), ExpressionToEvaluate(Expr) {}
+          LinkerConfig &Config, Expression &Expr)
+      : Expression(OpName.str(), T, Module, Config),
+        ExpressionToEvaluate(Expr) {}
 
   // Casting support
   static bool classof(const Expression *Exp) {
@@ -706,8 +716,8 @@ private:
  */
 class Constant : public Expression {
 public:
-  Constant(Module &Module, std::string Name, Type Type)
-      : Expression(Name, Type, Module) {}
+  Constant(Module &Module, LinkerConfig &Config, std::string Name, Type Type)
+      : Expression(Name, Type, Module, Config) {}
 
   // Casting support
   static bool classof(const Expression *Exp) {
@@ -730,8 +740,9 @@ private:
  */
 class SegmentStart : public Expression {
 public:
-  SegmentStart(Module &Module, std::string Segment, Expression &Expr)
-      : Expression("SEGMENT_START", Expression::SEGMENT_START, Module),
+  SegmentStart(Module &Module, LinkerConfig &Config, std::string Segment,
+               Expression &Expr)
+      : Expression("SEGMENT_START", Expression::SEGMENT_START, Module, Config),
         SegmentName(Segment), ExpressionToEvaluate(Expr) {}
 
   // Casting support
@@ -761,8 +772,9 @@ private:
  */
 class AssertCmd : public Expression {
 public:
-  AssertCmd(Module &Module, std::string Msg, Expression &Expr)
-      : Expression("ASSERT", Expression::ASSERT, Module),
+  AssertCmd(Module &Module, LinkerConfig &Config, std::string Msg,
+            Expression &Expr)
+      : Expression("ASSERT", Expression::ASSERT, Module, Config),
         ExpressionToEvaluate(Expr), AssertionMessage(Msg) {}
 
   // Casting support
@@ -792,9 +804,9 @@ private:
  */
 class PrintCmd : public Expression {
 public:
-  PrintCmd(Module &Module, std::string FormatString,
+  PrintCmd(Module &Module, LinkerConfig &Config, std::string FormatString,
            std::vector<Expression *> Args)
-      : Expression("PRINT", Expression::PRINT, Module),
+      : Expression("PRINT", Expression::PRINT, Module, Config),
         RawFormatString(std::move(FormatString)), Arguments(std::move(Args)) {}
 
   // Casting support
@@ -826,8 +838,8 @@ private:
  */
 class Defined : public Expression {
 public:
-  Defined(Module &Module, std::string Name)
-      : Expression(Name, Expression::DEFINED, Module) {}
+  Defined(Module &Module, LinkerConfig &Config, std::string Name)
+      : Expression(Name, Expression::DEFINED, Module, Config) {}
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isDefined(); }
@@ -848,10 +860,10 @@ private:
  */
 class DataSegmentAlign : public Expression {
 public:
-  DataSegmentAlign(Module &Module, Expression &MaxPageSize,
-                   Expression &CommonPageSize)
-      : Expression("DATA_SEGMENT_ALIGN", Expression::DATA_SEGMENT_ALIGN,
-                   Module),
+  DataSegmentAlign(Module &Module, LinkerConfig &Config,
+                   Expression &MaxPageSize, Expression &CommonPageSize)
+      : Expression("DATA_SEGMENT_ALIGN", Expression::DATA_SEGMENT_ALIGN, Module,
+                   Config),
         MaxPageSize(MaxPageSize), CommonPageSize(CommonPageSize) {}
 
   // Casting support
@@ -880,11 +892,12 @@ private:
  */
 class DataSegmentRelRoEnd : public Expression {
 public:
-  DataSegmentRelRoEnd(Module &Module, Expression &Expr1, Expression &Expr2)
+  DataSegmentRelRoEnd(Module &Module, LinkerConfig &Config, Expression &Expr1,
+                      Expression &Expr2)
       : Expression("DATA_SEGMENT_RELRO_END", Expression::DATA_SEGMENT_RELRO_END,
-                   Module),
+                   Module, Config),
         LeftExpression(Expr1), RightExpression(Expr2),
-        CommonPageSize(*make<Constant>(Module, "COMMONPAGESIZE",
+        CommonPageSize(*make<Constant>(Module, Config, "COMMONPAGESIZE",
                                        Expression::COMMONPAGESIZE)) {}
 
   // Casting support
@@ -914,8 +927,9 @@ private:
  */
 class DataSegmentEnd : public Expression {
 public:
-  DataSegmentEnd(Module &Module, Expression &Expr)
-      : Expression("DATA_SEGMENT_END", Expression::DATA_SEGMENT_END, Module),
+  DataSegmentEnd(Module &Module, LinkerConfig &Config, Expression &Expr)
+      : Expression("DATA_SEGMENT_END", Expression::DATA_SEGMENT_END, Module,
+                   Config),
         ExpressionToEvaluate(Expr) {}
 
   // Casting support
@@ -944,8 +958,8 @@ private:
  */
 class Fill : public Expression {
 public:
-  Fill(Module &Module, Expression &Expr)
-      : Expression("FILL", Expression::FILL, Module),
+  Fill(Module &Module, LinkerConfig &Config, Expression &Expr)
+      : Expression("FILL", Expression::FILL, Module, Config),
         ExpressionToEvaluate(Expr) {}
 
   // Casting support
@@ -972,8 +986,8 @@ private:
  */
 class Log2Ceil : public Expression {
 public:
-  Log2Ceil(Module &Module, Expression &Expr)
-      : Expression("LOG2CEIL", Expression::LOG2CEIL, Module),
+  Log2Ceil(Module &Module, LinkerConfig &Config, Expression &Expr)
+      : Expression("LOG2CEIL", Expression::LOG2CEIL, Module, Config),
         ExpressionToEvaluate(Expr) {}
 
   // Casting support
@@ -996,7 +1010,8 @@ private:
 
 class QueryMemory : public Expression {
 public:
-  QueryMemory(Expression::Type Type, Module &Module, const std::string &Name);
+  QueryMemory(Expression::Type Type, Module &Module, LinkerConfig &Config,
+              const std::string &Name);
 
   // Casting support
   static bool classof(const Expression *Exp) {
@@ -1022,7 +1037,7 @@ inline void alignAddress(uint64_t &PAddr, uint64_t AlignConstraint) {
 /// expression when the linker script parser fails to parse an expression.
 class NullExpression : public Expression {
 public:
-  NullExpression(Module &Module);
+  NullExpression(Module &Module, LinkerConfig &Config);
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isNullExpr(); }

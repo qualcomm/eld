@@ -82,10 +82,12 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::ASSIGNMENT;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   /// assign - evaluate the rhs and assign the result to lhs.
-  bool assign(Module &CurModule, const ELFSection *Section);
+  bool assign(Module &CurModule, const LinkerConfig &Config,
+              const ELFSection *Section);
 
   LDSymbol *symbol() const { return ThisSymbol; }
 
@@ -129,7 +131,7 @@ public:
   bool isUsed() const { return IsUsed; }
 
 private:
-  bool checkLinkerScript(Module &CurModule);
+  bool checkLinkerScript(Module &CurModule, const LinkerConfig &Config);
 
 private:
   Level AssignmentLevel;

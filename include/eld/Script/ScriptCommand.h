@@ -20,6 +20,7 @@
 
 namespace eld {
 
+class LinkerConfig;
 class Module;
 class InputFile;
 
@@ -71,9 +72,9 @@ public:
     dump(Outs);
   }
 
-  virtual eld::Expected<void> activate(Module &) = 0;
+  virtual eld::Expected<void> activate(Module &, LinkerConfig &Config) = 0;
 
-  eld::Expected<void> activateOnce(Module &M);
+  eld::Expected<void> activateOnce(Module &M, LinkerConfig &Config);
 
   Kind getKind() const { return ScriptFileKind; }
 

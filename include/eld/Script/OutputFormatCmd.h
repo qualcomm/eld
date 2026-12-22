@@ -40,7 +40,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::OUTPUT_FORMAT;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   FormatList OutputFormatList;

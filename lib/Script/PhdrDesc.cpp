@@ -46,7 +46,8 @@ void PhdrDesc::dump(llvm::raw_ostream &Outs) const {
   Outs << "\n";
 }
 
-eld::Expected<void> PhdrDesc::activate(Module &CurModule) {
+eld::Expected<void> PhdrDesc::activate(Module &CurModule,
+                                       LinkerConfig &Config) {
   if (InputSpec.flags())
     InputSpec.flags()->setContext(getContext());
   if (InputSpec.atAddress())

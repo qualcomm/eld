@@ -221,7 +221,7 @@ bool ObjectLinker::parseLinkerScript(InputFile *input) {
                                     input->getContents());
 
   ScriptFile *scriptFile =
-      make<ScriptFile>(ScriptFile::LDScript, *ThisModule, *LSFile,
+      make<ScriptFile>(ScriptFile::LDScript, ThisConfig, *ThisModule, *LSFile,
                        ThisModule->getIRBuilder()->getInputBuilder());
 
   LSFile->setParsed();
@@ -388,7 +388,7 @@ bool ObjectLinker::parseVersionScript() {
         layoutInfo->recordVersionScript(List);
       // Read the dynamic List file
       ScriptFile VersionScriptReader(
-          ScriptFile::VersionScript, *ThisModule,
+          ScriptFile::VersionScript, ThisConfig, *ThisModule,
           *(llvm::dyn_cast<eld::LinkerScriptFile>(VersionScriptInputFile)),
           ThisModule->getIRBuilder()->getInputBuilder());
       bool SuccessFullInParse =
@@ -485,7 +485,7 @@ bool ObjectLinker::registerVersionScriptNodes(const VersionScript *VS,
 
 void ObjectLinker::assignVersionNodesToSymbols() {
   eld::RegisterTimer T("Assign Version Nodes to Symbols", "Version Scripts",
-                       ThisModule->getConfig().options().printTimingStats());
+                       ThisConfig.options().printTimingStats());
   auto &NP = ThisModule->getNamePool();
   auto &VersionNodes = ThisModule->getVersionScriptNodes();
 
@@ -1648,7 +1648,7 @@ bool ObjectLinker::parseListFile(std::string Filename, uint32_t Type) {
             : llvm::StringRef());
   // Read the dynamic List file
   ScriptFile SymbolListReader(
-      (ScriptFile::Kind)Type, *ThisModule,
+      (ScriptFile::Kind)Type, ThisConfig, *ThisModule,
       *(llvm::dyn_cast<eld::LinkerScriptFile>(SymbolListInputFile)),
       ThisModule->getIRBuilder()->getInputBuilder());
   bool ParseSuccess =

@@ -36,7 +36,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::ENTRY;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   std::string EntrySymbol;

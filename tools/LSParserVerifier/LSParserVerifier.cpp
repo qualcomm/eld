@@ -106,7 +106,7 @@ public:
   eld::ScriptFile CreateScriptFile(const std::string &filename) {
     eld::LinkerScriptFile *IF = CreateLinkerScriptFile(filename);
     assert(IF && "IF must not be null!!");
-    return eld::ScriptFile(eld::ScriptFile::LDScript, *m_Module, *IF,
+    return eld::ScriptFile(eld::ScriptFile::LDScript, *m_Config, *m_Module, *IF,
                            m_Builder->getInputBuilder());
   }
 

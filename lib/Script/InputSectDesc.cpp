@@ -222,7 +222,8 @@ void InputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << "\n";
 }
 
-eld::Expected<void> InputSectDesc::activate(Module &CurModule) {
+eld::Expected<void> InputSectDesc::activate(Module &CurModule,
+                                            LinkerConfig &Config) {
   std::pair<SectionMap::mapping, bool> Mapping =
       CurModule.getScript().sectionMap().insert(*this,
                                                 OutputSectionDescription);

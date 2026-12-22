@@ -310,7 +310,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::OUTPUT_SECT_DESC;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   void pushBack(ScriptCommand *PCommand) override;
 

@@ -67,9 +67,9 @@ bool ScriptFile::IsFirstLinkerScriptWithSectionCommand = false;
 //===----------------------------------------------------------------------===//
 // ScriptFile
 //===----------------------------------------------------------------------===//
-ScriptFile::ScriptFile(Kind PKind, Module &CurModule, LinkerScriptFile &PInput,
-                       InputBuilder &PBuilder)
-    : ScriptFileKind(PKind), ThisModule(CurModule),
+ScriptFile::ScriptFile(Kind PKind, LinkerConfig &Config, Module &CurModule,
+                       LinkerScriptFile &PInput, InputBuilder &PBuilder)
+    : ScriptFileKind(PKind), ThisConfig(Config), ThisModule(CurModule),
       ThisLinkerScriptFile(PInput),
       Name(PInput.getInput()->getResolvedPath().native()),
       LinkerScriptHasSectionsCommand(false),
@@ -111,11 +111,11 @@ bool ScriptFile::shouldEarlyActivate(const ScriptCommand *Cmd) {
 eld::Expected<void> ScriptFile::earlyActivate(Module &CurModule,
                                               ScriptCommand *Cmd) {
   if (shouldEarlyActivate(Cmd))
-    return Cmd->activateOnce(CurModule);
+    return Cmd->activateOnce(CurModule, ThisConfig);
   if (auto *SectionsCommand = llvm::dyn_cast<SectionsCmd>(Cmd)) {
     for (ScriptCommand *Child : SectionsCommand->commands()) {
       if (Child->isEntry()) {
-        eld::Expected<void> E = Child->activateOnce(CurModule);
+        eld::Expected<void> E = Child->activateOnce(CurModule, ThisConfig);
         ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
       }
     }
@@ -138,7 +138,7 @@ eld::Expected<void> ScriptFile::activate(Module &CurModule,
     // There can be multiple scripts included and the linker needs to be parse
     // each one of them.
     CurModule.getScript().addScriptCommand(SC);
-    eld::Expected<void> E = SC->activateOnce(CurModule);
+    eld::Expected<void> E = SC->activateOnce(CurModule, ThisConfig);
     if (!E)
       return E;
   }
@@ -234,12 +234,11 @@ inline bool searchIncludeFile(llvm::StringRef Name, llvm::StringRef FileName,
 } // namespace
 
 InputToken *ScriptFile::findResolvedFilename(InputToken *input) {
-  LinkerConfig &Config = ThisModule.getConfig();
   // Namespecs are resolved later by Input::resolvePath.
-  if (!Config.options().hasMappingFile() || llvm::isa<eld::NameSpec>(input))
+  if (!ThisConfig.options().hasMappingFile() || llvm::isa<eld::NameSpec>(input))
     return input;
 
-  std::string ResolvedFilename = Config.getHashFromFile(input->name());
+  std::string ResolvedFilename = ThisConfig.getHashFromFile(input->name());
   if (llvm::sys::fs::exists(ResolvedFilename))
     return createFileToken(ResolvedFilename, input->asNeeded());
   return input;
@@ -247,7 +246,7 @@ InputToken *ScriptFile::findResolvedFilename(InputToken *input) {
 
 std::string ScriptFile::findIncludeFile(const std::string &Filename,
                                         bool &Result, bool State) {
-  LinkerConfig &Config = ThisModule.getConfig();
+  LinkerConfig &Config = ThisConfig;
   bool HasMapping = Config.options().hasMappingFile();
   Result = true;
 
@@ -266,8 +265,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
   // If there is a mapping file, find the hash from the mapping file and
   // return a proper status.
   if (HasMapping) {
-    std::string ResolvedFilePath =
-        ThisModule.getConfig().getHashFromFile(Filename);
+    std::string ResolvedFilePath = ThisConfig.getHashFromFile(Filename);
     if (!llvm::sys::fs::exists(ResolvedFilePath)) {
       if (State) {
         ThisModule.setFailure(true);
@@ -278,8 +276,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
     return ResolvedFilePath;
   }
 
-  if (searchIncludeFile(Filename, Filename,
-                        ThisModule.getConfig().getDiagEngine(), Config,
+  if (searchIncludeFile(Filename, Filename, ThisConfig.getDiagEngine(), Config,
                         /*UseChroot=*/true)) {
     std::string ResolvedFilePath = Config.applyChroot(Filename);
     addInputToTar(Filename, ResolvedFilePath);
@@ -290,8 +287,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
     std::string Path = Dir->name();
     Path += "/";
     Path += Filename;
-    if (searchIncludeFile(Filename, Path,
-                          ThisModule.getConfig().getDiagEngine(), Config,
+    if (searchIncludeFile(Filename, Path, ThisConfig.getDiagEngine(), Config,
                           /*UseChroot=*/false)) {
       addInputToTar(Filename, Path);
       return Path;
@@ -322,16 +318,14 @@ void ScriptFile::addOutputFormatCmd(const std::string &PDefault,
 
 void ScriptFile::addGroupCmd(StringList &PStringList,
                              const Attribute &Attributes) {
-  auto *Cmd =
-      make<GroupCmd>(ThisModule.getConfig(), PStringList, Attributes, *this);
+  auto *Cmd = make<GroupCmd>(ThisConfig, PStringList, Attributes, *this);
   setCommandContext(Cmd);
   LinkerScriptCommandQueue.push_back(Cmd);
 }
 
 void ScriptFile::addInputCmd(StringList &PStringList,
                              const Attribute &Attributes) {
-  auto *Cmd =
-      make<InputCmd>(ThisModule.getConfig(), PStringList, Attributes, *this);
+  auto *Cmd = make<InputCmd>(ThisConfig, PStringList, Attributes, *this);
   setCommandContext(Cmd);
   LinkerScriptCommandQueue.push_back(Cmd);
 }
@@ -452,7 +446,7 @@ void ScriptFile::leaveOutputSectDesc(const OutputSectDesc::Epilog &PEpilog) {
          ScriptStateInsideOutputSection);
   auto E = OutputSectionDescription->setEpilog(PEpilog);
   if (!E)
-    ThisModule.getConfig().raiseDiagEntry(std::move(E.error()));
+    ThisConfig.raiseDiagEntry(std::move(E.error()));
 
   IsLeavingOutputSectDesc = true;
 
@@ -496,7 +490,7 @@ void ScriptFile::leaveOutputSectDesc(const OutputSectDesc::Epilog &PEpilog) {
       OutputSectionDescription->epilog().ScriptPhdrs->pushBack(
           createStrToken(OldEpilogPhdrs->back()->name()));
     } else
-      ThisModule.getConfig().raise(Diag::err_cant_figure_which_phdr)
+      ThisConfig.raise(Diag::err_cant_figure_which_phdr)
           << OutputSectionDescription->name();
   }
   OutputSectionDescription = nullptr;
@@ -518,7 +512,7 @@ void ScriptFile::addInputSectDesc(InputSectDesc::Policy PPolicy,
   InputSectDesc *Desc = nullptr;
 
   if (!PSpec.WildcardSectionPattern) {
-    ThisModule.getConfig().raise(Diag::files_no_wildcard_rules)
+    ThisConfig.raise(Diag::files_no_wildcard_rules)
         << PSpec.file().name() << OutputSectionDescription->name();
     InputSectDesc::Spec NoWildcardSectionsSpec = PSpec;
     StringList *StringList = createStringList();
@@ -673,14 +667,14 @@ std::vector<ScriptSymbol *> *ScriptFile::createDynamicList() {
 
 void ScriptFile::addSymbolToDynamicList(ScriptSymbol *S) {
   if (ThisModule.getPrinter()->isVerbose())
-    ThisModule.getConfig().raise(Diag::reading_dynamic_list)
+    ThisConfig.raise(Diag::reading_dynamic_list)
         << getContext()->getInput()->decoratedPath() << S->name();
   DynamicListSymbols->push_back(S);
 }
 
 void ScriptFile::addSymbolToExternList(StrToken *S) {
   if (ThisModule.getPrinter()->isVerbose())
-    ThisModule.getConfig().raise(Diag::reading_extern_list)
+    ThisConfig.raise(Diag::reading_extern_list)
         << getContext()->getInput()->decoratedPath() << S->name();
   ScriptFileExternCommand->addExternCommand(S);
 }
@@ -732,7 +726,7 @@ void ScriptFile::addOutputSectData(OutputSectData::OSDKind DataKind,
 void ScriptFile::addLinkerVersionData() {
   assert(ScriptStateInSectionsCommmand);
 
-  if (!ThisModule.getConfig().options().isLinkerVersionDirectiveEnabled())
+  if (!ThisConfig.options().isLinkerVersionDirectiveEnabled())
     return;
 
   LayoutInfo *layoutInfo = ThisModule.getLayoutInfo();

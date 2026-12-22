@@ -45,6 +45,7 @@ void OutputFormatCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << ")\n";
 }
 
-eld::Expected<void> OutputFormatCmd::activate(Module &CurModule) {
+eld::Expected<void> OutputFormatCmd::activate(Module &CurModule,
+                                              LinkerConfig &Config) {
   return eld::Expected<void>();
 }

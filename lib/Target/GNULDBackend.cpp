@@ -2093,7 +2093,7 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
       if (padding.startOffset == -1)
         padding.startOffset = offset;
       uint64_t previousDotValue = dotSymbol->value();
-      assign->assign(m_Module, OutSection);
+      assign->assign(m_Module, config(), OutSection);
       offset = dotSymbol->value() - OutSection->addr();
       // Check for backward movement of dot symbol in the current output section
       if ((dotSymbol->value() < previousDotValue) &&
@@ -2224,7 +2224,7 @@ void GNULDBackend::evaluatePostOutputSectionAssignments(
       }
       continue;
     }
-    assign->assign(m_Module, nullptr);
+    assign->assign(m_Module, config(), nullptr);
   }
 }
 
@@ -4419,7 +4419,7 @@ void GNULDBackend::evaluateBeforeSectionsAssignments(bool evaluateAsserts) {
     }
     if (assign->isProvideOrProvideHidden() && !isProvideSymBeingUsed(assign))
       continue;
-    assign->assign(m_Module, nullptr);
+    assign->assign(m_Module, config(), nullptr);
   }
 }
 
@@ -4442,7 +4442,7 @@ void GNULDBackend::evaluateAsserts() {
       a->dumpMap(SS, false, false);
       config().raise(Diag::executing_assert_after_layout) << SS.str();
     }
-    a->assign(m_Module, nullptr);
+    a->assign(m_Module, config(), nullptr);
   }
 }
 

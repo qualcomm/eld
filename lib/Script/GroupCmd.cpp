@@ -55,7 +55,8 @@ void GroupCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << ")\n";
 }
 
-eld::Expected<void> GroupCmd::activate(Module &CurModule) {
+eld::Expected<void> GroupCmd::activate(Module &CurModule,
+                                       LinkerConfig &Config) {
   // --start-group
   ThisBuilder.enterGroup();
 

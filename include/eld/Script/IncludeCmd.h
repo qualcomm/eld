@@ -28,7 +28,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::INCLUDE;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   bool isOptional() const { return IsOptional; }
 

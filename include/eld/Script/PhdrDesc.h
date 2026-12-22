@@ -62,7 +62,8 @@ public:
 
   void dump(llvm::raw_ostream &Outs) const override;
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   PhdrSpec InputSpec;

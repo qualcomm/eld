@@ -29,7 +29,8 @@ void RegionAlias::dump(llvm::raw_ostream &Outs) const {
   Outs << "\n";
 }
 
-eld::Expected<void> RegionAlias::activate(Module &CurModule) {
+eld::Expected<void> RegionAlias::activate(Module &CurModule,
+                                          LinkerConfig &Config) {
   LinkerScript &Script = CurModule.getLinkerScript();
   std::string RegionAliasName = MemoryAliasName->name();
   std::string RegionName = MemoryRegionName->name();
