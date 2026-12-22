@@ -54,7 +54,7 @@ jobs:
         with:
           ref: ${{ inputs.pr_sha || github.ref_name }}
           path: llvm-project/llvm/tools/eld
-          persist-credentials: ${{ inputs.pr_sha == '' }}
+          persist-credentials: false
 
       - name: Configure workflow environment variables
         if: inputs.pr_sha == ''
