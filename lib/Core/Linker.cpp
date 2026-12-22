@@ -279,7 +279,7 @@ void Linker::printLayout() {
 bool Linker::emitSymbolResolutionReport() {
   const GeneralOptions &Options = ThisConfig->options();
   return ThisModule->getNamePool().getSRI().emitSymbolResolutionReport(
-      *ThisModule, *Options.getSymbolResolutionReportFile());
+      *ThisModule, *ThisConfig, *Options.getSymbolResolutionReportFile());
 }
 
 bool Linker::activateInputs(std::vector<InputAction *> &Actions) {
@@ -530,7 +530,7 @@ bool Linker::resolve() {
   {
     eld::RegisterTimer T("Identical Code Folding", "ICF",
                          ThisConfig->options().printTimingStats());
-    ICF(*ThisModule).run();
+    ICF(*ThisModule, *ThisConfig).run();
   }
 
   recordCommonSymbols();

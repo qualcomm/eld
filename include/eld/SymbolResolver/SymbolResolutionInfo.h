@@ -63,7 +63,8 @@ public:
 
   /// Emits the symbol resolution report as standalone JSON to \p Filename.
   /// Returns false (and raises a diagnostic) if the file cannot be written.
-  bool emitSymbolResolutionReport(Module &CurModule, llvm::StringRef Filename);
+  bool emitSymbolResolutionReport(Module &CurModule, const LinkerConfig &Config,
+                                  llvm::StringRef Filename);
 
 private:
   /// Builds the JSON object describing a single symbol.

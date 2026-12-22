@@ -154,8 +154,8 @@ llvm::json::Object SymbolResolutionInfo::buildSymbolObject(
 }
 
 bool SymbolResolutionInfo::emitSymbolResolutionReport(
-    Module &CurModule, llvm::StringRef Filename) {
-  DiagnosticEngine *DiagEngine = CurModule.getConfig().getDiagEngine();
+    Module &CurModule, const LinkerConfig &Config, llvm::StringRef Filename) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::error_code EC;
   llvm::raw_fd_ostream OS(Filename, EC);
   if (EC) {
@@ -165,7 +165,7 @@ bool SymbolResolutionInfo::emitSymbolResolutionReport(
     return false;
   }
 
-  const GeneralOptions &Options = CurModule.getConfig().options();
+  const GeneralOptions &Options = Config.options();
   setupLTOObjectSymbolInfo();
 
   llvm::json::Array SymbolsArray;

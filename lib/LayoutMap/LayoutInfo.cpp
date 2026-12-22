@@ -546,7 +546,7 @@ void LayoutInfo::buildMergedMaps(Module &M) {
   }
   for (OutputSectionEntry *O : M.getScript().sectionMap().outputSections())
     AddOutputSection(O);
-  bool GlobalMerge = M.getConfig().options().shouldGlobalStringMerge();
+  bool GlobalMerge = ThisConfig.options().shouldGlobalStringMerge();
   auto AddString = [&](OutputSectionEntry *O, MergeableString *S) {
     if (!S->Exclude)
       return;

@@ -504,7 +504,7 @@ bool GarbageCollection::getEntrySections(SectionSetTy &EntrySections) {
 
   addRetainSections(EntrySections);
 
-  auto UndefSymbols = ThisModule.getConfig().options().undefinedSymbols();
+  auto UndefSymbols = ThisConfig.options().undefinedSymbols();
   auto AddListEntry = [&](llvm::StringRef Name) -> void {
     ResolveInfo *SymInfo = ThisModule.getNamePool().findInfo(Name.str());
     if (!SymInfo)

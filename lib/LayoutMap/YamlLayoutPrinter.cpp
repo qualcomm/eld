@@ -26,22 +26,21 @@
 using namespace eld;
 using namespace llvm;
 
-YamlLayoutPrinter::YamlLayoutPrinter(LayoutInfo *layoutInfo)
-    : LayoutFile(nullptr), TrampolineLayoutFile(nullptr), ThisLayoutInfo(layoutInfo) {
-}
+YamlLayoutPrinter::YamlLayoutPrinter(LinkerConfig &Config,
+                                     LayoutInfo *layoutInfo)
+    : LayoutFile(nullptr), TrampolineLayoutFile(nullptr), ThisConfig(Config),
+      ThisLayoutInfo(layoutInfo) {}
 
 eld::Expected<void> YamlLayoutPrinter::init() {
-  if (ThisLayoutInfo->getConfig().options().printMap())
+  if (ThisConfig.options().printMap())
     return {};
   std::string SuffixExtension = "";
-  if (!ThisLayoutInfo->getConfig().options().isDefaultMapStyleYAML())
+  if (!ThisConfig.options().isDefaultMapStyleYAML())
     SuffixExtension = ".yaml";
-  if (!ThisLayoutInfo->getConfig().options().layoutFile().empty()) {
-    std::string LayoutFileName =
-        ThisLayoutInfo->getConfig().options().layoutFile();
+  if (!ThisConfig.options().layoutFile().empty()) {
+    std::string LayoutFileName = ThisConfig.options().layoutFile();
     if (!SuffixExtension.empty())
-      LayoutFileName = ThisLayoutInfo->getConfig().options().layoutFile() +
-                       SuffixExtension;
+      LayoutFileName = ThisConfig.options().layoutFile() + SuffixExtension;
     std::error_code Error;
     LayoutFile =
         new llvm::raw_fd_ostream(LayoutFileName, Error, llvm::sys::fs::OF_None);
@@ -50,23 +49,21 @@ eld::Expected<void> YamlLayoutPrinter::init() {
           plugin::FatalDiagnosticEntry(Diag::fatal_unwritable_output,
                                        {LayoutFileName, Error.message()}));
     }
-    Defaults.push_back(
-        {"NoVerify",
-         std::to_string(ThisLayoutInfo->getConfig().options().verifyLink()),
-         "Enable Linker verification"});
-    Defaults.push_back(
-        {"MaxGPSize",
-         std::to_string(ThisLayoutInfo->getConfig().options().getGPSize()),
-         "GP Size value for Small Data"});
+    Defaults.push_back({"NoVerify",
+                        std::to_string(ThisConfig.options().verifyLink()),
+                        "Enable Linker verification"});
+    Defaults.push_back({"MaxGPSize",
+                        std::to_string(ThisConfig.options().getGPSize()),
+                        "GP Size value for Small Data"});
     char const *Separator = "";
-    for (const auto *Arg : ThisLayoutInfo->getConfig().options().args()) {
+    for (const auto *Arg : ThisConfig.options().args()) {
       CommandLine.append(Separator);
       Separator = " ";
       if (Arg)
         CommandLine.append(std::string(Arg));
     }
   }
-  ThisLayoutInfo->getConfig().options().setBuildCRef();
+  ThisConfig.options().setBuildCRef();
   return {};
 }
 
@@ -175,14 +172,14 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
   bool HasSectionsCmd = Module.getScript().linkerScriptHasSectionsCommand();
   eld::LDYAML::Module Result;
   Result.ModuleHeader.Architecture =
-      Module.getConfig().targets().triple().getArchName().str();
+      ThisConfig.targets().triple().getArchName().str();
   std::string FlagString =
       Backend.getInfo().flagString(Backend.getInfo().flags());
   if (!FlagString.empty())
     Result.ModuleHeader.Emulation = FlagString;
 
   Result.ModuleHeader.AddressSize =
-      Module.getConfig().targets().is32Bits() ? "32bit" : "64bit";
+      ThisConfig.targets().is32Bits() ? "32bit" : "64bit";
   Result.ModuleHeader.ABIPageSize = Backend.abiPageSize();
   for (auto const &I : Defaults) {
     Result.CommandLineDefaults.push_back({I.Name, I.Value, I.Desc.str()});
@@ -210,7 +207,7 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
     for (uint32_t I = 0; I < Script.Depth; ++I)
       Indent += "\t";
     std::string LinkerScriptName = Script.Include;
-    if (ThisLayoutInfo->getConfig().options().hasMappingFile())
+    if (ThisConfig.options().hasMappingFile())
       LinkerScriptName = ThisLayoutInfo->getPath(LinkerScriptName) + "(" +
                          LinkerScriptName + ")";
     if (!Script.Found)
@@ -219,10 +216,10 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
       LinkerScriptName += " # remapped from " + Script.RemappedFrom;
     Result.LinkerScriptsUsed.push_back(Indent + LinkerScriptName);
   }
-  Result.BuildType = Module.getConfig().isSharedLibraryOrPIE()
+  Result.BuildType = ThisConfig.isSharedLibraryOrPIE()
                          ? LinkerConfig::OutputKind::SharedLibrary
-                         : Module.getConfig().outputKind();
-  Result.OutputFile = Module.getConfig().options().outputFileName();
+                         : ThisConfig.outputKind();
+  Result.OutputFile = ThisConfig.options().outputFileName();
   Result.CommandLine = CommandLine;
   Result.EntryAddress = getEntryAddress(Module, Backend);
   auto AddAssignment = [&](const Assignment *A) {
@@ -289,7 +286,7 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
         auto Fragments = Frag->siblingFragments();
         auto *FragCur = std::find(Fragments.begin(), Fragments.end(), Frag);
         auto *FragEnd = Fragments.end();
-        DiagnosticEngine *DiagEngine = Module.getConfig().getDiagEngine();
+        DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
         for (; FragCur != FragEnd; ++FragCur) {
           auto *Frag = *FragCur;
           if (Frag->paddingSize() > 0) {
@@ -498,8 +495,7 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
       L.Sections.push_back(Sec->name().str());
     Result.LoadRegions.push_back(L);
   }
-  const GeneralOptions::CrefTableType &Table =
-      ThisLayoutInfo->getConfig().options().crefTable();
+  const GeneralOptions::CrefTableType &Table = ThisConfig.options().crefTable();
   std::vector<const ResolveInfo *> SymVector;
   GeneralOptions::CrefTableType::const_iterator Itr = Table.begin(),
                                                 Ite = Table.end();
@@ -661,14 +657,10 @@ uint64_t YamlLayoutPrinter::getEntryAddress(eld::Module const &CurModule,
 
 void YamlLayoutPrinter::printLayout(eld::Module &Module,
                                     GNULDBackend const &Backend) {
-  DiagnosticEngine *DiagEngine = Backend.config().getDiagEngine();
+  DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
   // Open Trampoline Map file.
-  if (!ThisLayoutInfo->getConfig()
-           .options()
-           .getTrampolineMapFile()
-           .empty()) {
-    std::string File =
-        ThisLayoutInfo->getConfig().options().getTrampolineMapFile().str();
+  if (!ThisConfig.options().getTrampolineMapFile().empty()) {
+    std::string File = ThisConfig.options().getTrampolineMapFile().str();
     std::error_code Error;
     TrampolineLayoutFile =
         new llvm::raw_fd_ostream(File, Error, llvm::sys::fs::OF_None);
@@ -680,8 +672,7 @@ void YamlLayoutPrinter::printLayout(eld::Module &Module,
   }
 
   auto Yaml = buildYaml(Module, Backend);
-  llvm::ArrayRef<std::string> MapStyles =
-      ThisLayoutInfo->getConfig().options().mapStyle();
+  llvm::ArrayRef<std::string> MapStyles = ThisConfig.options().mapStyle();
   if (std::find(MapStyles.begin(), MapStyles.end(), "compressed") ==
       MapStyles.end()) {
     yaml::Output Yout(outputStream());
