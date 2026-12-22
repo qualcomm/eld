@@ -2,6 +2,8 @@ PHDRS {
  A PT_LOAD;
 }
 SECTIONS {
+ /* Keep the segment across 0x80000000 without a 2 GiB file gap. */
+ . = 0x7fff0000;
  .abss1 (NOLOAD) : {
    *(.bss.abss1)
  } :A
