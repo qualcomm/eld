@@ -154,8 +154,6 @@ public:
 
   LinkerScript &getScript() const { return UserLinkerScript; }
 
-  LinkerConfig &getConfig() const { return ThisConfig; }
-
   const LinkerScript &getLinkerScript() const { return UserLinkerScript; }
 
   LinkerScript &getLinkerScript() { return UserLinkerScript; }
