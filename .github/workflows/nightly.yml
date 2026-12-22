@@ -137,3 +137,20 @@ jobs:
       nightly_run: true
       nightly_branch: ${{ matrix.eld_branch }}
       llvm_branch: ${{ matrix.llvm_branch }}
+
+  llvm-test-suite:
+    name: LLVM test suite (${{ matrix.eld_branch }})
+    if: github.repository == 'qualcomm/eld'
+    needs: [select-nightly-branches, nightly-check]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/llvm-test-suite.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.run_id }}
+      nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
+      nightly_branch: ${{ matrix.eld_branch }}
