@@ -16,11 +16,14 @@
 #include "eld/Input/Input.h"
 #include "eld/Input/ZOption.h"
 #include "eld/Readers/ELFSection.h"
+#include "eld/Support/Memory.h"
 #include "eld/Support/StringUtils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/iterator_range.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/ErrorOr.h"
+#include "llvm/Support/GlobPattern.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Regex.h"
@@ -39,8 +42,10 @@ void GeneralOptions::setOutputFileName(const std::string &PName) {
   OutputFileName = PName;
 }
 
-bool GeneralOptions::addZOption(const ZOption &POption) {
+eld::Expected<void> GeneralOptions::addZOption(const ZOption &POption) {
   switch (POption.kind()) {
+  case ZOption::DeadRelocInNonAlloc:
+    return addDeadRelocInNonAllocOption(POption.file());
   case ZOption::CombReloc:
     BCombReloc = true;
     break;
@@ -115,10 +120,40 @@ bool GeneralOptions::addZOption(const ZOption &POption) {
     break;
   case ZOption::Unknown:
   default:
-    return false;
-    break;
+    // Callers must filter ZOption::Unknown themselves.
+    llvm_unreachable("addZOption called with ZOption::Unknown");
   }
-  return true;
+  return {};
+}
+
+eld::Expected<void>
+GeneralOptions::addDeadRelocInNonAllocOption(llvm::StringRef Value) {
+  auto Rule = Value.split('=');
+  if (Rule.first.empty() || Rule.second.empty())
+    return std::make_unique<plugin::DiagnosticEntry>(
+        plugin::ErrorDiagnosticEntry(
+            Diag::error_dead_reloc_in_nonalloc,
+            {Value.str(), "expected <section_glob>=<value>"}));
+  uint64_t Val;
+  if (Rule.second.getAsInteger(0, Val))
+    return std::make_unique<plugin::DiagnosticEntry>(
+        plugin::ErrorDiagnosticEntry(
+            Diag::error_dead_reloc_in_nonalloc,
+            {Value.str(), "expected a non-negative 64-bit integer"}));
+  // llvm::GlobPattern only stores a non-owning StringRef over its pattern
+  // text, so the backing characters must outlive the GlobPattern (which is
+  // kept for the rest of the link, in DeadRelocInNonAllocOverrideList).
+  // Intern the glob text via the link-lifetime string saver rather than
+  // referencing Value's (caller-owned, possibly transient) backing storage.
+  llvm::StringRef SavedGlob = eld::Saver.save(Rule.first);
+  auto Pattern = llvm::GlobPattern::create(SavedGlob);
+  if (!Pattern)
+    return std::make_unique<plugin::DiagnosticEntry>(
+        plugin::ErrorDiagnosticEntry(
+            Diag::error_dead_reloc_in_nonalloc,
+            {Value.str(), llvm::toString(Pattern.takeError())}));
+  DeadRelocInNonAllocOverrideList.emplace_back(std::move(*Pattern), Val);
+  return {};
 }
 
 const std::string &GeneralOptions::entry() const { return Entry; }

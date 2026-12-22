@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.31.0)
 
 set(CMAKE_COLOR_MAKEFILE ON)
 
@@ -78,7 +78,8 @@ if(ELD_USE_EXTERNAL_LLVM)
 else()
   # Integrated build (within LLVM tree)
   message(STATUS "Building ELD as part of LLVM")
-  option(ELD_INCLUDE_TESTS "Include tests in integrated build" ON)
+  option(ELD_INCLUDE_TESTS "Include tests in integrated build"
+         ${LLVM_INCLUDE_TESTS})
 endif()
 
 set(ELD_SOURCE_DIR

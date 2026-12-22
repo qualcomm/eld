@@ -14,14 +14,13 @@ on:
           - release/23.x
         default: main
 
-permissions:
-  actions: write
-  contents: write
+permissions: {}
 
 jobs:
   select-nightly-branches:
     if: github.repository == 'qualcomm/eld'
     runs-on: ubuntu-latest
+    permissions: {}
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
@@ -63,6 +62,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
     uses: ./.github/workflows/nightly-test.yml
     with:
       eld_branch: ${{ matrix.eld_branch }}
@@ -75,6 +77,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
     uses: ./.github/workflows/busybox.yml
     with:
       nightly_run: true

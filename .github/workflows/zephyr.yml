@@ -5,6 +5,9 @@ run-name: "Zephyr ${{ inputs.pr_number && format('PR #{0} @{1}', inputs.pr_numbe
 # Run Zephyr nightly or against a PR's ELD toolset.
 
 on:
+  # zizmor: ignore[dangerous-triggers] -- Nightly check only runs on a schedule
+  # against main (never PR-triggered); this job only downloads a named
+  # artifact from it, it never checks out or executes the triggering run's code.
   workflow_run:
     workflows: [Nightly check]
     types: [completed]
@@ -109,8 +112,8 @@ jobs:
       - name: Checkout eld
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           path: llvm-project/llvm/tools/eld
+          persist-credentials: false
 
       - name: Prepare ccache dir
         run: |
@@ -230,10 +233,10 @@ jobs:
       - name: Clone Zephyr
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           repository: zephyrproject-rtos/zephyr
           ref: ${{ needs.resolve-zephyr-revision.outputs.sha }}
           path: zephyr
+          persist-credentials: false
 
       - name: Set safe.directory
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE/zephyr"
