@@ -4442,27 +4442,27 @@ void ObjectLinker::collectEntrySections() const {
 }
 
 ArchiveParser *ObjectLinker::createArchiveParser() {
-  return make<eld::ArchiveParser>(*ThisModule);
+  return make<eld::ArchiveParser>(ThisConfig, *ThisModule);
 }
 
 ELFExecObjParser *ObjectLinker::createELFExecObjParser() {
-  return make<eld::ELFExecObjParser>(*ThisModule);
+  return make<eld::ELFExecObjParser>(ThisConfig, *ThisModule);
 }
 
 BitcodeReader *ObjectLinker::createBitcodeReader() {
-  return make<eld::BitcodeReader>(*ThisModule);
+  return make<eld::BitcodeReader>(ThisConfig, *ThisModule);
 }
 
 SymDefReader *ObjectLinker::createSymDefReader() {
-  return make<eld::SymDefReader>(*ThisModule);
+  return make<eld::SymDefReader>(ThisConfig, *ThisModule);
 }
 
 ELFDynObjParser *ObjectLinker::createDynObjReader() {
-  return make<eld::ELFDynObjParser>(*ThisModule);
+  return make<eld::ELFDynObjParser>(ThisConfig, *ThisModule);
 }
 
 ELFRelocObjParser *ObjectLinker::createRelocObjParser() {
-  return make<eld::ELFRelocObjParser>(*ThisModule);
+  return make<eld::ELFRelocObjParser>(ThisConfig, *ThisModule);
 }
 
 BinaryFileParser *ObjectLinker::createBinaryFileParser() {

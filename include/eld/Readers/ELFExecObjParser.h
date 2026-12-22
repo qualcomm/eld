@@ -9,12 +9,13 @@
 #include "eld/PluginAPI/Expected.h"
 #include "eld/Readers/ELFReaderBase.h"
 namespace eld {
+class LinkerConfig;
 class Module;
 class ELFReaderBase;
 
 class ELFExecObjParser {
 public:
-  ELFExecObjParser(Module &);
+  ELFExecObjParser(LinkerConfig &Config, Module &);
 
   /// This function returns the machine information encoded in the ELF
   /// header. This is used then to create the appropriate backend for
@@ -25,6 +26,7 @@ public:
   eld::Expected<bool> parseFile(InputFile &inputFile);
 
 private:
+  LinkerConfig &m_Config;
   Module &m_Module;
 };
 

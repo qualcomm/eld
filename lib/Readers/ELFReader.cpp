@@ -32,11 +32,11 @@
 namespace eld {
 
 template <class ELFT>
-ELFReader<ELFT>::ELFReader(Module &module, InputFile &inputFile,
+ELFReader<ELFT>::ELFReader(LinkerConfig &Config, Module &module,
+                           InputFile &inputFile,
                            plugin::DiagnosticEntry &diagEntry)
-    : ELFReaderBase(module, inputFile),
-      m_LLVMELFFile(
-          createLLVMELFFile(module.getConfig(), inputFile, diagEntry)) {}
+    : ELFReaderBase(Config, module, inputFile),
+      m_LLVMELFFile(createLLVMELFFile(Config, inputFile, diagEntry)) {}
 
 template <class ELFT>
 std::optional<llvm::object::ELFFile<ELFT>>
@@ -85,7 +85,7 @@ template <class ELFT>
 LinkerSectionKind
 ELFReader<ELFT>::classifySectionKind(Elf_Shdr rawSectHdr,
                                      llvm::StringRef sectionName) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
   bool isPartialLink = config.isLinkPartial();
 
   if (rawSectHdr.sh_flags & llvm::ELF::SHF_EXCLUDE)
@@ -229,7 +229,7 @@ void ELFReader<ELFT>::setSectionInInputFile(ELFSection *S,
     break;
   }
 
-  bool ReadFatLTOSections = m_Module.getConfig().options().hasFatLTOObjects();
+  bool ReadFatLTOSections = this->m_Config.options().hasFatLTOObjects();
   if (!isDynObj && ELFSection::shouldReadEmbeddedBitcodeSection(
                        S->name(), ReadFatLTOSections)) {
     ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(&m_InputFile);
@@ -276,9 +276,9 @@ void ELFReader<ELFT>::processAndReportSymbolAliases(
       aliasSyms->resolveInfo()->setAlias(globalSym->second->resolveInfo());
     }
     if (!aliasNames.empty())
-      m_Module.getConfig().raise(Diag::verbose_symbol_has_aliases)
+      this->m_Config.raise(Diag::verbose_symbol_has_aliases)
           << globalSym->second->resolveInfo()->getDecoratedName(
-                 m_Module.getConfig().options().shouldDemangle())
+                 this->m_Config.options().shouldDemangle())
           << globalSym->second->resolveInfo()
                  ->resolvedOrigin()
                  ->getInput()
@@ -374,7 +374,7 @@ ELFReader<ELFT>::createSymbol(llvm::StringRef stringTable, Elf_Sym rawSym,
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   if (parseVersionedName(ldName).IsMalformed) {
-    m_Module.getConfig().raise(Diag::error_malformed_versioned_symbol_name)
+    this->m_Config.raise(Diag::error_malformed_versioned_symbol_name)
         << m_InputFile.getInput()->decoratedPath() << ldName;
     return static_cast<LDSymbol *>(nullptr);
   }
@@ -399,7 +399,7 @@ template <class ELFT> eld::Expected<bool> ELFReader<ELFT>::readSymbols() {
   ASSERT(m_RawSectHdrs, "m_RawSectHdrs must be initialized!");
 
   IRBuilder &builder = *m_Module.getIRBuilder();
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
 
   const Elf_Shdr *symTabSec = findSection(
       m_RawSectHdrs.value(),
@@ -480,7 +480,7 @@ template <class ELFT> void ELFReader<ELFT>::checkOSABI() const {
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::isCompatible() const {
   const InputFile &inputFile = this->m_InputFile;
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
   bool WarnMismatch = config.options().warnMismatch();
 
   if (!checkMachine()) {
@@ -555,7 +555,7 @@ eld::Expected<llvm::StringRef> ELFReader<ELFT>::computeSymbolName(
 
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::verifySymbol(const LDSymbol *sym) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
   if (!config.showZeroSizedSectionsWarnings() || !sym || !sym->hasFragRef() ||
       !sym->size())
     return true;
@@ -572,7 +572,7 @@ eld::Expected<bool> ELFReader<ELFT>::verifySymbol(const LDSymbol *sym) {
 template <class ELFT>
 void ELFReader<ELFT>::checkAndMayBeReportZeroSizedSection(
     const LDSymbol *sym) const {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
   if (!config.showZeroSizedSectionsWarnings() || !sym || !sym->hasFragRef() ||
       !sym->size())
     return;
@@ -587,7 +587,7 @@ void ELFReader<ELFT>::checkAndMayBeReportZeroSizedSection(
 
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::readCompressedSection(ELFSection *S) {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
 
   config.raise(Diag::reading_compressed_section)
       << S->name() << S->originalInput()->getInput()->decoratedPath();
@@ -638,7 +638,7 @@ eld::Expected<bool> ELFReader<ELFT>::readCompressedSection(ELFSection *S) {
 
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::readMergeStringSection(ELFSection *S) {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
   llvm::StringRef Contents = S->getContents();
   if (Contents.empty())
     return true;

@@ -19,7 +19,7 @@ public:
   JustSymbolsAction(const std::string &FileName, const LinkerConfig &Config,
                     DiagnosticPrinter *DiagPrinter);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &) override;
 
   static bool classof(const InputAction *I) {
     return I->getInputActionKind() == InputAction::InputActionKind::JustSymbols;

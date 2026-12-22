@@ -20,16 +20,18 @@
 
 namespace eld {
 template <class ELFT>
-DynamicELFReader<ELFT>::DynamicELFReader(Module &module, InputFile &inputFile,
+DynamicELFReader<ELFT>::DynamicELFReader(LinkerConfig &Config, Module &module,
+                                         InputFile &inputFile,
                                          plugin::DiagnosticEntry &diagEntry)
-    : ELFReader<ELFT>(module, inputFile, diagEntry) {}
+    : ELFReader<ELFT>(Config, module, inputFile, diagEntry) {}
 
 template <class ELFT>
 eld::Expected<std::unique_ptr<DynamicELFReader<ELFT>>>
-DynamicELFReader<ELFT>::Create(Module &module, InputFile &inputFile) {
+DynamicELFReader<ELFT>::Create(LinkerConfig &Config, Module &module,
+                               InputFile &inputFile) {
   plugin::DiagnosticEntry diagEntry;
   DynamicELFReader<ELFT> reader =
-      DynamicELFReader<ELFT>(module, inputFile, diagEntry);
+      DynamicELFReader<ELFT>(Config, module, inputFile, diagEntry);
   if (diagEntry)
     return std::make_unique<plugin::DiagnosticEntry>(diagEntry);
   return std::make_unique<DynamicELFReader<ELFT>>(reader);
@@ -231,7 +233,7 @@ eld::Expected<void> DynamicELFReader<ELFT>::readVerDefSection() {
   const ELFSection *S = DynObjFile->getVerDefSection();
 
   if (this->m_Module.getPrinter()->traceSymbolVersioning())
-    this->m_Module.getConfig().raise(Diag::trace_reading_symbol_versioning_section)
+    this->m_Config.raise(Diag::trace_reading_symbol_versioning_section)
         << this->m_InputFile.getInput()->decoratedPath() << S->name();
 
   ASSERT(S->getType() == llvm::ELF::SHT_GNU_verdef,
@@ -258,7 +260,7 @@ eld::Expected<void> DynamicELFReader<ELFT>::readVerNeedSection() {
   const ELFSection *S = DynObjFile->getVerNeedSection();
 
   if (this->m_Module.getPrinter()->traceSymbolVersioning())
-    this->m_Module.getConfig().raise(Diag::trace_reading_symbol_versioning_section)
+    this->m_Config.raise(Diag::trace_reading_symbol_versioning_section)
         << this->m_InputFile.getInput()->decoratedPath() << S->name();
 
   ASSERT(S->getType() == llvm::ELF::SHT_GNU_verneed,
@@ -293,7 +295,7 @@ eld::Expected<void> DynamicELFReader<ELFT>::readVerSymSection() {
   const ELFSection *S = DynObjFile->getVerSymSection();
 
   if (this->m_Module.getPrinter()->traceSymbolVersioning())
-    this->m_Module.getConfig().raise(Diag::trace_reading_symbol_versioning_section)
+    this->m_Config.raise(Diag::trace_reading_symbol_versioning_section)
         << this->m_InputFile.getInput()->decoratedPath() << S->name();
 
   ASSERT(S->getType() == llvm::ELF::SHT_GNU_versym,

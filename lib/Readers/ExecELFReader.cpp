@@ -86,21 +86,23 @@ eld::Expected<ELFSection *> ExecELFReader<ELFT>::createSection(
 
 template <class ELFT>
 eld::Expected<std::unique_ptr<ExecELFReader<ELFT>>>
-ExecELFReader<ELFT>::Create(Module &module, InputFile &inputFile) {
+ExecELFReader<ELFT>::Create(LinkerConfig &Config, Module &module,
+                            InputFile &inputFile) {
   ASSERT(inputFile.isExecutableELFFile(),
          "ExecELFReader must only be used for executable object files.");
   plugin::DiagnosticEntry diagEntry;
   ExecELFReader<ELFT> reader =
-      ExecELFReader<ELFT>(module, inputFile, diagEntry);
+      ExecELFReader<ELFT>(Config, module, inputFile, diagEntry);
   if (diagEntry)
     return std::make_unique<plugin::DiagnosticEntry>(diagEntry);
   return std::make_unique<ExecELFReader<ELFT>>(reader);
 }
 
 template <class ELFT>
-ExecELFReader<ELFT>::ExecELFReader(Module &module, InputFile &inputFile,
+ExecELFReader<ELFT>::ExecELFReader(LinkerConfig &Config, Module &module,
+                                   InputFile &inputFile,
                                    plugin::DiagnosticEntry &diagEntry)
-    : ELFReader<ELFT>(module, inputFile, diagEntry) {}
+    : ELFReader<ELFT>(Config, module, inputFile, diagEntry) {}
 
 namespace eld {
 template class ExecELFReader<llvm::object::ELF32LE>;

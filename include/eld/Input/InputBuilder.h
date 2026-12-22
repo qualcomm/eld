@@ -75,8 +75,6 @@ public:
 
   DiagnosticEngine *getDiagEngine() const;
 
-  const LinkerConfig &getLinkerConfig() const { return Config; }
-
   // Push/pop current attribute state
   void pushState();
 

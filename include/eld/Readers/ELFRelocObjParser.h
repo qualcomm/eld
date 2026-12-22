@@ -11,6 +11,7 @@
 #include <memory>
 
 namespace eld {
+class LinkerConfig;
 class Module;
 
 /// ELFRelocObjParser parses relocatable object files.
@@ -20,7 +21,7 @@ class Module;
 /// process.
 class ELFRelocObjParser {
 public:
-  ELFRelocObjParser(Module &);
+  ELFRelocObjParser(LinkerConfig &Config, Module &);
 
   /// This function returns the machine information encoded in the ELF
   /// header. This is used then to create the appropriate backend for
@@ -76,6 +77,7 @@ private:
   /// Read group sections.
   eld::Expected<bool> readGroups(ELFReaderBase &ELFReader);
 
+  LinkerConfig &m_Config;
   Module &m_Module;
 };
 

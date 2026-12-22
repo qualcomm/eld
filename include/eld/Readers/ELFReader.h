@@ -96,7 +96,7 @@ public:
   void recordInputActions() const override;
 
 protected:
-  explicit ELFReader(Module &module, InputFile &inputFile,
+  explicit ELFReader(LinkerConfig &Config, Module &module, InputFile &inputFile,
                      plugin::DiagnosticEntry &diagEntry);
 
   // Check if the file contains executable sections for

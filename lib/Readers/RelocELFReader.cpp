@@ -27,18 +27,20 @@
 
 namespace eld {
 template <class ELFT>
-RelocELFReader<ELFT>::RelocELFReader(Module &module, InputFile &inputFile,
+RelocELFReader<ELFT>::RelocELFReader(LinkerConfig &Config, Module &module,
+                                     InputFile &inputFile,
                                      plugin::DiagnosticEntry &diagEntry)
-    : ELFReader<ELFT>(module, inputFile, diagEntry) {}
+    : ELFReader<ELFT>(Config, module, inputFile, diagEntry) {}
 
 template <class ELFT>
 eld::Expected<std::unique_ptr<RelocELFReader<ELFT>>>
-RelocELFReader<ELFT>::Create(Module &module, InputFile &inputFile) {
+RelocELFReader<ELFT>::Create(LinkerConfig &Config, Module &module,
+                             InputFile &inputFile) {
   ASSERT(inputFile.isObjectFile(),
          "RelocELFReader must only be used for relocatable object files.");
   plugin::DiagnosticEntry diagEntry;
   RelocELFReader<ELFT> reader =
-      RelocELFReader<ELFT>(module, inputFile, diagEntry);
+      RelocELFReader<ELFT>(Config, module, inputFile, diagEntry);
   if (diagEntry)
     return std::make_unique<plugin::DiagnosticEntry>(diagEntry);
   return std::make_unique<RelocELFReader<ELFT>>(reader);
@@ -192,7 +194,7 @@ RelocELFReader<ELFT>::getGroupFlag(const ELFSection *S) const {
 
 template <class ELFT>
 eld::Expected<bool> RelocELFReader<ELFT>::readCompressedSection(ELFSection *S) {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
 
   config.raise(Diag::reading_compressed_section)
       << S->name() << S->originalInput()->getInput()->decoratedPath();
@@ -250,7 +252,7 @@ eld::Expected<bool> RelocELFReader<ELFT>::readCompressedSection(ELFSection *S) {
 template <class ELFT>
 eld::Expected<bool>
 RelocELFReader<ELFT>::readMergeStringSection(ELFSection *S) {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
   llvm::StringRef Contents = S->getContents();
   if (Contents.empty())
     return true;
@@ -402,7 +404,7 @@ LDSymbol *RelocELFReader<ELFT>::fixWrapSyms(LDSymbol *sym) {
   LDSymbol *realSym = this->m_Module.getNamePool().findSymbol(realName);
   if (!realSym)
     realSym = createUndefReference(realName);
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->m_Config;
   if (this->m_Module.getPrinter()->traceWrapSymbols())
     config.raise(Diag::real_sym_reference) << realName << sym->name();
   return realSym;

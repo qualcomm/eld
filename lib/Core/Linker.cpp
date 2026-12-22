@@ -285,11 +285,11 @@ bool Linker::emitSymbolResolutionReport() {
 bool Linker::activateInputs(std::vector<InputAction *> &Actions) {
   for (auto &Action : Actions) {
     if (!Action->isScript()) {
-      if (!Action->activate(IR->getInputBuilder()))
+      if (!Action->activate(IR->getInputBuilder(), *ThisConfig))
         return false;
       continue;
     }
-    if (!Action->activate(IR->getInputBuilder()))
+    if (!Action->activate(IR->getInputBuilder(), *ThisConfig))
       return false;
     if (!ObjLinker->readAndActivateLinkerScript(
             llvm::dyn_cast<eld::ScriptAction>(Action)->getLinkerScriptFile(),

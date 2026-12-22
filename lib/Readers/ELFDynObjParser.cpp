@@ -13,13 +13,14 @@
 
 using namespace eld;
 
-ELFDynObjParser::ELFDynObjParser(Module &module) : m_Module(module) {}
+ELFDynObjParser::ELFDynObjParser(LinkerConfig &Config, Module &module)
+    : m_Config(Config), m_Module(module) {}
 
 ELFDynObjParser::~ELFDynObjParser() {}
 
 eld::Expected<uint16_t> ELFDynObjParser::getMachine(InputFile &inputFile) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Module, inputFile);
+      ELFReaderBase::Create(m_Config, m_Module, inputFile);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
   return ELFReader->getMachine();
@@ -27,7 +28,7 @@ eld::Expected<uint16_t> ELFDynObjParser::getMachine(InputFile &inputFile) {
 
 eld::Expected<bool> ELFDynObjParser::parseFile(InputFile &inputFile) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Module, inputFile);
+      ELFReaderBase::Create(m_Config, m_Module, inputFile);
   if (!expReader)
     return std::move(expReader.error());
 
@@ -85,7 +86,7 @@ ELFDynObjParser::readSectionHeaders(ELFReaderBase &ELFReader) {
 }
 
 eld::Expected<bool> ELFDynObjParser::readSymbols(ELFReaderBase &ELFReader) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   eld::RegisterTimer T("Read symbols from shared libraries",
                        "Symbol Resolution",
                        config.options().printTimingStats());

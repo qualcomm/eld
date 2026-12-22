@@ -21,6 +21,7 @@
 namespace eld {
 
 class InputBuilder;
+class LinkerConfig;
 class Input;
 
 //===----------------------------------------------------------------------===//
@@ -61,7 +62,7 @@ protected:
 public:
   virtual ~InputAction();
 
-  virtual bool activate(InputBuilder &) = 0;
+  virtual bool activate(InputBuilder &, const LinkerConfig &Config) = 0;
 
   InputActionKind getInputActionKind() const { return K; }
 
@@ -87,7 +88,7 @@ public:
   explicit InputFileAction(std::string Name, InputAction::InputActionKind K,
                            DiagnosticPrinter *Printer);
 
-  virtual bool activate(InputBuilder &) override;
+  virtual bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   Input *getInput() const override { return I; }
 
@@ -115,7 +116,7 @@ public:
   explicit ReplayInputFileAction(std::string Name, DiagnosticPrinter *Printer)
       : InputFileAction(std::move(Name), Printer) {}
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 };
 
 /// NamespecAction
@@ -125,7 +126,7 @@ public:
 
   const std::string &namespec() const { return MNamespec; }
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~NamespecAction() {}
 
@@ -145,7 +146,7 @@ class StartGroupAction : public InputAction {
 public:
   explicit StartGroupAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~StartGroupAction() {}
 
@@ -159,7 +160,7 @@ class StartLibAction : public InputAction {
 public:
   explicit StartLibAction(DiagnosticPrinter *Printer, bool IsThin = false);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~StartLibAction() {}
 
@@ -178,7 +179,7 @@ class EndGroupAction : public InputAction {
 public:
   explicit EndGroupAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~EndGroupAction() {}
 
@@ -192,7 +193,7 @@ class EndLibAction : public InputAction {
 public:
   explicit EndLibAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~EndLibAction() {}
 
@@ -206,7 +207,7 @@ class WholeArchiveAction : public InputAction {
 public:
   explicit WholeArchiveAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~WholeArchiveAction() {}
 
@@ -220,7 +221,7 @@ class NoWholeArchiveAction : public InputAction {
 public:
   explicit NoWholeArchiveAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~NoWholeArchiveAction() {}
 
@@ -234,7 +235,7 @@ class AsNeededAction : public InputAction {
 public:
   explicit AsNeededAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~AsNeededAction() {}
 
@@ -248,7 +249,7 @@ class PushStateAction : public InputAction {
 public:
   explicit PushStateAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~PushStateAction() {}
 
@@ -262,7 +263,7 @@ class PopStateAction : public InputAction {
 public:
   explicit PopStateAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~PopStateAction() {}
 
@@ -276,7 +277,7 @@ class NoAsNeededAction : public InputAction {
 public:
   explicit NoAsNeededAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~NoAsNeededAction() {}
 
@@ -290,7 +291,7 @@ class AddNeededAction : public InputAction {
 public:
   explicit AddNeededAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~AddNeededAction() {}
 
@@ -304,7 +305,7 @@ class NoAddNeededAction : public InputAction {
 public:
   explicit NoAddNeededAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~NoAddNeededAction() {}
 
@@ -318,7 +319,7 @@ class BDynamicAction : public InputAction {
 public:
   explicit BDynamicAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~BDynamicAction() {}
 
@@ -332,7 +333,7 @@ class BStaticAction : public InputAction {
 public:
   explicit BStaticAction(DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   virtual ~BStaticAction() {}
 
@@ -346,7 +347,7 @@ class DefSymAction : public InputAction {
 public:
   explicit DefSymAction(std::string PAssignment, DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   const std::string &assignment() const { return MAssignment; }
 
@@ -367,7 +368,7 @@ public:
   explicit InputFormatAction(const std::string &InputFormat,
                              DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   static bool classof(const InputAction *I) {
     return I->getInputActionKind() == InputActionKind::InputFormat;
@@ -385,7 +386,7 @@ public:
   explicit VersionAction(const std::vector<std::string> &SupportedTargets,
                          DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
   static bool classof(const InputAction *I) {
     return I->getInputActionKind() == InputActionKind::Version;

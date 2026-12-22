@@ -33,7 +33,7 @@ ScriptAction::ScriptAction(const std::string &PFileName, ScriptFile::Kind PKind,
     : InputFileAction(PFileName, InputAction::Script, Printer),
       ScriptFileKind(PKind), ThisConfig(Config) {}
 
-bool ScriptAction::activate(InputBuilder &PBuilder) {
+bool ScriptAction::activate(InputBuilder &PBuilder, const LinkerConfig &) {
   std::string Path = Name;
   auto &SearchDirs = ThisConfig.directories();
   const ReproduceTarReader *TarReader = ThisConfig.getReproduceTarReader();
@@ -71,7 +71,7 @@ bool ScriptAction::activate(InputBuilder &PBuilder) {
   // again.
   if (FoundInReplay || FoundInSearchDirs)
     I = PBuilder.createInputNode(Path);
-  else if (!InputFileAction::activate(PBuilder))
+  else if (!InputFileAction::activate(PBuilder, ThisConfig))
     return false;
 
   // Resolve the path so that the appropriate file has been read and the memory
