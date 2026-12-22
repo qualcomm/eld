@@ -175,7 +175,7 @@ Relocator::Result relocAbs(Relocation &pReloc, X86_32Relocator &pParent) {
 
   // A weak undefined symbol has value zero in a static executable.
   if (SymInfo && SymInfo->isWeakUndef() &&
-      pParent.config().codeGenType() == LinkerConfig::Exec)
+      pParent.config().isNonPIEExecutable())
     Symbol = 0;
 
   return applyRelocationValue(pReloc, Symbol + Addend, pParent);

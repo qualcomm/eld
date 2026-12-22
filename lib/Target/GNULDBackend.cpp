@@ -146,7 +146,7 @@ uint64_t GNULDBackend::getDefaultTombstoneValue(const Relocation *R) const {
 }
 
 size_t GNULDBackend::sectionStartOffset() const {
-  if (LinkerConfig::Binary == config().codeGenType())
+  if (config().isBinaryOutput())
     return 0x0;
 
   switch (config().targets().bitclass()) {
@@ -290,8 +290,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   // Interp section.
   if (!config().isStaticLink() || config().options().isPIE() ||
       config().options().forceDynamic()) {
-    if ((config().codeGenType() != LinkerConfig::DynObj) ||
-        (config().options().isPIE())) {
+    if (!config().isSharedLibraryOrPIE() || (config().options().isPIE())) {
 
       if (config().options().hasDynamicLinker()) {
         interp = m_Module.createInternalSection(
@@ -913,8 +912,8 @@ bool GNULDBackend::SetSymbolsToBeExported() {
   }
 
   // The linker will export all globals only if exportDynamic or
-  bool ExportAllGlobals = (config().options().exportDynamic() ||
-                           (config().codeGenType() == LinkerConfig::DynObj));
+  bool ExportAllGlobals =
+      (config().options().exportDynamic() || config().isSharedLibraryOrPIE());
   if (!ExportAllGlobals)
     return true;
   for (auto &R : m_Module.getSymbols()) {
@@ -1141,7 +1140,7 @@ void GNULDBackend::sizeDynamic() {
     m_pDynStrFrag->addString(symName);
     ++symIdx;
   }
-  if (config().codeGenType() == LinkerConfig::DynObj) {
+  if (config().isSharedLibraryOrPIE()) {
     if (!config().options().soname().empty())
       m_pDynStrFrag->addString(config().options().soname());
   }
@@ -3963,7 +3962,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
       return true;
     if (!config().isStaticLink())
       return true;
-    if (LinkerConfig::DynObj == config().codeGenType())
+    if (config().isSharedLibraryOrPIE())
       return true;
     return false;
   }
@@ -3979,12 +3978,11 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   if (pSym.other() != ResolveInfo::Default)
     return false;
 
-  // This is because the codeGenType of pie is DynObj. And gold linker check
-  // the "shared" option instead.
+  // PIE also produces an ET_DYN file, but gold checks the "shared" option.
   if (config().options().isPIE())
     return false;
 
-  if (LinkerConfig::DynObj != config().codeGenType())
+  if (!config().isSharedLibraryOrPIE())
     return false;
 
   if (config().options().bsymbolic())
@@ -4020,7 +4018,7 @@ bool GNULDBackend::canIssueUndef(const ResolveInfo *pSym) {
   // are valid in shared objects — they resolve to 0 at runtime.
   if (!MagicSym && pSym->isUndef() && !pSym->isWeak() &&
       pSym->visibility() != ResolveInfo::Default &&
-      LinkerConfig::DynObj == config().codeGenType())
+      config().isSharedLibraryOrPIE())
     return true;
 
   if (pSym->isBitCode())
@@ -4062,8 +4060,7 @@ bool GNULDBackend::symbolNeedsDynRel(const ResolveInfo &pSym, bool pSymHasPLT,
   // an undefined reference in the executables should be statically
   // resolved to 0 and no need a dynamic relocation
   if (pSym.isUndef() && !pSym.isDyn() &&
-      (LinkerConfig::Exec == config().codeGenType() ||
-       LinkerConfig::Binary == config().codeGenType()))
+      (config().isNonPIEExecutable() || config().isBinaryOutput()))
     return false;
 
   // An absolute symbol can be resolved directly if it is local,
@@ -4072,14 +4069,14 @@ bool GNULDBackend::symbolNeedsDynRel(const ResolveInfo &pSym, bool pSymHasPLT,
       (pSym.binding() == ResolveInfo::Local || !isSymbolPreemptible(pSym) ||
        config().isStaticLink()))
     return false;
-  if (config().isCodeIndep() && isAbsReloc)
+  if (config().isSharedLibraryOrPIE() && isAbsReloc)
     return true;
-  if (config().isCodeIndep() && !isAbsReloc &&
+  if (config().isSharedLibraryOrPIE() && !isAbsReloc &&
       pSym.visibility() == ResolveInfo::Hidden)
     return false;
   if (pSymHasPLT && ResolveInfo::Function == pSym.type())
     return false;
-  if (!config().isCodeIndep() && pSymHasPLT)
+  if (!config().isSharedLibraryOrPIE() && pSymHasPLT)
     return false;
   if (pSym.isDyn() || pSym.isUndef() || isSymbolPreemptible(pSym))
     return true;
@@ -4092,7 +4089,7 @@ bool GNULDBackend::symbolNeedsCopyReloc(const Relocation &pReloc,
                                         const ResolveInfo &pSym) const {
   // only the reference from dynamic executable to non-function symbol in
   // the dynamic objects may need copy relocation
-  if (config().isCodeIndep() || !pSym.isDyn() ||
+  if (config().isSharedLibraryOrPIE() || !pSym.isDyn() ||
       pSym.type() == ResolveInfo::Function || pSym.size() == 0)
     return false;
 
@@ -4234,7 +4231,7 @@ bool shouldIgnoreDiscardedRelocationsFromSection(const ELFSection &Section) {
 std::optional<uint64_t>
 GNULDBackend::lookupTombstoneOverride(const Relocation *R) const {
   const auto &Rules = config().options().getDeadRelocInNonAlloc();
-  if (Rules.empty() || config().codeGenType() == LinkerConfig::Object)
+  if (Rules.empty() || config().isLinkPartial())
     return std::nullopt;
   const auto *SourceSection = R->targetRef()->frag()->getOwningSection();
   if (SourceSection->isAlloc())

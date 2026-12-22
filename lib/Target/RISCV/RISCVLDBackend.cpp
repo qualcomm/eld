@@ -592,8 +592,8 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
   // There is no GP for shared objects.
   bool canRelaxToGP =
       config().options().getRISCVRelax() &&
-      config().options().getRISCVGPRelax() && !config().isCodeIndep() &&
-      G != 0 && S != 0 &&
+      config().options().getRISCVGPRelax() &&
+      !config().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
       fitsInGP<12>(G, Value, frag, reloc->targetSection(), SymbolSize);
 
   if (type == llvm::ELF::R_RISCV_HI20) {
@@ -674,7 +674,7 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
     // There is no GP for shared objects so do not report it as a missed
     // opportunity in that case. However, position-independent code
     // cannot have lui with absolute relocations, anyway.
-    if (!config().isCodeIndep())
+    if (!config().isSharedLibraryOrPIE())
       reportMissedRelaxation("RISCV_LUI_GP", *region, offset, 4,
                              reloc->symInfo());
     return false;
@@ -757,7 +757,7 @@ bool RISCVLDBackend::doRelaxationQCELi(Relocation *reloc, Relocator::DWord G) {
   // and be in range of __global_pointer$.
   bool canRelaxGP =
       canRelaxXqci && config().options().getRISCVGPRelax() &&
-      !config().isCodeIndep() && G != 0 && S != 0 &&
+      !config().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
       fitsInGP<12>(G, Value, frag, reloc->targetSection(), SymbolSize);
 
   const char *msg = "RISCV_QC_E_LI_QC_LI";
@@ -1042,7 +1042,7 @@ bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
                       config().options().getRISCVRelaxXqci();
 
   bool canRelaxGPStd = canRelaxXqci && config().options().getRISCVGPRelax() &&
-                       !config().isCodeIndep() && G != 0 && S != 0 &&
+                       !config().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
                        fitsInGP<12>(G, AdjValue, region,
                                     QCELiReloc->targetSection(), SymbolSize);
 
@@ -1051,7 +1051,7 @@ bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
                         llvm::isInt<12>(getSignedAddress(AdjValue));
 
   bool canRelaxGPXqci = canRelaxXqci && config().options().getRISCVGPRelax() &&
-                        !config().isCodeIndep() && G != 0 && S != 0 &&
+                        !config().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
                         fitsInGP<26>(G, AdjValue, region,
                                      QCELiReloc->targetSection(), SymbolSize);
 
@@ -1514,7 +1514,7 @@ bool RISCVLDBackend::doRelaxationGOT(Relocation &Reloc) {
 bool RISCVLDBackend::doRelaxationPC(Relocation *reloc, Relocator::DWord G) {
 
   // There is no GP for shared objects.
-  if (config().isCodeIndep())
+  if (config().isSharedLibraryOrPIE())
     return false;
 
   if (m_DisableGPRelocs.count(reloc))

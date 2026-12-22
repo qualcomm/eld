@@ -219,7 +219,9 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
       LinkerScriptName += " # remapped from " + Script.RemappedFrom;
     Result.LinkerScriptsUsed.push_back(Indent + LinkerScriptName);
   }
-  Result.BuildType = Module.getConfig().codeGenType();
+  Result.BuildType = Module.getConfig().isSharedLibraryOrPIE()
+                         ? LinkerConfig::OutputKind::SharedLibrary
+                         : Module.getConfig().outputKind();
   Result.OutputFile = Module.getConfig().options().outputFileName();
   Result.CommandLine = CommandLine;
   Result.EntryAddress = getEntryAddress(Module, Backend);

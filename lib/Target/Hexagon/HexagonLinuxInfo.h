@@ -19,8 +19,7 @@ public:
   uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
                      bool loadPhdr) const override {
     // When linker script presents, the start address is 0x0
-    if (linkerScriptHasSectionsCommand ||
-        (m_Config.codeGenType() == LinkerConfig::DynObj))
+    if (linkerScriptHasSectionsCommand || m_Config.isSharedLibraryOrPIE())
       return 0x0;
     // Everything that loads the program headers, returns 4MB as the initial
     // start address. (This is only on Hexagon Linux to trap on accessing NULL).

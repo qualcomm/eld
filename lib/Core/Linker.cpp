@@ -383,19 +383,9 @@ bool Linker::normalize() {
       return false;
   }
 
-  // 2. - set up code position
-  LinkerProgress->incrementAndDisplayProgress("Set code position");
-  if (LinkerConfig::DynObj == ThisConfig->codeGenType() ||
-      ThisConfig->options().isPIE()) {
-    ThisConfig->setCodePosition(LinkerConfig::Independent);
-  } else if (ThisModule->getDynLibraryList().empty()) {
-    // If the output is dependent on its loaded address, and it does not need
-    // to call outside functions, then we can treat the output static dependent
-    // and perform better optimizations.
-    ThisConfig->setCodePosition(LinkerConfig::StaticDependent);
-  } else {
-    ThisConfig->setCodePosition(LinkerConfig::DynamicDependent);
-  }
+  LinkerProgress->incrementAndDisplayProgress("Determine link mode");
+  ThisConfig->setHasDynamicLibraryInputs(
+      !ThisModule->getDynLibraryList().empty());
 
   setUnresolvePolicy(ThisConfig->options().reportUndefPolicy());
 
@@ -408,7 +398,7 @@ bool Linker::normalize() {
     if (ThisModule->getPrinter()->isVerbose())
       ThisConfig->raise(Diag::parsed_version_script);
     LinkerProgress->incrementAndDisplayProgress("Parse dynamic list");
-    if (ThisConfig->isCodeDynamic() || ThisConfig->options().forceDynamic()) {
+    if (ThisConfig->isDynamicLink() || ThisConfig->options().forceDynamic()) {
       if (ThisModule->getPrinter()->isVerbose())
         ThisConfig->raise(Diag::parsing_dynlist);
       ObjLinker->parseDynList();
@@ -566,7 +556,7 @@ bool Linker::resolve() {
   }
 
   LinkerProgress->incrementAndDisplayProgress("Add dynamic-list symbols");
-  if (ThisConfig->isCodeDynamic() || ThisConfig->options().forceDynamic()) {
+  if (ThisConfig->isDynamicLink() || ThisConfig->options().forceDynamic()) {
     eld::RegisterTimer T("Dynamic List Symbols", "Add Dynamic List Symbols",
                          ThisConfig->options().printTimingStats());
     if (!ObjLinker->addDynListSymbols())
@@ -734,20 +724,10 @@ bool Linker::emit() {
                        ThisConfig->options().printTimingStats());
   std::string Path = ThisConfig->options().outputFileName();
 
-  int Perm = 0;
-  switch (ThisConfig->codeGenType()) {
-  case eld::LinkerConfig::Unknown:
-  case eld::LinkerConfig::Object:
-    Perm = 0x644;
-    break;
-  case eld::LinkerConfig::DynObj:
-  case eld::LinkerConfig::Exec:
-  case eld::LinkerConfig::Binary:
-    Perm = 0x755;
-    break;
-  default:
-    assert(0 && "Unknown file type");
-  }
+  const bool ExecutableOutput = ThisConfig->isSharedLibraryOrPIE() ||
+                                ThisConfig->isNonPIEExecutable() ||
+                                ThisConfig->isBinaryOutput();
+  const int Perm = ExecutableOutput ? 0x755 : 0x644;
 
   LinkerProgress->incrementAndDisplayProgress("Prepare output file");
   uint64_t OutputFileSize = 0;

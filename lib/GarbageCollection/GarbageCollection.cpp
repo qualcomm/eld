@@ -540,8 +540,7 @@ bool GarbageCollection::getEntrySections(SectionSetTy &EntrySections) {
   }
 
   // get the sections those the entry symbols defined in
-  if (LinkerConfig::Exec == ThisConfig.codeGenType() ||
-      ThisConfig.options().isPIE()) {
+  if (ThisConfig.isNonPIEExecutable() || ThisConfig.options().isPIE()) {
     // when building executable
     // 1. the entry symbol is the entry
     LDSymbol *EntrySym =
@@ -565,7 +564,7 @@ bool GarbageCollection::getEntrySections(SectionSetTy &EntrySections) {
       if (nullptr == Sym || !Sym->hasFragRef())
         continue;
 
-      if (ThisConfig.isCodeDynamic() || ThisConfig.options().forceDynamic()) {
+      if (ThisConfig.isDynamicLink() || ThisConfig.options().forceDynamic()) {
         // Skip entry symbolse that have explicitly been marked as local by
         // version script
         const auto &Found = SymScopes.find(Info);

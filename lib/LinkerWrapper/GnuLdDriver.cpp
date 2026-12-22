@@ -1041,18 +1041,18 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // correctly.
   if (Args.getLastArg(T::shared)) {
     Config.options().setShared();
-    Config.setCodeGenType(eld::LinkerConfig::DynObj);
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::SharedLibrary);
     conflictingOption = "shared";
   } else if (Config.options().isPIE()) {
-    Config.setCodeGenType(eld::LinkerConfig::DynObj);
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::Executable);
     conflictingOption = "pie";
   } else if (Args.getLastArg(T::relocatable)) {
-    Config.setCodeGenType(eld::LinkerConfig::Object);
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::Relocatable);
     conflictingOption = "relocatable";
     if (Args.hasArg(T::gc_sections))
       Config.raise(Diag::warn_gc_sections_relocatable);
   } else
-    Config.setCodeGenType(eld::LinkerConfig::Exec);
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::Executable);
 
   Arg *ICFArg = Args.getLastArg(T::icf);
   std::optional<GeneralOptions::ICFMode> ParsedICF;
