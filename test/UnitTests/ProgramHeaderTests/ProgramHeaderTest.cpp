@@ -82,7 +82,7 @@ static Harness createHarness() {
   H.Config->targets().setBitClass(64);
   H.Config->targets().setEndian(TargetOptions::Little);
   H.Config->setOutputKind(LinkerConfig::OutputKind::Executable);
-  H.Script = make<LinkerScript>(H.Diag);
+  H.Script = make<LinkerScript>(*H.Config);
   H.Mod = make<Module>(*H.Script, *H.Config, /*layoutInfo=*/nullptr);
   H.L = make<Linker>(*H.Mod, *H.Config);
   EXPECT_TRUE(H.Mod->createInternalInputs());

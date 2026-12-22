@@ -252,7 +252,7 @@ protected:
     Config->targets().setTriple("x86_64-unknown-linux-gnu");
     Config->targets().setBitClass(64);
     Config->targets().setEndian(TargetOptions::Little);
-    Script = std::make_unique<LinkerScript>(Diag.get());
+    Script = std::make_unique<LinkerScript>(*Config);
     Mod = std::make_unique<Module>(*Script, *Config, nullptr);
     Builder = std::make_unique<InputBuilder>(*Config);
     ASSERT_TRUE(Mod->createInternalInputs());

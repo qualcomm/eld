@@ -52,8 +52,10 @@
 using namespace eld;
 using namespace eld::plugin;
 
-LinkerWrapper::LinkerWrapper(eld::Plugin *P, eld::Module &M)
-    : m_Module(M), m_Plugin(P), m_DiagEngine(M.getConfig().getDiagEngine()) {}
+LinkerWrapper::LinkerWrapper(eld::Plugin *P, eld::Module &M,
+                             eld::LinkerConfig &Config)
+    : m_Module(M), m_Plugin(P), m_DiagEngine(Config.getDiagEngine()),
+      m_Config(Config) {}
 
 LinkerWrapper::~LinkerWrapper() {}
 
@@ -309,7 +311,7 @@ eld::Expected<void> LinkerWrapper::addChunkToOutput(Chunk C) {
   if (!ExpMapping)
     return std::move(ExpMapping.error());
 
-  ObjectBuilder Builder(m_Module.getConfig(), m_Module);
+  ObjectBuilder Builder(m_Config, m_Module);
 
   eld::ELFSection *S = llvm::cast<ELFSection>(C.getSection().getSection());
   auto [OutputSection, Rule] = *ExpMapping;
@@ -408,7 +410,7 @@ bool LinkerWrapper::matchPattern(const std::string &Pattern,
 }
 
 bool LinkerWrapper::isLTOEnabled() const {
-  return m_Module.getConfig().options().hasLTO() || hasLTOInputs();
+  return m_Config.options().hasLTO() || hasLTOInputs();
 }
 
 bool LinkerWrapper::hasLTOInputs() const {
@@ -638,12 +640,12 @@ RelocationHandler LinkerWrapper::getRelocationHandler() const {
 }
 
 size_t LinkerWrapper::getPluginThreadCount() const {
-  const eld::LinkerConfig &Config = m_Module.getConfig();
+  const eld::LinkerConfig &Config = m_Config;
   return Config.options().numThreads();
 }
 
 bool LinkerWrapper::isMultiThreaded() const {
-  const eld::LinkerConfig &Config = m_Module.getConfig();
+  const eld::LinkerConfig &Config = m_Config;
   return Config.useThreads();
 }
 
@@ -660,8 +662,8 @@ std::vector<plugin::MemoryRegion> LinkerWrapper::getMemoryRegions() const {
 }
 
 std::string LinkerWrapper::getFileContents(std::string FileName) {
-  if (m_Module.getConfig().options().hasMappingFile())
-    FileName = m_Module.getConfig().getHashFromFile(FileName);
+  if (m_Config.options().hasMappingFile())
+    FileName = m_Config.getHashFromFile(FileName);
   if (!llvm::sys::fs::exists(FileName))
     return "";
   if (m_Module.getOutputTarWriter())
@@ -678,8 +680,8 @@ std::string LinkerWrapper::getFileContents(std::string FileName) {
 
 std::optional<eld::plugin::MemoryBuffer>
 LinkerWrapper::getBuffer(std::string FileName) const {
-  if (m_Module.getConfig().options().hasMappingFile())
-    FileName = m_Module.getConfig().getHashFromFile(FileName);
+  if (m_Config.options().hasMappingFile())
+    FileName = m_Config.getHashFromFile(FileName);
   if (!llvm::sys::fs::exists(FileName)) {
     m_DiagEngine->raise(Diag::error_plugin_file_does_not_exist) << FileName;
     return std::nullopt;
@@ -695,15 +697,15 @@ LinkerWrapper::getBuffer(std::string FileName) const {
 
 eld::Expected<std::string>
 LinkerWrapper::findConfigFile(const std::string &FileName) const {
-  if (m_Module.getConfig().options().hasMappingFile()) {
-    const auto &MappingFile = m_Module.getConfig().getMappingFile();
+  if (m_Config.options().hasMappingFile()) {
+    const auto &MappingFile = m_Config.getMappingFile();
     llvm::StringRef MappedValue =
         MappingFile.getStringMapValueFromKey(FileName);
     if (!MappedValue.empty())
       return MappedValue.str();
   }
 
-  const eld::sys::fs::Path *P = m_Module.getConfig().findPluginConfigFile(
+  const eld::sys::fs::Path *P = m_Config.findPluginConfigFile(
       "plugin configuration INI file", FileName, getPlugin()->getPluginName());
   if (P) {
     std::string FullPath = P->getFullPath();
@@ -722,8 +724,8 @@ LinkerWrapper::findConfigFile(const std::string &FileName) const {
 eld::Expected<INIFile> LinkerWrapper::readINIFile(std::string FileName) {
   if (m_Module.getOutputTarWriter() && llvm::sys::fs::exists(FileName))
     m_Module.getOutputTarWriter()->createAndAddConfigFile(FileName, FileName);
-  if (m_Module.getConfig().options().hasMappingFile())
-    FileName = m_Module.getConfig().getHashFromFile(FileName);
+  if (m_Config.options().hasMappingFile())
+    FileName = m_Config.getHashFromFile(FileName);
   return INIFile::Create(FileName);
 }
 
@@ -775,7 +777,7 @@ std::string eld::plugin::LinkerWrapper::getLinkerVersion() const {
 }
 
 plugin::LinkerWrapper::LinkMode LinkerWrapper::getLinkMode() const {
-  const eld::LinkerConfig &Config = m_Module.getConfig();
+  const eld::LinkerConfig &Config = m_Config;
 
   if (Config.isBuildingExecutable()) {
     if (Config.options().isPIE())
@@ -838,13 +840,9 @@ bool LinkerWrapper::writeSmallJSONFile(const std::string &FileName,
   return true;
 }
 
-bool LinkerWrapper::is32Bits() const {
-  return m_Module.getConfig().targets().is32Bits();
-}
+bool LinkerWrapper::is32Bits() const { return m_Config.targets().is32Bits(); }
 
-bool LinkerWrapper::is64Bits() const {
-  return m_Module.getConfig().targets().is64Bits();
-}
+bool LinkerWrapper::is64Bits() const { return m_Config.targets().is64Bits(); }
 
 char *LinkerWrapper::getUninitBuffer(size_t S) const {
   return m_Module.getUninitBuffer(S);
@@ -923,7 +921,7 @@ eld::Expected<uint32_t> LinkerWrapper::getImageLayoutChecksum() const {
 }
 
 std::string LinkerWrapper::getOutputFileName() const {
-  return m_Module.getConfig().options().outputFileName();
+  return m_Config.options().outputFileName();
 }
 
 eld::Expected<plugin::LinkerScriptRule>
@@ -1051,7 +1049,7 @@ std::string_view LinkerWrapper::getCurrentLinkStateAsStr() const {
 }
 
 bool LinkerWrapper::isVerbose() const {
-  return m_Module.getConfig().getPrinter()->isVerbose();
+  return m_Config.getPrinter()->isVerbose();
 }
 
 bool LinkerWrapper::isTraced() const { return m_Plugin->isTraced(); }
@@ -1176,11 +1174,11 @@ eld::Expected<void> LinkerWrapper::setRuleMatchingSectionNameMap(
 }
 
 plugin::LinkerConfig LinkerWrapper::getLinkerConfig() const {
-  return LinkerConfig(getModule()->getConfig());
+  return LinkerConfig(m_Config);
 }
 
 void LinkerWrapper::showRuleMatchingSectionNameInDiagnostics() {
-  eld::LinkerConfig &config = m_Module.getConfig();
+  eld::LinkerConfig &config = m_Config;
   PluginManager &PM = m_Module.getPluginManager();
   PM.enableShowRMSectNameInDiag(config, *m_Plugin);
 }

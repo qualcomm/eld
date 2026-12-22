@@ -65,8 +65,7 @@ LayoutWrapper::getPaddings(eld::plugin::OutputSection &Section) {
         continue;
       if (!F->paddingSize())
         continue;
-      eld::DiagnosticEngine *DiagEngine =
-          Linker.getModule()->getConfig().getDiagEngine();
+      eld::DiagnosticEngine *DiagEngine = Linker.m_DiagEngine;
       std::optional<uint64_t> paddingValue =
           Linker.getModule()->getFragmentPaddingValue(F);
       recordPadding(paddings, F->getOffset(DiagEngine) - F->paddingSize(),

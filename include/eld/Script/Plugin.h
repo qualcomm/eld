@@ -26,8 +26,8 @@ class Module;
 class Plugin {
 public:
   explicit Plugin(plugin::Plugin::Type T, std::string Name, std::string R,
-                  std::string O, bool Stats, bool DefaultPlugin,
-                  Module &Module);
+                  std::string O, bool Stats, bool DefaultPlugin, Module &Module,
+                  LinkerConfig &Config);
 
   ~Plugin();
 
@@ -100,10 +100,11 @@ public:
   bool registerPlugin(void *Handle);
 
   // -------------- Load/Unload/Reset Plugin ------------------------
-  static void *loadPlugin(std::string Name, Module *Module, bool IsTraced);
+  static void *loadPlugin(std::string Name, const LinkerConfig &Config,
+                          bool IsTraced);
 
-  static bool unload(std::string Name, void *LibraryHandle, Module *Module,
-                     bool IsTraced);
+  static bool unload(std::string Name, void *LibraryHandle,
+                     const LinkerConfig &Config, bool IsTraced);
 
   void reset();
 

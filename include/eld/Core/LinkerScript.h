@@ -97,7 +97,7 @@ public:
   };
 
 public:
-  LinkerScript(DiagnosticEngine *);
+  explicit LinkerScript(LinkerConfig &Config);
 
   ~LinkerScript();
 
@@ -440,6 +440,7 @@ private:
   std::vector<ScriptCommand *> UserLinkerScriptCommands;
   llvm::SmallVector<OverlayDesc *, 4> OverlayDescs;
   std::vector<SymbolContainer *> ThisSymbolContainers;
+  LinkerConfig &ThisConfig;
   DiagnosticEngine *Diag = nullptr;
   // Support MEMORY commmand
   MemoryCmd *memoryCmd = nullptr;

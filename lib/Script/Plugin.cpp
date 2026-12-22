@@ -40,14 +40,13 @@ private:
 };
 
 Plugin::Plugin(plugin::Plugin::Type T, std::string LibraryName,
-               std::string PluginName, std::string O,
-               bool Stats, bool DefaultPlugin, Module &Module)
+               std::string PluginName, std::string O, bool Stats,
+               bool DefaultPlugin, Module &Module, LinkerConfig &Config)
     : ThisType(T), CurID(0), Name(LibraryName), PluginType(PluginName),
       PluginOptions(O), PluginLibraryHandle(nullptr),
       PluginRegisterFunction(nullptr), GetPluginFunction(nullptr),
       UserPluginHandle(nullptr), PluginCleanupFunction(nullptr), Stats(Stats),
-      ThisModule(Module), ThisConfig(Module.getConfig()),
-      IsDefaultPlugin(DefaultPlugin) {}
+      ThisModule(Module), ThisConfig(Config), IsDefaultPlugin(DefaultPlugin) {}
 
 bool Plugin::isTraced() const {
   return ThisConfig.options().tracePlugin(getPluginType());
@@ -89,10 +88,10 @@ std::string Plugin::resolvePath(const LinkerConfig &PConfig) {
   return PluginLibraryName;
 }
 
-void *Plugin::loadPlugin(std::string LibraryName, Module *Module,
+void *Plugin::loadPlugin(std::string LibraryName, const LinkerConfig &Config,
                          bool IsTraced) {
   void *LibraryHandle = DynamicLibrary::Load(LibraryName);
-  DiagnosticEngine *DiagEngine = Module->getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   if (!LibraryHandle) {
     DiagEngine->raise(Diag::unable_to_load_library)
         << LibraryName << DynamicLibrary::GetLastError();
@@ -220,8 +219,8 @@ bool Plugin::init(eld::OutputTarWriter *OutputTar) {
     ThisConfig.raise(Diag::note_initializing_plugin)
         << getPluginType() << DynamicLibrary::getLibraryName(Name)
         << UserPluginHandle->GetName();
-  if (ThisModule.getConfig().options().hasMappingFile())
-    PluginOptions = ThisModule.getConfig().getHashFromFile(PluginOptions);
+  if (ThisConfig.options().hasMappingFile())
+    PluginOptions = ThisConfig.getHashFromFile(PluginOptions);
   plugin::Plugin *P = llvm::cast<plugin::Plugin>(UserPluginHandle);
   P->Init(PluginOptions);
   if (OutputTar && llvm::sys::fs::exists(PluginOptions))
@@ -271,13 +270,13 @@ bool Plugin::cleanup() {
   return true;
 }
 
-bool Plugin::unload(std::string LibraryName, void *Handle, Module *Module,
-                    bool IsTraced) {
+bool Plugin::unload(std::string LibraryName, void *Handle,
+                    const LinkerConfig &Config, bool IsTraced) {
   if (Handle) {
     DynamicLibrary::Unload(Handle);
 
     if (IsTraced)
-      Module->getConfig().raise(Diag::unloaded_library) << LibraryName;
+      Config.raise(Diag::unloaded_library) << LibraryName;
   }
 
   return true;
@@ -497,13 +496,12 @@ void Plugin::recordFragmentRemove(RuleContainer *R, Fragment *F) {
 
 eld::Expected<std::pair<void *, std::string>>
 Plugin::loadLibrary(const std::string &LibraryName) {
-  const eld::sys::fs::Path *Library =
-      ThisModule.getConfig().getSearchDirs().findLibrary(
-          "plugin loadLibrary", LibraryName, ThisModule.getConfig());
+  const eld::sys::fs::Path *Library = ThisConfig.getSearchDirs().findLibrary(
+      "plugin loadLibrary", LibraryName, ThisConfig);
   if (!Library) {
-    Library = ThisModule.getConfig().getSearchDirs().findLibrary(
+    Library = ThisConfig.getSearchDirs().findLibrary(
         "plugin loadLibrary", DynamicLibrary::getLibraryName(LibraryName),
-        ThisModule.getConfig());
+        ThisConfig);
     if (!Library)
       return std::make_unique<plugin::DiagnosticEntry>(
           Diag::unable_to_find_library, std::vector<std::string>{LibraryName});

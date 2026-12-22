@@ -198,7 +198,8 @@ protected:
   eld::LinkerConfig &Config;
   eld::DiagnosticEngine *DiagEngine;
   eld::LinkerScript m_Script;
-  static eld::Module *ThisModule;
+  eld::Module *ThisModule = nullptr;
+  static GnuLdDriver *SignalDriver;
   llvm::opt::OptTable *Table;
   std::once_flag once_flag;
   DriverFlavor m_DriverFlavor;

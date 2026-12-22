@@ -42,8 +42,7 @@
 #define LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(llvmExp)                             \
   if (auto E = llvmExp.takeError()) {                                          \
     plugin::DiagnosticEntry diagEntry =                                        \
-        this->m_Module.getConfig().getDiagEngine()->convertToDiagEntry(        \
-            std::move(E));                                                     \
+        this->m_Config.getDiagEngine()->convertToDiagEntry(std::move(E));      \
     return std::make_unique<plugin::DiagnosticEntry>(diagEntry);               \
   }
 

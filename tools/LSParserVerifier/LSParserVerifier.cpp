@@ -86,7 +86,7 @@ public:
     std::unique_ptr<eld::DiagnosticInfos> diagInfo =
         std::make_unique<eld::DiagnosticInfos>(*m_Config);
     m_DiagEngine.setInfoMap(std::move(diagInfo));
-    m_LinkerScript = eld::make<eld::LinkerScript>(&m_DiagEngine);
+    m_LinkerScript = eld::make<eld::LinkerScript>(*m_Config);
     m_Module = eld::make<eld::Module>(*m_LinkerScript, *m_Config,
                                       /*layoutInfo=*/nullptr);
     targetInfo = eld::make<CommonTargetInfo>(*m_Config);
