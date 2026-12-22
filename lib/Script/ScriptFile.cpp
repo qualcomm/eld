@@ -235,17 +235,13 @@ inline bool searchIncludeFile(llvm::StringRef Name, llvm::StringRef FileName,
 
 InputToken *ScriptFile::findResolvedFilename(InputToken *input) {
   LinkerConfig &Config = ThisModule.getConfig();
-  if (!Config.options().hasMappingFile())
+  // Namespecs are resolved later by Input::resolvePath.
+  if (!Config.options().hasMappingFile() || llvm::isa<eld::NameSpec>(input))
     return input;
-  std::string ResolvedFilename =
-      ThisModule.getConfig().getHashFromFile(input->name());
-  if (llvm::sys::fs::exists(ResolvedFilename)) {
-    if (llvm::isa<eld::NameSpec>(input)) {
-      return createNameSpecToken(ResolvedFilename, input->asNeeded());
-    } else {
-      return createFileToken(ResolvedFilename, input->asNeeded());
-    }
-  }
+
+  std::string ResolvedFilename = Config.getHashFromFile(input->name());
+  if (llvm::sys::fs::exists(ResolvedFilename))
+    return createFileToken(ResolvedFilename, input->asNeeded());
   return input;
 }
 
