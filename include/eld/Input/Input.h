@@ -157,7 +157,8 @@ public:
   /// Unmapped namespecs retain normal -l search behavior.
   bool resolveMappedPath(const LinkerConfig &Config);
 
-  bool resolvePathMappingFile(const LinkerConfig &PConfig);
+  bool resolvePathMappingFile(const LinkerConfig &PConfig,
+                              const std::string &MappingKey);
 
   /// -------------------------Input Type ---------------------------
   void setInputType(Input::InputType T) { Type = T; }
