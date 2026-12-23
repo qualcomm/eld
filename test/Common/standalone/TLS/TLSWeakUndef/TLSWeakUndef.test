@@ -1,0 +1,26 @@
+#---TLSWeakUndef.test----------------------- TLS, Executable ----------------#
+REQUIRES: arm
+#BEGIN_COMMENT
+# An executable whose only TLS reference is an undefined weak symbol must
+# still link for both local-exec and initial-exec accesses. Neither needs
+# a PT_TLS segment, which does not exist here since the symbol is never
+# defined.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o %p/Inputs/le.c -c -ftls-model=local-exec
+RUN: %link %linkopts -o %t1.1.out %t1.1.o --defsym __aeabi_read_tp=0
+RUN: %readelf -l %t1.1.out | %filecheck %s --check-prefix=NOTLS
+RUN: %objdump -d %t1.1.out | %filecheck %s --check-prefix=LE
+
+RUN: %clang %clangopts -o %t2.1.o %p/Inputs/ie.c -c \
+RUN:   -ftls-model=initial-exec -fPIC
+RUN: %link %linkopts -o %t2.1.out %t2.1.o --defsym __aeabi_read_tp=0
+RUN: %readelf -l %t2.1.out | %filecheck %s --check-prefix=NOTLS
+#END_TEST
+
+NOTLS-NOT: TLS
+NOTLS: Program Headers:
+NOTLS-NOT: TLS
+
+LE: <foo_le>:
+LE: .word{{.*}}0x00000000

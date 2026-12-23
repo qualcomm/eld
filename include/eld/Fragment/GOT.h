@@ -16,6 +16,7 @@
 
 namespace eld {
 
+class GNULDBackend;
 class LinkerConfig;
 class ResolveInfo;
 
@@ -44,7 +45,11 @@ public:
   virtual const std::string name() const;
 
   /// getContent - content of the stub
-  virtual llvm::ArrayRef<uint8_t> getContent() const = 0;
+  /// Backend may be null when the content is read before layout, for
+  /// example by FragmentRef::memcpy while creating a relocation. The
+  /// thread-pointer offset used by TLS IE slots is then treated as 0.
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *Backend) const = 0;
 
   virtual size_t size() const override;
 
@@ -73,6 +78,10 @@ public:
   static llvm::StringRef getGOTTypeAsStr(GOTType T);
 
 protected:
+  /// Thread pointer to executable TLS block offset, or 0 if Backend is null
+  /// or the offset has not been computed yet.
+  static uint64_t getTPOffset(const GNULDBackend *Backend);
+
   ResolveInfo *ThisSymInfo;
   size_t ThisSize;
   ValueType ThisValueType;

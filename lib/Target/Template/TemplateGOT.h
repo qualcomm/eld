@@ -41,7 +41,8 @@ public:
 
   virtual TemplateGOT *getNext() { return nullptr; }
 
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *) const override {
     // Convert uint32_t to ArrayRef.
     typedef union {
       uint32_t a;
@@ -79,7 +80,7 @@ public:
 
   static TemplateGOTPLT0 *Create(ELFSection *O, ResolveInfo *R);
 
-  llvm::ArrayRef<uint8_t> getContent() const override {
+  llvm::ArrayRef<uint8_t> getContent(const GNULDBackend *) const override {
     return llvm::ArrayRef(Value);
   }
 

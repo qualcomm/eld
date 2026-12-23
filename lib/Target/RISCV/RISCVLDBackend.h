@@ -44,6 +44,13 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantI; }
+
+  // Currently unused for this target.
+  uint64_t getTCBSize() const override { return 0; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
+
   void initTargetSections(ObjectBuilder &pBuilder) override;
 
   void initDynamicSections(InputFile &) override;
