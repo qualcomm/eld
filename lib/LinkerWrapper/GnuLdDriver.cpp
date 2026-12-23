@@ -41,6 +41,7 @@
 #include "eld/Support/TargetSelect.h"
 #include "eld/Support/Utils.h"
 #include "eld/Target/TargetMachine.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/LTO/LTO.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -52,6 +53,7 @@
 #include "llvm/Support/TargetSelect.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
+#include <set>
 #include <thread>
 
 using namespace llvm;
@@ -1759,6 +1761,60 @@ void GnuLdDriver::writeReproduceTar(void *cookie) {
               outputTar->getMappings());
 }
 
+static std::string rewriteExcludeLibs(llvm::StringRef Value,
+                                      const eld::Module::LibraryList &Archives,
+                                      eld::OutputTarWriter &OutputTar) {
+  // Index captured names by the original exclusion spellings, including for
+  // archives loaded by linker scripts.
+  llvm::StringMap<std::set<std::string>> RewrittenNames;
+  for (const eld::InputFile *Archive : Archives) {
+    if (!Archive->hasMappedPath())
+      continue;
+
+    const eld::Input *Input = Archive->getInput();
+    std::string CapturedPath = OutputTar.rewritePath(Archive->getMappedPath());
+    std::string CapturedName = llvm::sys::path::filename(CapturedPath).str();
+    std::string ResolvedPath = Input->getResolvedPath().native();
+    std::string ResolvedName = llvm::sys::path::filename(ResolvedPath).str();
+    // Match an exclusion written as the archive's resolved path.
+    RewrittenNames[ResolvedPath].insert(CapturedName);
+    // Match an exclusion written as the archive basename (e.g. libfoo.a).
+    RewrittenNames[ResolvedName].insert(CapturedName);
+    // Match the namespec spellings accepted by ObjectLinker.
+    if (Input->isNamespec()) {
+      std::string InputName = Input->getFileName();
+      RewrittenNames[InputName].insert(CapturedName);
+      RewrittenNames["-l" + InputName].insert(CapturedName);
+    }
+  }
+
+  // Keep original entries so they also apply to archives added during replay.
+  std::string Result;
+  bool First = true;
+  while (!Value.empty()) {
+    auto [Entry, Rest] = Value.split(',');
+    if (!First)
+      Result += ',';
+    Result += Entry.str();
+    First = false;
+
+    auto Matches =
+        Entry == "ALL" ? RewrittenNames.end() : RewrittenNames.find(Entry);
+    if (Matches != RewrittenNames.end()) {
+      // One exclusion can match multiple captured archives when basenames
+      // collide, so emit every name in the set.
+      for (const std::string &Name : Matches->second) {
+        Result += ',';
+        Result += Name;
+      }
+    }
+    if (Rest.empty() && Value.back() == ',')
+      Result += ',';
+    Value = Rest;
+  }
+  return Result;
+}
+
 template <class T>
 bool GnuLdDriver::processReproduceOption(
     llvm::opt::InputArgList &Args, eld::OutputTarWriter *outputTar,
@@ -1925,6 +1981,14 @@ bool GnuLdDriver::processReproduceOption(
     case T::output_file:
     case T::Map:
       appendArgWithValue(arg, outputTar->rewritePath(arg->getValue()));
+      break;
+    case T::exclude_libs:
+      // Keep exclusions synchronized with archive and namespec rewrites in
+      // the replay response file.
+      appendArgWithValue(arg,
+                         rewriteExcludeLibs(arg->getValue(),
+                                            ThisModule->getArchiveLibraryList(),
+                                            *outputTar));
       break;
     case T::dynamic_list:
       captureInput(arg->getValue(), MappingFile::Kind::DynamicList,

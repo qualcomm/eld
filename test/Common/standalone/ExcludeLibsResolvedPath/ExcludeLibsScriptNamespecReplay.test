@@ -1,0 +1,36 @@
+#UNSUPPORTED: windows
+#---ExcludeLibsScriptNamespecReplay.test------------ Executable------------------#
+#BEGIN_COMMENT
+# Verify that exclusions still match archives loaded through ordinary and
+# literal linker script namespecs when replaying the extracted response file.
+#END_COMMENT
+#-------------------------------------------------------------------------------
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t.1.o -fPIC
+RUN: %clang %clangopts -c %p/Inputs/2.c -o %t.2.o -fPIC
+RUN: %mkdir %t.lib
+RUN: %ar -cr %t.lib/libfoo.a %t.2.o
+RUN: %echo "INPUT(-lfoo)" > %t.input.t
+RUN: %link %linkopts --no-default-plugins -shared %t.1.o -L %t.lib -T %t.input.t \
+RUN:   --exclude-libs=libfoo.a -o %t.out --reproduce %t.tar
+RUN: %readelf --dyn-symbols %t.out | %filecheck %s
+RUN: %mkdir %t.reproduce
+RUN: cd %t.reproduce
+RUN: %tar %gnutaropts -xf %t.tar --strip-components=1
+RUN: %link @response.txt -o %t.replay.out
+RUN: %readelf --dyn-symbols %t.replay.out | %filecheck %s
+
+RUN: %echo 'GROUP("-l:libfoo.a")' > %t.group.t
+RUN: %link %linkopts --no-default-plugins -shared %t.1.o -L %t.lib -T %t.group.t \
+RUN:   --exclude-libs=%t.lib/libfoo.a -o %t.literal.out --reproduce %t.literal.tar
+RUN: %readelf --dyn-symbols %t.literal.out | %filecheck %s
+RUN: %mkdir %t.literal.reproduce
+RUN: cd %t.literal.reproduce
+RUN: %tar %gnutaropts -xf %t.literal.tar --strip-components=1
+RUN: %link @response.txt -o %t.literal.replay.out
+RUN: %readelf --dyn-symbols %t.literal.replay.out | %filecheck %s
+#END_TEST
+
+#CHECK-NOT: {{[[:space:]]}}foo{{$}}
+#CHECK: {{[[:space:]]}}main{{$}}
+#CHECK-NOT: {{[[:space:]]}}foo{{$}}

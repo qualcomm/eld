@@ -1,0 +1,22 @@
+#---ExcludeLibsSpaceInBasenameReplay.test------------ Executable------------------#
+#BEGIN_COMMENT
+# Verify replay preserves an exclusion for an archive basename with a space.
+#END_COMMENT
+#-------------------------------------------------------------------------------
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t.1.o -fPIC
+RUN: %clang %clangopts -c %p/Inputs/2.c -o %t.2.o -fPIC
+RUN: %mkdir %t.archive
+RUN: %ar -cr "%t.archive/libmy lib.a" %t.2.o
+RUN: %link %linkopts -shared %t.1.o "%t.archive/libmy lib.a" --exclude-libs="libmy lib.a" -o %t.out --reproduce %t.tar
+RUN: %readelf --dyn-symbols %t.out | %filecheck %s
+RUN: %mkdir %t.reproduce
+RUN: cd %t.reproduce
+RUN: %tar %gnutaropts -xf %t.tar --strip-components=1
+RUN: %link @response.txt -o reproduce.out
+RUN: %readelf --dyn-symbols %t.reproduce/reproduce.out | %filecheck %s
+#END_TEST
+
+#CHECK-NOT: foo
+#CHECK: {{[[:space:]]}}main{{$}}
+#CHECK-NOT: foo
