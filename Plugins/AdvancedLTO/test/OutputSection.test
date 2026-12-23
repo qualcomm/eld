@@ -3,9 +3,17 @@
 # RUN: %link %linkopts --lto-linker-scripts -T %t/script.t %t/foo.foo.o -e foo \
 # RUN:   -plugin-opt=-function-sections -o %t/out
 # RUN: %readelf -S -s -W %t/out | %filecheck %s --check-prefix=ELF
+# RUN: %link %linkopts --lto-linker-scripts --no-lto-linker-scripts \
+# RUN:   -T %t/script.t %t/foo.foo.o -e foo -o %t/disabled
+# RUN: %readelf -S -W %t/disabled | %filecheck %s --check-prefix=DISABLED
+# RUN: %link %linkopts --no-lto-linker-scripts --lto-linker-scripts \
+# RUN:   -T %t/script.t %t/foo.foo.o -e foo -o %t/reenabled
+# RUN: %readelf -S -s -W %t/reenabled | %filecheck %s --check-prefix=ELF
 
 # ELF: [ [[S:[0-9]+]]] .myfoo PROGBITS
 # ELF: FUNC GLOBAL DEFAULT [[S]] foo
+# DISABLED: .text.foo PROGBITS
+# DISABLED-NOT: .myfoo
 
 #--- foo.ll
 

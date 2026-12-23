@@ -1,6 +1,6 @@
 set(SOURCES AdvancedLTO.cpp)
 
-if(NOT CYGWIN AND LLVM_ENABLE_PIC)
+if(NOT ELD_STANDALONE AND NOT CYGWIN AND LLVM_ENABLE_PIC)
   set(SHARED_LIB_SOURCES ${SOURCES})
 
   set(bsl ${BUILD_SHARED_LIBS})
@@ -10,21 +10,23 @@ if(NOT CYGWIN AND LLVM_ENABLE_PIC)
 
   set(BUILD_SHARED_LIBS ${bsl})
 
-  install(TARGETS AdvancedLTO
-          COMPONENT ld.eld
-          LIBRARY DESTINATION lib${LLVM_LIBDIR_SUFFIX}
-          ARCHIVE DESTINATION lib${LLVM_LIBDIR_SUFFIX}
-          RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+  set(DEFAULT_PLUGIN_DIR "../etc/ELD/Plugins/Default")
+  file(GENERATE
+    OUTPUT "$<TARGET_FILE_DIR:ld.eld>/${DEFAULT_PLUGIN_DIR}/AdvancedLTO.yaml"
+    INPUT "${CMAKE_CURRENT_SOURCE_DIR}/AdvancedLTO.yaml")
 
-  if(TARGET ld.eld)
-    add_dependencies(ld.eld AdvancedLTO)
+  if(ELD_INSTALL_PLUGINS)
+    install(TARGETS AdvancedLTO
+            COMPONENT ld.eld
+            LIBRARY DESTINATION lib${LLVM_LIBDIR_SUFFIX}
+            ARCHIVE DESTINATION lib${LLVM_LIBDIR_SUFFIX}
+            RUNTIME DESTINATION "${ELD_TOOLS_INSTALL_DIR}")
+    install(FILES AdvancedLTO.yaml
+            COMPONENT ld.eld
+            DESTINATION "${ELD_TOOLS_INSTALL_DIR}/${DEFAULT_PLUGIN_DIR}")
   endif()
 
-  if(TARGET install-ld.eld)
-    add_dependencies(install-ld.eld AdvancedLTO)
-  endif()
+  add_dependencies(ld.eld AdvancedLTO)
 
-  if(TARGET check-eld)
-    add_dependencies(check-eld AdvancedLTO)
-  endif()
+  eld_register_plugin_tests("${CMAKE_CURRENT_SOURCE_DIR}/test" AdvancedLTO)
 endif()

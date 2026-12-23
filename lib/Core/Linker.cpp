@@ -124,22 +124,22 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
 
     PM.storeUniversalPlugins();
 
-    // Find the AdvancedLTO plugin. This plugin is special mainly because only
-    // one plugin of the LTO type can be present. Linker addresses this plugin
-    // individually, not by broadcasting LTO hooks to all plugins.
+    if (!PM.callInitHook())
+      return false;
+    if (!PM.processPluginCommandLineOptions(ThisConfig->options()))
+      return false;
+
+    // The registered type identifies the LTO hooks even when the library is
+    // renamed or replaced. Only use the autoloaded plugin when enabled.
     for (auto &P : PM.getUniversalPlugins()) {
-      if (P->getType() == plugin::PluginBase::LinkerPlugin &&
-          P->getPluginType() == "AdvancedLTO") {
+      if (P->getPluginType() == "AdvancedLTO" &&
+          (!P->isDefaultPlugin() ||
+           ThisConfig->options().hasLTOLinkerScripts())) {
         ObjLinker->setLTOPlugin(
             *llvm::cast<plugin::LinkerPlugin>(P->getLinkerPlugin()));
         break;
       }
     }
-
-    if (!PM.callInitHook())
-      return false;
-    if (!PM.processPluginCommandLineOptions(ThisConfig->options()))
-      return false;
   }
 
   if (Backend)

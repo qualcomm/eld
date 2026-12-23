@@ -153,6 +153,18 @@ bool LinkerScript::loadNonUniversalPlugins(Module &M) {
 }
 
 bool LinkerScript::loadUniversalPlugins(Module &M) {
+  auto IsLTOPlugin = [](const Plugin *P) {
+    return P->getType() == plugin::PluginBase::LinkerPlugin &&
+           P->getPluginType() == "AdvancedLTO";
+  };
+  // An explicitly configured LTO plugin replaces the autoloaded one.
+  if (llvm::any_of(MPlugins, [&](const Plugin *P) {
+        return IsLTOPlugin(P) && !P->isDefaultPlugin();
+      }))
+    llvm::erase_if(MPlugins, [&](const Plugin *P) {
+      return IsLTOPlugin(P) && P->isDefaultPlugin();
+    });
+
   for (auto &P : MPlugins) {
     ASSERT(P, "P must not be a nullptr");
     if (P->getType() != plugin::PluginBase::LinkerPlugin)

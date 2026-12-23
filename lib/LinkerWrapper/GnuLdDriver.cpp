@@ -694,7 +694,9 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   Config.addCommandLine(Table->getOptionName(T::fat_lto_objects),
                         fatLTOObjects);
 
-  // --{no-,}lto-linker-scripts
+  // --{no-,}lto-linker-scripts. Parse this before default plugin
+  // configuration is read so the linker can decide whether to load
+  // AdvancedLTO from the default plugin directory.
   bool ltoLinkerScripts =
       Args.hasFlag(T::lto_linker_scripts, T::no_lto_linker_scripts, false);
   Config.options().setLTOLinkerScripts(ltoLinkerScripts);

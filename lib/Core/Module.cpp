@@ -53,21 +53,6 @@ static llvm::StringRef getSectionTypeName(const Linker *L, uint32_t Type) {
   return llvm::object::getELFSectionTypeName(llvm::ELF::EM_NONE, Type);
 }
 
-namespace {
-
-constexpr llvm::StringRef AdvancedLTOPluginName = "AdvancedLTO";
-
-bool hasAdvancedLTOPlugin(const LinkerScript &Script) {
-  for (const Plugin *P : Script.getPlugins()) {
-    if (P->getType() == plugin::PluginBase::LinkerPlugin &&
-        P->getPluginType() == AdvancedLTOPluginName)
-      return true;
-  }
-  return false;
-}
-
-} // namespace
-
 //===----------------------------------------------------------------------===//
 // Module
 //===----------------------------------------------------------------------===//
@@ -444,6 +429,9 @@ bool Module::readPluginConfig() {
     if (!ThisConfig.getDiagEngine()->diagnose())
       return false;
     for (auto &Cfg : DefaultPlugins) {
+      if (!ThisConfig.options().hasLTOLinkerScripts() &&
+          llvm::sys::path::filename(Cfg.native()) == "AdvancedLTO.yaml")
+        continue;
       if (!readOnePluginConfig(Cfg.native(), /*IsDefaultConfig=*/true))
         return false;
     }
@@ -451,15 +439,6 @@ bool Module::readPluginConfig() {
   for (const auto &Cfg : ThisConfig.options().getPluginConfig()) {
     if (!readOnePluginConfig(Cfg, /*IsDefaultConfig=*/false))
       return false;
-  }
-  if (ThisConfig.options().useDefaultPlugins() &&
-      ThisConfig.options().hasLTOLinkerScripts() &&
-      !hasAdvancedLTOPlugin(getScript())) {
-    getScript().addPlugin(plugin::PluginBase::LinkerPlugin,
-                          AdvancedLTOPluginName.str(),
-                          AdvancedLTOPluginName.str(), /*PluginOpts=*/"",
-                          ThisConfig.options().printTimingStats("Plugin"),
-                          /*IsDefaultPlugin=*/true, *this);
   }
   return true;
 }

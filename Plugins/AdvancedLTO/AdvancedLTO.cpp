@@ -37,10 +37,7 @@ class AdvancedLTO : public LinkerPlugin {
 public:
   AdvancedLTO() : LinkerPlugin("AdvancedLTO") {}
 
-  void Init(const std::string &Options) override {
-    (void)Options;
-    EnableLTOLinkerScripts =
-        getLinker()->getLinkerConfig().hasLTOLinkerScripts();
+  void Init(const std::string &) override {
     TraceLTO = getLinker()->getLinkerConfig().shouldTraceLTO();
   }
 
@@ -120,7 +117,8 @@ public:
           LtoSym.isCommon() ? LtoSym.getCommonSize() : 0, SymbolIndex);
       ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), ExpSymbol);
 
-      if (!EnableLTOLinkerScripts || !InputSection || Kind == Symbol::Undefined)
+      if (!getLinker()->getLinkerConfig().hasLTOLinkerScripts() ||
+          !InputSection || Kind == Symbol::Undefined)
         continue;
 
       auto Rule = InputSection.getLinkerScriptRule();
@@ -133,7 +131,7 @@ public:
   }
 
   void VisitSections(InputFile IF) override {
-    if (!EnableLTOLinkerScripts)
+    if (!getLinker()->getLinkerConfig().hasLTOLinkerScripts())
       return;
 
     for (Section S : IF.getSections()) {
@@ -231,7 +229,6 @@ private:
   }
 
 private:
-  bool EnableLTOLinkerScripts = false;
   bool TraceLTO = false;
   std::unordered_map<LTOModule *, std::unique_ptr<ModuleData>> Modules;
   std::unordered_map<uint64_t, eld::BitcodeFile *> FilesByHash;
