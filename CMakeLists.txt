@@ -1,11 +1,19 @@
-cmake_minimum_required(VERSION 3.31.0)
+cmake_minimum_required(VERSION 3.16)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   project(ELD LANGUAGES C CXX)
 endif()
 
-if(CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
-  message(FATAL_ERROR "ELD does not support big-endian host targets")
+if(CMAKE_VERSION VERSION_LESS "3.20")
+  include(TestBigEndian)
+  test_big_endian(ELD_IS_BIG_ENDIAN)
+  if(ELD_IS_BIG_ENDIAN)
+    message(FATAL_ERROR "ELD does not support big-endian host targets")
+  endif()
+else()
+  if(CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+    message(FATAL_ERROR "ELD does not support big-endian host targets")
+  endif()
 endif()
 
 set(CMAKE_COLOR_MAKEFILE ON)
