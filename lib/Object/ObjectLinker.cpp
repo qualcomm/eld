@@ -4028,13 +4028,32 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
                          ThisConfig.options().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
-    std::string NameSpecPath;
-    if (Input->getInputType() == Input::Namespec)
-      NameSpecPath = "-l" + Input->getFileName();
+    std::string InputName = Input->getFileName();
+    const bool IsNamespec = Input->isNamespec();
+    std::string NameSpecPath = IsNamespec ? "-l" + InputName : "";
     ArchiveFile *CurArchive = llvm::dyn_cast<eld::ArchiveFile>(CurInput);
-    if (ThisConfig.options().isInExcludeLIBS(Path, NameSpecPath))
+    MemoryArea *MemArea = CurArchive->getInput()->getMemArea();
+    const bool HasMappingFile = ThisConfig.options().hasMappingFile();
+    // During mapped replay, the resolved path can still be the original
+    // mapping key (for example, "subdir/foo"). Use the captured buffer path
+    // for path matching so its basename is not mistaken for an archive name.
+    llvm::StringRef ExcludePath = Path;
+    if (HasMappingFile)
+      ExcludePath = MemArea->getName();
+    bool ExcludeArchive =
+        ThisConfig.options().isInExcludeLIBS(ExcludePath, NameSpecPath);
+    if (!ExcludeArchive) {
+      // Match a bare namespec exactly; its path basename is not an archive
+      // basename. Positional replay inputs may need their original spelling.
+      if (IsNamespec)
+        ExcludeArchive =
+            ThisConfig.options().excludeLIBS().count(InputName) != 0;
+      else if (HasMappingFile)
+        ExcludeArchive =
+            ThisConfig.options().isInExcludeLIBS(InputName, NameSpecPath);
+    }
+    if (ExcludeArchive)
       CurArchive->setNoExport();
-    MemoryArea *MemArea = CurInput->getInput()->getMemArea();
     if (const ArchiveFile *AF = getArchiveFileFromMemoryAreaToAFMap(MemArea)) {
       ThisConfig.raise(Diag::verbose_reusing_archive_file_info)
           << Input->decoratedPath() << "\n";

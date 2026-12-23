@@ -1,0 +1,25 @@
+#UNSUPPORTED: windows
+#---ExcludeLibsAdditionalArchiveReplay.test--------- Executable------------------#
+#BEGIN_COMMENT
+# Verify an archive added during replay is excluded by the captured basename.
+#END_COMMENT
+#-------------------------------------------------------------------------------
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t.1.o -fPIC
+RUN: %clang %clangopts -c %p/Inputs/2.c -o %t.2.o -fPIC
+RUN: %clang %clangopts -c %p/Inputs/3.c -o %t.3.o -fPIC
+RUN: mkdir -p %t.captured %t.extra
+RUN: %ar -cr %t.captured/libfoo.a %t.2.o
+RUN: %ar -cr %t.extra/libfoo.a %t.3.o
+RUN: %link %linkopts --no-default-plugins -shared --no-gc-sections %t.1.o %t.captured/libfoo.a \
+RUN:   --exclude-libs libfoo.a -o %t.out --reproduce %t.tar
+RUN: %readelf --dyn-symbols %t.out | %filecheck %s
+RUN: %link %linkopts --replay %t.tar --whole-archive %t.extra/libfoo.a --no-whole-archive -o %t.replay.out
+RUN: %readelf --symbols %t.replay.out | %filecheck %s --check-prefix=SYMTAB
+RUN: %readelf --dyn-symbols %t.replay.out | %filecheck %s
+#END_TEST
+
+#CHECK-NOT: {{[[:space:]](foo|bar)$}}
+#CHECK: {{[[:space:]]}}main{{$}}
+#CHECK-NOT: {{[[:space:]](foo|bar)$}}
+#SYMTAB: {{[[:space:]]}}bar{{$}}

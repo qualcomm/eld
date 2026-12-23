@@ -1,0 +1,24 @@
+#REQUIRES: windows
+#---ExcludeLibsWindowsPathBasename.test------------- Executable------------------#
+#BEGIN_COMMENT
+# Verify --exclude-libs matching uses Windows path rules for a namespec whose
+# resolved archive path contains a backslash.
+#END_COMMENT
+#-------------------------------------------------------------------------------
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t.1.o -fPIC
+RUN: %clang %clangopts -c %p/Inputs/2.c -o %t.2.o -fPIC
+RUN: %mkdir %t.lib/libsub
+RUN: %ar -cr %t.lib/libsub/foo.a %t.2.o
+RUN: %link %linkopts -shared %t.1.o -L %t.lib '-lsub\foo' \
+RUN:   --exclude-libs=foo.a -o %t.out --reproduce %t.tar \
+RUN:   --dump-response-file %t.response
+RUN: %readelf --dyn-symbols %t.out | %filecheck %s --check-prefix=HIDDEN
+RUN: %filecheck %s --check-prefix=RESPONSE < %t.response
+#END_TEST
+
+#HIDDEN-NOT: foo
+#HIDDEN: main
+#HIDDEN-NOT: foo
+
+#RESPONSE: --exclude-libs=foo.a,foo.{{[0-9]+}}

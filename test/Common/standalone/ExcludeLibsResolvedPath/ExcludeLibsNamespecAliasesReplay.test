@@ -1,0 +1,32 @@
+#UNSUPPORTED: windows
+#---ExcludeLibsNamespecAliasesReplay.test----------- Executable------------------#
+#BEGIN_COMMENT
+# Verify replay preserves exclusion matching for literal namespecs and
+# positional archives.
+#END_COMMENT
+#-------------------------------------------------------------------------------
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t.1.o -fPIC
+RUN: %clang %clangopts -c %p/Inputs/2.c -o %t.2.o -fPIC
+RUN: %mkdir %t.lib
+RUN: %ar -cr %t.lib/lib2.a %t.2.o
+
+RUN: %link %linkopts --no-default-plugins -shared %t.1.o -L %t.lib -l:lib2.a \
+RUN:   --exclude-libs=:lib2.a -o %t.literal.out --reproduce %t.literal.tar
+RUN: %readelf --dyn-symbols %t.literal.out | %filecheck %s --check-prefix=HIDDEN
+
+RUN: cd %t.lib
+RUN: %link %linkopts --no-default-plugins -shared %t.1.o lib2.a \
+RUN:   --exclude-libs=-llib2.a -o %t.positional.out --reproduce %t.positional.tar
+RUN: %readelf --dyn-symbols %t.positional.out | %filecheck %s --check-prefix=EXPORTED
+
+RUN: %link %linkopts --replay %t.literal.tar -o %t.literal.replay.out
+RUN: %link %linkopts --replay %t.positional.tar -o %t.positional.replay.out
+RUN: %readelf --dyn-symbols %t.literal.replay.out | %filecheck %s --check-prefix=HIDDEN
+RUN: %readelf --dyn-symbols %t.positional.replay.out | %filecheck %s --check-prefix=EXPORTED
+#END_TEST
+
+#HIDDEN-NOT: {{[[:space:]]}}foo{{$}}
+#HIDDEN: {{[[:space:]]}}main{{$}}
+#HIDDEN-NOT: {{[[:space:]]}}foo{{$}}
+#EXPORTED: {{[[:space:]]}}foo{{$}}

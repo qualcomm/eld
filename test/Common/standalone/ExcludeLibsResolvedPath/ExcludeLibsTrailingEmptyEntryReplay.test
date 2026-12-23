@@ -1,0 +1,24 @@
+#UNSUPPORTED: windows
+#---ExcludeLibsTrailingEmptyEntryReplay.test-------- Executable------------------#
+#BEGIN_COMMENT
+# Verify a trailing empty --exclude-libs entry continues to exclude positional
+# archives when replaying the captured response file.
+#END_COMMENT
+#-------------------------------------------------------------------------------
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t.1.o -fPIC
+RUN: %clang %clangopts -c %p/Inputs/2.c -o %t.2.o -fPIC
+RUN: %ar -cr %t.libfoo.a %t.2.o
+RUN: %link %linkopts --no-default-plugins -shared %t.1.o %t.libfoo.a \
+RUN:   --exclude-libs=unmatched,, -o %t.out --reproduce %t.tar
+RUN: %readelf --dyn-symbols %t.out | %filecheck %s --check-prefix=HIDDEN
+RUN: %mkdir %t.reproduce
+RUN: cd %t.reproduce
+RUN: %tar %gnutaropts -xf %t.tar --strip-components=1
+RUN: %link @response.txt -o reproduce.out
+RUN: %readelf --dyn-symbols %t.reproduce/reproduce.out | %filecheck %s --check-prefix=HIDDEN
+#END_TEST
+
+#HIDDEN-NOT: {{[[:space:]]}}foo{{$}}
+#HIDDEN: {{[[:space:]]}}main{{$}}
+#HIDDEN-NOT: {{[[:space:]]}}foo{{$}}
