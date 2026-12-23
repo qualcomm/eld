@@ -15,6 +15,9 @@ permissions:
 
 env:
   D2_VERSION: v0.7.1
+  CCACHE_DIR: ${{ github.workspace }}/ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_COMPILERCHECK: content
 
 jobs:
   build-docs-and-deploy:
@@ -30,12 +33,14 @@ jobs:
           repository: llvm/llvm-project
           path: llvm-project
           ref: main
+          persist-credentials: false
 
       - name: Checkout eld
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: llvm-project/llvm/tools/eld
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Configure workflow environment
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/ConfigureBuildWorkflowENV
@@ -48,7 +53,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y graphviz doxygen ninja-build
+          sudo apt-get install -y ccache graphviz doxygen ninja-build
           pip install -r llvm-project/llvm/tools/eld/docs/userguide/requirements.txt
           pip install -r llvm-project/llvm/tools/eld/test/docs/requirements.txt
           python3 -m playwright install --with-deps chromium
@@ -68,29 +73,76 @@ jobs:
           find llvm-project/llvm/tools/eld/docs/userguide/documentation/images \
             -type f -name '*.d2' -exec d2 validate {} \;
 
+      - name: Checkout documentation branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: documentation
+          path: docs-branch
+          persist-credentials: false
+        continue-on-error: true
+
+      - name: Restore ccache
+        id: restore_ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: docs-ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            docs-ccache-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Initialize ccache
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --max-size 512M
+          ccache --zero-stats
+
       - name: Configure CMake
         run: |
           cmake -G Ninja -B build \
             -DCMAKE_BUILD_TYPE=Release \
             -DCLANG_ENABLE_CIR=OFF \
+            -DELD_INCLUDE_TESTS:BOOL=OFF \
+            -DLLVM_CCACHE_BUILD:BOOL=ON \
+            -DLLVM_CCACHE_DIR:STRING="$CCACHE_DIR" \
             -DCMAKE_C_COMPILER="$(command -v clang)" \
             -DCMAKE_CXX_COMPILER="$(command -v clang++)" \
             -DLLVM_TARGETS_TO_BUILD="ARM;AArch64;RISCV;Hexagon" \
             -DLLVM_ENABLE_SPHINX=ON \
             llvm-project/llvm
 
+      - name: Restore published release documentation
+        run: |
+          site_dir=build/tools/eld/docs/multiversion/site
+          mkdir -p "$site_dir"
+          for version in docs-branch/*; do
+            if [ -d "$version" ] && [ ! -L "$version" ] &&
+               [ "$(basename "$version")" != main ] &&
+               [ -f "$version/.eld-docs-build.json" ]; then
+              cp -r "$version" "$site_dir/"
+            fi
+          done
+
       - name: Build multi-version docs
+        id: build_docs
         run: cmake --build build --target eld-docs-multiversion
+
+      - name: Show ccache statistics
+        if: always() && steps.build_docs.outcome == 'success'
+        run: ccache --show-stats
+
+      - name: Prune ccache before save
+        if: always() && steps.build_docs.outcome == 'success' && github.event_name != 'pull_request'
+        run: ccache --evict-older-than 7200s --dir="$CCACHE_DIR"
+
+      - name: Save ccache
+        if: always() && steps.build_docs.outcome == 'success' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.restore_ccache.outputs.cache-primary-key }}
 
       - name: Check Generated Docs
         run: cmake --build build --target check-eld-docs
-
-      - name: Checkout documentation branch
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: documentation
-          path: docs-branch
-        continue-on-error: true
 
       - name: Preserve existing content (dashboard)
         run: |
@@ -100,6 +152,10 @@ jobs:
           fi
 
       - name: Deploy to documentation branch
+        # PR runs only validate the build; never publish PR-built docs.
+        if: github.event_name != 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           SITE_DIR="$(pwd)/build/tools/eld/docs/multiversion/site"
           cd llvm-project/llvm/tools/eld
@@ -110,4 +166,4 @@ jobs:
           cp -r "${SITE_DIR}/." .
           git add .
           git commit -m "Update multi-version documentation"
-          git push -f origin HEAD:refs/heads/documentation
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/documentation

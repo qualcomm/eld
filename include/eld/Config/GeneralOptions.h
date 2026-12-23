@@ -13,6 +13,7 @@
 #ifndef ELD_CONFIG_GENERALOPTIONS_H
 #define ELD_CONFIG_GENERALOPTIONS_H
 #include "eld/Diagnostics/DiagnosticPrinter.h"
+#include "eld/PluginAPI/Expected.h"
 #include "eld/Script/StrToken.h"
 #include "eld/Script/WildcardPattern.h"
 #include "eld/Support/FileSystem.h"
@@ -28,6 +29,7 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Option/ArgList.h"
+#include "llvm/Support/GlobPattern.h"
 #include "llvm/Support/Regex.h"
 #include <set>
 #include <string>
@@ -103,6 +105,9 @@ public:
     std::string Replacement;
   };
   typedef std::vector<RemapEntry> RemapInputsType;
+
+  using DeadRelocInNonAllocType =
+      std::vector<std::pair<llvm::GlobPattern, uint64_t>>;
 
   typedef std::unordered_map<const ResolveInfo *,
                              std::vector<std::pair<const InputFile *, bool>>>
@@ -251,7 +256,9 @@ public:
   }
 
   ///  -----  the -z options  -----  ///
-  bool addZOption(const eld::ZOption &POption);
+  /// \p POption must not have kind ZOption::Unknown; callers are expected to
+  /// filter unrecognized -z options themselves.
+  eld::Expected<void> addZOption(const eld::ZOption &POption);
 
   bool hasCombReloc() const { return BCombReloc; }
 
@@ -630,6 +637,13 @@ public:
   /// Apply --remap-inputs rules to \p FileName (first match wins).
   /// Returns the replacement path if a rule matched, or std::nullopt.
   std::optional<std::string> findRemapInput(llvm::StringRef FileName) const;
+
+  const DeadRelocInNonAllocType &getDeadRelocInNonAlloc() const {
+    return DeadRelocInNonAllocOverrideList;
+  }
+  DeadRelocInNonAllocType &getDeadRelocInNonAlloc() {
+    return DeadRelocInNonAllocOverrideList;
+  }
 
   // ---- add extern symbols from list file ---- //
   const ExtList &getExternList() const { return ExternList; }
@@ -1285,6 +1299,9 @@ public:
 
 private:
   bool appendMapStyle(const std::string MapStyle);
+  // Parses and applies a `-z dead-reloc-in-nonalloc=<section_glob>=<value>`
+  // option value (the part after "dead-reloc-in-nonalloc=").
+  eld::Expected<void> addDeadRelocInNonAllocOption(llvm::StringRef Value);
   enum Status { YES, NO, Unknown };
   std::string LinkerPath;
   std::string DefaultLDScript;
@@ -1428,6 +1445,7 @@ private:
   DynListType VersionScripts;        // --version-script files
   DynListType ExternList;            // --extern-list files
   RemapInputsType RemapInputs;       // --remap-inputs entries
+  DeadRelocInNonAllocType DeadRelocInNonAllocOverrideList;
   std::string Filter;
   std::string MapFile; // Mapfile
   std::string TarFile; // --reproduce output tarfile name

@@ -142,7 +142,7 @@ public:
 
   bool isLinkPartial() const { return CodeGen == LinkerConfig::Object; }
 
-  bool isCodeStatic() const { return (StaticDependent == CodePos); }
+  bool isStaticLink() const { return (StaticDependent == CodePos); }
 
   static const char *version();
 
@@ -241,7 +241,7 @@ public:
   }
 
   bool hasMappingForHash(const std::string &Hash) const {
-    return PathToHash.find(Hash) != HashToPath.end();
+    return HashToPath.find(Hash) != HashToPath.end();
   }
 
   void addStringMapEntry(llvm::StringRef Key, llvm::StringRef Value) {

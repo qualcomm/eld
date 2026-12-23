@@ -1,12 +1,7 @@
 name: BusyBox with ELD
 run-name: "BusyBox ${{ inputs.pr_number && format('PR #{0} @{1}', inputs.pr_number, inputs.pr_sha) || 'nightly' }}"
-# owner: Steven6798
 
 on:
-  # Start after Nightly check completes so its toolset artifact is available.
-  workflow_run:
-    workflows: [Nightly check]
-    types: [completed]
   workflow_call:
     outputs:
       artifact_run_id:
@@ -16,6 +11,26 @@ on:
         description: "Prefix for this PR's BusyBox artifact names"
         value: ${{ jobs.busybox.outputs.artifact_name_prefix }}
     inputs:
+      nightly_run:
+        description: "This job is part of the nightly workflow"
+        required: false
+        type: boolean
+        default: false
+      nightly_toolchain_run_id:
+        description: "Run containing the nightly toolchain artifact"
+        required: false
+        type: string
+        default: ""
+      nightly_toolchain_artifact:
+        description: "Nightly toolchain artifact name"
+        required: false
+        type: string
+        default: ""
+      nightly_branch:
+        description: "Branch containing the nightly toolchain"
+        required: false
+        type: string
+        default: main
       pr_number:
         description: "Pull request number used to scope this BusyBox check"
         required: false
@@ -42,6 +57,15 @@ on:
         type: string
         default: "install-pr-toolset.tar.xz"
   workflow_dispatch:
+    inputs:
+      nightly_branch:
+        description: ELD and llvm-project branch pair to test
+        required: true
+        type: choice
+        options:
+          - main
+          - release/23.x
+        default: main
 
 permissions: {}
 
@@ -52,18 +76,19 @@ jobs:
       artifact_name_prefix: ${{ inputs.pr_sha != '' && format('busybox-eld-pr-{0}-', inputs.pr_number) || '' }}
     if: |
       github.repository == 'qualcomm/eld' &&
-       ((github.event_name == 'workflow_run' &&
-         github.event.workflow_run.conclusion == 'success') ||
+       (inputs.nightly_run ||
         github.event_name == 'workflow_dispatch' ||
         inputs.pr_sha != '')
     runs-on: ubuntu-latest
     concurrency:
-      group: ${{ inputs.pr_sha && format('busybox-pr-{0}-{1}-{2}', inputs.pr_number, inputs.pr_sha, matrix.target_triple) || format('busybox-nightly-{0}', matrix.target_triple) }}
+      group: ${{ inputs.pr_sha && format('busybox-pr-{0}-{1}-{2}', inputs.pr_number, inputs.pr_sha, matrix.target_triple) || format('busybox-nightly-{0}-{1}', inputs.nightly_branch, matrix.target_triple) }}
       cancel-in-progress: true
     permissions:
       actions: write
       contents: write
     env:
+      ELD_BRANCH: ${{ inputs.nightly_branch }}
+      NIGHTLY_BRANCH_SLUG: ${{ inputs.nightly_branch == 'release/23.x' && 'release-23.x' || 'main' }}
       CCACHE_DIR: ${{ github.workspace }}/ccache-busybox
       CCACHE_COMPILERCHECK: content
     strategy:
@@ -135,17 +160,23 @@ jobs:
         if: matrix.enabled == 1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
-          ref: ${{ github.ref }}
+          ref: ${{ (inputs.nightly_run || github.event_name == 'workflow_dispatch') && inputs.nightly_branch || github.ref }}
           path: llvm-project/llvm/tools/eld
+          persist-credentials: false
 
-      - name: Configure workflow environment variables
-        if: matrix.enabled == 1 && inputs.pr_sha == ''
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/ConfigureBuildWorkflowENV
+      - name: Checkout workflow scripts
+        if: matrix.enabled == 1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: eld-workflow-source
+          sparse-checkout: .github/workflows
+          persist-credentials: false
 
       - name: Record pre-build entry
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+        if: github.event_name == 'schedule' && matrix.enabled == 1
+        uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
           project: "llvm-project/llvm/tools/eld"
@@ -162,7 +193,9 @@ jobs:
         shell: bash
         run: |
           sudo apt update
-          sudo apt install -y ccache
+          if [[ "${ELD_BRANCH}" == "main" ]]; then
+            sudo apt install -y ccache
+          fi
           if [[ -n "${{ matrix.qemu_bin }}" ]]; then
             # qemu-user-binfmt registers QEMU user-mode emulators with
             # binfmt_misc, allowing the kernel to run foreign ELF binaries
@@ -172,13 +205,13 @@ jobs:
           fi
 
       - name: Prepare ccache directory
-        if: matrix.enabled == 1
+        if: matrix.enabled == 1 && env.ELD_BRANCH == 'main'
         run: |
           mkdir -p "$CCACHE_DIR"
           ccache --version | head -1
 
       - name: Restore ccache
-        if: matrix.enabled == 1
+        if: matrix.enabled == 1 && env.ELD_BRANCH == 'main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
@@ -187,17 +220,19 @@ jobs:
             busybox-ccache-${{ matrix.target_triple }}-${{ runner.os }}-
 
       - name: Configure ccache
-        if: matrix.enabled == 1
+        if: matrix.enabled == 1 && env.ELD_BRANCH == 'main'
         run: |
           ccache --zero-stats
           ccache --show-config
 
       - name: Fetch latest nightly toolset
         if: matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        uses: ./eld-workflow-source/.github/workflows/DownloadWorkflowArtifact
         with:
           workflow-id: nightly.yml
-          artifact-name: install-eld-toolchain-main.tar.xz
+          run-id: ${{ inputs.nightly_toolchain_run_id }}
+          artifact-name: ${{ inputs.nightly_toolchain_artifact || format('install-eld-toolchain-{0}.tar.xz', env.NIGHTLY_BRANCH_SLUG) }}
+          branch: main
           extract-archive: true
           extract-to: inst
           strip-components: "1"
@@ -205,7 +240,7 @@ jobs:
 
       - name: Overlay PR ELD toolset
         if: matrix.enabled == 1 && inputs.pr_sha != ''
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        uses: ./eld-workflow-source/.github/workflows/DownloadWorkflowArtifact
         with:
           run-id: ${{ inputs.toolset_run_id }}
           artifact-name: ${{ inputs.toolset_artifact }}
@@ -217,7 +252,7 @@ jobs:
 
       - name: Download clang-cross toolchain
         if: matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadClangCrossToolchain
+        uses: ./eld-workflow-source/.github/workflows/DownloadClangCrossToolchain
         with:
           workspace: ${{ github.workspace }}
           assets: ${{ matrix.target_triple }}.tar.xz
@@ -227,10 +262,14 @@ jobs:
         shell: bash
         env:
           TARGET_TRIPLE: ${{ matrix.target_triple }}
-        run: |
+        run: | # zizmor: ignore[github-env] tool paths resolved on disk (cross root comes from the third-party clang-cross archive); paths containing CR/LF are rejected below before any env/PATH write
           set -euo pipefail
-          toolchain_base="${{ github.workspace }}/${TARGET_TRIPLE}"
-          cross_root="$(find -L "${toolchain_base}" -type f -path "*/bin/${TARGET_TRIPLE}-clang" -print -quit | sed 's|/bin/.*$||')"
+          toolchain_base="${GITHUB_WORKSPACE}/${TARGET_TRIPLE}"
+          # The cross toolchain comes from a third-party release archive, so
+          # read the match NUL-delimited to keep the full filename intact.
+          cross_clang=""
+          IFS= read -r -d '' cross_clang < <(find -L "${toolchain_base}" -type f -path "*/bin/${TARGET_TRIPLE}-clang" -print0 -quit) || true
+          cross_root="${cross_clang%%/bin/*}"
           if [[ -z "${cross_root}" ]]; then
             echo "Could not find ${TARGET_TRIPLE}-clang under ${toolchain_base}" >&2
             find -L "${toolchain_base}" -maxdepth 4 -type d -name bin -print >&2 || true
@@ -246,6 +285,14 @@ jobs:
             echo "Could not find clang in PATH after downloading the nightly toolset" >&2
             exit 1
           fi
+          # A CR or LF in any value would let it inject extra records into
+          # GITHUB_ENV / GITHUB_PATH, so refuse to write such paths.
+          for value in "${cross_root}" "${eld_bin}" "${host_cc}"; do
+            if [[ "${value}" == *$'\n'* || "${value}" == *$'\r'* ]]; then
+              echo "Refusing to export a tool path containing CR/LF" >&2
+              exit 1
+            fi
+          done
           {
             printf 'CROSS_TOOLCHAIN_ROOT=%s\n' "${cross_root}"
             printf 'ELD_BIN=%s\n' "${eld_bin}"
@@ -272,6 +319,7 @@ jobs:
           BUSYBOX_ARCH: ${{ matrix.busybox_arch }}
           LIBC: ${{ matrix.libc }}
           ELD_BIN: ${{ env.ELD_BIN }}
+          ELD_BRANCH: ${{ env.ELD_BRANCH }}
           HOST_CC: ${{ env.HOST_CC }}
         run: |
           set -euo pipefail
@@ -288,6 +336,10 @@ jobs:
 
           cd busybox
           make defconfig
+          compiler="${TARGET_TRIPLE}-clang --ld-path=${ELD_BIN}"
+          if [[ "${ELD_BRANCH}" == "main" ]]; then
+            compiler="ccache ${compiler}"
+          fi
 
           # Disable features.
           #
@@ -325,31 +377,31 @@ jobs:
           # this optimization.
           make -j"$(nproc)" \
             ARCH="${BUSYBOX_ARCH}" \
-            CC="ccache ${TARGET_TRIPLE}-clang --ld-path=${ELD_BIN}" \
+            CC="${compiler}" \
             HOSTCC="${HOST_CC}" \
             STRIP="${TARGET_TRIPLE}-strip" \
             EXTRA_CFLAGS="-DBB_GLOBAL_CONST=" \
             LDFLAGS="-Wl,-dynamic-linker,${DYNAMIC_LINKER} -Wl,-rpath,${SYSROOT}/lib"
 
       - name: Show ccache statistics
-        if: always() && matrix.enabled == 1
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main'
         run: ccache --show-stats --dir="$CCACHE_DIR"
 
       - name: Prune ccache before save
-        if: always() && matrix.enabled == 1 && steps.build_busybox.outcome == 'success'
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main' && steps.build_busybox.outcome == 'success'
         run: ccache --evict-older-than 7200s --dir="$CCACHE_DIR"
 
       - name: Save ccache
         id: save_ccache
-        if: always() && matrix.enabled == 1 && steps.build_busybox.outcome == 'success' && inputs.pr_sha == ''
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main' && steps.build_busybox.outcome == 'success' && inputs.pr_sha == ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: busybox-ccache-${{ matrix.target_triple }}-${{ runner.os }}-${{ github.run_id }}
 
       - name: Delete old ccache entries
-        if: always() && matrix.enabled == 1 && steps.save_ccache.outcome == 'success'
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main' && steps.save_ccache.outcome == 'success'
+        uses: ./eld-workflow-source/.github/workflows/DeleteOldCaches
         with:
           cache-key-prefixes: busybox-ccache-${{ matrix.target_triple }}-${{ runner.os }}-
 
@@ -402,7 +454,7 @@ jobs:
         if: matrix.enabled == 1
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: busybox-eld${{ inputs.pr_sha && format('-pr-{0}', inputs.pr_number) || '' }}-${{ matrix.arch }}${{ matrix.libc == 'gnu' && '-gnu' || '' }}${{ inputs.pr_sha && format('-{0}', inputs.pr_sha) || '' }}
+          name: busybox-eld${{ inputs.pr_sha && format('-pr-{0}', inputs.pr_number) || format('-{0}', env.NIGHTLY_BRANCH_SLUG) }}-${{ matrix.arch }}${{ matrix.libc == 'gnu' && '-gnu' || '' }}${{ inputs.pr_sha && format('-{0}', inputs.pr_sha) || '' }}
           path: busybox/busybox
           # Keep a fallback copy in case the workflow fails before cleanup.
           retention-days: 7
@@ -410,13 +462,13 @@ jobs:
       - name: Delete older BusyBox binaries
         if: success() && matrix.enabled == 1 && inputs.pr_sha == ''
         continue-on-error: true
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldArtifacts
+        uses: ./eld-workflow-source/.github/workflows/DeleteOldArtifacts
         with:
-          artifact-names: busybox-eld-${{ matrix.arch }}${{ matrix.libc == 'gnu' && '-gnu' || '' }}
+          artifact-names: busybox-eld-${{ env.NIGHTLY_BRANCH_SLUG }}-${{ matrix.arch }}${{ matrix.libc == 'gnu' && '-gnu' || '' }}
 
       - name: Update build entry
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+        if: success() && github.event_name == 'schedule' && matrix.enabled == 1
+        uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
           project: "llvm-project/llvm/tools/eld"

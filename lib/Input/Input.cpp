@@ -59,14 +59,13 @@ Input::Input(std::string PName, const Attribute &Attr,
       RuleMatchingPathHash(0), MemberNameHash(0), Type(PType),
       DiagEngine(DiagEngine) {}
 
-bool Input::resolvePathMappingFile(const LinkerConfig &PConfig) {
-  // FileName is normally the hashed path from the reproduce response. When
-  // --remap-inputs changed a logical path before reaching this function, use
-  // the mapping in the other direction to find that hashed path.
-  std::string MappedFileName = PConfig.getHashFromFile(FileName);
+bool Input::resolvePathMappingFile(const LinkerConfig &PConfig,
+                                   const std::string &MappingKey) {
+  // Inputs may already name the captured file or still need a mapping lookup.
+  std::string MappedFileName = PConfig.getHashFromFile(MappingKey);
   ResolvedPath = eld::sys::fs::Path(PConfig.getFileFromHash(MappedFileName));
   std::string ResolvedPathStr = ResolvedPath->native();
-  if (!isPathValid(FileName)) {
+  if (!isPathValid(MappedFileName)) {
     return false;
   }
   RuleMatchingPath = ResolvedPathStr;
@@ -87,14 +86,17 @@ bool Input::resolvePathMappingFile(const LinkerConfig &PConfig) {
 bool Input::resolveMappedPath(const LinkerConfig &Config) {
   if (!Config.options().hasMappingFile() || isInternal())
     return false;
+  if (!isNamespec())
+    return resolvePathMappingFile(Config, FileName);
 
-  // An unmapped namespec must retain normal -l search semantics. A namespec
-  // with an explicit mapping entry still uses mapping-file behavior so normal
-  // mapped links are unchanged.
-  if (Type == Input::Namespec && !Config.hasMappingForFile(FileName))
+  // Reproduce uses the filename from -l:filename as the mapping key.
+  llvm::StringRef Namespec = FileName;
+  Namespec.consume_front(":");
+  std::string MappingKey = Namespec.str();
+  if (!Config.hasMappingForFile(MappingKey))
     return false;
 
-  return resolvePathMappingFile(Config);
+  return resolvePathMappingFile(Config, MappingKey);
 }
 
 bool Input::isPathValid(const std::string &Path) const {

@@ -763,8 +763,13 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   for (auto *Arg : Args.filtered(T::dash_z)) {
     StringRef ZOpt = Arg->getValue();
     uint64_t Zval = 0;
+    std::string ZStr;
     eld::ZOption::ZOptionKind ZKind = eld::ZOption::Unknown;
-    if (ZOpt == "combreloc")
+    auto Option = ZOpt.split('=');
+    if (Option.first == "dead-reloc-in-nonalloc") {
+      ZKind = eld::ZOption::DeadRelocInNonAlloc;
+      ZStr = Option.second.str();
+    } else if (ZOpt == "combreloc")
       ZKind = eld::ZOption::CombReloc;
     else if (ZOpt == "nocombreloc")
       ZKind = eld::ZOption::NoCombReloc;
@@ -819,8 +824,18 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       ZKind = eld::ZOption::MaxPageSize;
       ZOpt.drop_front(14).getAsInteger(0, Zval);
     }
-    if (!Config.options().addZOption(eld::ZOption(ZKind, Zval)))
+    if (ZKind == eld::ZOption::Unknown) {
       Config.raise(Diag::warn_unsupported_option) << "-z " + ZOpt.str();
+      continue;
+    }
+    eld::Expected<void> Result =
+        ZKind == eld::ZOption::DeadRelocInNonAlloc
+            ? Config.options().addZOption(eld::ZOption(ZKind, ZStr))
+            : Config.options().addZOption(eld::ZOption(ZKind, Zval));
+    if (!Result) {
+      Config.raiseDiagEntry(std::move(Result.error()));
+      return false;
+    }
   }
 
   // --image-base
@@ -1071,7 +1086,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // Disable --gc-sections, --print-gc-sections for Partial Linking.
-  if (Config.codeGenType() != eld::LinkerConfig::Object) {
+  if (!Config.isLinkPartial()) {
     // --[no-]gc-sections
     bool enableGC =
         Args.hasFlag(T::gc_sections, T::no_gc_sections, /*default=*/false);
@@ -1104,8 +1119,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.options().setEmitGNUCompatRelocs(false);
   }
 
-  if ((Config.options().emitRelocs() ||
-       Config.codeGenType() == eld::LinkerConfig::Object) &&
+  if ((Config.options().emitRelocs() || Config.isLinkPartial()) &&
       (Config.options().getStripSymbolMode() !=
        eld::GeneralOptions::KeepAllSymbols)) {
     Config.raise(Diag::warn_strip_symbols) << "-emit-relocs/-r";

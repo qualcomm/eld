@@ -300,7 +300,7 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
     assignInputFromOutputLegacy(Obj);
     return;
   }
-  bool IsPartialLink = (ThisConfig.codeGenType() == LinkerConfig::Object);
+  bool IsPartialLink = ThisConfig.isLinkPartial();
   bool LinkerScriptHasSectionsCommand =
       ThisModule.getScript().linkerScriptHasSectionsCommand();
   SectionMap &SectionMap = ThisModule.getScript().sectionMap();
@@ -404,7 +404,7 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
 
 void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
   std::unordered_map<Section *, bool> RetrySections;
-  bool IsPartialLink = (ThisConfig.codeGenType() == LinkerConfig::Object);
+  bool IsPartialLink = ThisConfig.isLinkPartial();
   bool LinkerScriptHasSectionsCommand =
       ThisModule.getScript().linkerScriptHasSectionsCommand();
   SectionMap &SectionMap = ThisModule.getScript().sectionMap();
@@ -709,7 +709,7 @@ void ObjectBuilder::updateSectionFlags(ELFSection *PTo, ELFSection *PFrom) {
   }
 
   // Erase the group flag if not building a object.
-  if (config().codeGenType() != LinkerConfig::Object) {
+  if (!config().isLinkPartial()) {
     Flags &= ~llvm::ELF::SHF_GROUP;
     // Remove the retain flag.
     Flags &= ~llvm::ELF::SHF_GNU_RETAIN;
@@ -734,7 +734,7 @@ bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
 
   bool hasLinkerScriptSectionsCommand =
       ThisModule.getScript().linkerScriptHasSectionsCommand();
-  if (ThisConfig.codeGenType() == LinkerConfig::Object) {
+  if (ThisConfig.isLinkPartial()) {
     // The linker only creates groups with partial link.
     if (target->isGroupKind())
       return true;
@@ -786,7 +786,7 @@ bool ObjectBuilder::shouldSkipMergeSection(
   if (InputFile->getInput()->getAttribute().isJustSymbols())
     return true;
 
-  bool IsPartialLink = (ThisConfig.codeGenType() == LinkerConfig::Object);
+  bool IsPartialLink = ThisConfig.isLinkPartial();
 
   if (Output && Output->isDiscard())
     return true;

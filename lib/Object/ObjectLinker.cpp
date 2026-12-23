@@ -182,7 +182,7 @@ bool ObjectLinker::initStdSections() {
   }
 
   // initialize dynamic sections
-  if (LinkerConfig::Object != ThisConfig.codeGenType()) {
+  if (!ThisConfig.isLinkPartial()) {
     getTargetBackend().initDynamicSections(*ThisModule->getInternalInput(
         Module::InternalInputType::DynamicSectionHeaders));
   }
@@ -1184,7 +1184,7 @@ bool ObjectLinker::createOutputSection(ObjectBuilder &Builder,
                                        OutputSectionEntry *Output,
                                        bool PostLayout) {
   uint64_t OutAlign = 0x0;
-  bool IsPartialLink = (LinkerConfig::Object == ThisConfig.codeGenType());
+  bool IsPartialLink = ThisConfig.isLinkPartial();
 
   ELFSection *OutSect = Output->getSection();
   OutSect->setOutputSection(Output);
@@ -1886,7 +1886,7 @@ bool ObjectLinker::addSymbolsToOutput() {
   }
 
   // The option --unresolved-symbols is ignored for partial linking
-  if (LinkerConfig::Object == ThisConfig.codeGenType())
+  if (ThisConfig.isLinkPartial())
     return true;
 
   // Note the string version is checked here. This is to make sure the default
@@ -2423,8 +2423,7 @@ bool ObjectLinker::allocateCommonSymbols() {
 
   // Do not allocate common symbols for partial link unless define common
   // option is provided.
-  if (LinkerConfig::Object == ThisConfig.codeGenType() &&
-      !ThisConfig.options().isDefineCommon())
+  if (ThisConfig.isLinkPartial() && !ThisConfig.options().isDefineCommon())
     return true;
   if (!ThisModule->sortCommonSymbols())
     return false;
@@ -2525,7 +2524,7 @@ void ObjectLinker::finalizeSymbolValue(ResolveInfo *I) const {
 /// and push_back into the relocation section
 bool ObjectLinker::relocation(bool EmitRelocs) {
   // when producing relocatables, no need to apply relocation
-  if (LinkerConfig::Object == ThisConfig.codeGenType())
+  if (ThisConfig.isLinkPartial())
     return true;
 
   llvm::DenseMap<ELFSection *, unsigned> RelocCount;
@@ -2622,6 +2621,11 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
         if (getTargetBackend().isRelocationRelaxed(Relocation))
           return false;
 
+        ELFSection *ApplySect =
+            Relocation->targetRef()->frag()->getOwningSection();
+        if (ApplySect->isIgnore() || ApplySect->isDiscard())
+          return false;
+
         if (!Info->outSymbol()->hasFragRef() &&
             ResolveInfo::Section == Info->type() &&
             ResolveInfo::Undefined == Info->desc())
@@ -2634,13 +2638,6 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
                                                     ->isDiscard()))
           return false;
 
-        ELFSection *ApplySect =
-            Relocation->targetRef()->frag()->getOwningSection();
-        // bypass the reloc if the section where it sits will be discarded.
-        if (ApplySect->isIgnore())
-          return false;
-        if (ApplySect->isDiscard())
-          return false;
         ELFSection *TargetSect = Relocation->targetSection();
         if (Info->outSymbol()->shouldIgnore() ||
             (Info->outSymbol()->fragRef() &&
@@ -2652,7 +2649,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
                 << Relocation->getTargetPath(ThisConfig.options())
                 << Relocation->getSourcePath(ThisConfig.options());
           Relocation->target() =
-              getTargetBackend().getValueForDiscardedRelocations(Relocation);
+              getTargetBackend().getTombstoneValue(Relocation);
           return false;
         }
         return true;
@@ -3127,7 +3124,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
     }
     // preserve all defined global symbol in bitcode when building
     // relocatable.
-    if (ThisConfig.codeGenType() == LinkerConfig::Object) {
+    if (ThisConfig.isLinkPartial()) {
       if (Info->isBitCode() &&
           (Info->desc() == ResolveInfo::Define ||
            Info->desc() == ResolveInfo::Common) &&
@@ -3794,7 +3791,7 @@ ObjectLinker::ltoCodegenModel() const {
   // Only
   // Non static builds, Shared library builds or PIE builds will set the LTO
   // Codegen model to be Dynamic.
-  if ((!ThisConfig.isCodeStatic() &&
+  if ((!ThisConfig.isStaticLink() &&
        ThisConfig.codeGenType() != LinkerConfig::Exec) ||
       (LinkerConfig::DynObj == ThisConfig.codeGenType()) ||
       ThisConfig.options().isPIE()) {

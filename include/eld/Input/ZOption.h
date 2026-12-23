@@ -26,6 +26,7 @@ public:
   enum ZOptionKind {
     CombReloc,
     CommPageSize,
+    DeadRelocInNonAlloc,
     Defs,
     ExecStack,
     Global,

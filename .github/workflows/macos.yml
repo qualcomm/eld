@@ -5,11 +5,30 @@ run-name: "macOS ${{ inputs.pr_number && format('PR #{0} @{1}', inputs.pr_number
 # GitHub-hosted Darwin host build of ld.eld (ELF linker, not a Mach-O target).
 
 on:
-  schedule:
-    - cron: '0 */8 * * *' # Runs every 8 hours
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      nightly_branch:
+        description: ELD and llvm-project branch pair to build
+        required: true
+        type: choice
+        options:
+          - main
+          - release/23.x
+        default: main
   workflow_call:
     inputs:
+      nightly_run:
+        description: This job is part of the nightly workflow
+        type: boolean
+        default: false
+      nightly_branch:
+        description: ELD branch to build
+        type: string
+        default: main
+      llvm_branch:
+        description: llvm-project branch to build
+        type: string
+        default: main
       pr_number:
         description: "Pull request number"
         required: false
@@ -25,7 +44,7 @@ jobs:
   build-macos:
     if: |
       github.repository == 'qualcomm/eld' &&
-       (github.event_name == 'schedule' ||
+       (inputs.nightly_run ||
         github.event_name == 'workflow_dispatch' ||
         inputs.pr_sha != '')
     name: macOS
@@ -35,6 +54,7 @@ jobs:
       contents: write
       actions: write
     env:
+      CACHE_BRANCH: ${{ inputs.nightly_branch == 'release/23.x' && 'release-23.x' || 'main' }}
       CCACHE_DIR: ${{ github.workspace }}/obj/ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
@@ -66,27 +86,30 @@ jobs:
       - name: Checkout llvm-project
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           repository: llvm/llvm-project
-          ref: main
+          ref: ${{ inputs.llvm_branch || inputs.nightly_branch }}
           path: llvm-project
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Checkout ELD
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
-          repository: qualcomm/eld
-          ref: ${{ inputs.pr_sha || github.ref_name }}
+          ref: ${{ inputs.pr_sha || ((inputs.nightly_run || github.event_name == 'workflow_dispatch') && inputs.nightly_branch) || github.ref }}
           path: llvm-project/llvm/tools/eld
-          fetch-depth: 1
+          persist-credentials: false
 
-      - name: Configure workflow environment variables
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/ConfigureBuildWorkflowENV
+      - name: Checkout workflow scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: eld-workflow-source
+          sparse-checkout: .github/workflows
+          persist-credentials: false
 
       - name: Record pre-build entry
         if: github.event_name == 'schedule'
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+        uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
           project: "llvm-project/llvm/tools/eld"
@@ -96,15 +119,15 @@ jobs:
           status: "fail"
           run-id: ${{ github.run_id }}
           arch-name: "all"
-          branch-name: "${{ env.BUILD_BRANCH }}"
+          branch-name: "${{ inputs.nightly_branch }}"
 
       - name: Restore ccache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
           path: ${{ github.workspace }}/obj/ccache
-          key: macos-ccache-${{ runner.arch }}-${{ github.run_id }}
+          key: macos-ccache-${{ env.CACHE_BRANCH }}-${{ runner.arch }}-${{ github.run_id }}
           restore-keys: |
-            macos-ccache-${{ runner.arch }}-
+            macos-ccache-${{ env.CACHE_BRANCH }}-${{ runner.arch }}-
 
       - name: Configure CMake
         working-directory: ${{ github.workspace }}
@@ -161,17 +184,17 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
           path: ${{ github.workspace }}/obj/ccache
-          key: macos-ccache-${{ runner.arch }}-${{ github.run_id }}
+          key: macos-ccache-${{ env.CACHE_BRANCH }}-${{ runner.arch }}-${{ github.run_id }}
 
       - name: Delete old ccache entries
         if: always() && steps.save_ccache.outcome == 'success'
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
+        uses: ./eld-workflow-source/.github/workflows/DeleteOldCaches
         with:
-          cache-key-prefixes: macos-ccache-${{ runner.arch }}-
+          cache-key-prefixes: macos-ccache-${{ env.CACHE_BRANCH }}-${{ runner.arch }}-
 
       - name: Update build entry
         if: github.event_name == 'schedule'
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+        uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
           project: "llvm-project/llvm/tools/eld"
@@ -181,4 +204,4 @@ jobs:
           status: "pass"
           run-id: ${{ github.run_id }}
           arch-name: "all"
-          branch-name: "${{ env.BUILD_BRANCH }}"
+          branch-name: "${{ inputs.nightly_branch }}"

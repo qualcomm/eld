@@ -81,19 +81,19 @@ jobs:
       - name: Checkout llvm-project
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           repository: llvm/llvm-project
           ref: main
           path: nightly/llvm-project
+          persist-credentials: false
 
       - name: Checkout eld
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ inputs.pr_sha == '' }}
           repository: qualcomm/eld
           ref: ${{ env.ELD_REF }}
           path: nightly/llvm-project/llvm/tools/eld
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Install ccache
         id: install_ccache
@@ -204,7 +204,7 @@ jobs:
           record-mode: "record"
           status: "fail"
           run-id: ${{github.run_id}}
-          arch-name: ${{ matrix.arch }}
+          arch-name: ${{ matrix.name }}
           branch-name: "${{ env.ELD_REF }}"
 
       - name: Configure CMake with Ninja
@@ -295,5 +295,5 @@ jobs:
           record-mode: "update"
           status: "pass"
           run-id: ${{github.run_id}}
-          arch-name: ${{ matrix.arch }}
+          arch-name: ${{ matrix.name }}
           branch-name: "${{ env.ELD_REF }}"

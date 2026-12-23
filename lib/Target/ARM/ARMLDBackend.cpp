@@ -115,7 +115,7 @@ void ARMGNULDBackend::initTargetSections(ObjectBuilder &pBuilder) {
   // internal sentinel section that holds the 8-byte CANTUNWIND terminator.
   // Its section type and name match *(.ARM.exidx*) linker script rules so it
   // is always placed last.  Partial links (-r) do not get a sentinel.
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     m_pEXIDXSentinel = m_Module.createInternalSection(
         Module::InternalInputType::Exception, LinkerSectionKind::Internal,
         ".ARM.exidx", llvm::ELF::SHT_ARM_EXIDX,
@@ -133,7 +133,7 @@ void ARMGNULDBackend::initTargetSymbols() {
   // Define the symbol _GLOBAL_OFFSET_TABLE_ if there is a symbol with the
   // same name in input
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     m_pGOTSymbol =
         m_Module.getIRBuilder()
             ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
@@ -230,7 +230,7 @@ void ARMGNULDBackend::doPreLayout() {
 
   // set .got size
   // when building shared object, the .got section is must
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
@@ -458,8 +458,8 @@ bool ARMGNULDBackend::sortEXIDX() {
   uint32_t PrevUnwind = 0;
   const EXIDXFragment *PrevEXIDXFragment = nullptr;
   uint32_t PrevEXIDXInputOffset = 0;
-  const bool ShouldMerge = LinkerConfig::Object != config().codeGenType() &&
-                           config().options().mergeEXIDXEntries();
+  const bool ShouldMerge =
+      !config().isLinkPartial() && config().options().mergeEXIDXEntries();
   const bool RecordLastLinkedSection = !EXIDXLastLinkedSection;
   for (auto &In : *O) {
     ELFSection *S = In->getSection();
@@ -638,7 +638,7 @@ void ARMGNULDBackend::updateFloatABIFlag() {
 }
 
 void ARMGNULDBackend::doPostLayout() {
-  if (LinkerConfig::Object == config().codeGenType()) {
+  if (config().isLinkPartial()) {
     eld::RegisterTimer T("Sort EXIDX Fragments if Present", "Do Post Layout",
                          m_Module.getConfig().options().printTimingStats());
     sortEXIDX();
@@ -734,7 +734,7 @@ bool ARMGNULDBackend::finalizeScanRelocations() {
   if (frag)
     defineGOTSymbol(*frag);
 
-  if (!config().isCodeStatic())
+  if (!config().isStaticLink())
     return true;
 
   // For an IFunc symbol that is both referenced directly (its address is
@@ -789,7 +789,7 @@ bool ARMGNULDBackend::DoesOverrideMerge(ELFSection *pSection) const {
     return true;
   if (m_Module.getScript().linkerScriptHasSectionsCommand())
     return false;
-  if (LinkerConfig::Object == config().codeGenType())
+  if (config().isLinkPartial())
     return false;
   switch (pSection->getType()) {
   case llvm::ELF::SHT_ARM_ATTRIBUTES:

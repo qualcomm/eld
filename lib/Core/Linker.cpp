@@ -534,7 +534,7 @@ bool Linker::resolve() {
 
   // Garbage collect.
   LinkerProgress->incrementAndDisplayProgress("Garbage collect sections");
-  if (LinkerConfig::Object != ThisConfig->codeGenType()) {
+  if (!ThisConfig->isLinkPartial()) {
     ObjLinker->dataStrippingOpt();
   }
 
@@ -558,7 +558,7 @@ bool Linker::resolve() {
   }
 
   LinkerProgress->incrementAndDisplayProgress("Scan relocations");
-  if (LinkerConfig::Object != ThisConfig->codeGenType()) {
+  if (!ThisConfig->isLinkPartial()) {
     eld::RegisterTimer T("Scan Relocation Processing", "Relocation Processing",
                          ThisConfig->options().printTimingStats());
     bool Success = ObjLinker->scanRelocations(false);
@@ -663,7 +663,7 @@ bool Linker::layout() {
     LinkerProgress->incrementAndDisplayProgress("Scan layout relocations");
     eld::RegisterTimer T("Scan Relocations", "Perform Layout",
                          ThisConfig->options().printTimingStats());
-    if (LinkerConfig::Object == ThisConfig->codeGenType()) {
+    if (ThisConfig->isLinkPartial()) {
       if (!ObjLinker->scanRelocations(true))
         return false;
     }

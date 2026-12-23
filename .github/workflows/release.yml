@@ -51,6 +51,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Download previous weekly head artifact
         if: github.event_name == 'schedule'
@@ -132,6 +133,7 @@ jobs:
         env:
           BASE_COMMIT: ${{ steps.release_parameters.outputs.base_commit }}
           HEAD_COMMIT: ${{ steps.release_parameters.outputs.head_commit }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           if [[ -z "$BASE_COMMIT" || -z "$HEAD_COMMIT" ]]; then
             echo "::error::Set both base_commit and head_commit, or leave both empty."
@@ -153,7 +155,7 @@ jobs:
 
           baseline_tag="release-notes-baseline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git tag "$baseline_tag" "$BASE_COMMIT"
-          git push origin "refs/tags/${baseline_tag}"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${baseline_tag}"
           echo "tag_name=$baseline_tag" >> "$GITHUB_OUTPUT"
 
       - name: Generate release notes from commit range

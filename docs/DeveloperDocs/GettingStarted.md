@@ -8,6 +8,9 @@ ELD still produces ELF images and does not link Mach-O. On macOS the linker
 binary is built natively for the host architecture (`arm64` or `x86_64`);
 universal binaries are not required.
 
+> [!IMPORTANT]
+> ELD supports little-endian build hosts only. CMake rejects configuration on a big-endian host.
+
 ELD depends on LLVM. You can build ELD either:
 - Integrated into an `llvm-project` build, or
 - Against an external, prebuilt LLVM installation, such as an LLVM release or
@@ -35,6 +38,15 @@ cmake -G Ninja \
 cmake --build obj # Build the linker
 cmake --build obj -- check-eld # Build test artifacts and run the tests
 ```
+
+To build the linker, LLVM test tools, unit-test binaries, and test plugins
+without running tests or building unrelated default targets, use:
+
+```bash
+cmake --build obj --target eld-test-deps
+```
+
+Then run `cmake --build obj --target check-eld` when ready to execute the tests.
 
 ## Building ELD with an external LLVM installation
 

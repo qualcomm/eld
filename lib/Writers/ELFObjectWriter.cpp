@@ -182,7 +182,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
   bool IsDynobj = ThisModule.getConfig().codeGenType() == LinkerConfig::DynObj;
   bool IsExec = ThisModule.getConfig().codeGenType() == LinkerConfig::Exec;
   bool IsBinary = ThisModule.getConfig().codeGenType() == LinkerConfig::Binary;
-  bool IsObject = ThisModule.getConfig().codeGenType() == LinkerConfig::Object;
+  bool IsObject = ThisModule.getConfig().isLinkPartial();
 
   assert(IsDynobj || IsExec || IsBinary || IsObject);
 
@@ -332,7 +332,7 @@ void ELFObjectWriter::writeELFHeader(llvm::FileOutputBuffer &CurOutput) const {
   Header->e_version = Header->e_ident[EI_VERSION];
   Header->e_entry = getEntryPoint();
 
-  if (LinkerConfig::Object != ThisModule.getConfig().codeGenType())
+  if (!ThisModule.getConfig().isLinkPartial())
     Header->e_phoff = sizeof(ElfXX_Ehdr);
   else
     Header->e_phoff = 0x0;
@@ -361,7 +361,7 @@ uint64_t ELFObjectWriter::getEntryPoint() const {
 
   bool IssueWarning =
       (ThisModule.getConfig().options().hasEntry() &&
-       LinkerConfig::Object != ThisModule.getConfig().codeGenType() &&
+       !ThisModule.getConfig().isLinkPartial() &&
        LinkerConfig::DynObj != ThisModule.getConfig().codeGenType());
 
   if (string::isValidCIdentifier(EntryName)) {

@@ -66,7 +66,7 @@ void x86_64LDBackend::initDynamicSections(InputFile &InputFile) {
 }
 
 void x86_64LDBackend::initTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return;
 
   m_pEndOfImage =
@@ -270,7 +270,7 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
 
 /// finalizeSymbol - finalize the symbol value
 bool x86_64LDBackend::finalizeTargetSymbols() {
-  if (config().codeGenType() == LinkerConfig::Object)
+  if (config().isLinkPartial())
     return true;
 
   // Get the pointer to the real end of the image.
@@ -291,7 +291,7 @@ bool x86_64LDBackend::finalizeTargetSymbols() {
 }
 
 void x86_64LDBackend::doPreLayout() {
-  if (LinkerConfig::Object != config().codeGenType()) {
+  if (!config().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelaEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
@@ -435,10 +435,9 @@ x86_64PLT *x86_64LDBackend::findEntryInPLT(ResolveInfo *I) const {
   return Entry->second;
 }
 
-uint64_t
-x86_64LDBackend::getValueForDiscardedRelocations(const Relocation *R) const {
+uint64_t x86_64LDBackend::getDefaultTombstoneValue(const Relocation *R) const {
   if (!m_pEndOfImage)
-    return GNULDBackend::getValueForDiscardedRelocations(R);
+    return GNULDBackend::getDefaultTombstoneValue(R);
   return m_pEndOfImage->value();
 }
 

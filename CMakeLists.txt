@@ -1,4 +1,12 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.31.0)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  project(ELD LANGUAGES C CXX)
+endif()
+
+if(CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+  message(FATAL_ERROR "ELD does not support big-endian host targets")
+endif()
 
 set(CMAKE_COLOR_MAKEFILE ON)
 
@@ -78,7 +86,8 @@ if(ELD_USE_EXTERNAL_LLVM)
 else()
   # Integrated build (within LLVM tree)
   message(STATUS "Building ELD as part of LLVM")
-  option(ELD_INCLUDE_TESTS "Include tests in integrated build" ON)
+  option(ELD_INCLUDE_TESTS "Include tests in integrated build"
+         ${LLVM_INCLUDE_TESTS})
 endif()
 
 set(ELD_SOURCE_DIR

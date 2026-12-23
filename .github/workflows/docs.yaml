@@ -15,6 +15,9 @@ permissions:
 
 env:
   D2_VERSION: v0.7.1
+  CCACHE_DIR: ${{ github.workspace }}/ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_COMPILERCHECK: content
 
 jobs:
   generate-docs:
@@ -27,12 +30,14 @@ jobs:
           repository: llvm/llvm-project
           path: llvm-project
           ref: main
+          persist-credentials: false
 
       - name: Checkout eld
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: llvm-project/llvm/tools/eld
           ref: main
+          persist-credentials: false
 
       - name: Configure workflow environment variables
         uses: ./llvm-project/llvm/tools/eld/.github/workflows/ConfigureBuildWorkflowENV
@@ -45,7 +50,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y graphviz doxygen libxml2 libxml2-dev libxslt1-dev
+          sudo apt-get install -y ccache graphviz doxygen libxml2 libxml2-dev libxslt1-dev
           pip install -r llvm-project/llvm/tools/eld/docs/userguide/requirements.txt
 
       - name: Install D2
@@ -63,6 +68,21 @@ jobs:
           find llvm-project/llvm/tools/eld/docs/userguide/documentation/images \
             -type f -name '*.d2' -exec d2 validate {} \;
 
+      - name: Restore ccache
+        id: restore_ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: docs-ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            docs-ccache-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Initialize ccache
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --max-size 512M
+          ccache --zero-stats
+
       - name: Run CMake
         run: |
           mkdir obj
@@ -70,6 +90,9 @@ jobs:
           cmake -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCLANG_ENABLE_CIR=OFF \
+            -DELD_INCLUDE_TESTS:BOOL=OFF \
+            -DLLVM_CCACHE_BUILD:BOOL=ON \
+            -DLLVM_CCACHE_DIR:STRING="$CCACHE_DIR" \
             -DCMAKE_C_COMPILER:STRING="$(command -v clang)" \
             -DCMAKE_CXX_COMPILER:STRING="$(command -v clang++)" \
             -DLLVM_TARGETS_TO_BUILD:STRING="ARM;AArch64;RISCV;Hexagon" \
@@ -78,11 +101,29 @@ jobs:
             ../llvm-project/llvm
 
       - name: Generate documentation
+        id: build_docs
         run: |
           cd obj
           ninja eld-docs
 
+      - name: Show ccache statistics
+        if: always() && steps.build_docs.outcome == 'success'
+        run: ccache --show-stats
+
+      - name: Prune ccache before save
+        if: always() && steps.build_docs.outcome == 'success' && github.event_name != 'pull_request'
+        run: ccache --evict-older-than 7200s --dir="$CCACHE_DIR"
+
+      - name: Save ccache
+        if: always() && steps.build_docs.outcome == 'success' && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.restore_ccache.outputs.cache-primary-key }}
+
       - name: Deploy to docs branch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           ROOT=$(pwd)
           cd llvm-project/llvm/tools/eld
@@ -94,4 +135,4 @@ jobs:
           touch .nojekyll
           git add .
           git commit -m "Update documentation"
-          git push -f origin HEAD:refs/heads/documentation
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/documentation
