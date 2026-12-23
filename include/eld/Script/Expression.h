@@ -447,7 +447,8 @@ private:
   Expression *getLeftExpression() const override { return nullptr; }
   Expression *getRightExpression() const override { return nullptr; }
 
-  ELFSection *ThisSection; /// the section size which should be evaluated.
+  ELFSection *ThisSection =
+      nullptr; /// the section size which should be evaluated.
 };
 
 //===----------------------------------------------------------------------===//
@@ -505,8 +506,7 @@ private:
 class Addr : public Expression {
 public:
   Addr(Module &Module, LinkerConfig &Config, std::string Name)
-      : Expression(Name, Expression::ADDR, Module, Config),
-        ThisSection(nullptr) {}
+      : Expression(Name, Expression::ADDR, Module, Config) {}
 
   // Casting support
   static bool classof(const Expression *Exp) { return Exp->isAddr(); }
@@ -520,7 +520,8 @@ private:
   Expression *getLeftExpression() const override { return nullptr; }
   Expression *getRightExpression() const override { return nullptr; }
 
-  ELFSection *ThisSection; /// the section addr which should be evaluated.
+  ELFSection *ThisSection =
+      nullptr; /// the section addr which should be evaluated.
 };
 
 //===----------------------------------------------------------------------===//
@@ -543,7 +544,8 @@ private:
   Expression *getLeftExpression() const override { return nullptr; }
   Expression *getRightExpression() const override { return nullptr; }
 
-  ELFSection *ThisSection; /// the section addr which should be evaluated.
+  ELFSection *ThisSection =
+      nullptr; /// the section addr which should be evaluated.
   bool ForwardReference;
 };
 //===----------------------------------------------------------------------===//

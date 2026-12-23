@@ -264,14 +264,14 @@ public:
 private:
   std::string Name;
   OutputSectDesc *OutputSectionDesc = nullptr;
-  ELFSection *OutputELFSection;
-  ELFSegment *LoadSegment;
-  size_t Order;
+  ELFSection *OutputELFSection = nullptr;
+  ELFSegment *LoadSegment = nullptr;
+  size_t Order = UINT_MAX;
   bool IsDiscard;
   InputList Inputs;
   SymbolAssignments postOutputSectionAssignments;
-  RuleContainer *FirstNonEmptyRule;
-  RuleContainer *LastRule;
+  RuleContainer *FirstNonEmptyRule = nullptr;
+  RuleContainer *LastRule = nullptr;
   std::vector<BranchIsland *> BranchIslands;
   std::unordered_map<ResolveInfo *, std::vector<BranchIsland *>>
       BranchIslandForSymbol;

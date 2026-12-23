@@ -41,12 +41,12 @@ InputAction::~InputAction() {}
 // InputFileAction
 //===----------------------------------------------------------------------===//
 InputFileAction::InputFileAction(std::string Name, DiagnosticPrinter *Printer)
-    : InputAction(InputAction::InputFile, Printer), Name(Name), I(nullptr) {}
+    : InputAction(InputAction::InputFile, Printer), Name(Name) {}
 
 InputFileAction::InputFileAction(std::string Name,
                                  InputAction::InputActionKind K,
                                  DiagnosticPrinter *Printer)
-    : InputAction(K, Printer), Name(Name), I(nullptr) {}
+    : InputAction(K, Printer), Name(Name) {}
 
 bool InputFileAction::activate(InputBuilder &PBuilder,
                                const LinkerConfig &Config) {

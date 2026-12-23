@@ -24,7 +24,7 @@ using namespace eld;
 /// ctor
 AArch64ErrataIslandFactory::AArch64ErrataIslandFactory(
     const LinkerConfig &Config)
-    : Config(Config), numAArch64ErrataIsland(0) {}
+    : Config(Config) {}
 
 AArch64ErrataIslandFactory::~AArch64ErrataIslandFactory() {}
 

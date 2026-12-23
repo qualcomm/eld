@@ -24,9 +24,7 @@
 
 using namespace eld;
 
-Stub::Stub()
-    : Fragment(Fragment::Stub), ThisSymInfo(nullptr), ThisSavedSymInfo(nullptr),
-      ThisSize(0) {}
+Stub::Stub() : Fragment(Fragment::Stub) {}
 
 Stub::~Stub() { FixupList.clear(); }
 

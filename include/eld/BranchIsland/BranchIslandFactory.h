@@ -49,8 +49,8 @@ private:
                          const std::string &Name, ResolveInfo::SizeType PSize,
                          LDSymbol::ValueType PValue, FragmentRef *PFragmentRef);
 
-  int64_t NumBranchIsland;
-  int64_t NumClone;
+  int64_t NumBranchIsland = 0;
+  int64_t NumClone = 0;
   bool UseAddends;
   std::mutex Mutex;
   LinkerConfig &Config;

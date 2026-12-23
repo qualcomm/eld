@@ -60,7 +60,7 @@ private:
 
 private:
   DiagnosticEngine &DiagEngine;
-  mutable unsigned int NumArgs;
+  mutable unsigned int NumArgs = 0;
   std::unique_lock<std::timed_mutex> Lock;
 };
 

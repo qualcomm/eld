@@ -76,7 +76,7 @@ public:
 protected:
   ResolveInfo *ThisSymInfo;
   size_t ThisSize;
-  ValueType ThisValueType;
+  ValueType ThisValueType = Default;
   GOTType GotType;
 };
 

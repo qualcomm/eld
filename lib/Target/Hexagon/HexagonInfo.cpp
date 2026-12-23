@@ -64,8 +64,7 @@ llvm::StringRef HexagonInfo::getOutputMCPU() const {
 //===----------------------------------------------------------------------===//
 // HexagonInfo
 //===----------------------------------------------------------------------===//
-HexagonInfo::HexagonInfo(LinkerConfig &pConfig)
-    : TargetInfo(pConfig), m_OutputFlag(LINK_UNKNOWN) {}
+HexagonInfo::HexagonInfo(LinkerConfig &pConfig) : TargetInfo(pConfig) {}
 
 bool HexagonInfo::initialize() {
   m_CmdLineFlag = LINK_UNKNOWN;

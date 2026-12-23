@@ -149,12 +149,12 @@ private:
   Fragment &operator=(const Fragment &); // DO NOT IMPLEMENT
 
 private:
-  uint32_t UnalignedOffset;
+  uint32_t UnalignedOffset = ~uint32_t(0);
 
 protected:
-  Type Kind;
-  ELFSection *OwningSection;
-  size_t Alignment;
+  Type Kind = static_cast<Type>(~0);
+  ELFSection *OwningSection = nullptr;
+  size_t Alignment = 1;
 };
 
 } // namespace eld

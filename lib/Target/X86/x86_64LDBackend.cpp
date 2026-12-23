@@ -34,8 +34,7 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 x86_64LDBackend::x86_64LDBackend(LinkerConfig &Config, Module &pModule,
                                  x86_64Info *pInfo)
-    : GNULDBackend(Config, pModule, pInfo), m_pRelocator(nullptr),
-      m_pEndOfImage(nullptr) {}
+    : GNULDBackend(Config, pModule, pInfo) {}
 
 x86_64LDBackend::~x86_64LDBackend() {}
 

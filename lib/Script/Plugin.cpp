@@ -42,11 +42,9 @@ private:
 Plugin::Plugin(plugin::Plugin::Type T, std::string LibraryName,
                std::string PluginName, std::string O, bool Stats,
                bool DefaultPlugin, Module &Module, LinkerConfig &Config)
-    : ThisType(T), CurID(0), Name(LibraryName), PluginType(PluginName),
-      PluginOptions(O), PluginLibraryHandle(nullptr),
-      PluginRegisterFunction(nullptr), GetPluginFunction(nullptr),
-      UserPluginHandle(nullptr), PluginCleanupFunction(nullptr), Stats(Stats),
-      ThisModule(Module), ThisConfig(Config), IsDefaultPlugin(DefaultPlugin) {}
+    : ThisType(T), Name(LibraryName), PluginType(PluginName), PluginOptions(O),
+      Stats(Stats), ThisModule(Module), ThisConfig(Config),
+      IsDefaultPlugin(DefaultPlugin) {}
 
 bool Plugin::isTraced() const {
   return ThisConfig.options().tracePlugin(getPluginType());

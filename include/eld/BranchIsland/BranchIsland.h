@@ -95,7 +95,7 @@ public:
 
 protected:
   Stub *S;
-  eld::Relocation *Reloc;
+  eld::Relocation *Reloc = nullptr;
   int64_t Addend;
   RelocationListType Relocations;
   std::set<Relocation *> Reuse;

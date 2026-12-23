@@ -209,14 +209,14 @@ private:
   void setupStaticTCBForTLSSupport();
 
 private:
-  AArch64ErrataFactory *m_pErrata843419Factory;
+  AArch64ErrataFactory *m_pErrata843419Factory = nullptr;
 
-  AArch64ErrataIslandFactory *m_pAArch64ErrataIslandFactory;
+  AArch64ErrataIslandFactory *m_pAArch64ErrataIslandFactory = nullptr;
 
-  Relocator *m_pRelocator;
+  Relocator *m_pRelocator = nullptr;
 
-  ELFSection *m_ptdata;
-  ELFSection *m_ptbss;
+  ELFSection *m_ptdata = nullptr;
+  ELFSection *m_ptbss = nullptr;
   /// GNU Property section
   ELFSection *m_pNoteGNUProperty = nullptr;
   /// GNU Property fragment

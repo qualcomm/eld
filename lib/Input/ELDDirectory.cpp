@@ -21,7 +21,7 @@ using namespace eld::sys::fs;
 // ELDDirectory
 //===----------------------------------------------------------------------===//
 ELDDirectory::ELDDirectory(llvm::StringRef PName, std::string SysRoot)
-    : Name(PName), IsFound(false) {
+    : Name(PName) {
   if (PName.starts_with("=/")) {
     // If a search directory begins with "=", "=" is replaced
     // with the sysroot path.

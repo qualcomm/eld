@@ -40,7 +40,7 @@ public:
 private:
   std::string Name;
   bool BInSysroot;
-  bool IsFound;
+  bool IsFound = false;
 };
 
 } // namespace eld

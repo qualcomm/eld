@@ -28,12 +28,10 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // Fragment
 //===----------------------------------------------------------------------===//
-Fragment::Fragment()
-    : UnalignedOffset(~uint32_t(0)), Kind((Type)~0), OwningSection(nullptr),
-      Alignment(1) {}
+Fragment::Fragment() = default;
 
 Fragment::Fragment(Type PKind, ELFSection *CurSection, uint32_t Align)
-    : UnalignedOffset(~uint32_t(0)), Kind(PKind), OwningSection(CurSection),
+    : Kind(PKind), OwningSection(CurSection),
       Alignment((Align == 0) ? 1 : Align) {}
 
 Fragment::~Fragment() {}

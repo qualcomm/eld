@@ -38,11 +38,7 @@ using namespace eld;
 // LinkerScript
 //===----------------------------------------------------------------------===//
 LinkerScript::LinkerScript(LinkerConfig &Config)
-    : HasPhdrsSpecified(false), HasPtphdr(false), HasSizeOfHeader(false),
-      HasFileHeader(false), HasProgramHeader(false), HasError(false),
-      HasSectionsCmd(false), HasExternCmd(false), NumWildCardPatterns(0),
-      HashingEnabled(false), RuleCount(0), ThisConfig(Config),
-      Diag(Config.getDiagEngine()) {}
+    : ThisConfig(Config), Diag(Config.getDiagEngine()) {}
 
 LinkerScript::~LinkerScript() {}
 

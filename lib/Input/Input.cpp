@@ -50,13 +50,12 @@ llvm::StringRef Input::toString(Input::InputType Type) {
 //===----------------------------------------------------------------------===//
 Input::Input(std::string PName, DiagnosticEngine *DiagEngine,
              Input::InputType PType)
-    : FileName(PName), Attr(), InputOrdinal(Order++), RuleMatchingPathHash(0),
-      MemberNameHash(0), Type(PType), DiagEngine(DiagEngine) {}
+    : FileName(PName), InputOrdinal(Order++), Type(PType),
+      DiagEngine(DiagEngine) {}
 
 Input::Input(std::string PName, const Attribute &Attr,
              DiagnosticEngine *DiagEngine, Input::InputType PType)
-    : FileName(PName), Attr(Attr), InputOrdinal(Order++),
-      RuleMatchingPathHash(0), MemberNameHash(0), Type(PType),
+    : FileName(PName), Attr(Attr), InputOrdinal(Order++), Type(PType),
       DiagEngine(DiagEngine) {}
 
 bool Input::resolvePathMappingFile(const LinkerConfig &PConfig,

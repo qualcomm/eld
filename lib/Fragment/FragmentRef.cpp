@@ -36,7 +36,7 @@ FragmentRef FragmentRef::GDiscardFragmentRef;
 //===----------------------------------------------------------------------===//
 // FragmentRef
 //===----------------------------------------------------------------------===//
-FragmentRef::FragmentRef() : ThisFragment(nullptr), ThisOffset(0) {}
+FragmentRef::FragmentRef() = default;
 
 FragmentRef::FragmentRef(Fragment &PFrag, FragmentRef::Offset POffset)
     : ThisFragment(&PFrag), ThisOffset(POffset) {}

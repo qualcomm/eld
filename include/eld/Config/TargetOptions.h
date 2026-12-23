@@ -31,7 +31,7 @@ public:
 
 public:
   typedef std::vector<WildcardPattern *> WildCardVecTy;
-  TargetOptions();
+  TargetOptions() = default;
 
   TargetOptions(const std::string &PTriple);
 
@@ -78,8 +78,8 @@ private:
   std::string ArchName;
   std::string TargetCPU;
   std::string TargetFS;
-  Endian Endian;
-  unsigned int BitClass;
+  Endian Endian = Unknown;
+  unsigned int BitClass = 0;
   std::vector<WildcardPattern *> EntrySections;
 };
 

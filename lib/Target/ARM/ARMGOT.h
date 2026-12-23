@@ -87,7 +87,7 @@ private:
 class ARMGOTPLT0 : public ARMGOT {
 public:
   ARMGOTPLT0(ELFSection *O, ResolveInfo *R)
-      : ARMGOT(GOT::GOTPLT0, O, R, 4, 12), Value() {
+      : ARMGOT(GOT::GOTPLT0, O, R, 4, 12) {
     std::memset(Value, 0, sizeof(Value));
   }
 
@@ -103,7 +103,7 @@ public:
   static ARMGOTPLT0 *Create(ELFSection *O, ResolveInfo *R);
 
 private:
-  uint8_t Value[12];
+  uint8_t Value[12] = {};
 };
 
 class ARMGOTPLTN : public ARMGOT {

@@ -53,17 +53,9 @@ static ResolveInfo GNullResolveInfo;
 //===----------------------------------------------------------------------===//
 // ResolveInfo
 //===----------------------------------------------------------------------===//
-ResolveInfo::ResolveInfo()
-    : SymbolSize(0), SymbolValue(0), ThisBitField(0), SymbolName(""),
-      SymbolAlias(nullptr), SymbolResolvedOrigin(nullptr) {
-  OutputSymbol = nullptr;
-}
+ResolveInfo::ResolveInfo() = default;
 
-ResolveInfo::ResolveInfo(llvm::StringRef Name)
-    : SymbolSize(0), SymbolValue(0), ThisBitField(0), SymbolName(Name),
-      SymbolAlias(nullptr), SymbolResolvedOrigin(nullptr) {
-  OutputSymbol = nullptr;
-}
+ResolveInfo::ResolveInfo(llvm::StringRef Name) : SymbolName(Name) {}
 
 ResolveInfo::~ResolveInfo() {}
 

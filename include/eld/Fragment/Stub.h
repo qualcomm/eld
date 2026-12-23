@@ -157,13 +157,13 @@ protected:
   void addFixup(const Fixup &PFixup);
 
 private:
-  ResolveInfo *ThisSymInfo;
-  ResolveInfo *ThisSavedSymInfo; // Saves the symbol for which the trampoline
-                                 // was created.
+  ResolveInfo *ThisSymInfo = nullptr;
+  ResolveInfo *ThisSavedSymInfo = nullptr; // Saves the symbol for which the
+                                           // trampoline was created.
   FixupListType FixupList;
 
 protected:
-  size_t ThisSize;
+  size_t ThisSize = 0;
 };
 
 } // namespace eld

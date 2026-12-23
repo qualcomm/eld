@@ -60,7 +60,7 @@ using namespace eld;
 using namespace llvm;
 
 Linker::Linker(eld::Module &PModule, LinkerConfig &Config)
-    : ThisModule(&PModule), ThisConfig(&Config), Backend(nullptr) {
+    : ThisModule(&PModule), ThisConfig(&Config) {
   IR = make<IRBuilder>(PModule, Config);
   ThisModule->setLinker(this);
   // Whenever you add an extra linker step, make sure you adjust the total

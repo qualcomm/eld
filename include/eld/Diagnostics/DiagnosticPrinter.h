@@ -62,9 +62,7 @@ public:
   enum VerifyType { VerifyReloc = 0x1 };
 
   DiagnosticPrinter(llvm::raw_ostream &Ostream, bool UseColor = false)
-      : OStream(Ostream), NumErrors(0), NumFatalErrors(0), NumWarnings(0),
-        NumCriticalWarnings(0), NumInternalErrors(0), UseColor(UseColor),
-        VerboseLevel(Verbose::None) {}
+      : OStream(Ostream), UseColor(UseColor) {}
 
   ~DiagnosticPrinter();
 
@@ -195,7 +193,7 @@ protected:
   std::atomic<unsigned int> NumCriticalWarnings = 0;
   std::atomic<unsigned int> NumInternalErrors = 0;
   bool UseColor = false;
-  Verbose VerboseLevel;
+  Verbose VerboseLevel = Verbose::None;
   uint32_t Trace = 0;
   uint32_t Verify = 0;
   uint32_t Stats = 0;

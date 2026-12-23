@@ -87,8 +87,8 @@ public:
   OutputSectionEntry *getOutputSection() const;
 
 private:
-  Fragment *ThisFragment;
-  Offset ThisOffset;
+  Fragment *ThisFragment = nullptr;
+  Offset ThisOffset = 0;
 
   static FragmentRef GNullFragmentRef;
   static FragmentRef GDiscardFragmentRef;

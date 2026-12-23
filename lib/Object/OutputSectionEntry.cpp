@@ -17,8 +17,7 @@ uint64_t Index = 0;
 } // namespace
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName)
-    : Name(PName), OutputELFSection(nullptr), LoadSegment(nullptr),
-      Order(UINT_MAX), FirstNonEmptyRule(nullptr), LastRule(nullptr) {
+    : Name(PName) {
   OutputSectionDesc = eld::make<OutputSectDesc>(PName);
   OutputELFSection =
       Parent->createELFSection(PName, LinkerSectionKind::Regular,
@@ -30,8 +29,7 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName)
 }
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, ELFSection *S)
-    : Name(S->name()), OutputELFSection(S), LoadSegment(nullptr),
-      Order(UINT_MAX), FirstNonEmptyRule(nullptr), LastRule(nullptr) {
+    : Name(S->name()), OutputELFSection(S) {
   OutputSectionDesc = eld::make<OutputSectDesc>(Name);
   S->setOutputSection(this);
   IsDiscard = Name.compare("/DISCARD/") == 0;
@@ -40,8 +38,7 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, ELFSection *S)
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName,
                                        LinkerSectionKind PKind, uint32_t PType,
                                        uint32_t PFlag, uint32_t PAlign)
-    : Name(PName), LoadSegment(nullptr), Order(UINT_MAX),
-      FirstNonEmptyRule(nullptr), LastRule(nullptr) {
+    : Name(PName) {
   OutputSectionDesc = eld::make<OutputSectDesc>(PName);
   OutputELFSection =
       Parent->createELFSection(PName, PKind, PType, PFlag, /*EntSize*/ 0);
@@ -54,9 +51,7 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName,
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent,
                                        OutputSectDesc &POutputDesc)
-    : Name(POutputDesc.name()), OutputSectionDesc(&POutputDesc),
-      OutputELFSection(nullptr), LoadSegment(nullptr), Order(UINT_MAX),
-      FirstNonEmptyRule(nullptr), LastRule(nullptr) {
+    : Name(POutputDesc.name()), OutputSectionDesc(&POutputDesc) {
   OutputELFSection =
       Parent->createELFSection(Name, LinkerSectionKind::Regular,
                                /*Type*/ 0, /*Flags*/ 0, /*EntSize*/ 0);

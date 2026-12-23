@@ -56,10 +56,10 @@ static llvm::StringRef getSectionTypeName(const Linker *L, uint32_t Type) {
 //===----------------------------------------------------------------------===//
 Module::Module(LinkerScript &CurScript, LinkerConfig &Config,
                LayoutInfo *LayoutInfo)
-    : UserLinkerScript(CurScript), ThisConfig(Config), DotSymbol(nullptr),
-      L(nullptr), ThisLayoutInfo(LayoutInfo), Failure(false), UsesLto(false),
-      Saver(BAlloc), PM(CurScript, *Config.getDiagEngine(),
-                        Config.options().printTimingStats()),
+    : UserLinkerScript(CurScript), ThisConfig(Config),
+      ThisLayoutInfo(LayoutInfo), Saver(BAlloc),
+      PM(CurScript, *Config.getDiagEngine(),
+         Config.options().printTimingStats()),
       SymbolNamePool(Config, PM) {
   State = LinkState::Initializing;
   initThreading();

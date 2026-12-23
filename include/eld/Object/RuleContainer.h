@@ -147,13 +147,13 @@ private:
   ELFSection *MPSection;
   std::vector<ELFSection *> MMatchedSections;
   SymbolAssignments MSymbolAssignments;
-  bool MDirty;
-  Fragment *MFrag;
-  const InputSectDesc *MDesc;
-  std::atomic<uint32_t> MMatchCount;
-  std::chrono::system_clock::duration MMatchTime;
+  bool MDirty = false;
+  Fragment *MFrag = nullptr;
+  const InputSectDesc *MDesc = nullptr;
+  std::atomic<uint32_t> MMatchCount{0};
+  std::chrono::system_clock::duration MMatchTime{0};
   std::mutex MMutex;
-  RuleContainer *MNextRule;
+  RuleContainer *MNextRule = nullptr;
 };
 
 } // end namespace eld

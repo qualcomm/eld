@@ -408,17 +408,17 @@ private:
   Assignments LinkerScriptAssignments;
   std::string EntrySymbol;
   PhdrSpecList PhdrList;
-  bool HasPhdrsSpecified;
-  bool HasPtphdr;
-  bool HasSizeOfHeader;
-  bool HasFileHeader;
-  bool HasProgramHeader;
-  bool HasError;
-  bool HasSectionsCmd;
+  bool HasPhdrsSpecified = false;
+  bool HasPtphdr = false;
+  bool HasSizeOfHeader = false;
+  bool HasFileHeader = false;
+  bool HasProgramHeader = false;
+  bool HasError = false;
+  bool HasSectionsCmd = false;
   bool SeenSectionsForAssignmentLevels = false;
-  bool HasExternCmd;
+  bool HasExternCmd = false;
   PluginVectorT MPlugins;
-  std::atomic<size_t> NumWildCardPatterns;
+  std::atomic<size_t> NumWildCardPatterns{0};
   std::unordered_map<std::string, Plugin *> PluginForOutputSection;
   /// Mapping of plugin library to the first plugin that is loaded from
   /// the library.
@@ -433,9 +433,9 @@ private:
   llvm::StringSet<> MemoryRegionNameAlias;
   llvm::StringMap<eld::ScriptMemoryRegion *> MMemoryRegionMap;
   llvm::SmallVector<ScriptMemoryRegion *, 4> MMemoryRegions;
-  bool HashingEnabled;
+  bool HashingEnabled = false;
   llvm::SHA1 Hasher;
-  uint32_t RuleCount;
+  uint32_t RuleCount = 0;
   std::vector<ScriptCommand *> UserLinkerScriptCommands;
   llvm::SmallVector<OverlayDesc *, 4> OverlayDescs;
   std::vector<SymbolContainer *> ThisSymbolContainers;

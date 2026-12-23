@@ -148,15 +148,16 @@ private:
   std::string m_Name;         // Name of the segment
   uint32_t m_Type;            // Type of segment
   uint32_t m_Flag;            // Segment flags
-  uint64_t m_Offset;          // File offset where segment is located, in bytes
-  uint64_t m_Vaddr;           // Virtual address of the segment
-  uint64_t m_Paddr;           // Physical address of the segment (OS-specific)
-  uint64_t m_Filesz;          // # of bytes in file image of segment (may be 0)
-  uint64_t m_Memsz;           // # of bytes in mem image of segment (may be 0)
-  uint64_t m_Align;           // alignment constraint
-  uint64_t m_MaxSectionAlign; // max alignment of the sections in this segment
-  uint16_t m_Ordinal;
-  Expression *m_AtAddress;
+  uint64_t m_Offset = 0x0;    // File offset where segment is located, in bytes
+  uint64_t m_Vaddr = 0x0;     // Virtual address of the segment
+  uint64_t m_Paddr = 0x0;     // Physical address of the segment (OS-specific)
+  uint64_t m_Filesz = 0x0;    // # of bytes in file image of segment (may be 0)
+  uint64_t m_Memsz = 0x0;     // # of bytes in mem image of segment (may be 0)
+  uint64_t m_Align = 0x0;     // alignment constraint
+  uint64_t m_MaxSectionAlign =
+      0x0; // max alignment of the sections in this segment
+  uint16_t m_Ordinal = 0x0;
+  Expression *m_AtAddress = nullptr;
   const PhdrSpec *m_Spec;
   SectionList m_SectionList;
 };

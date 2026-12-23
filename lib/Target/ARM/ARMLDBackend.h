@@ -244,19 +244,19 @@ private:
   void createAttributeSection(uint32_t Flag, uint32_t Align);
 
 private:
-  Relocator *m_pRelocator;
+  Relocator *m_pRelocator = nullptr;
 
-  LDSymbol *m_pEXIDXStart;
-  LDSymbol *m_pEXIDXEnd;
+  LDSymbol *m_pEXIDXStart = nullptr;
+  LDSymbol *m_pEXIDXEnd = nullptr;
 
   //     variable name           :  ELF
-  ELFSection *m_pEXIDX;        // .ARM.exidx
-  LDSymbol *m_pRWPIBase;       // _RWPI_BASE__
-  ELFSegment *m_pSBRELSegment; // SBREL segment.
+  ELFSection *m_pEXIDX = nullptr;        // .ARM.exidx
+  LDSymbol *m_pRWPIBase = nullptr;       // _RWPI_BASE__
+  ELFSegment *m_pSBRELSegment = nullptr; // SBREL segment.
   /// ARM Attribute Section
-  ELFSection *m_pARMAttributeSection;
+  ELFSection *m_pARMAttributeSection = nullptr;
   /// ARM Attribute Fragment
-  ARMAttributeFragment *AttributeFragment;
+  ARMAttributeFragment *AttributeFragment = nullptr;
   /// Maps each .ARM.exidx input section to its EXIDXFragment.  Populated in
   /// readSection; used by handleRelocation and sortEXIDX.
   llvm::DenseMap<ELFSection *, EXIDXFragment *> m_EXIDXFragments;

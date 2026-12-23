@@ -87,7 +87,7 @@ private:
 
 private:
   int32_t m_CmdLineFlag;
-  int32_t m_OutputFlag;
+  int32_t m_OutputFlag = LINK_UNKNOWN;
   bool ZeroFlagsOK = false;
 };
 

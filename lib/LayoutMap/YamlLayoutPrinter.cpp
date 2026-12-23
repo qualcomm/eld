@@ -28,8 +28,7 @@ using namespace llvm;
 
 YamlLayoutPrinter::YamlLayoutPrinter(LinkerConfig &Config,
                                      LayoutInfo *layoutInfo)
-    : LayoutFile(nullptr), TrampolineLayoutFile(nullptr), ThisConfig(Config),
-      ThisLayoutInfo(layoutInfo) {}
+    : ThisConfig(Config), ThisLayoutInfo(layoutInfo) {}
 
 eld::Expected<void> YamlLayoutPrinter::init() {
   if (ThisConfig.options().printMap())

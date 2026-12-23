@@ -136,10 +136,10 @@ private:
 private:
   Level AssignmentLevel;
   Type ThisType;
-  uint64_t ExpressionValue;
+  uint64_t ExpressionValue = 0;
   std::string Name;
   Expression *ExpressionToEvaluate;
-  LDSymbol *ThisSymbol;
+  LDSymbol *ThisSymbol = nullptr;
   /* Signifies if the assignment expression is evaluated */
   bool IsUsed = false;
 };

@@ -74,9 +74,9 @@ private:
 protected:
   std::vector<ResolveInfo *> &DynamicSymbols; // All Dynamic symbols.
   std::vector<SymbolData *> Symbols;          // Symbols to Hash.
-  mutable unsigned NBuckets;
-  mutable unsigned MaskWords;
-  mutable unsigned Shift2;
+  mutable unsigned NBuckets = 0;
+  mutable unsigned MaskWords = 0;
+  mutable unsigned Shift2 = 0;
 };
 
 } // namespace eld

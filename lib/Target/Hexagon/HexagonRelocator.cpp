@@ -177,7 +177,7 @@ void HexagonRelocator::CreateTLSPLT(ELFObjectFile *Obj, Relocation &pReloc,
 //===--------------------------------------------------------------------===//
 HexagonRelocator::HexagonRelocator(HexagonLDBackend &pParent,
                                    LinkerConfig &pConfig, Module &pModule)
-    : Relocator(pConfig, pModule), m_Target(pParent), m_Guard(nullptr) {
+    : Relocator(pConfig, pModule), m_Target(pParent) {
   // Mark force verify bit for specified relcoations
   if (m_Module.getPrinter()->verifyReloc() &&
       config().options().verifyRelocList().size()) {

@@ -71,12 +71,7 @@ ScriptFile::ScriptFile(Kind PKind, LinkerConfig &Config, Module &CurModule,
                        LinkerScriptFile &PInput, InputBuilder &PBuilder)
     : ScriptFileKind(PKind), ThisConfig(Config), ThisModule(CurModule),
       ThisLinkerScriptFile(PInput),
-      Name(PInput.getInput()->getResolvedPath().native()),
-      LinkerScriptHasSectionsCommand(false),
-      ScriptStateInSectionsCommmand(false),
-      ScriptStateInsideOutputSection(false), ScriptFileStringList(nullptr),
-      LinkerScriptSectionsCommand(nullptr), LinkerScriptPHDRSCommand(nullptr),
-      OutputSectionDescription(nullptr), LinkerScriptHasAsNeeded(false) {
+      Name(PInput.getInput()->getResolvedPath().native()) {
   setContext(&PInput);
 }
 

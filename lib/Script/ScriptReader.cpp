@@ -27,7 +27,7 @@
 
 using namespace eld;
 
-ScriptReader::ScriptReader() : MBTraceScanning(false), MBTraceParsing(false) {
+ScriptReader::ScriptReader() {
   std::optional<std::string> ScriptDebug =
       llvm::sys::Process::GetEnv("LDSCRIPT_DEBUG");
   if (ScriptDebug && *ScriptDebug == "true") {

@@ -347,16 +347,16 @@ private:
   LinkerScriptFile &ThisLinkerScriptFile;
   std::string Name;
   CommandQueue LinkerScriptCommandQueue;
-  bool LinkerScriptHasSectionsCommand;
-  bool ScriptStateInSectionsCommmand;
-  bool ScriptStateInsideOutputSection;
-  StringList *ScriptFileStringList;
+  bool LinkerScriptHasSectionsCommand = false;
+  bool ScriptStateInSectionsCommmand = false;
+  bool ScriptStateInsideOutputSection = false;
+  StringList *ScriptFileStringList = nullptr;
   ExternCmd *ScriptFileExternCommand = nullptr;
   ExcludeFiles *MPExcludeFiles;
-  SectionsCmd *LinkerScriptSectionsCommand;
-  PhdrsCmd *LinkerScriptPHDRSCommand;
-  OutputSectDesc *OutputSectionDescription;
-  bool LinkerScriptHasAsNeeded;
+  SectionsCmd *LinkerScriptSectionsCommand = nullptr;
+  PhdrsCmd *LinkerScriptPHDRSCommand = nullptr;
+  OutputSectDesc *OutputSectionDescription = nullptr;
+  bool LinkerScriptHasAsNeeded = false;
   bool ScriptStateInPHDRSCommand;
   static bool IsFirstLinkerScriptWithSectionCommand;
   std::unordered_map<std::string, eld::WildcardPattern *>

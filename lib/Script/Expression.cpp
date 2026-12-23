@@ -133,8 +133,7 @@ void Expression::addRefSymbolsAsUndefSymbolToNP(InputFile *IF, NamePool &NP) {
 //===----------------------------------------------------------------------===//
 /// Symbol Operand
 Symbol::Symbol(Module &CurModule, LinkerConfig &Config, std::string PName)
-    : Expression(PName, Expression::SYMBOL, CurModule, Config),
-      ThisSymbol(nullptr) {}
+    : Expression(PName, Expression::SYMBOL, CurModule, Config) {}
 
 void Symbol::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   // format output for operand
@@ -345,8 +344,7 @@ void BinaryOp::getSymbolNames(std::unordered_set<std::string> &SymbolTokens) {
 //===----------------------------------------------------------------------===//
 /// SizeOf
 SizeOf::SizeOf(Module &CurModule, LinkerConfig &Config, std::string PName)
-    : Expression(PName, Expression::SIZEOF, CurModule, Config),
-      ThisSection(nullptr) {}
+    : Expression(PName, Expression::SIZEOF, CurModule, Config) {}
 void SizeOf::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   Outs << "SIZEOF(" << Name;
   if (WithValues) {
@@ -482,8 +480,7 @@ void Addr::getSymbolNames(std::unordered_set<std::string> &SymbolTokens) {}
 //===----------------------------------------------------------------------===//
 /// LoadAddr
 LoadAddr::LoadAddr(Module &Module, LinkerConfig &Config, std::string Name)
-    : Expression(Name, Expression::LOADADDR, Module, Config),
-      ThisSection(nullptr) {
+    : Expression(Name, Expression::LOADADDR, Module, Config) {
   ForwardReference = !Module.findInOutputSectionDescNameSet(Name);
 }
 

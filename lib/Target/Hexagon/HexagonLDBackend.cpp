@@ -60,14 +60,7 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 HexagonLDBackend::HexagonLDBackend(LinkerConfig &Config, eld::Module &pModule,
                                    HexagonInfo *pInfo)
-    : GNULDBackend(Config, pModule, pInfo), m_pRelocator(nullptr),
-      m_psdata(nullptr), m_pscommon_1(nullptr), m_pscommon_2(nullptr),
-      m_pscommon_4(nullptr), m_pscommon_8(nullptr), m_pstart(nullptr),
-      m_pguard(nullptr), m_psdabase(nullptr), AttributeSection(nullptr),
-      AttributeFragment(nullptr), m_pTLSBASE(nullptr), m_pTDATAEND(nullptr),
-      m_pTLSEND(nullptr), m_scommon_1_hash(0), m_scommon_2_hash(0),
-      m_scommon_4_hash(0), m_scommon_8_hash(0), m_common_hash(0),
-      m_pMSGBase(nullptr), m_pEndOfImage(nullptr) {
+    : GNULDBackend(Config, pModule, pInfo) {
   m_scommon_1_hash = llvm::hash_combine(std::string(".scommon.1"));
   m_scommon_2_hash = llvm::hash_combine(std::string(".scommon.2"));
   m_scommon_4_hash = llvm::hash_combine(std::string(".scommon.4"));
