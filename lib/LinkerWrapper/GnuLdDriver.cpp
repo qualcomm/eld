@@ -772,8 +772,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       ZKind = eld::ZOption::MulDefs;
     else if (ZOpt == "nocopyreloc")
       ZKind = eld::ZOption::NoCopyReloc;
-    else if (ZOpt == "nodefaultlib")
-      ZKind = eld::ZOption::NoDefaultLib;
     else if (ZOpt == "relro")
       ZKind = eld::ZOption::Relro;
     else if (ZOpt == "norelro")
@@ -782,8 +780,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       ZKind = eld::ZOption::Lazy;
     else if (ZOpt == "now")
       ZKind = eld::ZOption::Now;
-    else if (ZOpt == "origin")
-      ZKind = eld::ZOption::Origin;
     else if (ZOpt == "text")
       ZKind = eld::ZOption::Text;
     else if (ZOpt == "notext")
