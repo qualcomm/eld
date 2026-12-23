@@ -59,17 +59,17 @@ Module::Module(LinkerScript &CurScript, LinkerConfig &Config,
     : UserLinkerScript(CurScript), ThisConfig(Config),
       ThisLayoutInfo(LayoutInfo), Saver(BAlloc),
       PM(CurScript, *Config.getDiagEngine(),
-         Config.options().printTimingStats()),
+         Config.getOptions().printTimingStats()),
       SymbolNamePool(Config, PM) {
   State = LinkState::Initializing;
   initThreading();
-  if (Config.options().isLTOCacheEnabled())
+  if (Config.getOptions().isLTOCacheEnabled())
     UserLinkerScript.setHashingEnabled();
   UserLinkerScript.createSectionMap(LayoutInfo);
   Printer = ThisConfig.getPrinter();
   if (ThisConfig.shouldCreateReproduceTar())
     createOutputTarWriter();
-  if (Config.options().getPluginActivityLogFile())
+  if (Config.getOptions().getPluginActivityLogFile())
     createPluginActivityLog();
 }
 
@@ -290,10 +290,10 @@ ELFSection *Module::createInternalSection(InputFile &I, LinkerSectionKind K,
       Name, K, Type, PFlag, /*EntSize=*/0);
   InputSect->setAddrAlign(PAlign);
   InputSect->setEntSize(EntSize);
-  if (ThisConfig.options().isSectionTracingRequested() &&
-      ThisConfig.options().traceSection(Name))
+  if (ThisConfig.getOptions().isSectionTracingRequested() &&
+      ThisConfig.getOptions().traceSection(Name))
     ThisConfig.raise(Diag::internal_section_create)
-        << InputSect->getDecoratedName(ThisConfig.options())
+        << InputSect->getDecoratedName(ThisConfig.getOptions())
         << utility::toHex(InputSect->getAddrAlign())
         << utility::toHex(InputSect->size())
         << ELFSection::getELFPermissionsStr(InputSect->getFlags());
@@ -337,10 +337,10 @@ Section *Module::createBitcodeSection(const std::string &Section,
 
   if (S) {
     if (!Internal) {
-      if (ThisConfig.options().isSectionTracingRequested() &&
-          ThisConfig.options().traceSection(Section))
+      if (ThisConfig.getOptions().isSectionTracingRequested() &&
+          ThisConfig.getOptions().traceSection(Section))
         ThisConfig.raise(Diag::read_bitcode_section)
-            << S->getDecoratedName(ThisConfig.options())
+            << S->getDecoratedName(ThisConfig.getOptions())
             << InputFile.getInput()->decoratedPath();
     }
 
@@ -359,9 +359,9 @@ Section *Module::createBitcodeSection(const std::string &Section,
 // Sort common symbols.
 //
 bool Module::sortCommonSymbols() {
-  if (ThisConfig.options().isSortCommonEnabled()) {
+  if (ThisConfig.getOptions().isSortCommonEnabled()) {
     bool IsSortingCommonSymbolsAscendingAlignment =
-        ThisConfig.options().isSortCommonSymbolsAscendingAlignment();
+        ThisConfig.getOptions().isSortCommonSymbolsAscendingAlignment();
     std::sort(CommonSymbols.begin(), CommonSymbols.end(),
               [&](const ResolveInfo *A, const ResolveInfo *B) {
                 if (IsSortingCommonSymbolsAscendingAlignment)
@@ -421,9 +421,9 @@ bool Module::sortSymbols() {
 }
 
 bool Module::readPluginConfig() {
-  if (ThisConfig.options().useDefaultPlugins()) {
+  if (ThisConfig.getOptions().useDefaultPlugins()) {
     std::vector<eld::sys::fs::Path> DefaultPlugins =
-        ThisConfig.directories().getDefaultPluginConfigs();
+        ThisConfig.getSearchDirs().getDefaultPluginConfigs();
     if (!ThisConfig.getDiagEngine()->diagnose())
       return false;
     for (auto &Cfg : DefaultPlugins) {
@@ -431,7 +431,7 @@ bool Module::readPluginConfig() {
         return false;
     }
   }
-  for (const auto &Cfg : ThisConfig.options().getPluginConfig()) {
+  for (const auto &Cfg : ThisConfig.getOptions().getPluginConfig()) {
     if (!readOnePluginConfig(Cfg, /*IsDefaultConfig=*/false))
       return false;
   }
@@ -447,8 +447,8 @@ bool Module::readOnePluginConfig(llvm::StringRef CfgFile,
 
   const eld::sys::fs::Path *P =
       IsDefaultConfig
-          ? ThisConfig.directories().findFile("plugin configuration file",
-                                              CfgFile.str(), /*PluginName=*/"")
+          ? ThisConfig.getSearchDirs().findFile(
+                "plugin configuration file", CfgFile.str(), /*PluginName=*/"")
           : ThisConfig.findPluginConfigFile("plugin configuration file",
                                             CfgFile.str(), /*PluginName=*/"");
 
@@ -477,9 +477,9 @@ bool Module::readOnePluginConfig(llvm::StringRef CfgFile,
 
   for (auto &G : Config.GlobalPlugins) {
     bool PrintTimingStats =
-        ThisConfig.options().printTimingStats("Plugin") ||
-        ThisConfig.options().printTimingStats(G.PluginName.c_str()) ||
-        ThisConfig.options().allUserPluginStatsRequested();
+        ThisConfig.getOptions().printTimingStats("Plugin") ||
+        ThisConfig.getOptions().printTimingStats(G.PluginName.c_str()) ||
+        ThisConfig.getOptions().allUserPluginStatsRequested();
     getScript().addPlugin(G.PluginType, G.LibraryName, G.PluginName, G.Options,
                           PrintTimingStats, IsDefaultConfig, *this);
     if (getPrinter()->isVerbose())
@@ -488,9 +488,9 @@ bool Module::readOnePluginConfig(llvm::StringRef CfgFile,
 
   for (auto &O : Config.OutputSectionPlugins) {
     bool PrintTimingStats =
-        ThisConfig.options().printTimingStats("Plugin") ||
-        ThisConfig.options().printTimingStats(O.PluginName.c_str()) ||
-        ThisConfig.options().allUserPluginStatsRequested();
+        ThisConfig.getOptions().printTimingStats("Plugin") ||
+        ThisConfig.getOptions().printTimingStats(O.PluginName.c_str()) ||
+        ThisConfig.getOptions().allUserPluginStatsRequested();
     eld::Plugin *P = getScript().addPlugin(
         O.PluginType, O.LibraryName, O.PluginName, O.Options, PrintTimingStats,
         IsDefaultConfig, *this);
@@ -534,7 +534,7 @@ void Module::addSymbolCreatedByPluginToFragment(Fragment *F, std::string Symbol,
                                                 const eld::Plugin *Plugin) {
   LDSymbol *S = SymbolNamePool.createPluginSymbol(
       getInternalInput(Module::InternalInputType::Plugin), Symbol, F, Val);
-  if (S && ThisConfig.options().shouldEmitSymbolResolutionReport()) {
+  if (S && ThisConfig.getOptions().shouldEmitSymbolResolutionReport()) {
     const ResolveInfo *Info = S->resolveInfo();
     SymbolResolutionInfo &SRI = SymbolNamePool.getSRI();
     SRI.recordSymbolInfo(
@@ -670,7 +670,7 @@ void Module::addSymbol(ResolveInfo *R) {
   Symbols.push_back(R);
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::added_symbol)
-        << R->getDecoratedName(ThisConfig.options().shouldDemangle())
+        << R->getDecoratedName(ThisConfig.getOptions().shouldDemangle())
         << R->infoAsString();
 }
 
@@ -696,9 +696,9 @@ LDSymbol *Module::addSymbolFromBitCode(
                                Size, 0, Visibility, nullptr, ResolvedResult,
                                false /*isPostLTOPhase*/, true, PIdx,
                                getPrinter());
-    if (!ThisConfig.options().renameMap().empty() &&
+    if (!ThisConfig.getOptions().getRenameMap().empty() &&
         Desc == ResolveInfo::Undefined) {
-      if (ThisConfig.options().renameMap().count(Name))
+      if (ThisConfig.getOptions().getRenameMap().count(Name))
         saveWrapReference(Name);
     }
   }
@@ -706,7 +706,7 @@ LDSymbol *Module::addSymbolFromBitCode(
   if (!ResolvedResult.Info)
     return nullptr;
 
-  if (ThisConfig.options().cref())
+  if (ThisConfig.getOptions().cref())
     getIRBuilder()->addToCref(CurInput, ResolvedResult);
 
   if (ResolvedResult.Overriden || !ResolvedResult.Existent)
@@ -732,7 +732,7 @@ LDSymbol *Module::addSymbolFromBitCode(
     CurInput.addSymbol(InputSym);
 
   if (InputSym->resolveInfo() &&
-      ThisConfig.options().traceSymbol(*(InputSym->resolveInfo()))) {
+      ThisConfig.getOptions().traceSymbol(*(InputSym->resolveInfo()))) {
     ThisConfig.raise(Diag::add_new_symbol)
         << InputSym->name() << CurInput.getInput()->decoratedPath()
         << InputSym->resolveInfo()->infoAsString();
@@ -888,7 +888,7 @@ eld::plugin::ThreadPool *Module::getThreadPool() {
 
 void Module::initThreading() {
   unsigned NumThreads =
-      ThisConfig.useThreads() ? ThisConfig.options().numThreads() : 1;
+      ThisConfig.useThreads() ? ThisConfig.getOptions().getNumThreads() : 1;
   ThreadingStrategy = llvm::hardware_concurrency(NumThreads);
   llvm::parallel::strategy = ThreadingStrategy;
 }
@@ -927,10 +927,10 @@ Module::createCommonELFSection(const std::string &SectionName, uint32_t Align,
       llvm::cast<InternalInputFile>(getCommonInternalInput());
   CommonSection->setInputFile(CommonInputFile);
   CommonInputFile->addSection(CommonSection);
-  if (ThisConfig.options().isSectionTracingRequested() &&
-      ThisConfig.options().traceSection(CommonSection->name().str()))
+  if (ThisConfig.getOptions().isSectionTracingRequested() &&
+      ThisConfig.getOptions().traceSection(CommonSection->name().str()))
     ThisConfig.raise(Diag::internal_section_create)
-        << CommonSection->getDecoratedName(ThisConfig.options())
+        << CommonSection->getDecoratedName(ThisConfig.getOptions())
         << utility::toHex(CommonSection->getAddrAlign())
         << utility::toHex(CommonSection->size())
         << ELFSection::getELFPermissionsStr(CommonSection->getFlags());

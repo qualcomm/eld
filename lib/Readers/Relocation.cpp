@@ -213,7 +213,7 @@ static std::string getLocation(FragmentRef *Ref, const LinkerConfig &Config) {
     return "";
   if (Fragment *F = Ref->frag())
     if (ELFSection *S = F->getOwningSection())
-      return S->getLocation(Ref->offset(), Config.options());
+      return S->getLocation(Ref->offset(), Config.getOptions());
   return "";
 }
 
@@ -289,7 +289,7 @@ bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
 
   Module &module = pRelocator.module();
   if (symInfo() && module.getPrinter()->traceSym() &&
-      Config.options().traceSymbol(*symInfo())) {
+      Config.getOptions().traceSymbol(*symInfo())) {
     Config.raise(Diag::apply_relocation)
         << symInfo()->name()
         << llvm::utohexstr(place(module, Config),
@@ -298,7 +298,7 @@ bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
 
   Relocator::Result result = pRelocator.applyRelocation(*this);
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
-  const GeneralOptions &options = Config.options();
+  const GeneralOptions &options = Config.getOptions();
   switch (result) {
   case Relocator::OK: {
     // do nothing

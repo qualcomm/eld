@@ -1705,42 +1705,42 @@ plugin::LinkerConfig::LinkerConfig(const eld::LinkerConfig &Config)
     : Config(Config) {}
 
 std::string plugin::LinkerConfig::getTargetCPU() const {
-  return Config.targets().getTargetCPU();
+  return Config.getTargetOptions().getTargetCPU();
 }
 
 std::string plugin::LinkerConfig::getArchName() const {
-  return Config.targets().triple().getArchName().str();
+  return Config.getTargetOptions().getTriple().getArchName().str();
 }
 
 std::string plugin::LinkerConfig::getTargetVendorName() const {
-  return Config.targets().triple().getVendorName().str();
+  return Config.getTargetOptions().getTriple().getVendorName().str();
 }
 
 std::string plugin::LinkerConfig::getOSName() const {
-  return Config.targets().triple().getOSName().str();
+  return Config.getTargetOptions().getTriple().getOSName().str();
 }
 
 std::string plugin::LinkerConfig::getTargetTriple() const {
-  const llvm::Triple &TheTriple = Config.targets().triple();
+  const llvm::Triple &TheTriple = Config.getTargetOptions().getTriple();
   return TheTriple.str();
 }
 
 uint32_t plugin::LinkerConfig::getMaxGPSize() const {
-  return Config.options().getGPSize();
+  return Config.getOptions().getGPSize();
 }
 
 bool plugin::LinkerConfig::isAddressSize32Bits() const {
-  return Config.targets().is32Bits();
+  return Config.getTargetOptions().is32Bits();
 }
 
 bool plugin::LinkerConfig::isAddressSize64Bits() const {
-  return Config.targets().is64Bits();
+  return Config.getTargetOptions().is64Bits();
 }
 
 std::string plugin::LinkerConfig::getLinkerCommandline() const {
   std::string CommandLine;
   std::string Separator = "";
-  for (auto arg : Config.options().args()) {
+  for (auto arg : Config.getOptions().getArgs()) {
     CommandLine.append(Separator);
     Separator = " ";
     if (arg)
@@ -1750,7 +1750,7 @@ std::string plugin::LinkerConfig::getLinkerCommandline() const {
 }
 
 std::string plugin::LinkerConfig::getLinkLaunchDirectory() const {
-  return Config.options().getLinkLaunchDirectory();
+  return Config.getOptions().getLinkLaunchDirectory();
 }
 
 bool plugin::LinkerConfig::isDynamicLink() const {
@@ -1758,42 +1758,42 @@ bool plugin::LinkerConfig::isDynamicLink() const {
 }
 
 bool plugin::LinkerConfig::hasBSymbolic() const {
-  return Config.options().bsymbolic();
+  return Config.getOptions().bsymbolic();
 }
 
 bool plugin::LinkerConfig::hasGCSections() const {
-  return Config.options().gcSections();
+  return Config.getOptions().gcSections();
 }
 
 bool plugin::LinkerConfig::hasUniqueOutputSections() const {
-  return Config.options().shouldEmitUniqueOutputSections();
+  return Config.getOptions().shouldEmitUniqueOutputSections();
 }
 
 bool plugin::LinkerConfig::isLTORequested() const {
-  return Config.options().hasLTO();
+  return Config.getOptions().hasLTO();
 }
 
 const std::vector<std::string> &plugin::LinkerConfig::getLTOOptions() const {
-  return Config.options().getUnparsedLTOOptions();
+  return Config.getOptions().getUnparsedLTOOptions();
 }
 
 std::vector<std::string> plugin::LinkerConfig::getLTOCodeGenOptions() const {
   std::vector<std::string> v;
-  for (const auto &i : Config.options().codeGenOpts())
+  for (const auto &i : Config.getOptions().codeGenOpts())
     v.emplace_back(i);
   return v;
 }
 
 bool plugin::LinkerConfig::isLTOCacheEnabled() const {
-  return Config.options().isLTOCacheEnabled();
+  return Config.getOptions().isLTOCacheEnabled();
 }
 
 bool plugin::LinkerConfig::shouldTraceLTO() const {
-  return Config.options().traceLTO();
+  return Config.getOptions().traceLTO();
 }
 
 std::string plugin::LinkerConfig::getMapFileName() const {
-  return Config.options().layoutFile();
+  return Config.getOptions().getMapFile();
 }
 
 plugin::InputFile plugin::InputSymbol::getInputFile() const {

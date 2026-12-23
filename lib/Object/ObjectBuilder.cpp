@@ -78,7 +78,7 @@ ELFSection *ObjectBuilder::mergeSection(GNULDBackend &PGnuldBackend,
                                         : CurInputSection->name().str();
     if (ThisModule.getPrinter()->isVerbose()) {
       std::string InputSectionName =
-          CurInputSection->getDecoratedName(ThisConfig.options());
+          CurInputSection->getDecoratedName(ThisConfig.getOptions());
       ThisConfig.raise(Diag::mapping_input_section_to_output_section)
           << InputSectionName << OutputSectionName;
     }
@@ -149,13 +149,13 @@ void ObjectBuilder::traceMergeStrings(const MergeableString *From,
   ELFSection *OutputSection =
       From->Fragment->getOwningSection()->getOutputELFSection();
   std::string OutputSectionName =
-      OutputSection->getDecoratedName(ThisConfig.options());
-  if (!ThisConfig.options().shouldTraceMergeStrSection(OutputSection) &&
-      ThisConfig.options().getMergeStrTraceType() != GeneralOptions::ALLOC)
+      OutputSection->getDecoratedName(ThisConfig.getOptions());
+  if (!ThisConfig.getOptions().shouldTraceMergeStrSection(OutputSection) &&
+      ThisConfig.getOptions().getMergeStrTraceType() != GeneralOptions::ALLOC)
     return;
   /// The output section's alloc flag has not been set yet, so we will have to
   /// use the input section's flag here
-  if (ThisConfig.options().getMergeStrTraceType() == GeneralOptions::ALLOC &&
+  if (ThisConfig.getOptions().getMergeStrTraceType() == GeneralOptions::ALLOC &&
       !From->Fragment->getOwningSection()->isAlloc())
     return;
   std::string FileFrom = From->Fragment->getOwningSection()
@@ -168,9 +168,9 @@ void ObjectBuilder::traceMergeStrings(const MergeableString *From,
                            ->decoratedPath(true);
   std::string SectionFrom =
       From->Fragment->getOwningSection()->getDecoratedName(
-          ThisConfig.options());
+          ThisConfig.getOptions());
   std::string SectionTo = From->Fragment->getOwningSection()->getDecoratedName(
-      ThisConfig.options());
+      ThisConfig.getOptions());
   ThisConfig.raise(Diag::merging_fragments)
       << FileFrom << SectionFrom << FileTo << SectionTo << From->String
       << OutputSectionName;
@@ -182,7 +182,7 @@ void ObjectBuilder::traceMergeConstants(const MergeableConstant *From,
   ELFSection *OutputSection =
       From->Fragment->getOwningSection()->getOutputELFSection();
   std::string OutputSectionName =
-      OutputSection->getDecoratedName(ThisConfig.options());
+      OutputSection->getDecoratedName(ThisConfig.getOptions());
   std::string FileFrom = From->Fragment->getOwningSection()
                              ->getInputFile()
                              ->getInput()
@@ -193,9 +193,9 @@ void ObjectBuilder::traceMergeConstants(const MergeableConstant *From,
                            ->decoratedPath(true);
   std::string SectionFrom =
       From->Fragment->getOwningSection()->getDecoratedName(
-          ThisConfig.options());
-  std::string SectionTo =
-      To->Fragment->getOwningSection()->getDecoratedName(ThisConfig.options());
+          ThisConfig.getOptions());
+  std::string SectionTo = To->Fragment->getOwningSection()->getDecoratedName(
+      ThisConfig.getOptions());
   ThisConfig.raise(Diag::merging_constant_fragments)
       << FileFrom << SectionFrom << From->InputOffset << From->getAlignment()
       << FileTo << SectionTo << To->InputOffset << To->getAlignment()
@@ -217,8 +217,8 @@ void ObjectBuilder::mergeStrings(MergeStringFragment *F,
 
 void ObjectBuilder::mergeConstants(MergeDataFragment *F,
                                    OutputSectionEntry *O) {
-  bool RecordForMap =
-      config().options().printMap() || !config().options().layoutFile().empty();
+  bool RecordForMap = config().getOptions().printMap() ||
+                      !config().getOptions().getMapFile().empty();
   for (MergeableConstant &C : F->getConstants()) {
     // Deduplicate by payload while honoring canonical-alignment constraints.
     MergeableConstant &MergedConstant =
@@ -296,7 +296,7 @@ void ObjectBuilder::doPluginIterateSections(eld::InputFile *Obj,
 }
 
 void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
-  if (ThisConfig.options().useOldRuleMatching()) {
+  if (ThisConfig.getOptions().useOldRuleMatching()) {
     assignInputFromOutputLegacy(Obj);
     return;
   }
@@ -382,10 +382,10 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
           // FIXME: Shouldn't we set ELFSect to LinkerSectionKind::Discard?
           if (ELFSect && Out->isDiscard()) {
             ELFSect->setKind(LinkerSectionKind::Ignore);
-            if (ThisConfig.options().isSectionTracingRequested() &&
-                ThisConfig.options().traceSection(ELFSect->name().str()))
+            if (ThisConfig.getOptions().isSectionTracingRequested() &&
+                ThisConfig.getOptions().traceSection(ELFSect->name().str()))
               ThisConfig.raise(Diag::discarded_section_info)
-                  << ELFSect->getDecoratedName(ThisConfig.options())
+                  << ELFSect->getDecoratedName(ThisConfig.getOptions())
                   << ObjFile->getInput()->decoratedPath();
           }
           if (IsRetrySect && !In->isSpecial())
@@ -489,10 +489,10 @@ void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
           // FIXME: Shouldn't we set ELFSect to LinkerSectionKind::Discard?
           if (ELFSect && Out->isDiscard()) {
             ELFSect->setKind(LinkerSectionKind::Ignore);
-            if (ThisConfig.options().isSectionTracingRequested() &&
-                ThisConfig.options().traceSection(ELFSect->name().str()))
+            if (ThisConfig.getOptions().isSectionTracingRequested() &&
+                ThisConfig.getOptions().traceSection(ELFSect->name().str()))
               ThisConfig.raise(Diag::discarded_section_info)
-                  << ELFSect->getDecoratedName(ThisConfig.options())
+                  << ELFSect->getDecoratedName(ThisConfig.getOptions())
                   << ObjFile->getInput()->decoratedPath();
           }
           if (IsRetrySect && !In->isSpecial())
@@ -571,7 +571,7 @@ void ObjectBuilder::assignOutputSections(std::vector<eld::InputFile *> Inputs,
   });
 
   // For each input object.
-  if (ThisConfig.options().numThreads() <= 1 ||
+  if (ThisConfig.getOptions().getNumThreads() <= 1 ||
       !ThisConfig.isAssignOutputSectionsMultiThreaded()) {
     if (ThisModule.getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_disabled) << "AssignOutputSections";
@@ -593,7 +593,7 @@ void ObjectBuilder::assignOutputSections(std::vector<eld::InputFile *> Inputs,
   } else {
     if (ThisModule.getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_enabled)
-          << "AssignOutputSections" << ThisConfig.options().numThreads();
+          << "AssignOutputSections" << ThisConfig.getOptions().getNumThreads();
     eld::plugin::ThreadPool *Pool = ThisModule.getThreadPool();
     for (InputFile *Obj : Inputs) {
       if (IsPostLtoPhase && Obj->isBitcode())
@@ -729,7 +729,7 @@ void ObjectBuilder::updateSectionFlags(ELFSection *PTo, ELFSection *PFrom) {
 /// can be merged with an existing output section.
 bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
                                            ELFSection *I) const {
-  if (!target || ThisConfig.options().shouldEmitUniqueOutputSections())
+  if (!target || ThisConfig.getOptions().shouldEmitUniqueOutputSections())
     return true;
 
   bool hasLinkerScriptSectionsCommand =
@@ -743,7 +743,7 @@ bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
         return false;
       if (!hasLinkerScriptSectionsCommand)
         return true;
-      if (ThisConfig.options().allowIncompatibleSectionsMix()) {
+      if (ThisConfig.getOptions().allowIncompatibleSectionsMix()) {
         ThisConfig.raise(Diag::note_incompatible_sections)
             << I->name() << I->getInputFile()->getInput()->decoratedPath()
             << target->name();
@@ -857,7 +857,7 @@ void ObjectBuilder::reAssignOutputSections(const plugin::LinkerWrapper *LW) {
   };
 
   // For each input object.
-  if (ThisConfig.options().numThreads() <= 1 ||
+  if (ThisConfig.getOptions().getNumThreads() <= 1 ||
       !ThisConfig.isAssignOutputSectionsMultiThreaded()) {
     if (ThisModule.getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_disabled) << "ReAssign OutputSections";
@@ -866,7 +866,8 @@ void ObjectBuilder::reAssignOutputSections(const plugin::LinkerWrapper *LW) {
   } else {
     if (ThisModule.getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_enabled)
-          << "ReAssign OutputSections" << ThisConfig.options().numThreads();
+          << "ReAssign OutputSections"
+          << ThisConfig.getOptions().getNumThreads();
     llvm::parallelFor((size_t)0, OverrideMatch.size(), OverrideFn);
   }
   // Clear the Overrides.
@@ -906,10 +907,10 @@ ObjectBuilder::getInputSectionsForRuleMatching(ObjectFile *ObjFile) {
       LinkerSectionKind SectionKind = ELFSect->getKind();
       if (SectionKind == LinkerSectionKind::Discard ||
           SectionKind == LinkerSectionKind::Ignore) {
-        if (ThisConfig.options().isSectionTracingRequested() &&
-            ThisConfig.options().traceSection(ELFSect->name().str()))
+        if (ThisConfig.getOptions().isSectionTracingRequested() &&
+            ThisConfig.getOptions().traceSection(ELFSect->name().str()))
           ThisConfig.raise(Diag::discarded_section_info)
-              << ELFSect->getDecoratedName(ThisConfig.options())
+              << ELFSect->getDecoratedName(ThisConfig.getOptions())
               << ObjFile->getInput()->decoratedPath();
         continue;
       }

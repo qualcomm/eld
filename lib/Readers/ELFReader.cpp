@@ -100,7 +100,7 @@ ELFReader<ELFT>::classifySectionKind(Elf_Shdr rawSectHdr,
   bool isSectionMergeStrings = (rawSectHdr.sh_flags & llvm::ELF::SHF_MERGE) &&
                                (rawSectHdr.sh_flags & llvm::ELF::SHF_STRINGS);
 
-  if (config.options().stripDebug()) {
+  if (config.getOptions().stripDebug()) {
     if (sectionName.starts_with(".debug") ||
         sectionName.starts_with(".zdebug") ||
         sectionName.starts_with(".line") || sectionName.starts_with(".stab"))
@@ -229,7 +229,7 @@ void ELFReader<ELFT>::setSectionInInputFile(ELFSection *S,
     break;
   }
 
-  bool ReadFatLTOSections = this->m_Config.options().hasFatLTOObjects();
+  bool ReadFatLTOSections = this->m_Config.getOptions().hasFatLTOObjects();
   if (!isDynObj && ELFSection::shouldReadEmbeddedBitcodeSection(
                        S->name(), ReadFatLTOSections)) {
     ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(&m_InputFile);
@@ -278,7 +278,7 @@ void ELFReader<ELFT>::processAndReportSymbolAliases(
     if (!aliasNames.empty())
       this->m_Config.raise(Diag::verbose_symbol_has_aliases)
           << globalSym->second->resolveInfo()->getDecoratedName(
-                 this->m_Config.options().shouldDemangle())
+                 this->m_Config.getOptions().shouldDemangle())
           << globalSym->second->resolveInfo()
                  ->resolvedOrigin()
                  ->getInput()
@@ -481,14 +481,14 @@ template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::isCompatible() const {
   const InputFile &inputFile = this->m_InputFile;
   LinkerConfig &config = this->m_Config;
-  bool WarnMismatch = config.options().warnMismatch();
+  bool WarnMismatch = config.getOptions().warnMismatch();
 
   if (!checkMachine()) {
     auto DE = std::make_unique<DiagnosticEntry>(
         Diag::err_unrecognized_input_file,
         std::vector<std::string>{
             inputFile.getInput()->getResolvedPath().native(),
-            config.targets().getArch()});
+            config.getTargetOptions().getArch()});
     if (!WarnMismatch)
       config.raiseDiagEntry(std::move(DE));
     else
@@ -504,7 +504,7 @@ eld::Expected<bool> ELFReader<ELFT>::isCompatible() const {
     auto DE = std::make_unique<DiagnosticEntry>(
         Diag::invalid_elf_class,
         std::vector<std::string>{inputFile.getInput()->decoratedPath(),
-                                 config.targets().getArch()});
+                                 config.getTargetOptions().getArch()});
     if (!WarnMismatch)
       config.raiseDiagEntry(std::move(DE));
     else

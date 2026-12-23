@@ -43,7 +43,8 @@ eld::Expected<void> ExternCmd::activate(Module &CurModule,
             /*CurFragmentRef=*/FragmentRef::null(),
             ResolveInfo::Visibility::Default,
             /*postLTOPhase=*/false, /*IsBitcode=*/false);
-    Config.options().getUndefSymList().emplace_back(eld::make<StrToken>(Name));
+    Config.getOptions().getUndefSymList().emplace_back(
+        eld::make<StrToken>(Name));
     ScriptSymbol *ScriptSym = llvm::dyn_cast_or_null<ScriptSymbol>(E);
     if (ScriptSym) {
       eld::Expected<void> Result = ScriptSym->activate();

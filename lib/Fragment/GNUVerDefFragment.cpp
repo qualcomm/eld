@@ -40,9 +40,9 @@ GNUVerDefFragment::computeVersionDefs(Module &M, const LinkerConfig &Config,
   VerDefEntrySize = sizeof(typename ELFT::Verdef);
   VerdAuxEntrySize = sizeof(typename ELFT::Verdaux);
 
-  const GeneralOptions &options = Config.options();
+  const GeneralOptions &options = Config.getOptions();
   std::string baseVersion = "";
-  std::string SOName = options.soname();
+  std::string SOName = options.getSOName();
   if (!SOName.empty())
     baseVersion = SOName;
   else {
@@ -88,7 +88,7 @@ size_t GNUVerDefFragment::size() const {
 eld::Expected<void> GNUVerDefFragment::emit(MemoryRegion &Mr, Module &M,
                                             const LinkerConfig &Config) {
   uint8_t *Buf = Mr.begin() + getOffset(Config.getDiagEngine());
-  bool Is32Bits = Config.targets().is32Bits();
+  bool Is32Bits = Config.getTargetOptions().is32Bits();
   if (Is32Bits)
     return emitImpl<llvm::object::ELF32LE>(Buf, M);
   else

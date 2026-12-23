@@ -212,7 +212,7 @@ bool GarbageCollection::run(const std::string &Phase, bool CommonSectionsOnly) {
   // section
   {
     eld::RegisterTimer T("Get Reachable Sections", "Garbage Collection",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
 
     setUpReachedSectionsAndSymbols();
     MBackend.setUpReachedSectionsForGC(MSectionReachedListMap);
@@ -222,7 +222,7 @@ bool GarbageCollection::run(const std::string &Phase, bool CommonSectionsOnly) {
   SectionSetTy LiveSet;
   {
     eld::RegisterTimer T("Compute Entry Sections", "Garbage Collection",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     // 2. get all sections defined the entry point
     if (!getEntrySections(Entry))
       return false;
@@ -230,7 +230,7 @@ bool GarbageCollection::run(const std::string &Phase, bool CommonSectionsOnly) {
 
   {
     eld::RegisterTimer T("Find Dead Code", "Garbage Collection",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     // 3. find all the referenced sections those can be reached by entry
     if (ThisModule.getPrinter()->traceGCLive())
       ThisConfig.raise(Diag::tracing_gc_phase) << Phase;
@@ -240,7 +240,7 @@ bool GarbageCollection::run(const std::string &Phase, bool CommonSectionsOnly) {
   // 4. stripSections - set the unreached sections to Ignore
   {
     eld::RegisterTimer T("Apply Dead Code Elimination", "Garbage Collection",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     stripSections(LiveSet, CommonSectionsOnly);
   }
   return true;
@@ -293,7 +293,7 @@ void GarbageCollection::setUpReachedSectionsAndSymbols() {
 
       if (ThisModule.getPrinter()->traceGC() && ApplySect &&
           mayProcessGC(*ApplySect)) {
-        name = ApplySect->getDecoratedName(ThisConfig.options());
+        name = ApplySect->getDecoratedName(ThisConfig.getOptions());
         if (name.size() > (column - SpaceBwField))
           name = llvm::StringRef(name)
                      .drop_back(name.size() - (column - SpaceBwField))
@@ -375,11 +375,11 @@ void GarbageCollection::setUpReachedSectionsAndSymbols() {
                 else
                   stream->indent(column);
                 *stream << ThisModule.getNamePool().getDecoratedName(
-                               Sym, ThisConfig.options().shouldDemangle())
+                               Sym, ThisConfig.getOptions().shouldDemangle())
                         << " (Symbol)\n";
                 FirstField = false;
               }
-              if ((ThisConfig.options().gcCref() == Sym->name()) &&
+              if ((ThisConfig.getOptions().getGCCref() == Sym->name()) &&
                   mayProcessGC(*ApplySect)) {
                 crefMap[Sym->outSymbol()->sectionIndex()].insert(
                     std::make_pair(ApplySect, Sym));
@@ -422,11 +422,11 @@ void GarbageCollection::setUpReachedSectionsAndSymbols() {
               stream->indent(column - name.size());
             else
               stream->indent(column);
-            *stream << TargetSect->getDecoratedName(ThisConfig.options())
+            *stream << TargetSect->getDecoratedName(ThisConfig.getOptions())
                     << " (section) \n";
             FirstField = false;
           }
-          if ((ThisConfig.options().gcCref() == TargetSect->name()) &&
+          if ((ThisConfig.getOptions().getGCCref() == TargetSect->name()) &&
               mayProcessGC(*ApplySect)) {
             crefMap[TargetSect->getIndex()].insert(
                 std::make_pair(ApplySect, Sym));
@@ -437,15 +437,15 @@ void GarbageCollection::setUpReachedSectionsAndSymbols() {
     }
   }
   MSectionReachedListMap.findReachedBitCodeSectionsAndSymbols(ThisModule);
-  if (!ThisConfig.options().gcCref().empty()) {
+  if (!ThisConfig.getOptions().getGCCref().empty()) {
     for (auto &I : crefMap) {
       ThisConfig.raise(Diag::symbols_referring)
-          << ThisConfig.options().gcCref() << I.first;
+          << ThisConfig.getOptions().getGCCref() << I.first;
       for (auto &J : I.second)
         ThisConfig.raise(Diag::referred_symbol)
             << ThisModule.getNamePool().getDecoratedName(
-                   J.second, ThisConfig.options().shouldDemangle())
-            << J.first->getDecoratedName(ThisConfig.options())
+                   J.second, ThisConfig.getOptions().shouldDemangle())
+            << J.first->getDecoratedName(ThisConfig.getOptions())
             << J.first->getIndex();
     }
   }
@@ -504,7 +504,7 @@ bool GarbageCollection::getEntrySections(SectionSetTy &EntrySections) {
 
   addRetainSections(EntrySections);
 
-  auto UndefSymbols = ThisConfig.options().undefinedSymbols();
+  auto UndefSymbols = ThisConfig.getOptions().undefinedSymbols();
   auto AddListEntry = [&](llvm::StringRef Name) -> void {
     ResolveInfo *SymInfo = ThisModule.getNamePool().findInfo(Name.str());
     if (!SymInfo)
@@ -520,7 +520,7 @@ bool GarbageCollection::getEntrySections(SectionSetTy &EntrySections) {
   for (auto *UndefSym : UndefSymbols)
     AddListEntry(UndefSym->name());
 
-  auto &DynExpSymbols = ThisConfig.options().getExportDynSymList();
+  auto &DynExpSymbols = ThisConfig.getOptions().getExportDynSymList();
   for (const auto &S : DynExpSymbols)
     AddListEntry(S->name());
 
@@ -540,7 +540,7 @@ bool GarbageCollection::getEntrySections(SectionSetTy &EntrySections) {
   }
 
   // get the sections those the entry symbols defined in
-  if (ThisConfig.isNonPIEExecutable() || ThisConfig.options().isPIE()) {
+  if (ThisConfig.isNonPIEExecutable() || ThisConfig.getOptions().isPIE()) {
     // when building executable
     // 1. the entry symbol is the entry
     LDSymbol *EntrySym =
@@ -564,7 +564,8 @@ bool GarbageCollection::getEntrySections(SectionSetTy &EntrySections) {
       if (nullptr == Sym || !Sym->hasFragRef())
         continue;
 
-      if (ThisConfig.isDynamicLink() || ThisConfig.options().forceDynamic()) {
+      if (ThisConfig.isDynamicLink() ||
+          ThisConfig.getOptions().forceDynamic()) {
         // Skip entry symbolse that have explicitly been marked as local by
         // version script
         const auto &Found = SymScopes.find(Info);
@@ -665,7 +666,7 @@ void GarbageCollection::findReferencedSectionsAndSymbols(
 
       if (ThisModule.getPrinter()->traceGCLive()) {
         ThisConfig.raise(Diag::refers_to)
-            << Sect->getDecoratedName(ThisConfig.options());
+            << Sect->getDecoratedName(ThisConfig.getOptions());
         if (Sect->getInputFile())
           ThisConfig.raise(Diag::referenced_input_file)
               << Sect->getInputFile()->getInput()->decoratedPath();
@@ -676,7 +677,7 @@ void GarbageCollection::findReferencedSectionsAndSymbols(
           ThisConfig.raise(Diag::referenced_by_root_symbol);
         else {
           ThisConfig.raise(Diag::referenced_by)
-              << P.second->getDecoratedName(ThisConfig.options());
+              << P.second->getDecoratedName(ThisConfig.getOptions());
           if (P.second->getInputFile())
             ThisConfig.raise(Diag::referenced_input_file)
                 << P.second->getInputFile()->getInput()->decoratedPath();
@@ -713,7 +714,7 @@ void GarbageCollection::stripSections(SectionSetTy &S,
   std::vector<std::pair<ELFSection *, LinkerSectionKind>> IgnoredSections;
 
   LayoutInfo *layoutInfo = ThisModule.getLayoutInfo();
-  bool ShouldDemangle = ThisConfig.options().shouldDemangle();
+  bool ShouldDemangle = ThisConfig.getOptions().shouldDemangle();
 
   for (Obj = ThisModule.objBegin(); Obj != ObjEnd; ++Obj) {
     ObjectFile *ObjFile = llvm::dyn_cast<ObjectFile>(*Obj);
@@ -738,7 +739,7 @@ void GarbageCollection::stripSections(SectionSetTy &S,
           IsCommonSection = true;
         }
         // Print the GC collected input section if Tracing is enabled.
-        if (ThisConfig.options().printGCSections() ||
+        if (ThisConfig.getOptions().printGCSections() ||
             ThisModule.getPrinter()->traceGC()) {
           if (CommonELFSection *CommonSection =
                   dyn_cast<CommonELFSection>(Section)) {
@@ -753,12 +754,12 @@ void GarbageCollection::stripSections(SectionSetTy &S,
           } else
             ThisConfig.raise(Diag::trace_gc_section)
                 << I->decoratedPath()
-                << Section->getDecoratedName(ThisConfig.options());
+                << Section->getDecoratedName(ThisConfig.getOptions());
         }
-        if (ThisConfig.options().isSectionTracingRequested() &&
-            ThisConfig.options().traceSection(Section->name().str()))
+        if (ThisConfig.getOptions().isSectionTracingRequested() &&
+            ThisConfig.getOptions().traceSection(Section->name().str()))
           ThisConfig.raise(Diag::gc_section_info)
-              << Section->getDecoratedName(ThisConfig.options())
+              << Section->getDecoratedName(ThisConfig.getOptions())
               << I->decoratedPath();
         if (CommonSectionsOnly && !IsCommonSection)
           IgnoredSections.push_back(
@@ -825,10 +826,11 @@ bool GarbageCollection::treatSymbolAsEntry(ResolveInfo *R) const {
   if (R->isHidden() || R->isAbsolute())
     return false;
 
-  if (ThisConfig.options().isPIE() && ThisConfig.options().exportDynamic())
+  if (ThisConfig.getOptions().isPIE() &&
+      ThisConfig.getOptions().exportDynamic())
     return true;
 
-  if (ThisConfig.options().exportDynamic())
+  if (ThisConfig.getOptions().exportDynamic())
     return true;
 
   return false;
@@ -847,7 +849,7 @@ void GarbageCollection::addRetainSections(SectionSetTy &EntrySections) {
         if (ThisModule.getLayoutInfo())
           ThisModule.getLayoutInfo()->recordRetainedSections();
         if (ThisModule.getPrinter()->isVerbose() ||
-            ThisConfig.options().traceSection(S->name().str()))
+            ThisConfig.getOptions().traceSection(S->name().str()))
           ThisConfig.raise(Diag::retaining_section)
               << S->name() << S->originalInput()->getInput()->decoratedPath();
       }

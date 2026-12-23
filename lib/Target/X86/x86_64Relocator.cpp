@@ -28,8 +28,8 @@ x86_64Relocator::x86_64Relocator(x86_64LDBackend &pParent,
     : Relocator(pConfig, pModule), m_Target(pParent) {
   // Mark force verify bit for specified relocations
   if (m_Module.getPrinter()->verifyReloc() &&
-      config().options().verifyRelocList().size()) {
-    auto &list = config().options().verifyRelocList();
+      config().getOptions().getVerifyRelocList().size()) {
+    auto &list = config().getOptions().getVerifyRelocList();
     for (auto &i : x86_64::Relocs)
       if (list.find(i.Name) != list.end())
         i.forceVerify = true;
@@ -279,7 +279,7 @@ void x86_64Relocator::scanLocalReloc(InputFile &pInputFile, Relocation &pReloc,
     // reserved a GOT slot first. With --relax, local symbols are always
     // non-preemptible; skip the GOT slot for the relaxable reference and record
     // it so postProcessing can patch it without re-walking.
-    if (config().options().getRelax() &&
+    if (config().getOptions().getRelax() &&
         m_Target.isGOTPCRELXRelaxable(&pReloc)) {
       m_Target.recordGOTPCRELXRelaxCandidate(&pReloc);
       return;
@@ -325,7 +325,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       // COPY relocations for data symbols referenced from non-PIC
       // executables
       if (getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
-        if (config().options().hasNoCopyReloc()) {
+        if (config().getOptions().hasNoCopyReloc()) {
           // Honor -z nocopyreloc
           config().raise(Diag::copyrelocs_is_error)
               << rsym->name() << pInputFile.getInput()->decoratedPath()
@@ -357,7 +357,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       // For truncated absolute relocations, we cannot emit a suitable dynamic
       // reloc; require a COPY relocation for data symbols.
       if (getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
-        if (config().options().hasNoCopyReloc()) {
+        if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
               << rsym->name() << pInputFile.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
@@ -368,7 +368,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       }
       config().raise(Diag::non_pic_relocation)
           << (int)pReloc.type() << pReloc.symInfo()->name()
-          << pReloc.getSourcePath(config().options());
+          << pReloc.getSourcePath(config().getOptions());
       m_Target.getModule().setFailure(true);
     }
     return;
@@ -406,7 +406,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
     // symbols with a relaxable opcode are handled by postProcessing: no GOT
     // slot is needed and an out-of-range displacement is a link error. An
     // addend != -4 or an unknown opcode keeps the GOT slot.
-    if (config().options().getRelax() &&
+    if (config().getOptions().getRelax() &&
         m_Target.isGOTPCRELXRelaxable(&pReloc)) {
       m_Target.recordGOTPCRELXRelaxCandidate(&pReloc);
       return;
@@ -605,7 +605,7 @@ Relocator::Result x86_64::relocAbs(Relocation &pReloc,
   ResolveInfo *rsym = pReloc.symInfo();
   Relocator::Address S = pReloc.symValue(pParent.module(), pParent.config());
   Relocator::DWord A = pReloc.addend();
-  const GeneralOptions &options = pParent.config().options();
+  const GeneralOptions &options = pParent.config().getOptions();
   // For absolute relocations, and If we are building a static executable and if
   // the symbol is a weak undefined symbol, it should still use the undefined
   // symbol value which is 0. For non absolute relocations, the call is set to a
@@ -647,7 +647,7 @@ Relocator::Result x86_64::relocPCRel(Relocation &pReloc,
   ELFSection *target_sect = target_frag->getOutputELFSection();
 
   Result = S + A - P;
-  const GeneralOptions &options = pParent.config().options();
+  const GeneralOptions &options = pParent.config().getOptions();
   // for relocs inside non ALLOC, just apply
   if (!target_sect->isAlloc()) {
     return applyRel(pReloc, Result, DiagEngine, options, pParent);
@@ -686,7 +686,7 @@ Relocator::Result x86_64::relocPLT32(Relocation &pReloc,
   Relocator::DWord A = pReloc.addend();
   Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord Result = S + A - P;
-  return applyRel(pReloc, Result, DiagEngine, pParent.config().options(),
+  return applyRel(pReloc, Result, DiagEngine, pParent.config().getOptions(),
                   pParent);
 }
 
@@ -705,7 +705,7 @@ Relocator::Result x86_64::relocGOTRelative(Relocation &pReloc,
                                            x86_64Relocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
   ResolveInfo *symInfo = pReloc.symInfo();
-  const GeneralOptions &options = pParent.config().options();
+  const GeneralOptions &options = pParent.config().getOptions();
 
   // For relaxable GOTPCRELX relocations, postProcessing handles the opcode
   // patch and displacement. Skip apply here to avoid a null GOT entry lookup.
@@ -722,7 +722,7 @@ Relocator::Result x86_64::relocGOTRelative(Relocation &pReloc,
 Relocator::Result x86_64::relocTPOFF(Relocation &pReloc,
                                      x86_64Relocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  const GeneralOptions &options = pParent.config().options();
+  const GeneralOptions &options = pParent.config().getOptions();
 
   uint64_t TLSTemplateSize = pParent.getTarget().getTLSTemplateSize();
 
@@ -741,7 +741,7 @@ Relocator::Result x86_64::relocTPOFF(Relocation &pReloc,
 Relocator::Result x86_64::relocDTPOFF(Relocation &pReloc,
                                       x86_64Relocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  const GeneralOptions &options = pParent.config().options();
+  const GeneralOptions &options = pParent.config().getOptions();
   uint64_t S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
   int64_t Result = S + A;

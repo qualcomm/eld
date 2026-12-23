@@ -78,7 +78,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
 
     {
       eld::RegisterTimer T("Evaluate Script Assignments", "Establish Layout",
-                           config().options().printTimingStats());
+                           config().getOptions().printTimingStats());
       evaluateBeforeSectionsAssignments(/*evaluateAsserts=*/false);
     }
   };
@@ -193,7 +193,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     }
 
     // If we find that a section is specified with an address
-    if (auto Address = config().options().sectionStart(cur->name())) {
+    if (auto Address = config().getOptions().sectionStart(cur->name())) {
       vma = *Address;
       scriptvma = vma;
       if (isCurAllocSection)
@@ -345,7 +345,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
         // p_flags=0 when no other section in that segment updates the flags.
         seg->updateFlagPhdr(getSegmentFlag(cur->getFlags()));
       }
-      if (seg->isLoadSegment() && !config().options().isOMagic())
+      if (seg->isLoadSegment() && !config().getOptions().isOMagic())
         seg->setAlign(abiPageSize());
       else
         seg->setAlign(seg->getMaxSectionAlign());
@@ -364,10 +364,10 @@ bool GNULDBackend::createScriptProgramHdrs() {
   for (auto *seg : elfSegmentTable().segmentsRange()) {
     // Handle empty segments
     if (!seg->size()) {
-      if (seg->isLoadSegment() && !config().options().isOMagic())
+      if (seg->isLoadSegment() && !config().getOptions().isOMagic())
         seg->setAlign(abiPageSize());
       else
-        seg->setAlign(config().targets().is32Bits() ? 4 : 8);
+        seg->setAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
     }
   }
 

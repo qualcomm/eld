@@ -12,8 +12,8 @@
 namespace eld {
 
 bool emulateX86_32LD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  pConfig.targets().setEndian(TargetOptions::Little);
-  pConfig.targets().setBitClass(32);
+  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
+  pConfig.getTargetOptions().setBitClass(32);
   return ELDEmulateELF(pScript, pConfig);
 }
 

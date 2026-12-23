@@ -83,7 +83,7 @@ bool Input::resolvePathMappingFile(const LinkerConfig &PConfig,
 }
 
 bool Input::resolveMappedPath(const LinkerConfig &Config) {
-  if (!Config.options().hasMappingFile() || isInternal())
+  if (!Config.getOptions().hasMappingFile() || isInternal())
     return false;
   if (!isNamespec())
     return resolvePathMappingFile(Config, FileName);
@@ -131,7 +131,7 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
   if (ResolvedPath)
     return true;
   // Apply --remap-inputs remappings (in order, first match wins).
-  if (auto Replacement = PConfig.options().findRemapInput(FileName)) {
+  if (auto Replacement = PConfig.getOptions().findRemapInput(FileName)) {
     if (PConfig.getPrinter()->isVerbose())
       PConfig.raise(Diag::verbose_remap_input) << FileName << *Replacement;
     OriginalFileName = FileName;
@@ -139,7 +139,7 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
   }
   if (resolveMappedPath(PConfig))
     return true;
-  auto &PSearchDirs = PConfig.directories();
+  auto &PSearchDirs = PConfig.getSearchDirs();
 
   std::string ExpandedFileName = FileName;
   if (Type == Input::InputType::Script || Type == Input::InputType::Default)
@@ -227,7 +227,7 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
 
 bool Input::shouldPrependSysrootToScriptInput(
     const LinkerConfig &Config) const {
-  auto &searchDirs = Config.directories();
+  auto &searchDirs = Config.getSearchDirs();
   if (!searchDirs.hasSysRoot())
     return false;
   if (Type != Input::Script)

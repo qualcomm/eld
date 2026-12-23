@@ -132,7 +132,7 @@ GNULDBackend::GNULDBackend(LinkerConfig &Config, Module &pModule,
                            TargetInfo *pInfo)
     : m_Config(Config), m_Module(pModule), m_pInfo(pInfo) {
   m_pELFSegmentTable = make<ELFSegmentFactory>();
-  IsSectionTracingRequested = config().options().isSectionTracingRequested();
+  IsSectionTracingRequested = config().getOptions().isSectionTracingRequested();
 }
 
 GNULDBackend::~GNULDBackend() {}
@@ -150,7 +150,7 @@ size_t GNULDBackend::sectionStartOffset() const {
   if (config().isBinaryOutput())
     return 0x0;
 
-  switch (config().targets().bitclass()) {
+  switch (config().getTargetOptions().getBitClass()) {
   case 32u:
     return sizeof(llvm::ELF::Elf32_Ehdr) +
            (elfSegmentTable().size() + numReservedSegments()) *
@@ -161,7 +161,8 @@ size_t GNULDBackend::sectionStartOffset() const {
                sizeof(llvm::ELF::Elf64_Phdr);
   default:
     config().raise(Diag::unsupported_bitclass)
-        << config().targets().triple().str() << config().targets().bitclass();
+        << config().getTargetOptions().getTriple().str()
+        << config().getTargetOptions().getBitClass();
     return 0;
   }
 }
@@ -169,14 +170,15 @@ size_t GNULDBackend::sectionStartOffset() const {
 bool GNULDBackend::handleOrphanSection(const ELFSection *elem) const {
   if (!elem->size())
     return false;
-  if (config().options().getOrphanMode() == GeneralOptions::OrphanMode::Error) {
+  if (config().getOptions().getOrphanMode() ==
+      GeneralOptions::OrphanMode::Error) {
     config().raise(Diag::err_found_orphan_section)
-        << elem->getDecoratedName(config().options());
+        << elem->getDecoratedName(config().getOptions());
     return true;
-  } else if (config().options().getOrphanMode() ==
+  } else if (config().getOptions().getOrphanMode() ==
              GeneralOptions::OrphanMode::Warn) {
     config().raise(Diag::warn_found_orphan_section)
-        << elem->getDecoratedName(config().options());
+        << elem->getDecoratedName(config().getOptions());
   }
   return false;
 }
@@ -209,7 +211,8 @@ bool GNULDBackend::shouldskipAssert(const Assignment *Assign) const {
 LinkerConfig &GNULDBackend::config() const { return m_Config; }
 
 void GNULDBackend::insertTimingFragmentStub() {
-  llvm::StringRef moduleName = Saver.save(config().options().outputFileName());
+  llvm::StringRef moduleName =
+      Saver.save(config().getOptions().outputFileName());
   TimingFragment *F = make<TimingFragment>(0, 0, moduleName, m_pTiming);
   m_pTiming->addFragmentAndUpdateSize(F);
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
@@ -225,7 +228,7 @@ llvm::StringRef GNULDBackend::getSectionTypeName(uint32_t Type) const {
 
 eld::Expected<void> GNULDBackend::initStdSections() {
   eld::RegisterTimer T("Initialize ELF default sections", "Link Summary",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
   // Create standard ELF sections
   ELFSection *NullSection = createOutputSection("", LinkerSectionKind::Null,
@@ -235,9 +238,9 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   m_pShStrTab = createOutputSection(".shstrtab", LinkerSectionKind::NamePool,
                                     llvm::ELF::SHT_STRTAB, 0x0, 0x1);
 
-  m_pSymTab = createOutputSection(".symtab", LinkerSectionKind::NamePool,
-                                  llvm::ELF::SHT_SYMTAB, 0x0,
-                                  config().targets().bitclass() / 8);
+  m_pSymTab = createOutputSection(
+      ".symtab", LinkerSectionKind::NamePool, llvm::ELF::SHT_SYMTAB, 0x0,
+      config().getTargetOptions().getBitClass() / 8);
 
   m_pSymTabShndxr =
       createOutputSection(".symtab_shndxr", LinkerSectionKind::NamePool,
@@ -246,15 +249,15 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   m_pStrTab = createOutputSection(".strtab", LinkerSectionKind::NamePool,
                                   llvm::ELF::SHT_STRTAB, 0x0, 0x1);
 
-  if (!config().isStaticLink() || config().options().isPIE() ||
-      config().options().forceDynamic()) {
+  if (!config().isStaticLink() || config().getOptions().isPIE() ||
+      config().getOptions().forceDynamic()) {
     ELFSection *DynSymSection = m_Module.createInternalSection(
         Module::InternalInputType::DynamicSections, LinkerSectionKind::Internal,
         ".dynsym", llvm::ELF::SHT_DYNSYM, llvm::ELF::SHF_ALLOC,
-        config().targets().bitclass() / 8);
-    m_pDynSymFrag = make<DynSymFragment>(DynSymSection, DynamicSymbols,
-                                         config().targets().is32Bits(),
-                                         config().targets().bitclass() / 8);
+        config().getTargetOptions().getBitClass() / 8);
+    m_pDynSymFrag = make<DynSymFragment>(
+        DynSymSection, DynamicSymbols, config().getTargetOptions().is32Bits(),
+        config().getTargetOptions().getBitClass() / 8);
     DynSymSection->addFragmentAndUpdateSize(m_pDynSymFrag);
     m_pDynSymSection = DynSymSection;
 
@@ -269,17 +272,17 @@ eld::Expected<void> GNULDBackend::initStdSections() {
         Module::InternalInputType::DynamicSections, LinkerSectionKind::Internal,
         ".dynamic", llvm::ELF::SHT_DYNAMIC,
         llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
-        config().targets().bitclass() / 8);
+        config().getTargetOptions().getBitClass() / 8);
     m_pDynamic = make<ELFDynamic>(config(), *DynSection);
-    m_pDynamicFrag = make<DynamicFragment>(DynSection, *m_pDynamic,
-                                           config().targets().bitclass() / 8);
+    m_pDynamicFrag = make<DynamicFragment>(
+        DynSection, *m_pDynamic, config().getTargetOptions().getBitClass() / 8);
     DynSection->addFragment(m_pDynamicFrag);
     m_pDynamicSection = DynSection;
   }
 
   ELFSection *interp = nullptr;
 
-  if (config().options().getInsertTimingStats()) {
+  if (config().getOptions().getInsertTimingStats()) {
     m_pTiming = m_Module.createInternalSection(
         Module::InternalInputType::Timing, LinkerSectionKind::Timing,
         ".note.qc.timing", llvm::ELF::SHT_NOTE, 0, 1);
@@ -288,25 +291,25 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   }
 
   // Interp section.
-  if (!config().isStaticLink() || config().options().isPIE() ||
-      config().options().forceDynamic()) {
-    if (!config().isSharedLibraryOrPIE() || (config().options().isPIE())) {
+  if (!config().isStaticLink() || config().getOptions().isPIE() ||
+      config().getOptions().forceDynamic()) {
+    if (!config().isSharedLibraryOrPIE() || (config().getOptions().isPIE())) {
 
-      if (config().options().hasDynamicLinker()) {
+      if (config().getOptions().hasDynamicLinker()) {
         interp = m_Module.createInternalSection(
             Module::InternalInputType::DynamicSections, LinkerSectionKind::Note,
             ".interp", llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC, 1);
       }
     }
-    if ((GeneralOptions::SystemV == config().options().getHashStyle() ||
-         (GeneralOptions::Both == config().options().getHashStyle()))) {
+    if ((GeneralOptions::SystemV == config().getOptions().getHashStyle() ||
+         (GeneralOptions::Both == config().getOptions().getHashStyle()))) {
       m_pSysVHash = m_Module.createInternalSection(
           Module::InternalInputType::DynamicSections,
           LinkerSectionKind::Regular, ".hash", llvm::ELF::SHT_HASH,
           llvm::ELF::SHF_ALLOC, 4);
     }
-    if ((GeneralOptions::GNU == config().options().getHashStyle() ||
-         (GeneralOptions::Both == config().options().getHashStyle()))) {
+    if ((GeneralOptions::GNU == config().getOptions().getHashStyle() ||
+         (GeneralOptions::Both == config().getOptions().getHashStyle()))) {
       m_pGNUHash = m_Module.createInternalSection(
           Module::InternalInputType::DynamicSections,
           LinkerSectionKind::Regular, ".gnu.hash", llvm::ELF::SHT_GNU_HASH,
@@ -316,11 +319,11 @@ eld::Expected<void> GNULDBackend::initStdSections() {
 
   // Create a .comment section.
   if (!config().isLinkPartial()) {
-    if (config().options().hasEhFrameHdr()) {
+    if (config().getOptions().hasEhFrameHdr()) {
       m_pEhFrameHdrSection = m_Module.createEhFrameHdrSection(
           Module::InternalInputType::EhFrameHdr, ".eh_frame_hdr",
           llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC,
-          config().targets().is32Bits() ? 4 : 8);
+          config().getTargetOptions().is32Bits() ? 4 : 8);
     }
     m_pEhFrameFillerSection = m_Module.createInternalSection(
         Module::InternalInputType::EhFrameFiller, LinkerSectionKind::Regular,
@@ -328,11 +331,11 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   }
 
   // Create .sframe output section if --sframe-hdr is set.
-  if (config().options().hasSFrameHdr()) {
+  if (config().getOptions().hasSFrameHdr()) {
     m_pSFrameSection = m_Module.createInternalSection(
         Module::InternalInputType::SFrameHdr, LinkerSectionKind::SFrame,
         ".sframe", llvm::ELF::SHT_GNU_SFRAME, llvm::ELF::SHF_ALLOC,
-        config().targets().is32Bits() ? 4 : 8);
+        config().getTargetOptions().is32Bits() ? 4 : 8);
   }
 
   m_pComment = m_Module.createInternalSection(
@@ -341,7 +344,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
       llvm::ELF::SHF_MERGE | llvm::ELF::SHF_STRINGS, 1, 1);
   makeVersionString();
 
-  if (config().options().isBuildIDEnabled()) {
+  if (config().getOptions().isBuildIDEnabled()) {
     m_pBuildIDSection = m_Module.createInternalSection(
         Module::InternalInputType::GNUBuildID, LinkerSectionKind::Note,
         ".note.gnu.build-id", llvm::ELF::SHT_NOTE, llvm::ELF::SHF_ALLOC, 4);
@@ -355,10 +358,10 @@ eld::Expected<void> GNULDBackend::initStdSections() {
     return eld::Expected<void>();
 
   Fragment *F = nullptr;
-  if (config().options().hasDyld())
-    F = make<StringFragment>(config().options().dyld(), interp);
+  if (config().getOptions().hasDyld())
+    F = make<StringFragment>(config().getOptions().getDyld(), interp);
   else
-    F = make<StringFragment>(m_pInfo->dyld(), interp);
+    F = make<StringFragment>(m_pInfo->getDyld(), interp);
   interp->addFragmentAndUpdateSize(F);
 
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
@@ -385,7 +388,7 @@ ELFSection *GNULDBackend::createOutputSection(llvm::StringRef pName,
 bool GNULDBackend::initStandardSymbols() {
   eld::RegisterTimer T("Define and Initialize Standard Symbols",
                        "Add Default Standard Symbols",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   if (config().isLinkPartial() ||
       m_Module.getScript().linkerScriptHasSectionsCommand())
     return true;
@@ -458,7 +461,8 @@ void GNULDBackend::DefineStandardSymFromSegment(
     uint32_t ExcludePermissions, int SymBAlign, bool isBSS, bool isBackWards,
     uint32_t SegType) {
   eld::RegisterTimer T("Define Standard Symbols from Segments",
-                       "Perform Layout", config().options().printTimingStats());
+                       "Perform Layout",
+                       config().getOptions().printTimingStats());
   LDSymbol *SymA = nullptr;
   LDSymbol *SymB = nullptr;
   ELFSegment *Seg = nullptr;
@@ -499,7 +503,7 @@ int64_t GNULDBackend::getPLTAddr(ResolveInfo *pInfo) const { return 0; }
 
 bool GNULDBackend::finalizeStandardSymbols() {
   eld::RegisterTimer T("Finalize Standard Symbols", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   if (config().isLinkPartial() ||
       m_Module.getScript().linkerScriptHasSectionsCommand())
     return true;
@@ -694,8 +698,8 @@ void GNULDBackend::defineIRelativeRange() {
               FragmentRef::null(), ResolveInfo::Hidden);
   if (m_pIRelativeStart) {
     m_pIRelativeStart->setShouldIgnore(false);
-    if (config().options().isSymbolTracingRequested() &&
-        config().options().traceSymbol(StartName.str()))
+    if (config().getOptions().isSymbolTracingRequested() &&
+        config().getOptions().traceSymbol(StartName.str()))
       config().raise(Diag::target_specific_symbol) << StartName;
   }
 
@@ -709,8 +713,8 @@ void GNULDBackend::defineIRelativeRange() {
               FragmentRef::null(), ResolveInfo::Hidden);
   if (m_pIRelativeEnd) {
     m_pIRelativeEnd->setShouldIgnore(false);
-    if (config().options().isSymbolTracingRequested() &&
-        config().options().traceSymbol(EndName.str()))
+    if (config().getOptions().isSymbolTracingRequested() &&
+        config().getOptions().traceSymbol(EndName.str()))
       config().raise(Diag::target_specific_symbol) << EndName;
   }
 }
@@ -811,7 +815,7 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
 /// sizeShstrtab - compute the size of .shstrtab
 void GNULDBackend::sizeShstrtab() {
   eld::RegisterTimer T("Compute the size of .shstrtab", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   size_t shstrtab = 0;
   // compute the size of .shstrtab section.
   Module::const_iterator sect, sectEnd = m_Module.end();
@@ -833,8 +837,8 @@ bool GNULDBackend::canSkipSymbolFromExport(ResolveInfo *R, bool isEntry) const {
   // that can be exported. Dynamic List will control this as well.
   // --export-dynamic is an explicit request to export all globals, so it
   // overrides this default restriction.
-  if (config().options().isPIE() && !isEntry &&
-      !config().options().exportDynamic())
+  if (config().getOptions().isPIE() && !isEntry &&
+      !config().getOptions().exportDynamic())
     return true;
   if (R->isAbsolute() && found == SymbolScopes.end())
     return true;
@@ -847,7 +851,7 @@ bool GNULDBackend::canSkipSymbolFromExport(ResolveInfo *R, bool isEntry) const {
 
 bool GNULDBackend::applyVersionScriptScopes() {
   eld::RegisterTimer T("Apply Version Script Scopes", "Output Symbols",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   if (SymbolScopes.empty())
     return true;
   for (auto &I : m_Module.getNamePool().getGlobals()) {
@@ -868,16 +872,16 @@ bool GNULDBackend::applyVersionScriptScopes() {
 
 bool GNULDBackend::SetSymbolsToBeExported() {
   eld::RegisterTimer T("Set Symbols to be Exported", "Output Symbols",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   // If we are not building a forced dynamic executable, dont build any dynamic
   // namepools.
-  if (config().isStaticLink() && !config().options().forceDynamic())
+  if (config().isStaticLink() && !config().getOptions().forceDynamic())
     return false;
 
   applyVersionScriptScopes();
 
   // The entry symbol "main" if found, needs to be exported too!
-  if (config().options().isPIE() || config().options().forceDynamic()) {
+  if (config().getOptions().isPIE() || config().getOptions().forceDynamic()) {
     LDSymbol *entry_sym = m_Module.getNamePool().findSymbol("main");
     if ((entry_sym != nullptr) && (entry_sym->hasFragRef())) {
       if (!canSkipSymbolFromExport(entry_sym->resolveInfo(), true))
@@ -887,7 +891,7 @@ bool GNULDBackend::SetSymbolsToBeExported() {
 
   // Symbols specified with --export-dynamic-symbol must be exported if they
   // are defined
-  auto &DynExpSymbols = config().options().getExportDynSymList();
+  auto &DynExpSymbols = config().getOptions().getExportDynSymList();
   for (const auto &S : DynExpSymbols) {
     LDSymbol *sym = m_Module.getNamePool().findSymbol(S->name());
     assert(sym != nullptr);
@@ -911,8 +915,8 @@ bool GNULDBackend::SetSymbolsToBeExported() {
   }
 
   // The linker will export all globals only if exportDynamic or
-  bool ExportAllGlobals =
-      (config().options().exportDynamic() || config().isSharedLibraryOrPIE());
+  bool ExportAllGlobals = (config().getOptions().exportDynamic() ||
+                           config().isSharedLibraryOrPIE());
   if (!ExportAllGlobals)
     return true;
   for (auto &R : m_Module.getSymbols()) {
@@ -955,7 +959,7 @@ void GNULDBackend::sizeDynNamePools() {
   RIter PartitionBegin;
   {
     eld::RegisterTimer T("Partition Symbols for Export", "Output Symbols",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     PartitionBegin =
         std::stable_partition(RVect.begin(), RVect.end(),
                               [](ResolveInfo *R) { return !R->exportToDyn(); });
@@ -987,11 +991,11 @@ void GNULDBackend::sizeDynNamePools() {
 
   {
     eld::RegisterTimer T("Create System V Fragments", "Output Symbols",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     // Create a SysV Fragment.
     if (m_pSysVHash) {
       Fragment *F = nullptr;
-      if (config().targets().is32Bits())
+      if (config().getTargetOptions().is32Bits())
         F = make<SysVHashFragment<llvm::object::ELF32LE>>(m_pSysVHash,
                                                           DynamicSymbols);
       else
@@ -1003,11 +1007,11 @@ void GNULDBackend::sizeDynNamePools() {
 
   {
     eld::RegisterTimer T("GNU Hash Fragments", "Output Symbols",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     // Create a GNU Hash Fragment.
     if (m_pGNUHash) {
       Fragment *F = nullptr;
-      if (config().targets().is32Bits())
+      if (config().getTargetOptions().is32Bits())
         F = make<GNUHashFragment<llvm::object::ELF32LE>>(m_pGNUHash,
                                                          DynamicSymbols);
       else
@@ -1046,7 +1050,7 @@ void GNULDBackend::sizeDynNamePools() {
           << GNUVerDefSection->name();
     GNUVerDefFragment *F =
         make<GNUVerDefFragment>(GNUVerDefSection, sizeof(uint32_t));
-    bool is32Bits = config().targets().is32Bits();
+    bool is32Bits = config().getTargetOptions().is32Bits();
     if (is32Bits)
       F->computeVersionDefs<llvm::object::ELF32LE>(m_Module, config(),
                                                    m_pDynStrFrag, *DE);
@@ -1064,7 +1068,7 @@ void GNULDBackend::sizeDynNamePools() {
           << GNUVerNeedSection->name();
     GNUVerNeedFragment *F =
         make<GNUVerNeedFragment>(GNUVerNeedSection, sizeof(uint32_t));
-    bool is32Bits = config().targets().is32Bits();
+    bool is32Bits = config().getTargetOptions().is32Bits();
     if (is32Bits)
       F->computeVersionNeeds<llvm::object::ELF32LE>(
           m_Module.getDynLibraryList(), m_pDynStrFrag, *DE);
@@ -1080,7 +1084,7 @@ void GNULDBackend::sizeDynNamePools() {
 
 void GNULDBackend::createEhFrameFillerAndHdrFragment() {
   eld::RegisterTimer T("Create EhFrame Hdr Output Section", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
   // The LSB standard does not allow a .eh_frame section with zero
@@ -1101,7 +1105,7 @@ void GNULDBackend::createEhFrameFillerAndHdrFragment() {
       config().raise(Diag::verbose_ehframe_log) << "Creating EhFrame Hdr";
     m_pEhFrameHdrFragment = make<EhFrameHdrFragment>(
         m_pEhFrameHdrSection, m_EhFrameHdrContainsTable,
-        config().targets().is64Bits());
+        config().getTargetOptions().is64Bits());
     if (layoutInfo)
       layoutInfo->recordFragment(m_pEhFrameHdrSection->getInputFile(),
                                  m_pEhFrameHdrSection, m_pEhFrameHdrFragment);
@@ -1124,8 +1128,8 @@ void GNULDBackend::createSFrameFragment() {
 
 void GNULDBackend::sizeDynamic() {
   eld::RegisterTimer T("Create Dynamic Output Section", "Perform Layout",
-                       config().options().printTimingStats());
-  if (config().isStaticLink() && !config().options().forceDynamic()) {
+                       config().getOptions().printTimingStats());
+  if (config().isStaticLink() && !config().getOptions().forceDynamic()) {
     return;
   }
   size_t symIdx = 0;
@@ -1140,8 +1144,8 @@ void GNULDBackend::sizeDynamic() {
     ++symIdx;
   }
   if (config().isSharedLibraryOrPIE()) {
-    if (!config().options().soname().empty())
-      m_pDynStrFrag->addString(config().options().soname());
+    if (!config().getOptions().getSOName().empty())
+      m_pDynStrFrag->addString(config().getOptions().getSOName());
   }
 
   // add DT_NEEDED
@@ -1161,10 +1165,10 @@ void GNULDBackend::sizeDynamic() {
   }
 
   // add DT_RUNPATH
-  if (!config().options().getRpathList().empty()) {
+  if (!config().getOptions().getRpathList().empty()) {
     auto DTEntry = dynamic()->reserveNeedEntry();
     std::string RunPath;
-    auto RPaths = config().options().rpaths();
+    auto RPaths = config().getOptions().rpaths();
     for (auto RPath = RPaths.begin(); RPath != RPaths.end(); ++RPath) {
       RunPath += *RPath;
       if ((RPath + 1) != RPaths.end())
@@ -1177,22 +1181,22 @@ void GNULDBackend::sizeDynamic() {
 }
 
 void GNULDBackend::reserveDynamic() {
-  if (config().isStaticLink() && !config().options().forceDynamic())
+  if (config().isStaticLink() && !config().getOptions().forceDynamic())
     return;
   dynamic()->reserveEntries(*this, m_pDynStrFrag, m_Module);
 }
 
 void GNULDBackend::initSymTab() {
   eld::RegisterTimer T("Initialize Symbol Table", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   getShStrTab()->setSize(0x1);
 
-  if (config().options().getStripSymbolMode() ==
+  if (config().getOptions().getStripSymbolMode() ==
       GeneralOptions::StripAllSymbols)
     return;
 
   getStrTab()->setSize(1);
-  if (config().targets().is32Bits())
+  if (config().getTargetOptions().is32Bits())
     getSymTab()->setSize(sizeof(llvm::ELF::Elf32_Sym));
   else
     getSymTab()->setSize(sizeof(llvm::ELF::Elf64_Sym));
@@ -1202,9 +1206,10 @@ void GNULDBackend::initSymTab() {
 
 void GNULDBackend::sizeSymTab() {
   eld::RegisterTimer T("Create Symbol Table", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
-  GeneralOptions::StripSymbolMode S = config().options().getStripSymbolMode();
+  GeneralOptions::StripSymbolMode S =
+      config().getOptions().getStripSymbolMode();
 
   if (S == GeneralOptions::StripAllSymbols)
     return;
@@ -1235,7 +1240,7 @@ void GNULDBackend::sizeSymTab() {
     ++NumSymbols;
   }
   getStrTab()->setSize(strtab);
-  if (config().targets().is32Bits())
+  if (config().getTargetOptions().is32Bits())
     getSymTab()->setSize(++NumSymbols * sizeof(llvm::ELF::Elf32_Sym));
   else
     getSymTab()->setSize(++NumSymbols * sizeof(llvm::ELF::Elf64_Sym));
@@ -1253,7 +1258,7 @@ bool GNULDBackend::readSection(InputFile &pInput, ELFSection *S) {
   // Constant-data dedup is modeled as a dedicated fragment kind only for
   // non-partial links. Partial links must preserve merge inputs as-is.
   if (S->isMergeData() && S->getEntSize() != 0 &&
-      config().options().getMergeConstants() && !config().isLinkPartial()) {
+      config().getOptions().getMergeConstants() && !config().isLinkPartial()) {
     auto *MergeData = make<MergeDataFragment>(S);
     if (!MergeData->readConstants(config()))
       return false;
@@ -1373,14 +1378,14 @@ eld::Expected<void>
 GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
   {
     eld::RegisterTimer T("Sort Symbols", "Emit Output File",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     m_Module.sortSymbols();
   }
   // Emit SymDef Information.
   {
     eld::RegisterTimer T("Emit SymDef Information", "Emit Output File",
-                         config().options().printTimingStats());
-    if (config().options().symDef()) {
+                         config().getOptions().printTimingStats());
+    if (config().getOptions().symDef()) {
       std::unique_ptr<SymDefWriter> symDefWriter(new SymDefWriter(config()));
       eld::Expected<void> E = symDefWriter->init();
       if (!E)
@@ -1389,7 +1394,8 @@ GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
     }
   }
 
-  GeneralOptions::StripSymbolMode S = config().options().getStripSymbolMode();
+  GeneralOptions::StripSymbolMode S =
+      config().getOptions().getStripSymbolMode();
 
   if (S == GeneralOptions::StripAllSymbols)
     return {};
@@ -1412,18 +1418,19 @@ GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
   // set up symtab_region
   llvm::ELF::Elf32_Sym *symtab32 = nullptr;
   llvm::ELF::Elf64_Sym *symtab64 = nullptr;
-  if (config().targets().is32Bits())
+  if (config().getTargetOptions().is32Bits())
     symtab32 = (llvm::ELF::Elf32_Sym *)symtab_region.begin();
-  else if (config().targets().is64Bits())
+  else if (config().getTargetOptions().is64Bits())
     symtab64 = (llvm::ELF::Elf64_Sym *)symtab_region.begin();
   else {
     config().raise(Diag::unsupported_bitclass)
-        << config().targets().triple().str() << config().targets().bitclass();
+        << config().getTargetOptions().getTriple().str()
+        << config().getTargetOptions().getBitClass();
   }
   char *strtab = (char *)strtab_region.begin();
 
   // emit the first ELF symbol
-  if (config().targets().is32Bits())
+  if (config().getTargetOptions().is32Bits())
     emitSymbol32(symtab32[0], LDSymbol::null(), strtab, 0, 0,
                  /*IsDynSymTab=*/false);
   else
@@ -1454,7 +1461,7 @@ GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
     assert(!isNonCanonicalVersionedSym(S) &&
            "non-canonical versioned sym leaked past addSymbolToOutput");
 #endif
-    if (config().targets().is32Bits())
+    if (config().getTargetOptions().is32Bits())
       emitSymbol32(symtab32[symIdx], S->outSymbol(), strtab, strtabsize, symIdx,
                    /*IsDynSymTab=*/false);
     else
@@ -1555,7 +1562,7 @@ unsigned int GNULDBackend::getSectionOrder(const ELFSection &pSectHdr) const {
         return SHO_PLT;
       return SHO_TEXT;
     } else {
-      if (config().options().hasRelro()) {
+      if (config().getOptions().hasRelro()) {
         if (sectionName == ".data.rel.ro.local")
           return SHO_RELRO_LOCAL;
 
@@ -1647,12 +1654,12 @@ unsigned int GNULDBackend::getSectionOrder(const ELFSection &pSectHdr) const {
 
 bool GNULDBackend::isRelROSection(const ELFSection *section) const {
   llvm::StringRef sectionName = section->name();
-  if (!config().options().hasRelro())
+  if (!config().getOptions().hasRelro())
     return false;
   // If GOT and GOTPLT sections are merged to form a single output section, then
   // the section is not part of a RELRO section if -z relro is specified.
   if (isGOTAndGOTPLTMerged() && sectionName == ".got" &&
-      !config().options().hasNow())
+      !config().getOptions().hasNow())
     return false;
   // .tbss is SHT_NOBITS TLS BSS: it carries no file content and is not
   // covered by PT_GNU_RELRO.  Treating it as a RELRO section suppresses the
@@ -1665,7 +1672,7 @@ bool GNULDBackend::isRelROSection(const ELFSection *section) const {
       sectionName == ".preinit_array" || sectionName == ".jcr" ||
       sectionName == ".dynamic")
     return true;
-  if (config().options().hasNow() && sectionName == ".got.plt")
+  if (config().getOptions().hasNow() && sectionName == ".got.plt")
     return true;
   return false;
 }
@@ -1816,8 +1823,8 @@ void GNULDBackend::traceGOTCreation(GOT::GOTType T,
                                     const ResolveInfo *R) const {
   if (R == nullptr)
     return;
-  if ((config().options().isSymbolTracingRequested() &&
-       config().options().traceSymbol(*R)) ||
+  if ((config().getOptions().isSymbolTracingRequested() &&
+       config().getOptions().traceSymbol(*R)) ||
       m_Module.getPrinter()->traceDynamicLinking())
     config().raise(Diag::create_got_entry)
         << GOT::getGOTTypeAsStr(T) << R->name();
@@ -1826,8 +1833,8 @@ void GNULDBackend::traceGOTCreation(GOT::GOTType T,
 void GNULDBackend::tracePLTCreation(const ResolveInfo *R) const {
   if (R == nullptr)
     return;
-  if ((config().options().isSymbolTracingRequested() &&
-       config().options().traceSymbol(*R)) ||
+  if ((config().getOptions().isSymbolTracingRequested() &&
+       config().getOptions().traceSymbol(*R)) ||
       m_Module.getPrinter()->traceDynamicLinking())
     config().raise(Diag::create_plt_entry) << R->name();
 }
@@ -1993,7 +2000,7 @@ bool GNULDBackend::readRelocation(const llvm::ELF::Elf64_Rela &pRel,
 
 void GNULDBackend::changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *out) {
   eld::RegisterTimer T("Change Symbol to Global", "Setup Output Section Offset",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   for (OutputSectionEntry::iterator in = out->begin(), inEnd = out->end();
        in != inEnd; ++in) {
     for (auto *Assign : (*in)->symAssignmentsRange()) {
@@ -2038,7 +2045,7 @@ static void checkFragOffset(const Fragment *F, DiagnosticEngine *DiagEngine) {
 void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
 
   eld::RegisterTimer T("Evaluate Expressions", "Establish Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
   ELFSection *OutSection = out->getSection();
   ScopedScriptEvalOutputSection Scope(m_Module.getScript(), OutSection);
@@ -2147,10 +2154,10 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
       F->setOffset(offset);
       checkFragOffset(F, config().getDiagEngine());
       if (IsSectionTracingRequested &&
-          config().options().traceSection(OwningSection)) {
+          config().getOptions().traceSection(OwningSection)) {
         auto FragOffset = F->getOffset(config().getDiagEngine());
         config().raise(Diag::input_section_info)
-            << OwningSection->getDecoratedName(config().options())
+            << OwningSection->getDecoratedName(config().getOptions())
             << utility::toHex(static_cast<uint64_t>(
                    F->getOutputELFSection()->pAddr() + FragOffset))
             << utility::toHex(static_cast<uint64_t>(
@@ -2205,7 +2212,7 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
 void GNULDBackend::evaluatePostOutputSectionAssignments(
     OutputSectionEntry *out) {
   eld::RegisterTimer T("Evaluate Expressions", "Establish Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   if (m_Module.getPrinter()->traceAssignments())
     config().raise(Diag::output_section_eval)
         << (out->name().empty() ? "<nullptr>" : out->name()) << "\n";
@@ -2232,7 +2239,7 @@ void GNULDBackend::evaluatePostOutputSectionAssignments(
 /// Script
 bool GNULDBackend::createSegmentsFromLinkerScript() {
   eld::RegisterTimer T("Create Segments From PHDRS", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
   LinkerScript &ldscript = m_Module.getScript();
   LinkerScript::PhdrSpecList::iterator phdr = ldscript.phdrList().begin(),
@@ -2362,7 +2369,7 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
 
 void GNULDBackend::assignOffsetsToSkippedSections() {
   eld::RegisterTimer T("Assign Offsets to Skipped Sections", "Establish Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   ELFSection *prev = nullptr;
   uint64_t offset = 0;
   for (auto &out : m_Module.getScript().sectionMap().outputSections()) {
@@ -2385,7 +2392,7 @@ std::pair<int64_t, ELFSection *>
 GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
                                  int64_t BeginOffset) {
   eld::RegisterTimer T("Setup Segment Offsets", "Establish Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   ELFSection *prev = P;
   // If offsets are already assigned, dont change the offsets.
   if (m_OffsetsAssigned)
@@ -2418,7 +2425,7 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
     return (Sec->prolog().type() == OutputSectDesc::NOLOAD);
   };
 
-  if (config().options().allowBssConversion()) {
+  if (config().getOptions().allowBssConversion()) {
     std::vector<ELFSection *> NoBitsSections;
     for (; iterB != iterE; ++iterB) {
       OutputSectionEntry *outSection = (*iterB);
@@ -2507,9 +2514,9 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
       BeginOffset = offset;
     }
     cur->setOffset(offset);
-    if (IsSectionTracingRequested && config().options().traceSection(cur))
+    if (IsSectionTracingRequested && config().getOptions().traceSection(cur))
       config().raise(Diag::section_info)
-          << cur->getDecoratedName(config().options())
+          << cur->getDecoratedName(config().getOptions())
           << utility::toHex(static_cast<uint64_t>(cur->pAddr()))
           << utility::toHex(static_cast<uint64_t>(cur->addr()))
           << utility::toHex(static_cast<uint64_t>(offset)) << Seg->name()
@@ -2529,7 +2536,7 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
   bool canMergePrevious = true;
 
   eld::RegisterTimer T("Setup Segment", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   for (auto &O : *E) {
     bool isCurSectionNoLoad = (O->prolog().type() == OutputSectDesc::NOLOAD);
     // If the section is not bss and the size is more than 0
@@ -2611,7 +2618,7 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
 
 void GNULDBackend::clearSegmentOffset(ELFSegment *S) {
   eld::RegisterTimer T("Clear Segment Offsets", "Evaluate Expressions",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   if (m_OffsetsAssigned)
     return;
   for (auto &OS : S->sections())
@@ -2622,7 +2629,7 @@ void GNULDBackend::clearSegmentOffset(ELFSegment *S) {
 bool GNULDBackend::setupProgramHdrs() {
   {
     eld::RegisterTimer X("Setup Program Headers", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     int64_t segmentOffset = 0;
     // update segment info
     for (auto *Seg : elfSegmentTable().segmentsRange()) {
@@ -2662,7 +2669,7 @@ bool GNULDBackend::setupProgramHdrs() {
   // Setup the TLS parameters.
   {
     eld::RegisterTimer X("Setup TLS parameters", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     std::vector<ELFSegment *> tls_segs =
         elfSegmentTable().getSegments(llvm::ELF::PT_TLS);
     if (!tls_segs.size())
@@ -2698,7 +2705,8 @@ uint32_t GNULDBackend::getSegmentFlag(const uint32_t pSectionFlag) {
     flag |= llvm::ELF::PF_W;
   if ((pSectionFlag & llvm::ELF::SHF_EXECINSTR) != 0x0)
     flag |= llvm::ELF::PF_X;
-  if (config().options().hasExecuteOnlySegments() && (flag & llvm::ELF::PF_X))
+  if (config().getOptions().hasExecuteOnlySegments() &&
+      (flag & llvm::ELF::PF_X))
     flag &= ~llvm::ELF::PF_R;
   return flag;
 }
@@ -2715,9 +2723,9 @@ bool GNULDBackend::setOutputSectionOffset() {
   uint64_t one_ehdr_size = 0;
 
   eld::RegisterTimer T("Setup Output Section Offset", "Establish Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
-  if (config().targets().is32Bits())
+  if (config().getTargetOptions().is32Bits())
     one_ehdr_size = sizeof(llvm::ELF::Elf32_Ehdr);
   else
     one_ehdr_size = sizeof(llvm::ELF::Elf64_Ehdr);
@@ -2803,8 +2811,8 @@ void GNULDBackend::checkCrossReferencesHelper(InputFile *input) {
 
 bool GNULDBackend::checkCrossReferences() {
   eld::RegisterTimer T("Evaluate NOCROSSREFS", "Establish Layout",
-                       config().options().printTimingStats());
-  if (config().options().numThreads() <= 1 ||
+                       config().getOptions().printTimingStats());
+  if (config().getOptions().getNumThreads() <= 1 ||
       !config().isCheckCrossRefsMultiThreaded()) {
     if (m_Module.getPrinter()->traceThreads())
       config().raise(Diag::threads_disabled) << "CheckCrossRefs";
@@ -2814,7 +2822,7 @@ bool GNULDBackend::checkCrossReferences() {
   } else {
     if (m_Module.getPrinter()->traceThreads())
       config().raise(Diag::threads_enabled)
-          << "CheckCrossRefs" << config().options().numThreads();
+          << "CheckCrossRefs" << config().getOptions().getNumThreads();
     eld::plugin::ThreadPool *Pool = m_Module.getThreadPool();
     for (auto &input : m_Module.getObjectList()) {
       Pool->run([this, input] { checkCrossReferencesHelper(input); });
@@ -2864,13 +2872,14 @@ bool GNULDBackend::placeOutputSections() {
   {
     eld::RegisterTimer T("Select Sections Needed in Output",
                          "Place Output Sections",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     for (auto &elem : m_Module) {
       bool wanted = false;
       if (elem->isDiscard() || elem->isIgnore()) {
-        if (IsSectionTracingRequested && config().options().traceSection(elem))
+        if (IsSectionTracingRequested &&
+            config().getOptions().traceSection(elem))
           config().raise(Diag::discarded_section_info)
-              << elem->getDecoratedName(config().options());
+              << elem->getDecoratedName(config().getOptions());
         continue;
       }
 
@@ -2961,7 +2970,7 @@ bool GNULDBackend::placeOutputSections() {
         outBegin = sectionMap.begin();
         outEnd = sectionMap.end();
         outMatched = sectionMap.end();
-        if (!config().options().shouldEmitUniqueOutputSections()) {
+        if (!config().getOptions().shouldEmitUniqueOutputSections()) {
           for (out = outBegin; out != outEnd; ++out) {
             bool matched = false;
             if ((elem)->name().compare((*out)->name()) == 0) {
@@ -3032,7 +3041,7 @@ bool GNULDBackend::placeOutputSections() {
   OutputSectDesc::Type type = OutputSectDesc::LOAD;
   {
     eld::RegisterTimer T("Set Section Permissions", "Place Output Sections",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     for (auto &elem : sectionMap) {
       ELFSection *cur = (elem)->getSection();
       if (cur->isNullKind() || cur->isNoteGNUStack() || cur->isNoteKind()) {
@@ -3088,7 +3097,7 @@ bool GNULDBackend::placeOutputSections() {
   // sort output section orders if there is no default ldscript
   if (!linkerScriptHasSectionsCommand) {
     eld::RegisterTimer T("Sort Output Section Order", "Place Output Sections",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     std::stable_sort(
         sectionMap.begin(), sectionMap.end(),
         [](const OutputSectionEntry *LHS, const OutputSectionEntry *RHS) {
@@ -3099,7 +3108,7 @@ bool GNULDBackend::placeOutputSections() {
   // place orphan sections
   {
     eld::RegisterTimer T("Place Orphan Sections", "Place Output Sections",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     for (auto &orphan : orphans) {
       if (layoutInfo)
         layoutInfo->recordOrphanSection();
@@ -3177,7 +3186,7 @@ bool GNULDBackend::placeOutputSections() {
   {
     eld::RegisterTimer T("Override Output Section Properties",
                          "Place Output Sections",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     for (SectionMap::OutputSectionEntryDescList::iterator
              out = sectionMap.begin(),
              outEnd = sectionMap.end();
@@ -3270,7 +3279,7 @@ bool GNULDBackend::layout() {
   // FIXME: Adding more symbols this late can cause layout issues.
   {
     eld::RegisterTimer T("Define Magic Symbols", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     if (!defineStandardAndSectionMagicSymbols())
       return false;
   }
@@ -3286,7 +3295,7 @@ bool GNULDBackend::layout() {
   // Insert all sections that are needed in the section table
   {
     eld::RegisterTimer T("Do Post Layout", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     doPostLayout();
   }
 
@@ -3338,7 +3347,7 @@ bool GNULDBackend::convergeLayout() {
   DivergenceResult Diverged;
   for (int I = 0; I < MaxIterations; ++I) {
     eld::RegisterTimer T("Assign Address", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     bool HasError = createProgramHdrs();
     if (HasError)
       m_Module.setFailure(true);
@@ -3468,7 +3477,7 @@ void GNULDBackend::preLayout() {
   // prelayout target first
   {
     eld::RegisterTimer T("Do Target Pre-Layout", "Pre-Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     doPreLayout();
   }
 
@@ -3478,7 +3487,7 @@ void GNULDBackend::preLayout() {
   // to corresponding output relocation sections.
   if (config().isLinkPartial()) {
     eld::RegisterTimer T("Copy Input Relocations to Output", "Perform Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     Module::obj_iterator input, inEnd = m_Module.objEnd();
     for (input = m_Module.objBegin(); input != inEnd; ++input) {
       ELFObjectFile *ObjFile = llvm::dyn_cast<eld::ELFObjectFile>(*input);
@@ -3540,7 +3549,7 @@ void GNULDBackend::preLayout() {
 /// postLayout - Backend can do any needed modification after layout
 bool GNULDBackend::postLayout() {
   eld::RegisterTimer T("Do Post Layout", "Post-Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   size_t sectionIdx = 0;
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
   std::vector<ELFSection *> outputSections;
@@ -3565,7 +3574,7 @@ bool GNULDBackend::postLayout() {
     return false;
   }
 
-  if (!config().options().doCheckOverlaps())
+  if (!config().getOptions().doCheckOverlaps())
     return true;
 
   // Check for overlapping file offsets. In this case we need to skip any
@@ -3672,7 +3681,7 @@ void GNULDBackend::finalizeBeforeWrite() {
   ELFSection *symtab = getSymTab();
 
   eld::RegisterTimer T("Set Offset of SymTab", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
   for (out = outBegin; out != outEnd; ++out) {
     ELFSection *cur = (*out)->getSection();
@@ -3694,7 +3703,7 @@ void GNULDBackend::finalizeBeforeWrite() {
 
 bool GNULDBackend::printLayout() {
   eld::RegisterTimer T("Emit Map File", "Diagnostics",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   // Emit Map
   TextLayoutPrinter *printer = m_Module.getTextMapPrinter();
   if (printer) {
@@ -3702,7 +3711,7 @@ bool GNULDBackend::printLayout() {
   }
   // print Cross Reference table, either on stdout
   // or in map file
-  if (config().options().cref())
+  if (config().getOptions().cref())
     printCref(true);
 
   // Emit YAML Map
@@ -3754,9 +3763,10 @@ void GNULDBackend::printCref(bool pIsPostLTO) const {
     stream = &(llvm::outs());
 
   eld::RegisterTimer T("Emit CRef", "Diagnostics",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
-  const GeneralOptions::CrefTableType &table = config().options().crefTable();
+  const GeneralOptions::CrefTableType &table =
+      config().getOptions().getCrefTable();
   std::vector<const ResolveInfo *> symVector;
   GeneralOptions::CrefTableType::const_iterator itr = table.begin(),
                                                 ite = table.end();
@@ -3780,7 +3790,7 @@ void GNULDBackend::printCref(bool pIsPostLTO) const {
 
   for (auto i : symVector) {
     std::string DecoratedName = m_Module.getNamePool().getDecoratedName(
-        i, config().options().shouldDemangle());
+        i, config().getOptions().shouldDemangle());
 
     const std::vector<std::pair<const InputFile *, bool>> refSites =
         table.find(i)->second;
@@ -3850,7 +3860,7 @@ void GNULDBackend::fillValuesFromUser(llvm::FileOutputBuffer &pOutput) {
     return;
 
   eld::RegisterTimer T("Apply Fill Patterns", "Post Processing",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
 
   for (auto &fsections : m_PaddingMap) {
     ELFSection *sec = fsections.first;
@@ -3868,7 +3878,7 @@ GNULDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
 
   if (m_pEhFrameHdrFragment) {
     eld::RegisterTimer T("EhFrameHdr Emit", "Post Processing",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     MemoryRegion region =
         getFileOutputRegion(pOutput, 0, pOutput.getBufferSize());
     eld::Expected<void> expEmit =
@@ -3878,7 +3888,7 @@ GNULDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
 
   if (m_pSFrameFragment) {
     eld::RegisterTimer T("SFrame Emit", "Post Processing",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     MemoryRegion region =
         getFileOutputRegion(pOutput, 0, pOutput.getBufferSize());
     eld::Expected<void> expEmit =
@@ -3891,7 +3901,7 @@ GNULDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
 void GNULDBackend::applyPluginFragmentReplacements(
     llvm::FileOutputBuffer &Output) {
   eld::RegisterTimer T("Replace Fragments from Plugin", "Post Processing",
-                       config().options().printTimingStats("Plugin"));
+                       config().getOptions().printTimingStats("Plugin"));
   for (auto &V : m_Module.getReplaceFrags()) {
     FragmentRef *F = V.first;
     MemoryArea *M = V.second;
@@ -3911,16 +3921,16 @@ ELFSegmentFactory &GNULDBackend::elfSegmentTable() const {
 
 /// commonPageSize - the common page size of the target machine.
 uint64_t GNULDBackend::commonPageSize() const {
-  if (config().options().hasCommPageSize())
-    return std::min(config().options().commPageSize(), abiPageSize());
+  if (config().getOptions().hasCommPageSize())
+    return std::min(config().getOptions().getCommPageSize(), abiPageSize());
   else
     return std::min(m_pInfo->commonPageSize(), abiPageSize());
 }
 
 /// abiPageSize - the abi page size of the target machine.
 uint64_t GNULDBackend::abiPageSize() const {
-  if (config().options().hasMaxPageSize())
-    return config().options().maxPageSize();
+  if (config().getOptions().hasMaxPageSize())
+    return config().getOptions().getMaxPageSize();
   else
     return m_pInfo->abiPageSize(
         m_Module.getScript().linkerScriptHasSectionsCommand());
@@ -3968,7 +3978,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   // For static/dynamic executables, we never allow weak undefined symbols to
   // be preemptible.
   if (pSym.isWeakUndef()) {
-    if (config().options().isPIE())
+    if (config().getOptions().isPIE())
       return true;
     if (!config().isStaticLink())
       return true;
@@ -3978,7 +3988,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   }
 
   if (pSym.isDyn() || pSym.isUndef()) {
-    if (config().options().isPIE())
+    if (config().getOptions().isPIE())
       return true;
     if (config().isStaticLink())
       return false;
@@ -3989,16 +3999,16 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
     return false;
 
   // PIE also produces an ET_DYN file, but gold checks the "shared" option.
-  if (config().options().isPIE())
+  if (config().getOptions().isPIE())
     return false;
 
   if (!config().isSharedLibraryOrPIE())
     return false;
 
-  if (config().options().bsymbolic())
+  if (config().getOptions().bsymbolic())
     return false;
 
-  if (config().options().bsymbolicFunctions() && pSym.isDefine() &&
+  if (config().getOptions().bsymbolicFunctions() && pSym.isDefine() &&
       pSym.type() == ResolveInfo::Function)
     return false;
 
@@ -4043,7 +4053,7 @@ bool GNULDBackend::canIssueUndef(const ResolveInfo *pSym) {
     // the linker still reports it which is insane.
     if (IgnoreUndef && pSym->visibility() != ResolveInfo::Default)
       return true;
-    if (!IgnoreUndef || config().options().isNoUndefined())
+    if (!IgnoreUndef || config().getOptions().isNoUndefined())
       return true;
   }
 
@@ -4113,7 +4123,7 @@ bool GNULDBackend::symbolNeedsCopyReloc(const Relocation &pReloc,
 }
 
 uint64_t GNULDBackend::getImageBase(bool HasInterp, bool LoadEHdr) const {
-  if (auto ImageBase = config().options().imageBase())
+  if (auto ImageBase = config().getOptions().getImageBase())
     return *ImageBase;
   return m_pInfo->startAddr(
       m_Module.getScript().linkerScriptHasSectionsCommand(), HasInterp,
@@ -4121,8 +4131,8 @@ uint64_t GNULDBackend::getImageBase(bool HasInterp, bool LoadEHdr) const {
 }
 
 llvm::StringRef GNULDBackend::getEntry() const {
-  if (config().options().hasEntry())
-    return config().options().entry();
+  if (config().getOptions().hasEntry())
+    return config().getOptions().getEntry();
   return getInfo().entry();
 }
 
@@ -4174,7 +4184,7 @@ bool GNULDBackend::isRelativeReloc(const Relocation *R) const {
 /// sortRelocation - sort the dynamic relocations to let dynamic linker
 /// process relocations more efficiently
 void GNULDBackend::sortRelocation(ELFSection &pSection) {
-  if (!config().options().hasCombReloc())
+  if (!config().getOptions().hasCombReloc())
     return;
 
   if (pSection.getKind() != LinkerSectionKind::DynamicRelocation)
@@ -4240,7 +4250,7 @@ bool shouldIgnoreDiscardedRelocationsFromSection(const ELFSection &Section) {
 
 std::optional<uint64_t>
 GNULDBackend::lookupTombstoneOverride(const Relocation *R) const {
-  const auto &Rules = config().options().getDeadRelocInNonAlloc();
+  const auto &Rules = config().getOptions().getDeadRelocInNonAlloc();
   if (Rules.empty() || config().isLinkPartial())
     return std::nullopt;
   const auto *SourceSection = R->targetRef()->frag()->getOwningSection();
@@ -4304,7 +4314,7 @@ bool GNULDBackend::maySkipRelocProcessing(Relocation *pReloc) const {
           // there are no fragments, and resolve info points to a discard
           // fragment instead.
           config().raise(Diag::error_referenced_discarded_section)
-              << info->getDecoratedName(config().options().shouldDemangle())
+              << info->getDecoratedName(config().getOptions().shouldDemangle())
               << OwningSection->name()
               << OwningSection->getInputFile()->getInput()->decoratedPath();
         }
@@ -4335,7 +4345,7 @@ bool GNULDBackend::relax() {
     }
     {
       eld::RegisterTimer T("Prepare Relaxation", "Establish Layout",
-                           config().options().printTimingStats());
+                           config().getOptions().printTimingStats());
       preRelaxation();
     }
 
@@ -4346,7 +4356,7 @@ bool GNULDBackend::relax() {
     }
     {
       eld::RegisterTimer T("Create Trampolines", "Establish Layout",
-                           config().options().printTimingStats());
+                           config().getOptions().printTimingStats());
       mayBeRelax(iteration, finished);
     }
 
@@ -4394,7 +4404,7 @@ bool GNULDBackend::relax() {
 MemoryRegion GNULDBackend::getFileOutputRegion(llvm::FileOutputBuffer &pBuffer,
                                                size_t pOffset, size_t pLength) {
   eld::RegisterTimer T("Create File Output Region", "Post Processing",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   if (pOffset > pBuffer.getBufferSize() ||
       (pOffset + pLength > pBuffer.getBufferSize()))
     return MemoryRegion();
@@ -4478,7 +4488,7 @@ LDSymbol &GNULDBackend::defineSymbolforCopyReloc(eld::IRBuilder &pBuilder,
   ResolveInfo *aliasSym = pSym->alias();
 
   eld::RegisterTimer T("Define Symbol for COPY Reloc", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   // If the alias symbol and the aliasee are from different input files,
   // they are not really aliases.
   if (aliasSym && (aliasSym->resolvedOrigin() != curSym->resolvedOrigin())) {
@@ -4622,7 +4632,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
   // for assigning offsets to them.
   {
     eld::RegisterTimer T("Get Debug Sections", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     while (out != outEnd) {
       ELFSection *cur = (*out)->getSection();
       if (!cur->isAlloc() && !cur->isNullKind())
@@ -4633,7 +4643,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
 
   {
     eld::RegisterTimer T("Run File Size Plugin", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
 
     if (!RunPluginsAndProcessHelper(OList)) {
       m_Module.setFailure(true);
@@ -4664,7 +4674,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
     prev = SF.second;
     // raise an error if there is a BSS section and the following
     // section is non BSS.
-    if (!config().options().allowBssMixing() && !checkBssMixing(*Seg))
+    if (!config().getOptions().allowBssMixing() && !checkBssMixing(*Seg))
       return false;
   }
   // All segments have offsets assigned.
@@ -4711,7 +4721,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
 
 bool GNULDBackend::CleanupPlugins(SectionMap::OutputSectionEntryDescList &O) {
   eld::RegisterTimer T("Cleanup", "Plugins",
-                       config().options().printTimingStats("Plugin"));
+                       config().getOptions().printTimingStats("Plugin"));
   for (auto &P : O) {
     if (!P->prolog().getPlugin()->destroy())
       return false;
@@ -4724,7 +4734,7 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
   {
     eld::RegisterTimer T("VA/File Size Plugin and Process Helper",
                          "Establish Layout",
-                         config().options().printTimingStats("Plugin"));
+                         config().getOptions().printTimingStats("Plugin"));
 
     if (!OList.size())
       return true;
@@ -4883,10 +4893,11 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
         continue;
       }
       sec->setOutputSection(pair.first);
-      if (IsSectionTracingRequested && config().options().traceSection(sec))
+      if (IsSectionTracingRequested && config().getOptions().traceSection(sec))
         config().raise(Diag::section_mapping_info)
-            << sec->getDecoratedName(config().options())
-            << pair.first->getSection()->getDecoratedName(config().options());
+            << sec->getDecoratedName(config().getOptions())
+            << pair.first->getSection()->getDecoratedName(
+                   config().getOptions());
       sec->setMatchedLinkerScriptRule(pair.second);
       builder.moveSection(sec, pair.second->getSection());
       OutputSectionSet.insert(pair.first);
@@ -4943,7 +4954,7 @@ void GNULDBackend::doPostLayout() {
   // Update all relative relocations to point to the right fragment.
   {
     eld::RegisterTimer T("Update Relative Relocations", "Do Post Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     for (auto &r : m_RelativeRelocMap) {
       const Relocation *N = r.first;
       Relocation *R = r.second;
@@ -4957,7 +4968,7 @@ void GNULDBackend::doPostLayout() {
 
   {
     eld::RegisterTimer T("Run VA Plugin", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     SectionMap::OutputSectionEntryDescList OList =
         m_Module.getScript()
             .sectionMap()
@@ -4978,7 +4989,7 @@ void GNULDBackend::doPostLayout() {
 
   {
     eld::RegisterTimer T("Create Script Program Headers", "Establish Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     createScriptProgramHdrs();
   }
   if (!config().getDiagEngine()->diagnose()) {
@@ -5034,8 +5045,8 @@ LDSymbol *GNULDBackend::canProvideSymbol(llvm::StringRef symName) {
     if (P != ProvideMap.end())
       P->second->getExpression()->recordSegmentStarts();
     if (isPSymDef &&
-        ((config().options().isSymbolTracingRequested() &&
-          config().options().traceSymbol(*(provided_sym->resolveInfo()))) ||
+        ((config().getOptions().isSymbolTracingRequested() &&
+          config().getOptions().traceSymbol(*(provided_sym->resolveInfo()))) ||
          m_Module.getPrinter()->traceSymDef()))
       config().raise(Diag::note_resolving_from_provide_symdef_file)
           << symName << file->getInput()->decoratedPath();
@@ -5080,12 +5091,12 @@ void GNULDBackend::makeVersionString() {
           LLVMRevisionF->getOwningSection()->getInputFile(),
           LLVMRevisionF->getOwningSection(), LLVMRevisionF);
   }
-  if (!config().options().recordCommandLine())
+  if (!config().getOptions().recordCommandLine())
     return;
   // Add the command line information to the link
   std::string CommandLine = "Command:";
   std::string Separator = "";
-  for (auto arg : config().options().args()) {
+  for (auto arg : config().getOptions().getArgs()) {
     if (!arg)
       continue;
     CommandLine.append(Separator);
@@ -5102,7 +5113,7 @@ void GNULDBackend::makeVersionString() {
 
 bool GNULDBackend::addPhdrsIfNeeded(void) {
   eld::RegisterTimer T("Add Phdrs", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   bool hasFileHdrOrPhdr = false;
   std::optional<PhdrSpec> firstPTLOAD;
 
@@ -5161,14 +5172,14 @@ uint64_t GNULDBackend::getSizeOfHeaders() const {
 }
 
 uint32_t GNULDBackend::getOneEhdrSize() const {
-  if (config().targets().is32Bits())
+  if (config().getTargetOptions().is32Bits())
     return sizeof(llvm::ELF::Elf32_Ehdr);
   else
     return sizeof(llvm::ELF::Elf64_Ehdr);
 }
 
 uint32_t GNULDBackend::getOnePhdrSize() const {
-  if (config().targets().is32Bits())
+  if (config().getTargetOptions().is32Bits())
     return sizeof(llvm::ELF::Elf32_Phdr);
   else
     return sizeof(llvm::ELF::Elf64_Phdr);
@@ -5330,7 +5341,7 @@ bool GNULDBackend::isProvideSymBeingUsed(const Assignment *provideCmd) const {
 }
 
 eld::Expected<void> GNULDBackend::printMemoryRegionsUsage() {
-  if (!config().options().shouldPrintMemoryUsage())
+  if (!config().getOptions().shouldPrintMemoryUsage())
     return eld::Expected<void>();
   if (!m_Module.getLinkerScript().getMemoryRegions().size())
     return eld::Expected<void>();
@@ -5343,15 +5354,15 @@ eld::Expected<void> GNULDBackend::printMemoryRegionsUsage() {
 }
 
 void GNULDBackend::setDefaultConfigs() {
-  if (!config().options().threadsEnabled() &&
+  if (!config().getOptions().threadsEnabled() &&
       !config().isGlobalThreadingEnabled()) {
     config().disableThreadOptions(LinkerConfig::EnableThreadsOpt::AllThreads);
     return;
   }
 
-  if (config().options().threadsEnabled() &&
+  if (config().getOptions().threadsEnabled() &&
       !config().isGlobalThreadingEnabled()) {
-    if (config().options().emitRelocs())
+    if (config().getOptions().emitRelocs())
       config().disableThreadOptions(LinkerConfig::ApplyRelocations);
   }
 }
@@ -5388,18 +5399,18 @@ void GNULDBackend::createFileHeader() {
   if (m_ehdr)
     return;
   eld::RegisterTimer T("Add File Header", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   LinkerScript &script = m_Module.getScript();
   m_ehdr = script.sectionMap().createELFSection(
       "__ehdr__", LinkerSectionKind::Regular, /*Type=*/0, /*Flags=*/0,
       /*EntSize=*/0);
-  if (config().options().hasExecuteOnlySegments())
+  if (config().getOptions().hasExecuteOnlySegments())
     m_ehdr->setFlags(llvm::ELF::SHF_ALLOC);
   else
     m_ehdr->setFlags(llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR);
   m_ehdr->setSize(getOneEhdrSize());
   m_ehdr->setHasNoFragments();
-  m_ehdr->setAddrAlign(config().targets().is32Bits() ? 4 : 8);
+  m_ehdr->setAddrAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
 }
 
 void GNULDBackend::addFileHeaderToLayout() {
@@ -5421,13 +5432,13 @@ void GNULDBackend::createProgramHeader() {
   if (m_phdr)
     return;
   eld::RegisterTimer T("Add Program Header", "Perform Layout",
-                       config().options().printTimingStats());
+                       config().getOptions().printTimingStats());
   LinkerScript &script = m_Module.getScript();
   m_phdr = script.sectionMap().createELFSection(
       "__pHdr__", LinkerSectionKind::Regular, /*Type=*/0, /*Flags=*/0,
       /*EntSize=*/0);
-  m_phdr->setAddrAlign(config().targets().is32Bits() ? 4 : 8);
-  if (config().options().hasExecuteOnlySegments())
+  m_phdr->setAddrAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
+  if (config().getOptions().hasExecuteOnlySegments())
     m_phdr->setFlags(llvm::ELF::SHF_ALLOC);
   else
     m_phdr->setFlags(llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR);
@@ -5816,7 +5827,7 @@ bool GNULDBackend::validateVersionedSymbolsAndAddImplicitNodes() {
 #endif
 
 void GNULDBackend::warnRWXSegments() {
-  if (!config().options().warnRWXSegments())
+  if (!config().getOptions().warnRWXSegments())
     return;
   for (auto *Seg : elfSegmentTable().segmentsRange()) {
     if (!Seg->isLoadSegment())
@@ -5824,7 +5835,7 @@ void GNULDBackend::warnRWXSegments() {
     uint32_t f = Seg->flag();
     if ((f & llvm::ELF::PF_W) && (f & llvm::ELF::PF_X)) {
       config().raise(Diag::warn_rwx_segment)
-          << config().options().outputFileName();
+          << config().getOptions().outputFileName();
       return;
     }
   }

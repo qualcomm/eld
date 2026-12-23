@@ -95,19 +95,19 @@ public:
   LinkerConfig(DiagnosticEngine *);
 
   explicit LinkerConfig(DiagnosticEngine *DiagEngine,
-                        const std::string &PTripleString);
+                        const std::string &TripleName);
 
   ~LinkerConfig();
 
   typedef std::vector<CommandLine *> CommandLineVectorT;
 
-  const GeneralOptions &options() const { return GenOptions; }
-  GeneralOptions &options() { return GenOptions; }
+  const GeneralOptions &getOptions() const { return GenOptions; }
+  GeneralOptions &getOptions() { return GenOptions; }
 
-  const TargetOptions &targets() const { return Targets; }
-  TargetOptions &targets() { return Targets; }
+  const TargetOptions &getTargetOptions() const { return Targets; }
+  TargetOptions &getTargetOptions() { return Targets; }
 
-  OutputKind outputKind() const { return Kind; }
+  OutputKind getOutputKind() const { return Kind; }
 
   void setOutputKind(OutputKind NewKind) { Kind = NewKind; }
 
@@ -209,7 +209,7 @@ public:
   }
 
   bool useThreads() const {
-    return GenOptions.threadsEnabled() && GenOptions.numThreads() > 1;
+    return GenOptions.threadsEnabled() && GenOptions.getNumThreads() > 1;
   }
 
   void addCommandLine(llvm::StringRef Option, bool Flag);
@@ -266,17 +266,19 @@ public:
   }
 
   /// Raise diagnostics.
-  MsgHandler raise(unsigned int PId) const;
+  MsgHandler raise(unsigned int DiagnosticID) const;
 
   /// Raise diagnostic using a DiagnosticEntry.
   void raiseDiagEntry(std::unique_ptr<plugin::DiagnosticEntry> DiagEntry) const;
 
   /// search directory
-  const SearchDirs &directories() const { return searchDirs; }
+  const SearchDirs &getSearchDirs() const { return SearchDirectories; }
 
-  SearchDirs &directories() { return searchDirs; }
+  SearchDirs &getSearchDirs() { return SearchDirectories; }
 
-  void setSysRoot(std::string SysRoot) { searchDirs.setSysRoot(SysRoot); }
+  void setSysRoot(std::string SysRoot) {
+    SearchDirectories.setSysRoot(SysRoot);
+  }
 
   void setChroot(llvm::StringRef C);
 
@@ -289,8 +291,6 @@ public:
   const sys::fs::Path *
   findPluginConfigFile(llvm::StringRef Type, const std::string &Name,
                        const std::string &PluginName) const;
-
-  const SearchDirs &getSearchDirs() const { return searchDirs; }
 
   /// ---------------------Wall functionality---------------------------
   bool hasShowAllWarnings() const {
@@ -488,7 +488,7 @@ private:
   bool GlobalThreadingEnabled = false;
   uint32_t EnableThreads = LinkerConfig::EnableThreadsOpt::AllThreads;
   DiagnosticEngine *DiagEngine;
-  SearchDirs searchDirs;
+  SearchDirs SearchDirectories;
   const ReproduceTarReader *ReproduceReader = nullptr;
   WarnOptions WarnOpt;
   std::optional<bool> UseOldStyleTrampolineNames;

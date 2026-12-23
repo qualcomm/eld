@@ -180,8 +180,8 @@ HexagonRelocator::HexagonRelocator(HexagonLDBackend &pParent,
     : Relocator(pConfig, pModule), m_Target(pParent) {
   // Mark force verify bit for specified relcoations
   if (m_Module.getPrinter()->verifyReloc() &&
-      config().options().verifyRelocList().size()) {
-    auto &list = config().options().verifyRelocList();
+      config().getOptions().getVerifyRelocList().size()) {
+    auto &list = config().getOptions().getVerifyRelocList();
     for (auto &i : RelocDesc) {
       if (list.find(getName(i.type)) != list.end())
         i.forceVerify = true;
@@ -258,7 +258,7 @@ bool HexagonRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
   case llvm::ELF::R_HEX_TPREL_16_X:
   case llvm::ELF::R_HEX_TPREL_11_X:
   case llvm::ELF::R_HEX_TPREL_16:
-    return config().options().isPIE();
+    return config().getOptions().isPIE();
   default:
     return true;
   }
@@ -312,7 +312,7 @@ bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::PCRelative:
     if (!config().isStaticLink())
       return m_Target.isSymbolPreemptible(*Sym);
-    return !config().options().getDisableGuardForWeakUndefs() &&
+    return !config().getOptions().getDisableGuardForWeakUndefs() &&
            Sym->isWeak() && Sym->isUndef();
   case RelocationScanKind::None:
     return false;
@@ -521,7 +521,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
                                      true)) {
       if (ld_backend.symbolNeedsCopyReloc(pReloc, *rsym)) {
         // check if the option -z nocopyreloc is given
-        if (config().options().hasNoCopyReloc()) {
+        if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
               << rsym->name() << InputFile.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
@@ -584,7 +584,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
         rsym->type() == ResolveInfo::Function)
       isBranchReloc = true;
     if (config().isStaticLink() && isBranchReloc &&
-        !config().options().getDisableGuardForWeakUndefs() &&
+        !config().getOptions().getDisableGuardForWeakUndefs() &&
         (rsym->isWeak() && rsym->isUndef())) {
       defineSymbolforGuard(pBuilder, rsym, getTarget());
       // There is really no need to create a PLT here as the symbols are
@@ -626,8 +626,8 @@ void HexagonRelocator::defineSymbolforGuard(eld::IRBuilder &pBuilder,
         make<FragmentRef>(*frag, 0), ResolveInfo::Default,
         true /* isPostLTOPhase */);
     m_Guard->setShouldIgnore(false);
-    if (config().options().isSymbolTracingRequested() &&
-        config().options().traceSymbol(SymbolName))
+    if (config().getOptions().isSymbolTracingRequested() &&
+        config().getOptions().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
     if (layoutInfo)
       layoutInfo->recordFragment(guardSection->getInputFile(), guardSection,
@@ -759,7 +759,7 @@ Relocator::Result relocAbs(Relocation &pReloc, HexagonRelocator &pParent,
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
 
-  const GeneralOptions &options = pParent.config().options();
+  const GeneralOptions &options = pParent.config().getOptions();
   // For absolute relocations, and If we are building a static executable and if
   // the symbol is a weak undefined symbol, it should still use the undefined
   // symbol value which is 0. For non absolute relocations, the call is set to a
@@ -800,7 +800,7 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
   // for relocs inside non ALLOC, just apply
   if (!target_sect->isAlloc()) {
     Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                                     pParent.config().options(), pParent);
+                                     pParent.config().getOptions(), pParent);
     if (R == Relocator::Overflow)
       DiagEngine->raise(Diag::pcrel_reloc_overflow)
           << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -814,7 +814,7 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
           pParent.config().getDiagEngine());
       Result = S + A - P;
       Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                                       pParent.config().options(), pParent);
+                                       pParent.config().getOptions(), pParent);
       if (R == Relocator::Overflow)
         DiagEngine->raise(Diag::pcrel_reloc_overflow)
             << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -824,7 +824,7 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
   }
 
   Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                                   pParent.config().options(), pParent);
+                                   pParent.config().getOptions(), pParent);
   if (R == Relocator::Overflow)
     DiagEngine->raise(Diag::pcrel_reloc_overflow)
         << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -841,7 +841,7 @@ Relocator::Result relocGPREL(Relocation &pReloc, HexagonRelocator &pParent,
   uint32_t Result = (uint32_t)(S + A - GP);
   return ApplyReloc(pReloc, Result, pRelocDesc,
                     pParent.config().getDiagEngine(),
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_PLT_B22_PCREL: PLT(S) + A - P
@@ -860,7 +860,7 @@ Relocator::Result relocPLTB22PCREL(Relocation &pReloc,
   Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   uint32_t Result = (PLT_S + pReloc.addend() - P);
   return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_GOT_LO16 and its class : (G) Signed Truncate
@@ -878,7 +878,7 @@ Relocator::Result relocGOT(Relocation &pReloc, HexagonRelocator &pParent,
   Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
   uint32_t Result = (int32_t)(GOT_S - GOT);
   return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_GOTREL_LO16: and its class of relocs
@@ -892,7 +892,7 @@ Relocator::Result relocGOTREL(Relocation &pReloc, HexagonRelocator &pParent,
   uint32_t Result = (int32_t)(S + A - GOT);
   return ApplyReloc(pReloc, Result, pRelocDesc,
                     pParent.config().getDiagEngine(),
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_TPREL* : Signed truncate
@@ -913,7 +913,7 @@ Relocator::Result relocTPREL(Relocation &pReloc, HexagonRelocator &pParent,
 
   return ApplyReloc(pReloc, Result, pRelocDesc,
                     pParent.config().getDiagEngine(),
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_IE_GOT* : Signed Truncate
@@ -932,7 +932,7 @@ Relocator::Result relocIEGOT(Relocation &pReloc, HexagonRelocator &pParent,
   Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
   uint32_t Result = (int32_t)(GOT_S - GOT);
   return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_IE* : Signed Truncate
@@ -952,7 +952,7 @@ Relocator::Result relocIE(Relocation &pReloc, HexagonRelocator &pParent,
   uint32_t Result = G;
   return ApplyReloc(pReloc, Result, pRelocDesc,
                     pParent.config().getDiagEngine(),
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_GD_GOT* : Signed Truncate
@@ -969,7 +969,7 @@ Relocator::Result relocGDLDGOT(Relocation &pReloc, HexagonRelocator &pParent,
   uint32_t Result = (GOT_S - GOT);
   return ApplyReloc(pReloc, Result, pRelocDesc,
                     pParent.config().getDiagEngine(),
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 // R_HEX_GD_PLT_B22_PCREL
@@ -995,7 +995,7 @@ Relocator::Result relocGDLDPLT(Relocation &pReloc, HexagonRelocator &pParent,
   }
 
   return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 Relocator::Result unsupport(Relocation &pReloc, HexagonRelocator &pParent,
@@ -1023,7 +1023,7 @@ Relocator::Result relocDTPREL(Relocation &pReloc, HexagonRelocator &pParent,
   uint32_t Result = (int32_t)(S + A);
   return ApplyReloc(pReloc, Result, pRelocDesc,
                     pParent.config().getDiagEngine(),
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 Relocator::Result relocMsg(Relocation &pReloc, HexagonRelocator &pParent,
@@ -1035,7 +1035,7 @@ Relocator::Result relocMsg(Relocation &pReloc, HexagonRelocator &pParent,
   uint32_t Result = (uint32_t)(S + A - MB);
   return ApplyReloc(pReloc, Result, pRelocDesc,
                     pParent.config().getDiagEngine(),
-                    pParent.config().options(), pParent);
+                    pParent.config().getOptions(), pParent);
 }
 
 } // anonymous namespace

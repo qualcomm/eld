@@ -652,7 +652,8 @@ public:
   bool isBackendInitialized() const;
 
   void createPluginActivityLog() {
-    PluginActLog.emplace(ThisConfig.options(), UserLinkerScript.getPlugins());
+    PluginActLog.emplace(ThisConfig.getOptions(),
+                         UserLinkerScript.getPlugins());
   }
 
   std::optional<PluginActivityLog> &getPluginActivityLog() {

@@ -349,7 +349,7 @@ uint64_t HexagonInfo::getLowestSupportedArch() const {
 uint8_t HexagonInfo::OSABI() const { return llvm::ELF::ELFOSABI_NONE; }
 
 uint64_t HexagonInfo::abiPageSize(bool linkerScriptHasSectionsCommand) const {
-  if (targetOptions().triple().isOSLinux())
+  if (targetOptions().getTriple().isOSLinux())
     return 0x10000;
   return TargetInfo::abiPageSize(linkerScriptHasSectionsCommand);
 }
@@ -393,7 +393,7 @@ bool HexagonInfo::InitializeDefaultMappings(Module &pModule) {
   pScript.sectionMap().insert(".hexagon.attributes*", ".hexagon.attributes");
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
-  if (m_Config.options().hasNow()) {
+  if (m_Config.getOptions().hasNow()) {
     pScript.sectionMap().insert(".got", ".got");
     pScript.sectionMap().insert(".got.plt", ".got");
   }

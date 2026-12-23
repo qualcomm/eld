@@ -84,20 +84,22 @@ StubFactory::create(Relocation &PReloc, eld::IRBuilder &PBuilder,
     if (PBuilder.getModule().getPrinter()->traceTrampolines()) {
       std::lock_guard<std::mutex> Guard(Mutex);
       DiagEngine->raise(Diag::trampoline_symbol) << PReloc.getSymbolName(
-          PReloc.symInfo(), Config.options().shouldDemangle());
+          PReloc.symInfo(), Config.getOptions().shouldDemangle());
       llvm::outs() << " ";
       if (BranchIsland.second) {
-        DiagEngine->raise(Diag::reuse_stub) << PReloc.getSymbolName(
-            BranchIsland.first->symInfo(), Config.options().shouldDemangle());
+        DiagEngine->raise(Diag::reuse_stub)
+            << PReloc.getSymbolName(BranchIsland.first->symInfo(),
+                                    Config.getOptions().shouldDemangle());
       } else {
-        DiagEngine->raise(Diag::create_stub) << PReloc.getSymbolName(
-            BranchIsland.first->symInfo(), Config.options().shouldDemangle());
+        DiagEngine->raise(Diag::create_stub)
+            << PReloc.getSymbolName(BranchIsland.first->symInfo(),
+                                    Config.getOptions().shouldDemangle());
       }
       DiagEngine->raise(Diag::set_call_from_stub)
           << PReloc.getFragmentPath(nullptr, PReloc.targetRef()->frag(),
-                                    Config.options())
+                                    Config.getOptions())
           << PReloc.getSymbolName(BranchIsland.first->symInfo(),
-                                  Config.options().shouldDemangle());
+                                  Config.getOptions().shouldDemangle());
       DiagEngine->raise(Diag::destination_stub) << llvm::utohexstr(
           PReloc.place(PBuilder.getModule(), Config), /*LowerCase*/ true);
     }

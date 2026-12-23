@@ -70,7 +70,7 @@ public:
 
   llvm::StringRef getOutputMCPU() const override;
 
-  TargetOptions &targetOptions() const { return m_Config.targets(); }
+  TargetOptions &targetOptions() const { return m_Config.getTargetOptions(); }
 
   bool InitializeDefaultMappings(Module &pModule) override;
 

@@ -410,7 +410,7 @@ bool LinkerWrapper::matchPattern(const std::string &Pattern,
 }
 
 bool LinkerWrapper::isLTOEnabled() const {
-  return m_Config.options().hasLTO() || hasLTOInputs();
+  return m_Config.getOptions().hasLTO() || hasLTOInputs();
 }
 
 bool LinkerWrapper::hasLTOInputs() const {
@@ -641,7 +641,7 @@ RelocationHandler LinkerWrapper::getRelocationHandler() const {
 
 size_t LinkerWrapper::getPluginThreadCount() const {
   const eld::LinkerConfig &Config = m_Config;
-  return Config.options().numThreads();
+  return Config.getOptions().getNumThreads();
 }
 
 bool LinkerWrapper::isMultiThreaded() const {
@@ -662,7 +662,7 @@ std::vector<plugin::MemoryRegion> LinkerWrapper::getMemoryRegions() const {
 }
 
 std::string LinkerWrapper::getFileContents(std::string FileName) {
-  if (m_Config.options().hasMappingFile())
+  if (m_Config.getOptions().hasMappingFile())
     FileName = m_Config.getHashFromFile(FileName);
   if (!llvm::sys::fs::exists(FileName))
     return "";
@@ -680,7 +680,7 @@ std::string LinkerWrapper::getFileContents(std::string FileName) {
 
 std::optional<eld::plugin::MemoryBuffer>
 LinkerWrapper::getBuffer(std::string FileName) const {
-  if (m_Config.options().hasMappingFile())
+  if (m_Config.getOptions().hasMappingFile())
     FileName = m_Config.getHashFromFile(FileName);
   if (!llvm::sys::fs::exists(FileName)) {
     m_DiagEngine->raise(Diag::error_plugin_file_does_not_exist) << FileName;
@@ -697,7 +697,7 @@ LinkerWrapper::getBuffer(std::string FileName) const {
 
 eld::Expected<std::string>
 LinkerWrapper::findConfigFile(const std::string &FileName) const {
-  if (m_Config.options().hasMappingFile()) {
+  if (m_Config.getOptions().hasMappingFile()) {
     const auto &MappingFile = m_Config.getMappingFile();
     llvm::StringRef MappedValue =
         MappingFile.getStringMapValueFromKey(FileName);
@@ -724,7 +724,7 @@ LinkerWrapper::findConfigFile(const std::string &FileName) const {
 eld::Expected<INIFile> LinkerWrapper::readINIFile(std::string FileName) {
   if (m_Module.getOutputTarWriter() && llvm::sys::fs::exists(FileName))
     m_Module.getOutputTarWriter()->createAndAddConfigFile(FileName, FileName);
-  if (m_Config.options().hasMappingFile())
+  if (m_Config.getOptions().hasMappingFile())
     FileName = m_Config.getHashFromFile(FileName);
   return INIFile::Create(FileName);
 }
@@ -780,9 +780,9 @@ plugin::LinkerWrapper::LinkMode LinkerWrapper::getLinkMode() const {
   const eld::LinkerConfig &Config = m_Config;
 
   if (Config.isBuildingExecutable()) {
-    if (Config.options().isPIE())
+    if (Config.getOptions().isPIE())
       return plugin::LinkerWrapper::LinkMode::PIE;
-    if (Config.isDynamicLink() || Config.options().forceDynamic())
+    if (Config.isDynamicLink() || Config.getOptions().forceDynamic())
       return plugin::LinkerWrapper::LinkMode::DynamicExecutable;
     return plugin::LinkerWrapper::LinkMode::StaticExecutable;
   }
@@ -840,9 +840,13 @@ bool LinkerWrapper::writeSmallJSONFile(const std::string &FileName,
   return true;
 }
 
-bool LinkerWrapper::is32Bits() const { return m_Config.targets().is32Bits(); }
+bool LinkerWrapper::is32Bits() const {
+  return m_Config.getTargetOptions().is32Bits();
+}
 
-bool LinkerWrapper::is64Bits() const { return m_Config.targets().is64Bits(); }
+bool LinkerWrapper::is64Bits() const {
+  return m_Config.getTargetOptions().is64Bits();
+}
 
 char *LinkerWrapper::getUninitBuffer(size_t S) const {
   return m_Module.getUninitBuffer(S);
@@ -921,7 +925,7 @@ eld::Expected<uint32_t> LinkerWrapper::getImageLayoutChecksum() const {
 }
 
 std::string LinkerWrapper::getOutputFileName() const {
-  return m_Config.options().outputFileName();
+  return m_Config.getOptions().outputFileName();
 }
 
 eld::Expected<plugin::LinkerScriptRule>

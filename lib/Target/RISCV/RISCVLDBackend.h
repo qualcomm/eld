@@ -222,8 +222,8 @@ public:
   // processor would) and then sign-extend for range checks; on a 64-bit target
   // the address is already the right width.
   int64_t getSignedAddress(uint64_t addr) const {
-    return config().targets().is32Bits() ? llvm::SignExtend64<32>(addr)
-                                         : (int64_t)addr;
+    return config().getTargetOptions().is32Bits() ? llvm::SignExtend64<32>(addr)
+                                                  : (int64_t)addr;
   }
 
 private:
@@ -337,7 +337,7 @@ private:
 
   /// getRelaEntrySize - the size in BYTE of rela type relocation
   size_t getRelaEntrySize() override {
-    if (config().targets().is32Bits())
+    if (config().getTargetOptions().is32Bits())
       return 12;
     return 24;
   }

@@ -35,7 +35,7 @@ HexagonLinkDriver *HexagonLinkDriver::Create(eld::LinkerConfig &C,
 HexagonLinkDriver::HexagonLinkDriver(eld::LinkerConfig &C,
                                      std::string InferredArch)
     : GnuLdDriver(C, DriverFlavor::Hexagon) {
-  Config.targets().setArch(InferredArch);
+  Config.getTargetOptions().setArch(InferredArch);
 }
 
 HexagonLinkDriver *HexagonLinkDriver::Create(eld::LinkerConfig &C,
@@ -45,7 +45,7 @@ HexagonLinkDriver *HexagonLinkDriver::Create(eld::LinkerConfig &C,
 
 HexagonLinkDriver::HexagonLinkDriver(eld::LinkerConfig &C, bool is64bit)
     : GnuLdDriver(C, DriverFlavor::Hexagon) {
-  Config.targets().setArch("hexagon");
+  Config.getTargetOptions().setArch("hexagon");
 }
 
 std::optional<int>
@@ -74,14 +74,14 @@ HexagonLinkDriver::parseOptions(ArrayRef<const char *> Args,
   }
 
   // --gpsize
-  Config.options().setGPSize(
+  Config.getOptions().setGPSize(
       getInteger(ArgList, OPT_HexagonLinkOptTable::gpsize, 8));
 
   // --disable-guard-for-weak-undefs
   if (ArgList.hasArg(OPT_HexagonLinkOptTable::disable_guard_for_weak_undef))
-    Config.options().setDisableGuardForWeakUndefs();
+    Config.getOptions().setDisableGuardForWeakUndefs();
 
-  Config.options().setUnknownOptions(
+  Config.getOptions().setUnknownOptions(
       ArgList.getAllArgValues(OPT_HexagonLinkOptTable::UNKNOWN));
   return {};
 }
@@ -100,7 +100,7 @@ int HexagonLinkDriver::link(llvm::ArrayRef<const char *> Args,
     Config.raise(eld::Diag::note_eld_flags_without_output_name)
         << llvm::join(ELDFlagsArgs, " ");
 
-  Config.options().setArgs(allArgs);
+  Config.getOptions().setArgs(allArgs);
 
   //===--------------------------------------------------------------------===//
   // Special functions.
@@ -111,7 +111,7 @@ int HexagonLinkDriver::link(llvm::ArrayRef<const char *> Args,
       llvm::sys::fs::getMainExecutable(allArgs[0], &StaticSymbol);
   SmallString<128> lpath(lfile);
   llvm::sys::path::remove_filename(lpath);
-  Config.options().setLinkerPath(std::string(lpath));
+  Config.getOptions().setLinkerPath(std::string(lpath));
   //===--------------------------------------------------------------------===//
   // Begin Link preprocessing
   //===--------------------------------------------------------------------===//
@@ -121,7 +121,7 @@ int HexagonLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   // Save parsed options so they can be accessed later as needed. Right now it's
   // only used for LTO options, but can be expanded to track unused aguments.
-  auto &ArgList = Config.options().setParsedArgs(std::move(ArgListLocal));
+  auto &ArgList = Config.getOptions().setParsedArgs(std::move(ArgListLocal));
   if (!processTargetOptions<OPT_HexagonLinkOptTable>(ArgList))
     return LINK_FAIL;
   if (!processOptions<OPT_HexagonLinkOptTable>(ArgList))
@@ -131,7 +131,8 @@ int HexagonLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags)
-        << Config.options().outputFileName() << llvm::join(ELDFlagsArgs, " ");
+        << Config.getOptions().outputFileName()
+        << llvm::join(ELDFlagsArgs, " ");
 
   if (!overrideOptions<OPT_HexagonLinkOptTable>(ArgList))
     return LINK_FAIL;

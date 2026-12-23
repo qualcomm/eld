@@ -27,8 +27,8 @@ Target::Target() {}
 bool Target::emulate(LinkerScript &Script, LinkerConfig &Config) const {
   if (nullptr == EmulationFn)
     return false;
-  if (!Config.targets().hasArch())
-    Config.targets().setArch(std::string(Name));
+  if (!Config.getTargetOptions().hasArch())
+    Config.getTargetOptions().setArch(std::string(Name));
   return EmulationFn(Script, Config);
 }
 

@@ -41,7 +41,8 @@ using namespace llvm;
 SectionMap::SectionMap(LinkerScript &L, const LinkerConfig &Config,
                        LayoutInfo *LayoutInfo)
     : MLinkerScript(L), ThisConfig(Config),
-      IsSectionTracingRequested(Config.options().isSectionTracingRequested()),
+      IsSectionTracingRequested(
+          Config.getOptions().isSectionTracingRequested()),
       MLayoutInfo(LayoutInfo) {
   auto SentinelResult = insert("", "");
   SentinelResult.first.second->setRuleHash(
@@ -147,10 +148,10 @@ SectionMap::insert(std::string pInputSection, std::string pOutputSection,
 
     if (In != (*out)->end()) {
       if (IsSectionTracingRequested &&
-          ThisConfig.options().traceSection((*In)->getSection())) {
+          ThisConfig.getOptions().traceSection((*In)->getSection())) {
         ThisConfig.raise(Diag::section_mapping_info)
-            << (*In)->getSection()->getDecoratedName(ThisConfig.options())
-            << (*out)->getSection()->getDecoratedName(ThisConfig.options());
+            << (*In)->getSection()->getDecoratedName(ThisConfig.getOptions())
+            << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
       }
 
       return std::make_pair(std::make_pair(*out, *In), false);
@@ -158,10 +159,10 @@ SectionMap::insert(std::string pInputSection, std::string pOutputSection,
     auto input = make<RuleContainer>(this, pInputSection, pPolicy, SortPolicy);
     input->getSection()->setOutputSection(*out);
     if (IsSectionTracingRequested &&
-        ThisConfig.options().traceSection(input->getSection())) {
+        ThisConfig.getOptions().traceSection(input->getSection())) {
       ThisConfig.raise(Diag::section_mapping_info)
-          << input->getSection()->getDecoratedName(ThisConfig.options())
-          << (*out)->getSection()->getDecoratedName(ThisConfig.options());
+          << input->getSection()->getDecoratedName(ThisConfig.getOptions())
+          << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
     }
       input->getSection()->setMatchedLinkerScriptRule(input);
       (*out)->append(input);
@@ -183,10 +184,10 @@ SectionMap::insert(std::string pInputSection, std::string pOutputSection,
   auto *Input = make<RuleContainer>(this, pInputSection, pPolicy, SortPolicy);
   Input->getSection()->setOutputSection(Output);
   if (IsSectionTracingRequested &&
-      ThisConfig.options().traceSection(Input->getSection())) {
+      ThisConfig.getOptions().traceSection(Input->getSection())) {
     ThisConfig.raise(Diag::section_mapping_info)
-        << Input->getSection()->getDecoratedName(ThisConfig.options())
-        << Output->getSection()->getDecoratedName(ThisConfig.options());
+        << Input->getSection()->getDecoratedName(ThisConfig.getOptions())
+        << Output->getSection()->getDecoratedName(ThisConfig.getOptions());
   }
   Input->getSection()->setMatchedLinkerScriptRule(Input);
   Output->append(Input);
@@ -234,20 +235,20 @@ SectionMap::insert(const InputSectDesc &pInputDesc,
 
     if (In != (*out)->end()) {
       if (IsSectionTracingRequested &&
-          ThisConfig.options().traceSection((*In)->getSection())) {
+          ThisConfig.getOptions().traceSection((*In)->getSection())) {
         ThisConfig.raise(Diag::section_mapping_info)
-            << (*In)->getSection()->getDecoratedName(ThisConfig.options())
-            << (*out)->getSection()->getDecoratedName(ThisConfig.options());
+            << (*In)->getSection()->getDecoratedName(ThisConfig.getOptions())
+            << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
       }
       return std::make_pair(std::make_pair(*out, *In), false);
     }
     auto input = make<RuleContainer>(this, pInputDesc);
     input->getSection()->setOutputSection(*out);
     if (IsSectionTracingRequested &&
-        ThisConfig.options().traceSection(input->getSection())) {
+        ThisConfig.getOptions().traceSection(input->getSection())) {
       ThisConfig.raise(Diag::section_mapping_info)
-          << input->getSection()->getDecoratedName(ThisConfig.options())
-          << (*out)->getSection()->getDecoratedName(ThisConfig.options());
+          << input->getSection()->getDecoratedName(ThisConfig.getOptions())
+          << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
     }
       input->getSection()->setMatchedLinkerScriptRule(input);
       if (pInputDesc.isSpecial())
@@ -267,10 +268,10 @@ SectionMap::insert(const InputSectDesc &pInputDesc,
 
   Input->getSection()->setOutputSection(Output);
   if (IsSectionTracingRequested &&
-      ThisConfig.options().traceSection(Input->getSection())) {
+      ThisConfig.getOptions().traceSection(Input->getSection())) {
     ThisConfig.raise(Diag::section_mapping_info)
-        << Input->getSection()->getDecoratedName(ThisConfig.options())
-        << Output->getSection()->getDecoratedName(ThisConfig.options());
+        << Input->getSection()->getDecoratedName(ThisConfig.getOptions())
+        << Output->getSection()->getDecoratedName(ThisConfig.getOptions());
   }
   Input->getSection()->setMatchedLinkerScriptRule(Input);
   Output->append(Input);
@@ -294,10 +295,10 @@ SectionMap::insert(OutputSectionEntryDescList::iterator PPosition,
       make<RuleContainer>(this, PSection->name().str(), InputSectDesc::NoKeep);
   Input->getSection()->setOutputSection(Output);
   if (IsSectionTracingRequested &&
-      ThisConfig.options().traceSection(Input->getSection())) {
+      ThisConfig.getOptions().traceSection(Input->getSection())) {
     ThisConfig.raise(Diag::section_mapping_info)
-        << Input->getSection()->getDecoratedName(ThisConfig.options())
-        << Output->getSection()->getDecoratedName(ThisConfig.options());
+        << Input->getSection()->getDecoratedName(ThisConfig.getOptions())
+        << Output->getSection()->getDecoratedName(ThisConfig.getOptions());
   }
   Input->getSection()->setMatchedLinkerScriptRule(Input);
   Output->append(Input);
@@ -345,7 +346,7 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
       const ArchiveMemberInput *AMI =
           llvm::dyn_cast<ArchiveMemberInput>(I->getInput());
       if (!Res && AMI && AMI->getArchiveFile()->isThin() &&
-          ThisConfig.options()
+          ThisConfig.getOptions()
               .isThinArchiveRuleMatchingCompatibilityEnabled()) {
         std::string Filename =
             std::filesystem::path(Name).filename().string();

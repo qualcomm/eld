@@ -31,6 +31,6 @@ void SearchDirCmd::dump(llvm::raw_ostream &Outs) const {
 
 eld::Expected<void> SearchDirCmd::activate(Module &CurModule,
                                            LinkerConfig &Config) {
-  Config.directories().insert(MPath);
+  Config.getSearchDirs().insert(MPath);
   return eld::Expected<void>();
 }

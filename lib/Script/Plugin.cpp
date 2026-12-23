@@ -47,7 +47,7 @@ Plugin::Plugin(plugin::Plugin::Type T, std::string LibraryName,
       IsDefaultPlugin(DefaultPlugin) {}
 
 bool Plugin::isTraced() const {
-  return ThisConfig.options().tracePlugin(getPluginType());
+  return ThisConfig.getOptions().tracePlugin(getPluginType());
 }
 
 std::string Plugin::resolvePath() {
@@ -65,7 +65,7 @@ std::string Plugin::resolvePath() {
 
   std::string PluginLibraryName = DynamicLibrary::getLibraryName(Name);
 
-  auto &PSearchDirs = ThisConfig.directories();
+  auto &PSearchDirs = ThisConfig.getSearchDirs();
 
   // Find the library in the list of directories specified in the search path.
   const sys::fs::Path *NS =
@@ -216,7 +216,7 @@ bool Plugin::init(eld::OutputTarWriter *OutputTar) {
     ThisConfig.raise(Diag::note_initializing_plugin)
         << getPluginType() << DynamicLibrary::getLibraryName(Name)
         << UserPluginHandle->GetName();
-  if (ThisConfig.options().hasMappingFile())
+  if (ThisConfig.getOptions().hasMappingFile())
     PluginOptions = ThisConfig.getHashFromFile(PluginOptions);
   plugin::Plugin *P = llvm::cast<plugin::Plugin>(UserPluginHandle);
   P->Init(PluginOptions);
@@ -453,7 +453,7 @@ eld::Expected<void> Plugin::verifyFragmentMovements() const {
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::err_chunk_removed_but_not_inserted,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(ThisConfig.options()),
+            F->getOwningSection()->getDecoratedName(ThisConfig.getOptions()),
             R->getAsString(), getPluginName()});
   }
   for (const auto &UnbalancedAdd :
@@ -465,7 +465,7 @@ eld::Expected<void> Plugin::verifyFragmentMovements() const {
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::err_chunk_inserted_but_not_removed,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(ThisConfig.options()),
+            F->getOwningSection()->getDecoratedName(ThisConfig.getOptions()),
             R->getAsString(), getPluginName()});
   }
   return {};

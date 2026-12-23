@@ -18,8 +18,8 @@ namespace eld {
 static bool ELDEmulateTemplateELF(LinkerScript &pScript,
                                   LinkerConfig &pConfig) {
   // Set Endianness and BitClass(32/64).
-  pConfig.targets().setEndian(TargetOptions::Little);
-  pConfig.targets().setBitClass(32);
+  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
+  pConfig.getTargetOptions().setBitClass(32);
 
   if (!ELDEmulateELF(pScript, pConfig))
     return false;

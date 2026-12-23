@@ -8,7 +8,7 @@
 bool GNULDBackend::createProgramHdrs() {
   LinkerScript &script = m_Module.getScript();
   uint64_t vma = 0x0, pma = 0x0;
-  bool is64bit = config().targets().is64Bits();
+  bool is64bit = config().getTargetOptions().is64Bits();
   ELFSection *prev = nullptr;
   bool disconnect_lma_vma = false;
   bool last_section_needs_new_segment = false;
@@ -83,7 +83,7 @@ bool GNULDBackend::createProgramHdrs() {
 
   ELFSegment *pt_gnu_relro = nullptr;
   wantPhdr = seenTLS;
-  bool hasSFrameHdr = config().options().hasSFrameHdr();
+  bool hasSFrameHdr = config().getOptions().hasSFrameHdr();
 
   // If there is PT_DYNAMIC, or PT_TLS or PT_GNU_EH_FRAME or PT_GNU_SFRAME
   // load the program header, as the loader goes through the segments to do
@@ -120,9 +120,9 @@ bool GNULDBackend::createProgramHdrs() {
   ELFSection *noteGNUStack = nullptr;
   bool needStackSegment = false;
   uint32_t gnuStackFlag = 0x0;
-  if (config().options().hasStackSet()) {
+  if (config().getOptions().hasStackSet()) {
     needStackSegment = true;
-    if (config().options().hasExecStack())
+    if (config().getOptions().hasExecStack())
       gnuStackFlag = llvm::ELF::PF_X;
   } else if (m_pInfo->processNoteGNUSTACK()) {
     noteGNUStack = script.sectionMap().find(".note.GNU-stack");
@@ -172,20 +172,20 @@ bool GNULDBackend::createProgramHdrs() {
 
     {
       eld::RegisterTimer T("Evaluate Script Assignments", "Establish Layout",
-                           config().options().printTimingStats());
+                           config().getOptions().printTimingStats());
       evaluateBeforeSectionsAssignments(/*evaluateAsserts=*/false);
     }
   };
 
   reset_state();
 
-  auto SeparateKind = config().options().getSeparateSegmentKind();
+  auto SeparateKind = config().getOptions().getSeparateSegmentKind();
   bool ShouldSeparate =
       !linkerScriptHasSectionsCommand &&
       (SeparateKind != GeneralOptions::SeparateSegmentKind::None);
 
   auto ShouldPageAlignSegment = [&](bool IsExec) {
-    if (config().options().alignSegmentsToPage())
+    if (config().getOptions().alignSegmentsToPage())
       return true;
     if (!ShouldSeparate)
       return false;
@@ -245,10 +245,10 @@ bool GNULDBackend::createProgramHdrs() {
     }
 
     bool isPrevRelRO =
-        config().options().hasRelro() && prev && isRelROSection(prev);
+        config().getOptions().hasRelro() && prev && isRelROSection(prev);
 
     bool isCurRelRO =
-        config().options().hasRelro() && cur && isRelROSection(cur);
+        config().getOptions().hasRelro() && cur && isRelROSection(cur);
 
     bool isNoLoad = ((*out)->prolog().type() == OutputSectDesc::NOLOAD);
 
@@ -342,7 +342,7 @@ bool GNULDBackend::createProgramHdrs() {
     }
 
     // If we find that a section is specified with an address
-    if (auto Address = config().options().sectionStart(cur->name())) {
+    if (auto Address = config().getOptions().sectionStart(cur->name())) {
       vma = *Address;
       if (isCurAlloc)
         createPT_LOAD = true;
@@ -413,10 +413,10 @@ bool GNULDBackend::createProgramHdrs() {
                            ->getMemoryDescriptor();
 
     // If the user specifies the linker to create a separate rosegment, do that.
-    if (!config().options().rosegment() || config().options().isOMagic())
+    if (!config().getOptions().rosegment() || config().getOptions().isOMagic())
       cur_flag = (cur_flag & ~llvm::ELF::PF_X);
 
-    if (config().options().isOMagic())
+    if (config().getOptions().isOMagic())
       cur_flag = (cur_flag & ~llvm::ELF::PF_W);
 
     // TBSS sections occupy no file space and do not consume VMA at load time.
@@ -794,7 +794,7 @@ bool GNULDBackend::createProgramHdrs() {
           _segmentsForSection[*out].push_back(load_seg);
           load_seg->append(*out);
           // Set the PT_LOAD alignment.
-          load_seg->setAlign(config().options().isOMagic()
+          load_seg->setAlign(config().getOptions().isOMagic()
                                  ? load_seg->getMaxSectionAlign()
                                  : segAlign);
         }

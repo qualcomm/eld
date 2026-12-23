@@ -116,8 +116,8 @@ bool TargetInfo::InitializeDefaultMappings(Module &pModule) {
       if (!res.second)
         return false;
     }
-    m_Config.targets().addEntrySection(pScript, ".text*personality*");
-    m_Config.targets().addEntrySection(pScript, ".data*personality*");
+    m_Config.getTargetOptions().addEntrySection(pScript, ".text*personality*");
+    m_Config.getTargetOptions().addEntrySection(pScript, ".data*personality*");
   }
 
   if (!m_Config.isLinkPartial()) {
@@ -129,13 +129,13 @@ bool TargetInfo::InitializeDefaultMappings(Module &pModule) {
 }
 
 llvm::StringRef TargetInfo::getOutputMCPU() const {
-  return m_Config.targets().getTargetCPU();
+  return m_Config.getTargetOptions().getTargetCPU();
 }
 
 uint8_t TargetInfo::ELFClass() const {
-  if (m_Config.targets().is32Bits())
+  if (m_Config.getTargetOptions().is32Bits())
     return llvm::ELF::ELFCLASS32;
-  if (m_Config.targets().is64Bits())
+  if (m_Config.getTargetOptions().is64Bits())
     return llvm::ELF::ELFCLASS64;
   llvm_unreachable("Invalid target architecture!");
 }

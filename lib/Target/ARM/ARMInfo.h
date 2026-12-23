@@ -52,7 +52,7 @@ public:
 
     // Handle non-shared library executables & Linux.
     if (m_Config.isNonPIEExecutable() &&
-        m_Config.targets().triple().isOSLinux())
+        m_Config.getTargetOptions().getTriple().isOSLinux())
       return 0x08048000;
 
     // Everything that loads the program headers, returns 0 as the initial
@@ -62,7 +62,7 @@ public:
 
   bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
                 bool isPhdr) override {
-    if (m_Config.targets().triple().isOSLinux()) {
+    if (m_Config.getTargetOptions().getTriple().isOSLinux()) {
       if (linkerScriptHasSectionsCmd)
         return false;
       return true;
@@ -76,7 +76,9 @@ public:
 
   bool InitializeDefaultMappings(Module &pModule) override;
 
-  bool isAndroid() const { return (m_Config.targets().triple().isAndroid()); }
+  bool isAndroid() const {
+    return (m_Config.getTargetOptions().getTriple().isAndroid());
+  }
 
   std::string flagString(uint64_t flag) const override;
 

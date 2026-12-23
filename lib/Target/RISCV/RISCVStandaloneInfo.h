@@ -29,7 +29,7 @@ public:
 
     // 64-bit dynamic executables also needs starting address
     // as non zero
-    if (m_Config.targets().is64Bits())
+    if (m_Config.getTargetOptions().is64Bits())
       return 0x400000;
     // 32-bit
     if (!isDynExec)

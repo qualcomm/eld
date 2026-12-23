@@ -165,7 +165,7 @@ bool SymbolResolutionInfo::emitSymbolResolutionReport(
     return false;
   }
 
-  const GeneralOptions &Options = Config.options();
+  const GeneralOptions &Options = Config.getOptions();
   setupLTOObjectSymbolInfo();
 
   llvm::json::Array SymbolsArray;

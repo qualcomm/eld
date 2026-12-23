@@ -83,8 +83,8 @@ bool X86_32LDBackend::defineGOTSymbol() {
     return false;
 
   m_pGOTSymbol->setShouldIgnore(false);
-  if (config().options().isSymbolTracingRequested() &&
-      config().options().traceSymbol(GOTSymbolName))
+  if (config().getOptions().isSymbolTracingRequested() &&
+      config().getOptions().traceSymbol(GOTSymbolName))
     config().raise(Diag::target_specific_symbol) << GOTSymbolName;
   return true;
 }

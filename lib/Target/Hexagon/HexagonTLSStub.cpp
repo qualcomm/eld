@@ -35,8 +35,8 @@ HexagonTLSStub *HexagonGDStub::Create(Module &pModule,
           0, // size
           0, // value
           FragmentRef::null(), ResolveInfo::Default, true /* isPostLTOPhase */);
-  if (Config.options().isSymbolTracingRequested() &&
-      Config.options().traceSymbol(name))
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(name))
     DiagEngine->raise(Diag::target_specific_symbol) << name;
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
@@ -57,8 +57,8 @@ HexagonTLSStub *HexagonGDIEStub::Create(Module &pModule,
           0,         // value
           make<FragmentRef>(*T, 0), ResolveInfo::Default,
           true /* isPostLTOPhase */);
-  if (Config.options().isSymbolTracingRequested() &&
-      Config.options().traceSymbol(T->name()))
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(T->name()))
     DiagEngine->raise(Diag::target_specific_symbol) << T->name();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
@@ -86,8 +86,8 @@ HexagonTLSStub *HexagonLDLEStub::Create(Module &pModule,
           make<FragmentRef>(*T, 0), ResolveInfo::Default,
           true /* isPostLTOPhase */);
   symbol->resolveInfo()->setResolvedOrigin(O->getInputFile());
-  if (Config.options().isSymbolTracingRequested() &&
-      Config.options().traceSymbol(T->name()))
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(T->name()))
     DiagEngine->raise(Diag::target_specific_symbol) << T->name();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);

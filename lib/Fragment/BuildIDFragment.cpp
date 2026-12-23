@@ -32,10 +32,10 @@ BuildIDFragment::BuildIDFragment(ELFSection *O)
 eld::Expected<void>
 BuildIDFragment::setBuildIDStyle(const LinkerConfig &Config) {
   std::string BuildId;
-  if (!Config.options().hasBuildIDValue())
+  if (!Config.getOptions().hasBuildIDValue())
     BuildId = "fast";
   else
-    BuildId = Config.options().getBuildID().lower();
+    BuildId = Config.getOptions().getBuildID().lower();
   if (BuildId == "fast")
     BuildIdKind = BuildIDKind::FAST;
   else if (BuildId == "md5")

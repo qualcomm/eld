@@ -26,15 +26,15 @@ using namespace eld;
 /// \param BaseDir base directory
 OutputTarWriter::OutputTarWriter(LinkerConfig &Config)
     : m_Config(Config),
-      m_Compress(m_Config.options().getCompressReproduceTar()),
+      m_Compress(m_Config.getOptions().getCompressReproduceTar()),
       m_Verbose(m_Config.getPrinter()->isVerbose()) {}
 
 bool OutputTarWriter::createOutput() {
-  m_OutputPath = m_Config.options().getTarFile();
-  std::string OutputFileName = m_Config.options().outputFileName();
+  m_OutputPath = m_Config.getOptions().getTarFile();
+  std::string OutputFileName = m_Config.getOptions().outputFileName();
   std::string BaseName = std::string(llvm::sys::path::filename(OutputFileName));
   // By default tarFilePath points to the tar file
-  tarFilePath = m_Config.options().getTarFile();
+  tarFilePath = m_Config.getOptions().getTarFile();
   // If we want to compress the files, then let us create a tempoary file.
   if (m_Compress) {
     if (!llvm::compression::zlib::isAvailable()) {

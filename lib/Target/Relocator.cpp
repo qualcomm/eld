@@ -50,7 +50,7 @@ void Relocator::diagnoseUnsupportedReloc(const Relocation &Reloc,
                                          const ELFSection &Section,
                                          const InputFile &Input) const {
   config().raise(Diag::unsupported_reloc)
-      << Reloc.type() << Section.getDecoratedName(config().options())
+      << Reloc.type() << Section.getDecoratedName(config().getOptions())
       << Input.getInput()->decoratedPath();
   m_Module.setFailure(true);
 }
@@ -80,7 +80,7 @@ bool Relocator::scanRelocationPrologue(Relocation &Reloc, ELFSection &Section,
 
   if (m_Module.getPrinter()->traceReloc()) {
     std::string RelocName = getName(Reloc.type());
-    if (config().options().traceReloc(RelocName))
+    if (config().getOptions().traceReloc(RelocName))
       config().raise(Diag::reloc_trace)
           << RelocName << Sym->name() << Input.getInput()->decoratedPath();
   }
@@ -189,24 +189,25 @@ void Relocator::traceMergeStrings(const ELFSection *RelocationSection,
       From->Fragment->getOwningSection()->getOutputELFSection();
   std::string OutputSectionName = From->Fragment->getOwningSection()
                                       ->getOutputELFSection()
-                                      ->getDecoratedName(m_Config.options());
-  if (!m_Config.options().shouldTraceMergeStrSection(OutputSection))
+                                      ->getDecoratedName(m_Config.getOptions());
+  if (!m_Config.getOptions().shouldTraceMergeStrSection(OutputSection))
     return;
   std::string SymName = R->symInfo()->name();
   uint32_t Addend = R->addend();
-  std::string Section = RelocationSection->getDecoratedName(m_Config.options());
+  std::string Section =
+      RelocationSection->getDecoratedName(m_Config.getOptions());
   std::string File =
       RelocationSection->getInputFile()->getInput()->decoratedPath();
   uint32_t OldOffset = From->InputOffset;
-  std::string OldSection =
-      From->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+  std::string OldSection = From->Fragment->getOwningSection()->getDecoratedName(
+      m_Config.getOptions());
   std::string OldFile = From->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
                             ->decoratedPath();
   uint32_t NewOffset = To->InputOffset;
   std::string NewSection =
-      To->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+      To->Fragment->getOwningSection()->getDecoratedName(m_Config.getOptions());
   std::string NewFile = To->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
@@ -223,19 +224,20 @@ void Relocator::traceMergeConstants(const ELFSection *RelocationSection,
                                     const MergeableConstant *To) const {
   std::string SymName = R->symInfo()->name();
   uint32_t Addend = R->addend();
-  std::string Section = RelocationSection->getDecoratedName(m_Config.options());
+  std::string Section =
+      RelocationSection->getDecoratedName(m_Config.getOptions());
   std::string File =
       RelocationSection->getInputFile()->getInput()->decoratedPath();
   uint32_t OldOffset = From->InputOffset;
-  std::string OldSection =
-      From->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+  std::string OldSection = From->Fragment->getOwningSection()->getDecoratedName(
+      m_Config.getOptions());
   std::string OldFile = From->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
                             ->decoratedPath();
   uint32_t NewOffset = To->InputOffset;
   std::string NewSection =
-      To->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+      To->Fragment->getOwningSection()->getDecoratedName(m_Config.getOptions());
   std::string NewFile = To->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
@@ -258,7 +260,7 @@ Relocator::findFragmentForMergeStr(const ELFSection *RelocationSection,
   uint32_t OffsetInString = Addend - String->InputOffset;
 
   OutputSectionEntry *OutputSection = F->getOwningSection()->getOutputSection();
-  bool GlobalMerge = m_Config.options().shouldGlobalStringMerge();
+  bool GlobalMerge = m_Config.getOptions().shouldGlobalStringMerge();
   if (const MergeableString *DeDuped =
           (!F->getOwningSection()->isAlloc() && GlobalMerge)
               ? m_Module.getMergedNonAllocString(String)
@@ -338,7 +340,7 @@ bool Relocator::doMergeConstants(ELFSection *S) {
 
 std::string Relocator::getSymbolName(const ResolveInfo *R) const {
   return m_Module.getNamePool().getDecoratedName(
-      R, m_Config.options().shouldDemangle());
+      R, m_Config.getOptions().shouldDemangle());
 }
 
 std::string Relocator::getSectionName(const ELFSection *S) const {
@@ -346,7 +348,7 @@ std::string Relocator::getSectionName(const ELFSection *S) const {
     return "";
   if (S->isRelocationKind())
     S = S->getLink();
-  return S->getDecoratedName(m_Config.options());
+  return S->getDecoratedName(m_Config.getOptions());
 }
 
 void Relocator::issueUndefRefForMagicSymbol(const Relocation &Reloc) {
@@ -359,7 +361,7 @@ void Relocator::issueUndefRefForMagicSymbol(const Relocation &Reloc) {
 
 void Relocator::issueInvisibleRef(Relocation &pReloc, InputFile &pInput) {
   ResolveInfo *rsym = pReloc.symInfo();
-  if (m_Config.options().warnOnce()) {
+  if (m_Config.getOptions().warnOnce()) {
     uint64_t hash = llvm::hash_combine(std::string(rsym->name()), Invisible);
     auto sym = UndefHits.find(hash);
     if (sym != UndefHits.end() && sym->second == Invisible)
@@ -422,7 +424,7 @@ void Relocator::issueUndefRef(const Relocation &pReloc, InputFile &pInput,
   std::string reloc_sym(pReloc.symInfo()->name());
   FragmentRef::Offset undef_sym_pos = pReloc.targetRef()->offset();
 
-  if (m_Config.options().warnOnce()) {
+  if (m_Config.getOptions().warnOnce()) {
     uint64_t hash = llvm::hash_combine(reloc_sym, Undef);
     auto sym = UndefHits.find(hash);
     if (sym != UndefHits.end() && sym->second == true)
@@ -485,7 +487,7 @@ bool Relocator::reportNonPICRelocation(const Relocation &reloc) const {
   const auto *sym = reloc.symInfo();
   config().raise(Diag::non_pic_relocation)
       << getName(reloc.type()) << sym->name()
-      << reloc.getSourcePath(config().options());
+      << reloc.getSourcePath(config().getOptions());
   return false;
 }
 
@@ -505,12 +507,13 @@ bool Relocator::checkDynamicRelocAllowed(const Relocation &reloc,
 
   // -z text (default) rejects dynamic relocations in read-only output sections.
   if (section.isAlloc() && getTarget().isTargetReadOnly(section) &&
-      !config().options().textRelocsAllowed())
+      !config().getOptions().textRelocsAllowed())
     return reportNonPICRelocation(reloc);
 
   // Truncated absolute relocations cannot be safely represented as dynamic
   // relocations for 64-bit outputs.
-  if (isAbs && config().targets().is64Bits() && getSize(reloc.type()) < 64)
+  if (isAbs && config().getTargetOptions().is64Bits() &&
+      getSize(reloc.type()) < 64)
     return reportNonPICRelocation(reloc);
 
   if (!isDynamicRelocSupported(reloc))
@@ -519,7 +522,7 @@ bool Relocator::checkDynamicRelocAllowed(const Relocation &reloc,
 }
 
 bool Relocator::doDeMangle() const {
-  return m_Config.options().shouldDemangle();
+  return m_Config.getOptions().shouldDemangle();
 }
 
 Relocation::Address Relocator::getSymValue(const Relocation *R) {

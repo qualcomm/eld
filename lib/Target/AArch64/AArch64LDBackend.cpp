@@ -72,7 +72,7 @@ bool AArch64LDBackend::initBRIslandFactory() {
 bool AArch64LDBackend::initStubFactory() {
   if (nullptr == m_pStubFactory)
     m_pStubFactory = make<StubFactory>(make<AArch64FarcallStub>(
-        config().options().isPIE() || config().options().getPicVeneer()));
+        config().getOptions().isPIE() || config().getOptions().getPicVeneer()));
   if (nullptr == m_pErrata843419Factory)
     m_pErrata843419Factory =
         make<AArch64ErrataFactory>(make<AArch64Errata843419Stub>());
@@ -102,8 +102,8 @@ void AArch64LDBackend::initTargetSymbols() {
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Hidden);
-    if (config().options().isSymbolTracingRequested() &&
-        config().options().traceSymbol(SymbolName))
+    if (config().getOptions().isSymbolTracingRequested() &&
+        config().getOptions().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
     if (m_pGOTSymbol)
       m_pGOTSymbol->setShouldIgnore(false);
@@ -139,7 +139,7 @@ bool AArch64LDBackend::processInputFile(InputFile *In) {
   auto Iter = NoteGNUPropertyMap.find(In);
   if (Iter != NoteGNUPropertyMap.end())
     features = Iter->second;
-  if (config().options().hasForceBTI() &&
+  if (config().getOptions().hasForceBTI() &&
       !(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI)) {
     features |= llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI;
     m_pGPF->updateInfo(features);
@@ -148,7 +148,7 @@ bool AArch64LDBackend::processInputFile(InputFile *In) {
         << "BTI features recorded" << In->getInput()->decoratedPath();
     hasWarning = true;
   }
-  if (config().options().hasForcePACPLT() &&
+  if (config().getOptions().hasForcePACPLT() &&
       !(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC)) {
     features |= llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC;
     m_pGPF->updateInfo(features);
@@ -250,13 +250,13 @@ void AArch64LDBackend::applyTargetDynamicEntries() {
 unsigned int AArch64LDBackend::getTargetSectionOrder(
     const ELFSection &pSectHdr) const {
   if (pSectHdr.name() == ".got") {
-    if (config().options().hasNow())
+    if (config().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
 
   if (pSectHdr.name() == ".got.plt") {
-    if (config().options().hasNow())
+    if (config().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
@@ -268,7 +268,7 @@ unsigned int AArch64LDBackend::getTargetSectionOrder(
 }
 
 void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
-  if (config().options().noTrampolines()) {
+  if (config().getOptions().noTrampolines()) {
     pFinished = true;
     return;
   }
@@ -276,7 +276,7 @@ void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
   assert(nullptr != getStubFactory() && nullptr != getBRIslandFactory());
   pFinished = true;
 
-  if (config().options().fixCortexA53Erratum843419() && pass == 0) {
+  if (config().getOptions().fixCortexA53Erratum843419() && pass == 0) {
     if (scanErrata843419())
       pFinished = false;
   }
@@ -307,7 +307,7 @@ void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
                                        *m_Module.getIRBuilder(),
                                        *getBRIslandFactory(), *this, config());
           if (branchIsland.first && !branchIsland.second) {
-            switch (config().options().getStripSymbolMode()) {
+            switch (config().getOptions().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:
             case GeneralOptions::StripLocals:
               break;
@@ -455,7 +455,7 @@ void AArch64LDBackend::createErratum843419Stub(Fragment *frag,
                                                       uint32_t offset) {
   BranchIsland *branchIsland = m_pErrata843419Factory->create(
       frag, offset, *m_Module.getIRBuilder(), *m_pAArch64ErrataIslandFactory);
-  switch (config().options().getStripSymbolMode()) {
+  switch (config().getOptions().getStripSymbolMode()) {
   case GeneralOptions::StripAllSymbols:
   case GeneralOptions::StripLocals:
     break;
@@ -575,20 +575,20 @@ void AArch64LDBackend::setOptions() {
   // If we are not using linker scripts, lets start by setting that
   // we need ehframe header.
   if (!linkerScriptHasSectionsCommand) {
-    config().options().setEhFrameHdr(true);
+    config().getOptions().setEhFrameHdr(true);
     return;
   }
   // If size of headers is specified in the linker script, and since we load the
   // program headers lets set ehframehdr may be needed.
   if (m_Module.getScript().hasSizeOfHeader())
-    config().options().setEhFrameHdr(true);
+    config().getOptions().setEhFrameHdr(true);
   return;
 }
 
 bool AArch64LDBackend::ltoCallExternalAssembler(
     const std::string &Input, std::string RelocModel,
     const std::string &Output) {
-  bool traceLTO = config().options().traceLTO();
+  bool traceLTO = config().getOptions().traceLTO();
 
   // Invoke assembler.
   std::string assembler = "clang";
@@ -598,14 +598,14 @@ bool AArch64LDBackend::ltoCallExternalAssembler(
       llvm::sys::findProgramByName(assembler);
   if (!assemblerPath) {
     // Look for the assembler within the folder where the linker is
-    std::string apath = config().options().linkerPath();
+    std::string apath = config().getOptions().getLinkerPath();
     apath += "/" + assembler;
     if (!llvm::sys::fs::exists(apath))
       return false;
     else
       assemblerPath = apath;
   }
-  std::string cpu = "-mcpu=" + config().targets().getTargetCPU();
+  std::string cpu = "-mcpu=" + config().getTargetOptions().getTargetCPU();
   assemblerArgs.push_back(assemblerPath->c_str());
   assemblerArgs.push_back("-cc1as");
   assemblerArgs.push_back("-triple");
@@ -623,8 +623,8 @@ bool AArch64LDBackend::ltoCallExternalAssembler(
 
   // Do target feature
   std::vector<llvm::StringRef> featureStrings;
-  if (config().options().codegenOpts()) {
-    for (auto ai : config().options().codeGenOpts()) {
+  if (config().getOptions().codegenOpts()) {
+    for (auto ai : config().getOptions().codeGenOpts()) {
       if (ai.compare(0, 7, "-mattr=") != 0)
         continue;
 
@@ -783,8 +783,8 @@ AArch64PLT *AArch64LDBackend::findEntryInPLT(ResolveInfo *I) const {
 }
 
 void AArch64LDBackend::createGNUPropertySection(bool force) {
-  if (!config().options().hasForceBTI() &&
-      !config().options().hasForcePACPLT() && !force)
+  if (!config().getOptions().hasForceBTI() &&
+      !config().getOptions().hasForcePACPLT() && !force)
     return;
   if (m_pNoteGNUProperty)
     return;
@@ -908,7 +908,7 @@ namespace eld {
 //  AArch64LDBackend
 //===----------------------------------------------------------------------===//
 GNULDBackend *createAArch64LDBackend(LinkerConfig &Config, Module &pModule) {
-  if (Config.targets().triple().isOSLinux())
+  if (Config.getTargetOptions().getTriple().isOSLinux())
     return make<AArch64LDBackend>(Config, pModule,
                                   make<AArch64LinuxInfo>(Config));
   return make<AArch64LDBackend>(Config, pModule, make<AArch64Info>(Config));

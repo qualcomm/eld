@@ -69,7 +69,7 @@ size_t GNUVerNeedFragment::size() const {
 eld::Expected<void> GNUVerNeedFragment::emit(MemoryRegion &Mr, Module &M,
                                              const LinkerConfig &Config) {
   uint8_t *Buf = Mr.begin() + getOffset(Config.getDiagEngine());
-  bool Is32Bits = Config.targets().is32Bits();
+  bool Is32Bits = Config.getTargetOptions().is32Bits();
   if (Is32Bits) {
     return emitImpl<llvm::object::ELF32LE>(Buf, M);
   } else {

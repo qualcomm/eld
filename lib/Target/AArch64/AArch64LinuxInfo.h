@@ -30,19 +30,19 @@ public:
 
     // Handle non-shared library executables & Linux.
     if (m_Config.isNonPIEExecutable() &&
-        m_Config.targets().triple().isOSLinux())
+        m_Config.getTargetOptions().getTriple().isOSLinux())
       return 0x400000;
 
     // Everything that loads the program headers, returns 4MB as the initial
     // start address. (This is only on Hexagon Linux to trap on accessing NULL).
-    if (m_Config.options().isPIE() || loadPhdr || isDynExec)
+    if (m_Config.getOptions().isPIE() || loadPhdr || isDynExec)
       return 0;
     return 0;
   }
 
   bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCommand,
                 bool isPhdr) override {
-    if (m_Config.targets().triple().isOSLinux()) {
+    if (m_Config.getTargetOptions().getTriple().isOSLinux()) {
       if (linkerScriptHasSectionsCommand)
         return false;
       return true;

@@ -16,9 +16,9 @@ PluginCmd::PluginCmd(plugin::Plugin::Type T, const std::string &Name,
 
 eld::Expected<void> PluginCmd::activate(Module &CurModule,
                                         LinkerConfig &Config) {
-  auto PrintTimingStats = Config.options().printTimingStats("Plugin") ||
-                          Config.options().printTimingStats(Name.c_str()) ||
-                          Config.options().allUserPluginStatsRequested();
+  auto PrintTimingStats = Config.getOptions().printTimingStats("Plugin") ||
+                          Config.getOptions().printTimingStats(Name.c_str()) ||
+                          Config.getOptions().allUserPluginStatsRequested();
   plugin =
       CurModule.getScript().addPlugin(T, Name, R, Options, PrintTimingStats,
                                       /*IsDefaultPlugin=*/false, CurModule);

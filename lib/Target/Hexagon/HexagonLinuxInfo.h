@@ -23,7 +23,7 @@ public:
       return 0x0;
     // Everything that loads the program headers, returns 4MB as the initial
     // start address. (This is only on Hexagon Linux to trap on accessing NULL).
-    if (m_Config.options().isPIE() || loadPhdr || isDynExec)
+    if (m_Config.getOptions().isPIE() || loadPhdr || isDynExec)
       return 0x400000;
     return 0;
   }
@@ -40,11 +40,11 @@ public:
 
   // Call out the name of the dynamic linker on hexagon linux. The only dynamic
   // linker supported is musl.
-  const char *dyld() const override { return "/lib/ld-musl-hexagon.so.1"; }
+  const char *getDyld() const override { return "/lib/ld-musl-hexagon.so.1"; }
 
   void initializeAttributes(InputBuilder &pBuilder) override {
-    if (!m_Config.options().isEhFrameHdrSet())
-      m_Config.options().setEhFrameHdr(true);
+    if (!m_Config.getOptions().isEhFrameHdrSet())
+      m_Config.getOptions().setEhFrameHdr(true);
   }
 };
 

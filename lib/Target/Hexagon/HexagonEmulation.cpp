@@ -19,9 +19,9 @@ namespace eld {
 
 static bool ELDEmulateHexagonELF(LinkerScript &pScript, LinkerConfig &pConfig) {
   // set up bitclass and endian
-  pConfig.targets().setEndian(TargetOptions::Little);
-  pConfig.targets().setBitClass(32);
-  llvm::StringRef Emulation = pConfig.options().getEmulation();
+  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
+  pConfig.getTargetOptions().setBitClass(32);
+  llvm::StringRef Emulation = pConfig.getOptions().getEmulation();
   if (!Emulation.empty()) {
     llvm::StringRef flag = llvm::StringSwitch<StringRef>(Emulation)
                                .Cases({"v68", "hexagonelf"}, "hexagonv68")
@@ -42,21 +42,21 @@ static bool ELDEmulateHexagonELF(LinkerScript &pScript, LinkerConfig &pConfig) {
                                .Default("invalid");
     if (flag == "deprecated") {
       pConfig.raise(Diag::deprecated_emulation)
-          << pConfig.options().getEmulation();
+          << pConfig.getOptions().getEmulation();
       return false;
     }
     if (flag == "invalid") {
       pConfig.raise(Diag::fatal_unsupported_emulation)
-          << pConfig.options().getEmulation();
+          << pConfig.getOptions().getEmulation();
       return false;
     }
-    TargetOptions &TargetOpts = pConfig.targets();
+    TargetOptions &TargetOpts = pConfig.getTargetOptions();
     const std::string &CurTargetCPU = TargetOpts.getTargetCPU();
     // -m hexagonelf -mcpu hexagonvx should be allowed and
     // -mcpu should be given priority over hexagonelf.
     if (Emulation != "hexagonelf" ||
         (Emulation == "hexagonelf" && CurTargetCPU.empty()))
-      pConfig.targets().setTargetCPU(flag.str());
+      pConfig.getTargetOptions().setTargetCPU(flag.str());
   }
   if (!ELDEmulateELF(pScript, pConfig))
     return false;

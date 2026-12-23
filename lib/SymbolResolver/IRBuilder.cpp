@@ -48,7 +48,7 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 IRBuilder::IRBuilder(Module &CurModule, LinkerConfig &Config)
     : ThisModule(CurModule), ThisConfig(Config), ThisInputBuilder(Config) {
-  IsGarbageCollected = Config.options().gcSections();
+  IsGarbageCollected = Config.getOptions().gcSections();
 }
 
 IRBuilder::~IRBuilder() {}
@@ -78,9 +78,9 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
   std::string Name = SymbolName;
   ResolveInfo::Binding Binding = Bind;
   ELFObjectFile *EObj = llvm::dyn_cast<ELFObjectFile>(&Input);
-  if (!ThisConfig.options().renameMap().empty()) {
-    auto RenameSym = ThisConfig.options().renameMap().find(SymbolName);
-    if (ThisConfig.options().renameMap().end() != RenameSym) {
+  if (!ThisConfig.getOptions().getRenameMap().empty()) {
+    auto RenameSym = ThisConfig.getOptions().getRenameMap().find(SymbolName);
+    if (ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
       bool TraceWrap = ThisModule.getPrinter()->traceWrapSymbols();
       // If the renameMap is not empty, some symbols should be renamed.
       // --wrap and --portable defines the symbol rename map.
@@ -163,10 +163,10 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
       layoutInfo->recordSymbol(FragRef->frag(), InputSym);
     }
     ObjFile->addSymbol(InputSym);
-    if (CurSection && ThisConfig.options().isSectionTracingRequested() &&
-        ThisConfig.options().traceSection(CurSection))
+    if (CurSection && ThisConfig.getOptions().isSectionTracingRequested() &&
+        ThisConfig.getOptions().traceSection(CurSection))
       ThisConfig.raise(Diag::symbols_in_section_info)
-          << CurSection->getDecoratedName(ThisConfig.options())
+          << CurSection->getDecoratedName(ThisConfig.getOptions())
           << InputSym->name();
     return InputSym;
   }
@@ -227,7 +227,8 @@ LDSymbol *IRBuilder::addSymbolFromObject(
       return InputSym;
     }
 
-    if (RecordInSRI && ThisConfig.options().shouldEmitSymbolResolutionReport())
+    if (RecordInSRI &&
+        ThisConfig.getOptions().shouldEmitSymbolResolutionReport())
       NP.getSRI().recordSymbolInfo(InputSym, SymInfo);
 
     bool S = NP.insertNonLocalSymbol(InputSymbolResolveInfo, *InputSym,
@@ -235,7 +236,7 @@ LDSymbol *IRBuilder::addSymbolFromObject(
     if (!S)
       return nullptr;
 
-    if (ThisConfig.options().cref() || ThisConfig.options().buildCRef())
+    if (ThisConfig.getOptions().cref() || ThisConfig.getOptions().buildCRef())
       addToCref(Input, ResolvedResult);
 
     LDSymbol *OutputSym = ResolvedResult.Info->outSymbol();
@@ -364,7 +365,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
   std::optional<std::string> OptVersionedName;
   llvm::StringRef VerName;
   if (DynObjFile->hasSymbolVersioningInfo()) {
-    VerName = (ThisConfig.targets().is32Bits()
+    VerName = (ThisConfig.getTargetOptions().is32Bits()
                    ? DynObjFile->getSymbolVersionName<llvm::object::ELF32LE>(
                          SymIdx, Desc)
                    : DynObjFile->getSymbolVersionName<llvm::object::ELF64LE>(
@@ -399,7 +400,8 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
     SymInfoCopy.setDefaultVersion(RI.isDefaultVersion());
 #endif
-    if (RecordInSRI && ThisConfig.options().shouldEmitSymbolResolutionReport())
+    if (RecordInSRI &&
+        ThisConfig.getOptions().shouldEmitSymbolResolutionReport())
       ThisModule.getNamePool().getSRI().recordSymbolInfo(InputSym, SymInfoCopy);
 
     Resolver::Result ResolvedResult = {nullptr, false, false};
@@ -417,7 +419,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
       return nullptr;
     // the return ResolveInfo should not nullptr
     assert(nullptr != ResolvedResult.Info);
-    if (ThisConfig.options().cref() || ThisConfig.options().buildCRef())
+    if (ThisConfig.getOptions().cref() || ThisConfig.getOptions().buildCRef())
       addToCref(Input, ResolvedResult);
 
     InputSym->setResolveInfo(*(ResolvedResult.Info));
@@ -480,10 +482,10 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
 void IRBuilder::addToCref(InputFile &Input, Resolver::Result PResult) {
   eld::RegisterTimer T("Add Symbols to Cross Reference Table",
                        "Symbol Resolution",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
 
-  GeneralOptions &Options = ThisConfig.options();
-  GeneralOptions::CrefTableType &Table = Options.crefTable();
+  GeneralOptions &Options = ThisConfig.getOptions();
+  GeneralOptions::CrefTableType &Table = Options.getCrefTable();
   ResolveInfo *Info = PResult.Info;
 
   assert(nullptr != Info);
@@ -636,7 +638,7 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
     OutputSym->setValue(Value, false);
   }
 
-  if (ThisConfig.options().shouldEmitSymbolResolutionReport()) {
+  if (ThisConfig.getOptions().shouldEmitSymbolResolutionReport()) {
     SymbolResolutionInfo &SRI = ThisModule.getNamePool().getSRI();
     SRI.recordSymbolInfo(OutputSym,
                          SymbolInfo{Saver.save(SymbolName), Input, Size,

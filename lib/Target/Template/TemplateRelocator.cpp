@@ -25,8 +25,8 @@ TemplateRelocator::TemplateRelocator(TemplateLDBackend &pParent,
     : Relocator(pConfig, pModule), m_Target(pParent) {
   // Mark force verify bit for specified relocations
   if (m_Module.getPrinter()->verifyReloc() &&
-      config().options().verifyRelocList().size()) {
-    auto &list = config().options().verifyRelocList();
+      config().getOptions().getVerifyRelocList().size()) {
+    auto &list = config().getOptions().getVerifyRelocList();
     for (auto &i : RelocDesc) {
       auto RelocInfo = llvm::Template::Relocs[i.type];
       if (list.find(RelocInfo.Name) != list.end())

@@ -143,7 +143,7 @@ x86_64LDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
 
   // Relaxation rewrites bytes in the laid-out output image; it is not
   // applicable to partial links, which have no final layout.
-  if (config().options().getRelax() && !config().isLinkPartial())
+  if (config().getOptions().getRelax() && !config().isLinkPartial())
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(doRelax(pOutput));
 
   return {};
@@ -202,7 +202,7 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
     ELFSection *overflowSect = RF->getOwningSection();
     assert(overflowSect &&
            "RegionFragment in relax candidate must have an owning section");
-    location = overflowSect->getLocation(offset, config().options());
+    location = overflowSect->getLocation(offset, config().getOptions());
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::error_x86_gotpcrelx_relax_overflow,
         {std::move(location), "R_X86_64_GOTPCRELX", llvm::itostr(val),
@@ -261,7 +261,7 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
     ELFSection *traceSect = RF->getOwningSection();
     assert(traceSect &&
            "RegionFragment in relax candidate must have an owning section");
-    location = traceSect->getLocation(offset, config().options());
+    location = traceSect->getLocation(offset, config().getOptions());
     config().raise(Diag::trace_relax_gotpcrelx)
         << location << kind << rsym->name();
   }
@@ -384,7 +384,7 @@ x86_64GOT *x86_64LDBackend::findEntryInGOT(ResolveInfo *I) const {
 
 // Create PLT entry.
 x86_64PLT *x86_64LDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
-  bool hasNow = config().options().hasNow();
+  bool hasNow = config().getOptions().hasNow();
   tracePLTCreation(R);
 
   reportErrorIfPLTIsDiscarded(R);
@@ -447,7 +447,7 @@ void x86_64LDBackend::initializeAttributes() {
 }
 
 void x86_64LDBackend::setDefaultConfigs() {
-  if (config().options().threadsEnabled() &&
+  if (config().getOptions().threadsEnabled() &&
       !config().isGlobalThreadingEnabled()) {
     config().disableThreadOptions(LinkerConfig::EnableThreadsOpt::AllThreads);
   }
