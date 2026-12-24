@@ -12,6 +12,7 @@
 #include "eld/Core/Module.h"
 #include "eld/Driver/GnuLdDriver.h"
 #include "llvm/ADT/StringRef.h"
+#include <cctype>
 
 // Create OptTable class for parsing actual command line arguments
 class OPT_HexagonLinkOptTable : public llvm::opt::OptTable {
@@ -76,6 +77,16 @@ public:
   static std::string getInferredArch(llvm::StringRef Emulation) {
     return "hexagon";
   }
+  static bool inferFromCpu(llvm::StringRef Cpu, std::string &InferredArch) {
+    if (Cpu.starts_with("hexagon") ||
+        (Cpu.size() > 1 && Cpu[0] == 'v' &&
+         std::isdigit(static_cast<unsigned char>(Cpu[1])))) {
+      InferredArch = "hexagon";
+      return true;
+    }
+    return false;
+  }
+
   static bool isMyArch(llvm::StringRef MArch) { return MArch == "hexagon"; }
 };
 

@@ -80,6 +80,8 @@ DIAG(no_entry_sym_for_GC, DiagnosticEngine::Error,
      "symbol. Use --entry=<symbol>")
 DIAG(fatal_unsupported_emulation, DiagnosticEngine::Fatal,
      "Invalid Emulation %0")
+DIAG(fatal_conflicting_target_options, DiagnosticEngine::Fatal,
+     "conflicting target options: %0 and %1")
 DIAG(warn_entry_symbol_not_found, DiagnosticEngine::Warning,
      "%0 Entry symbol not found, defaulting to %1")
 DIAG(warn_entry_symbol_bad_value, DiagnosticEngine::Warning,
