@@ -32,13 +32,13 @@ using namespace eld;
 // LinkerConfig
 //===----------------------------------------------------------------------===//
 LinkerConfig::LinkerConfig(DiagnosticEngine *DiagEngine)
-    : GenOptions(DiagEngine), Targets(), CodeGen(Unknown), CodePos(Unset),
-      DiagEngine(DiagEngine), searchDirs(DiagEngine) {}
+    : GenOptions(DiagEngine), Targets(), DiagEngine(DiagEngine),
+      searchDirs(DiagEngine) {}
 
 LinkerConfig::LinkerConfig(DiagnosticEngine *DiagEngine,
                            const std::string &PTripleString)
-    : GenOptions(DiagEngine), Targets(PTripleString), CodeGen(Unknown),
-      CodePos(Unset), DiagEngine(DiagEngine), searchDirs(DiagEngine) {}
+    : GenOptions(DiagEngine), Targets(PTripleString), DiagEngine(DiagEngine),
+      searchDirs(DiagEngine) {}
 
 LinkerConfig::~LinkerConfig() {}
 
@@ -131,7 +131,7 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
   Outs << "# Link type: ";
   if (UseColor)
     Outs.changeColor(llvm::raw_ostream::YELLOW);
-  if (isCodeDynamic()) {
+  if (isDynamicLink()) {
     Outs << "Dynamic";
     if (options().bsymbolic())
       Outs << " and Bsymbolic set\n";
@@ -333,6 +333,6 @@ std::string LinkerConfig::getSymDefString() const {
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
 bool LinkerConfig::shouldBuildDynamicArtifact() const {
-  return isCodeDynamic() || options().forceDynamic();
+  return isDynamicLink() || options().forceDynamic();
 }
 #endif

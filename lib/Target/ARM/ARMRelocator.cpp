@@ -375,7 +375,7 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
     if (Type == llvm::ELF::R_ARM_ABS32 || Type == llvm::ELF::R_ARM_ABS32_NOI) {
       // If building PIC object (shared library or PIC executable), a dynamic
       // relocation with RELATIVE type to this location is needed.
-      if (config().isCodeIndep()) {
+      if (config().isSharedLibraryOrPIE()) {
         if (!checkDynamicRelocAllowed(pReloc, pSection, true))
           return;
         helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
@@ -387,7 +387,7 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
       return;
     }
     // PIC code should not contain these kinds of relocation.
-    if (config().isCodeIndep()) {
+    if (config().isSharedLibraryOrPIE()) {
       config().raise(Diag::non_pic_relocation)
           << (int)pReloc.type() << pReloc.symInfo()->name()
           << pReloc.getSourcePath(config().options());
@@ -405,8 +405,7 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
     // return if we already create GOT for this symbol
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, false, m_Target,
-              (config().codeGenType() == LinkerConfig::Exec));
+    CreateGOT(Obj, pReloc, false, m_Target, config().isNonPIEExecutable());
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -620,7 +619,7 @@ void ARMRelocator::scanGlobalReloc(InputFile &pInput, Relocation::Type Type,
     // if the symbol cannot be fully resolved at link time, then we need a
     // dynamic relocation
     CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target,
-              config().codeGenType() == LinkerConfig::Exec);
+              config().isNonPIEExecutable());
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -817,16 +816,16 @@ bool ARMRelocator::needsSerialScan(const Relocation &Reloc,
   const bool IsPreemptible = !IsLocal && m_Target.isSymbolPreemptible(*Sym);
   switch (Kind) {
   case RelocationScanKind::Absolute:
-    return config().isCodeIndep() || IsPreemptible;
+    return config().isSharedLibraryOrPIE() || IsPreemptible;
   case RelocationScanKind::BaseRelative:
     if (IsLocal)
       return Type == llvm::ELF::R_ARM_BASE_PREL &&
              Sym != m_Target.getGOTSymbol()->resolveInfo();
     if (Sym != m_Target.getGOTSymbol()->resolveInfo())
       return true;
-    return config().isCodeIndep() || IsPreemptible;
+    return config().isSharedLibraryOrPIE() || IsPreemptible;
   case RelocationScanKind::Relative:
-    return !IsLocal && (config().isCodeIndep() || IsPreemptible);
+    return !IsLocal && (config().isSharedLibraryOrPIE() || IsPreemptible);
   case RelocationScanKind::Branch:
     return !IsLocal && IsPreemptible &&
            Sym->visibility() != ResolveInfo::Hidden;
@@ -1152,8 +1151,7 @@ Relocator::Result abs32(Relocation &pReloc, ARMRelocator &pParent) {
     T = 0;
   }
 
-  if (rsym && rsym->isWeakUndef() &&
-      (pParent.config().codeGenType() == LinkerConfig::Exec))
+  if (rsym && rsym->isWeakUndef() && pParent.config().isNonPIEExecutable())
     S = 0;
 
   // perform static relocation

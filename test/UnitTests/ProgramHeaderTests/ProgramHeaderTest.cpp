@@ -80,7 +80,7 @@ static Harness createHarness() {
   H.Config->targets().setTriple("x86_64-unknown-linux-gnu");
   H.Config->targets().setBitClass(64);
   H.Config->targets().setEndian(TargetOptions::Little);
-  H.Config->setCodeGenType(LinkerConfig::Exec);
+  H.Config->setOutputKind(LinkerConfig::OutputKind::Executable);
   H.Script = make<LinkerScript>(H.Diag);
   H.Mod = make<Module>(*H.Script, *H.Config, /*layoutInfo=*/nullptr);
   H.L = make<Linker>(*H.Mod, *H.Config);

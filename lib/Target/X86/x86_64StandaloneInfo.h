@@ -22,7 +22,7 @@ public:
     if (linkerScriptHasSectionsCmd)
       return 0;
 
-    if (m_Config.codeGenType() == LinkerConfig::Exec) {
+    if (m_Config.isNonPIEExecutable()) {
       return 0x400000;
     }
     return 0;

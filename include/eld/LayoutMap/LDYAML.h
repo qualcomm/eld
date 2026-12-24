@@ -7,6 +7,7 @@
 #ifndef ELD_LAYOUTMAP_LDYAML_H
 #define ELD_LAYOUTMAP_LDYAML_H
 
+#include "eld/Config/LinkerConfig.h"
 #include "eld/Script/Assignment.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ObjectYAML/YAML.h"
@@ -179,7 +180,6 @@ struct CommandLineDefault {
   std::string Value;
   std::string Description;
 };
-LLVM_YAML_STRONG_TYPEDEF(uint8_t, CodeGenType)
 struct DiscardedSection {
   virtual void mapping(llvm::yaml::IO &IO);
   std::string Name;
@@ -227,7 +227,7 @@ struct Module {
   std::vector<std::string> Features;
   std::vector<std::string> InputActions;
   std::vector<std::string> LinkerScriptsUsed;
-  CodeGenType BuildType;
+  LinkerConfig::OutputKind BuildType = LinkerConfig::OutputKind::Unknown;
   std::string OutputFile;
   std::string CommandLine;
   llvm::yaml::Hex64 EntryAddress;
@@ -312,8 +312,8 @@ template <> struct MappingTraits<eld::LDYAML::Padding> {
 template <> struct MappingTraits<eld::LDYAML::OutputSection> {
   static void mapping(IO &IO, eld::LDYAML::OutputSection &Output);
 };
-template <> struct ScalarEnumerationTraits<eld::LDYAML::CodeGenType> {
-  static void enumeration(IO &IO, eld::LDYAML::CodeGenType &CodeGenType);
+template <> struct ScalarEnumerationTraits<eld::LinkerConfig::OutputKind> {
+  static void enumeration(IO &IO, eld::LinkerConfig::OutputKind &Kind);
 };
 template <> struct MappingTraits<eld::LDYAML::CommandLineDefault> {
   static void mapping(IO &IO,

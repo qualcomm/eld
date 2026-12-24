@@ -132,7 +132,7 @@ void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
   // constructor).
   m_EntryList.clear();
   m_Idx = 0;
-  if (LinkerConfig::DynObj == m_Config.codeGenType()) {
+  if (m_Config.isSharedLibraryOrPIE()) {
     // DT_SONAME is the 0th entry in the dynamic section.
     if (DynStr && !m_Config.options().soname().empty()) {
       reserveOne(llvm::ELF::DT_SONAME); // DT_SONAME
@@ -219,8 +219,7 @@ void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
     dt_flags |= llvm::ELF::DF_SYMBOLIC;
   if (ShouldEmitTextRel)
     dt_flags |= llvm::ELF::DF_TEXTREL;
-  if (pBackend.hasStaticTLS() &&
-      (LinkerConfig::DynObj == m_Config.codeGenType()))
+  if (pBackend.hasStaticTLS() && m_Config.isSharedLibraryOrPIE())
     dt_flags |= llvm::ELF::DF_STATIC_TLS;
 
   if ((m_Config.options().hasNewDTags() && dt_flags != 0x0) ||
@@ -282,8 +281,7 @@ static const GOT *findGOTPLT0(OutputSectionEntry *Out) {
 void ELFDynamic::applyEntries(GNULDBackend &pBackend,
                               const ELFSection *DynStrSect,
                               const Module &pModule) {
-  if (LinkerConfig::DynObj == m_Config.codeGenType() &&
-      m_Config.options().bsymbolic()) {
+  if (m_Config.isSharedLibraryOrPIE() && m_Config.options().bsymbolic()) {
     applyOne(llvm::ELF::DT_SYMBOLIC, 0x0); // DT_SYMBOLIC
   }
 
@@ -408,7 +406,7 @@ void ELFDynamic::applyEntries(GNULDBackend &pBackend,
     applyOne(llvm::ELF::DT_TEXTREL, 0x0); // DT_TEXTREL
 
     if (m_Config.options().warnSharedTextrel() &&
-        LinkerConfig::DynObj == m_Config.codeGenType())
+        m_Config.isSharedLibraryOrPIE())
       m_Config.raise(Diag::warn_shared_textrel);
   }
 
@@ -423,8 +421,7 @@ void ELFDynamic::applyEntries(GNULDBackend &pBackend,
     dt_flags |= llvm::ELF::DF_BIND_NOW;
   if (ShouldEmitTextRel)
     dt_flags |= llvm::ELF::DF_TEXTREL;
-  if (pBackend.hasStaticTLS() &&
-      (LinkerConfig::DynObj == m_Config.codeGenType()))
+  if (pBackend.hasStaticTLS() && m_Config.isSharedLibraryOrPIE())
     dt_flags |= llvm::ELF::DF_STATIC_TLS;
 
   if ((m_Config.options().hasNewDTags() && dt_flags != 0x0) ||
@@ -436,7 +433,7 @@ void ELFDynamic::applyEntries(GNULDBackend &pBackend,
     dt_flags_1 |= llvm::ELF::DF_1_PIE;
   if (m_Config.options().hasNow())
     dt_flags_1 |= llvm::ELF::DF_1_NOW;
-  if (LinkerConfig::DynObj == m_Config.codeGenType()) {
+  if (m_Config.isSharedLibraryOrPIE()) {
     if (m_Config.options().hasNoDelete())
       dt_flags_1 |= llvm::ELF::DF_1_NODELETE;
   }

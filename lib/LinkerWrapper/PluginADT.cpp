@@ -1755,7 +1755,7 @@ std::string plugin::LinkerConfig::getLinkLaunchDirectory() const {
 }
 
 bool plugin::LinkerConfig::isDynamicLink() const {
-  return Config.isCodeDynamic();
+  return Config.isDynamicLink();
 }
 
 bool plugin::LinkerConfig::hasBSymbolic() const {

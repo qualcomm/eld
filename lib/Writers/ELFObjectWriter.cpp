@@ -179,9 +179,9 @@ void ELFObjectWriter::writeLinkTimeStats(uint64_t BeginningOfTime,
 
 std::error_code
 ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
-  bool IsDynobj = ThisModule.getConfig().codeGenType() == LinkerConfig::DynObj;
-  bool IsExec = ThisModule.getConfig().codeGenType() == LinkerConfig::Exec;
-  bool IsBinary = ThisModule.getConfig().codeGenType() == LinkerConfig::Binary;
+  bool IsDynobj = ThisModule.getConfig().isSharedLibraryOrPIE();
+  bool IsExec = ThisModule.getConfig().isNonPIEExecutable();
+  bool IsBinary = ThisModule.getConfig().isBinaryOutput();
   bool IsObject = ThisModule.getConfig().isLinkPartial();
 
   assert(IsDynobj || IsExec || IsBinary || IsObject);
@@ -313,19 +313,16 @@ void ELFObjectWriter::writeELFHeader(llvm::FileOutputBuffer &CurOutput) const {
       ThisModule.getBackend().getInfo().ABIVersion();
 
   // FIXME: add processor-specific and core file types.
-  switch (ThisModule.getConfig().codeGenType()) {
-  case LinkerConfig::Object:
+  const LinkerConfig &Config = ThisModule.getConfig();
+  if (Config.isLinkPartial())
     Header->e_type = ET_REL;
-    break;
-  case LinkerConfig::DynObj:
+  else if (Config.isSharedLibraryOrPIE())
     Header->e_type = ET_DYN;
-    break;
-  case LinkerConfig::Exec:
+  else if (Config.isNonPIEExecutable())
     Header->e_type = ET_EXEC;
-    break;
-  default:
-    ThisModule.getConfig().raise(Diag::unsupported_output_file_type)
-        << ThisModule.getConfig().codeGenType();
+  else {
+    Config.raise(Diag::unsupported_output_file_type)
+        << static_cast<unsigned>(Config.outputKind());
     Header->e_type = ET_NONE;
   }
   Header->e_machine = ThisModule.getBackend().getInfo().machine();
@@ -359,10 +356,9 @@ uint64_t ELFObjectWriter::getEntryPoint() const {
   llvm::StringRef EntryName = ThisModule.getBackend().getEntry();
   uint64_t Result = 0x0;
 
-  bool IssueWarning =
-      (ThisModule.getConfig().options().hasEntry() &&
-       !ThisModule.getConfig().isLinkPartial() &&
-       LinkerConfig::DynObj != ThisModule.getConfig().codeGenType());
+  bool IssueWarning = (ThisModule.getConfig().options().hasEntry() &&
+                       !ThisModule.getConfig().isLinkPartial() &&
+                       !ThisModule.getConfig().isSharedLibraryOrPIE());
 
   if (string::isValidCIdentifier(EntryName)) {
     const LDSymbol *EntrySymbol =
@@ -506,8 +502,8 @@ void ELFObjectWriter::emitRel(ELFSection *CurSection, MemoryRegion &CurRegion,
 
     if ((isDyn || !ThisModule.getConfig().options().emitRelocs() ||
          ThisModule.getConfig().options().emitGNUCompatRelocs()) &&
-        (LinkerConfig::DynObj == ThisModule.getConfig().codeGenType() ||
-         LinkerConfig::Exec == ThisModule.getConfig().codeGenType())) {
+        (ThisModule.getConfig().isSharedLibraryOrPIE() ||
+         ThisModule.getConfig().isNonPIEExecutable())) {
       ROffset = static_cast<ElfXX_Addr>(FragRef->getOutputELFSection()->addr() +
                                         FragRef->getOutputOffset(ThisModule));
     } else {
@@ -589,8 +585,8 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
 
     if ((isDyn || !ThisModule.getConfig().options().emitRelocs() ||
          ThisModule.getConfig().options().emitGNUCompatRelocs()) &&
-        (LinkerConfig::DynObj == ThisModule.getConfig().codeGenType() ||
-         LinkerConfig::Exec == ThisModule.getConfig().codeGenType())) {
+        (ThisModule.getConfig().isSharedLibraryOrPIE() ||
+         ThisModule.getConfig().isNonPIEExecutable())) {
       ROffset = static_cast<ElfXX_Addr>(FragRef->getOutputELFSection()->addr() +
                                         FragRef->getOutputOffset(ThisModule));
     } else {

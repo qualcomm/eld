@@ -247,7 +247,7 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       // If building PIC object (shared library or PIC executable)
       // or dealing with a signed relocation, a dynamic relocation with
       // RELATIVE type to this location is needed.
-      if (config().isCodeIndep() || isAuthAbs) {
+      if (config().isSharedLibraryOrPIE() || isAuthAbs) {
         if (!checkDynamicRelocAllowed(pReloc, pSection, true))
           return;
         rsym->setReserved(rsym->reserved() | ReserveRel);
@@ -263,7 +263,7 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
 
     // If building PIC object (shared library or PIC executable), a dynamic
     // relocation with RELATIVE type to this location is needed.
-    if (config().isCodeIndep()) {
+    if (config().isSharedLibraryOrPIE()) {
       if (!checkDynamicRelocAllowed(pReloc, pSection, true))
         return;
       helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
@@ -281,8 +281,8 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       return;
     // If building PIC object, a dynamic relocation with
     // type RELATIVE is needed to relocate this GOT entry.
-    CreateGOT(Obj, pReloc, config().isCodeIndep(), m_Target,
-              config().codeGenType() == LinkerConfig::Exec);
+    CreateGOT(Obj, pReloc, config().isSharedLibraryOrPIE(), m_Target,
+              config().isNonPIEExecutable());
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -411,7 +411,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     bool isSymbolPreemptible = m_Target.isSymbolPreemptible(*rsym);
     if (isSymbolPreemptible) {
       if ((rsym->type() == ResolveInfo::Function) &&
-          LinkerConfig::DynObj != config().codeGenType()) {
+          !config().isSharedLibraryOrPIE()) {
         // create plt for this symbol if it does not have one
         if (!(rsym->reserved() & ReservePLT)) {
           // Symbol needs PLT entry, we need a PLT entry
@@ -497,7 +497,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     // if the symbol cannot be fully resolved at link time, then we need a
     // dynamic relocation
     CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target,
-              config().codeGenType() == LinkerConfig::Exec);
+              config().isNonPIEExecutable());
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -592,7 +592,7 @@ bool AArch64Relocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::Absolute:
     if (Reloc.type() == llvm::ELF::R_AARCH64_AUTH_ABS64)
       return true;
-    return config().isCodeIndep() ||
+    return config().isSharedLibraryOrPIE() ||
            (!IsLocal && m_Target.isSymbolPreemptible(*Sym));
   case RelocationScanKind::Prel:
   case RelocationScanKind::Branch:
@@ -723,7 +723,7 @@ Relocator::Result abs(Relocation &pReloc, AArch64Relocator &pParent) {
       pReloc.target() = 0;
       return Relocator::OK;
     }
-    if (pParent.config().codeGenType() == LinkerConfig::Exec)
+    if (pParent.config().isNonPIEExecutable())
       S = 0;
   }
 
