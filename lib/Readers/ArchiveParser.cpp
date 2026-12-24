@@ -62,7 +62,7 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
   LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expArchiveReader);
   std::unique_ptr<llvm::object::Archive> archiveReader =
       std::move(*expArchiveReader);
-  LinkerConfig &config = m_Config;
+  LinkerConfig &config = getConfig();
   if (archiveReader->isEmpty()) {
     config.raise(Diag::note_empty_archive)
         << archiveFile->getInput()->decoratedPath();
@@ -90,12 +90,12 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
     if (hasAFI)
       return true;
     archiveFile->initArchiveFileInfo();
-    if (m_Module.getPrinter()->isVerbose())
+    if (getModule().getPrinter()->isVerbose())
       config.raise(Diag::loading_all_members)
           << archiveFile->getInput()->decoratedPath();
     eld::Expected<bool> expAddMembers = addMembers(*archiveReader, archiveFile);
     if (!expAddMembers) {
-      m_Module.setFailure(true);
+      getModule().setFailure(true);
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expAddMembers);
     }
     if (config.showArchiveFileWarnings())
@@ -131,8 +131,8 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
   // include the needed members in the archive and build up the input tree
   bool willSymResolved = false;
   InputFile *referredSite = nullptr;
-  ObjectLinker &objLinker = *m_Module.getLinker()->getObjectLinker();
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  ObjectLinker &objLinker = *getModule().getLinker()->getObjectLinker();
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   config.raise(Diag::verbose_performing_archive_symbol_resolution)
       << inputFile.getInput()->decoratedPath();
   do {
@@ -147,7 +147,7 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
       ArchiveFile::Symbol &symbol = archiveFile->getSymbolTable()[idx];
       llvm::StringRef symbolName = archiveFile->getSymbolName(symbol);
       const ResolveInfo *info =
-          m_Module.getNamePool().findInfo(symbolName.str());
+          getModule().getNamePool().findInfo(symbolName.str());
       eld::Expected<bool> expReadTypes =
           readSymbolTypesIfNeeded(archiveFile, symbol, info);
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadTypes);
@@ -185,7 +185,7 @@ eld::Expected<bool>
 ArchiveParser::readSymbolTable(const llvm::object::Archive &archiveReader,
                                ArchiveFile *archive) const {
   if (!archiveReader.hasSymbolTable()) {
-    m_Module.setFailure(true);
+    getModule().setFailure(true);
     // An archive whose members are themselves archives has no symbols to
     // index, so suggesting ranlib is misleading. Report the nested member.
     for (Input *member : archive->getAllMembers()) {
@@ -213,9 +213,9 @@ ArchiveParser::readSymbolTable(const llvm::object::Archive &archiveReader,
 eld::Expected<bool>
 ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
   // Target sniffing and member warnings must not depend on COMMON resolution.
-  LinkerConfig &config = m_Config;
+  LinkerConfig &config = getConfig();
   for (Input *input : archive->getAllMembers()) {
-    if (m_Module.isBackendInitialized()) {
+    if (getModule().isBackendInitialized()) {
       if (!config.showArchiveFileWarnings())
         break;
       if (input->getInputFile()->isObjectFile() ||
@@ -232,7 +232,7 @@ ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
             << member->getMemberName() << archive->getInput()->decoratedPath();
       continue;
     }
-    if (m_Module.isBackendInitialized())
+    if (getModule().isBackendInitialized())
       continue;
 
     uint16_t machine;
@@ -257,7 +257,7 @@ ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
     } else {
       continue;
     }
-    if (!m_Module.getLinker()->initializeTarget(machine, is64Bit))
+    if (!getModule().getLinker()->initializeTarget(machine, is64Bit))
       return false;
   }
   return true;
@@ -370,7 +370,7 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForELFMember(
       if (iter == symbolInfoTable.end())
         continue;
 
-      GNULDBackend &backend = m_Module.getBackend();
+      GNULDBackend &backend = getModule().getBackend();
       ArchiveFile::Symbol::SymbolType &type = iter->second;
       type = ArchiveFile::Symbol::NoType;
       if (rawSym->getBinding() == llvm::ELF::STB_WEAK) {
@@ -392,7 +392,7 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForELFMember(
 eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
     const llvm::object::IRObjectFile &IRObj, uint64_t memberOffset,
     ArchiveSymbolInfoTable &symbolInfoTable) const {
-  LinkerConfig &config = m_Config;
+  LinkerConfig &config = getConfig();
 
   for (const llvm::object::BasicSymbolRef &sym : IRObj.symbols()) {
     // FIXME: Should we use auto for LLVM APIs?
@@ -432,7 +432,7 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
 eld::Expected<bool>
 ArchiveParser::addMembers(llvm::object::Archive &archiveReader,
                           ArchiveFile *archive) const {
-  LinkerConfig &config = m_Config;
+  LinkerConfig &config = getConfig();
   llvm::Error err = llvm::Error::success();
   for (const llvm::object::Archive::Child &member :
        archiveReader.children(err, /*SkipInternal=*/true)) {
@@ -477,8 +477,8 @@ ArchiveParser::createMemberInput(llvm::object::Archive &archiveReader,
 
 eld::Expected<uint32_t>
 ArchiveParser::includeAllMembers(ArchiveFile *archive) const {
-  ObjectLinker &objLinker = *m_Module.getLinker()->getObjectLinker();
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  ObjectLinker &objLinker = *getModule().getLinker()->getObjectLinker();
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   uint32_t IncludeMemberCount = 0;
   for (Input *member : archive->getAllMembers()) {
     objLinker.recordWholeArchiveMemberForReport(member);
@@ -491,8 +491,8 @@ ArchiveParser::includeAllMembers(ArchiveFile *archive) const {
 }
 
 eld::Expected<bool> ArchiveParser::includeMember(Input *member) const {
-  bool isPostLTOPhase = m_Module.isPostLTOPhase();
-  ObjectLinker &objLinker = *m_Module.getLinker()->getObjectLinker();
+  bool isPostLTOPhase = getModule().isPostLTOPhase();
+  ObjectLinker &objLinker = *getModule().getLinker()->getObjectLinker();
   if (member->getInputFile()->getKind() == InputFile::BitcodeFileKind &&
       isPostLTOPhase)
     return false;
@@ -507,9 +507,9 @@ eld::Expected<bool> ArchiveParser::includeMember(Input *member) const {
 ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
     llvm::StringRef SymName, const ResolveInfo *info,
     const ArchiveFile::Symbol &S, InputFile **F) const {
-  bool isPostLTOPhase = m_Module.isPostLTOPhase();
+  bool isPostLTOPhase = getModule().isPostLTOPhase();
   // TODO: handle symbol version issue and user defined symbols
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
 
   if (!info)
     return ArchiveFile::Symbol::Unknown;
@@ -539,26 +539,26 @@ ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
   // Dont use a vector to lookup, as the lookup may prove costly.
   // The number of symbols in the extern list is very less, so adding a map
   // doesnot hurt performance.
-  if (m_Module.hasSymbolInNeededSet(SymName))
+  if (getModule().hasSymbolInNeededSet(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If a Bitcode file has a reference to the wrap symbol, then lets use the
   // behavior below, since postLTOPhase may start pulling the symbol from
   // Archive libraries.
-  if (isPostLTOPhase && !m_Module.hasWrapReference(SymName))
+  if (isPostLTOPhase && !getModule().hasWrapReference(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If there is no wrap option specified we default to the behavior (or
   // If there is no wrap option set for this symbol, lets use the default
   // behavior
-  if (m_Config.getOptions().getRenameMap().empty() ||
-      !m_Config.getOptions().getRenameMap().count(SymName))
+  if (getConfig().getOptions().getRenameMap().empty() ||
+      !getConfig().getOptions().getRenameMap().count(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If there is a wrap option specified for that symbol, we only pull from
   // an archive, if the real symbol is still undefined.
   std::string realSymbol = ("__real_" + SymName).str();
-  ResolveInfo *RealSymbol = m_Module.getNamePool().findInfo(realSymbol);
+  ResolveInfo *RealSymbol = getModule().getNamePool().findInfo(realSymbol);
   if (RealSymbol && RealSymbol->isUndef())
     return ArchiveFile::Symbol::Include;
 
@@ -581,7 +581,7 @@ ArchiveParser::createMemberReader(const ArchiveMemberInput &member) const {
   llvm::LLVMContext &context = *llvm::unwrap(llvm::getGlobalContextForCAPI());
   llvm::Expected<std::unique_ptr<llvm::object::Binary>> expBinaryObj =
       llvm::object::createBinary(member.getMemoryBufferRef(), &context);
-  DiagnosticEngine &diagEngine = *m_Config.getDiagEngine();
+  DiagnosticEngine &diagEngine = *getConfig().getDiagEngine();
 
   if (expBinaryObj)
     return std::move(expBinaryObj.get());
@@ -606,7 +606,7 @@ eld::Expected<MemoryArea *>
 ArchiveParser::getMemberData(const ArchiveFile &archiveFile,
                              llvm::object::Archive &archiveReader,
                              const llvm::object::Archive::Child &member) const {
-  LinkerConfig &config = m_Config;
+  LinkerConfig &config = getConfig();
   llvm::Expected<llvm::StringRef> expMemName = member.getName();
   LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemName);
   llvm::StringRef memName = expMemName.get();
@@ -648,12 +648,12 @@ ArchiveParser::getMemberData(const ArchiveFile &archiveFile,
 }
 
 void ArchiveParser::warnRepeatedMembers(const ArchiveFile &archiveFile) const {
-  LinkerConfig &config = m_Config;
+  LinkerConfig &config = getConfig();
   std::unordered_map<uint64_t, size_t> memDataHashToMemIdxMap;
   const std::vector<Input *> &archiveMembers = archiveFile.getAllMembers();
   std::vector<uint64_t> archiveMemberHashes(archiveMembers.size(), 0);
   size_t useThreads = config.useThreads();
-  eld::plugin::ThreadPool *Pool = m_Module.getThreadPool();
+  eld::plugin::ThreadPool *Pool = getModule().getThreadPool();
   auto computeAndSetHash = [&](size_t i) {
     archiveMemberHashes[i] =
         llvm::hash_value(archiveMembers[i]->getFileContents());

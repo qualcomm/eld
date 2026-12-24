@@ -12,27 +12,28 @@
 
 using namespace eld;
 
-TimingFragment::TimingFragment(uint64_t BeginningOfTime, uint64_t Duration,
-                               llvm::StringRef ModuleName, ELFSection *O)
-    : Fragment(Fragment::Type::Timing, O),
-      TimeSlice(make<TimingSlice>(BeginningOfTime, Duration, ModuleName)) {}
+TimingFragment::TimingFragment(uint64_t StartTime, uint64_t Duration,
+                               llvm::StringRef ModuleName, ELFSection *Section)
+    : Fragment(Fragment::Type::Timing, Section),
+      TimeSlice(make<TimingSlice>(StartTime, Duration, ModuleName)) {}
 
 TimingFragment::TimingFragment(llvm::StringRef Slice,
-                               llvm::StringRef InputFileName, ELFSection *O,
+                               llvm::StringRef InputFileName,
+                               ELFSection *Section,
                                DiagnosticEngine *DiagEngine)
-    : Fragment(Fragment::Type::Timing, O),
+    : Fragment(Fragment::Type::Timing, Section),
       TimeSlice(make<TimingSlice>(Slice, InputFileName, DiagEngine)) {}
 
-TimingFragment::~TimingFragment() {}
+TimingFragment::~TimingFragment() = default;
 
 size_t TimingFragment::size() const {
   if (isNull())
     return 0;
-  return 8 + 8 + TimeSlice->getModuleName().size() + 1;
+  return 8 + 8 + getTimingSlice()->getModuleName().size() + 1;
 }
 
-void TimingFragment::setData(uint64_t BeginningOfTime, uint64_t Duration) {
-  TimeSlice->setData(BeginningOfTime, Duration);
+void TimingFragment::setData(uint64_t StartTime, uint64_t Duration) {
+  TimeSlice->setData(StartTime, Duration);
 }
 
 void TimingFragment::dump(llvm::raw_ostream &OS) {
@@ -42,16 +43,17 @@ void TimingFragment::dump(llvm::raw_ostream &OS) {
       llvm::MutableArrayRef(Buf, FragmentSize);
   llvm::BinaryStreamWriter Writer(Data, llvm::endianness::little);
 
-  llvm::Error E =
-      Writer.writeInteger<uint64_t>(TimeSlice->getBeginningOfTime());
-  if (!E)
-    llvm::consumeError(std::move(E));
-  E = Writer.writeInteger<uint64_t>(TimeSlice->getDuration());
-  if (!E)
-    llvm::consumeError(std::move(E));
-  E = Writer.writeCString(TimeSlice->getModuleName());
-  if (!E)
-    llvm::consumeError(std::move(E));
+  const TimingSlice *Slice = getTimingSlice();
+  llvm::Error WriteError =
+      Writer.writeInteger<uint64_t>(Slice->getBeginningOfTime());
+  if (!WriteError)
+    llvm::consumeError(std::move(WriteError));
+  WriteError = Writer.writeInteger<uint64_t>(Slice->getDuration());
+  if (!WriteError)
+    llvm::consumeError(std::move(WriteError));
+  WriteError = Writer.writeCString(Slice->getModuleName());
+  if (!WriteError)
+    llvm::consumeError(std::move(WriteError));
 
   std::string LinkStats(reinterpret_cast<const char *>(Data.data()),
                         FragmentSize);
@@ -59,12 +61,12 @@ void TimingFragment::dump(llvm::raw_ostream &OS) {
   delete[] Buf;
 }
 
-eld::Expected<void> TimingFragment::emit(MemoryRegion &Mr, Module &M,
+eld::Expected<void> TimingFragment::emit(MemoryRegion &Region, Module &,
                                          const LinkerConfig &Config) {
-  std::string S;
-  llvm::raw_string_ostream OS(S);
-  dump(OS);
-  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
-  memcpy(Out, OS.str().c_str(), size());
+  std::string Contents;
+  llvm::raw_string_ostream Stream(Contents);
+  dump(Stream);
+  uint8_t *Out = Region.begin() + getOffset(Config.getDiagEngine());
+  memcpy(Out, Stream.str().c_str(), size());
   return {};
 }

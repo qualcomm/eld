@@ -100,7 +100,7 @@ private:
   };
 
 public:
-  virtual ~StaticResolver();
+  ~StaticResolver() override;
 
   /// shouldOverride - Can resolver override the symbol OldSymbol by the symbol
   /// NewSymbol?

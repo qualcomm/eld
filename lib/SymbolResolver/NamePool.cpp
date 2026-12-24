@@ -238,35 +238,35 @@ bool NamePool::resolvePair(ResolveInfo &OldRI, ResolveInfo &NewRI,
   return Override;
 }
 /// findInfo - find the resolved ResolveInfo
-ResolveInfo *NamePool::findInfo(const std::string &SymbolName) {
-  auto I = GlobalSymbols.find(SymbolName);
-  if (I == GlobalSymbols.end())
+ResolveInfo *NamePool::findInfo(const std::string &symbolName) {
+  auto entry = GlobalSymbols.find(symbolName);
+  if (entry == GlobalSymbols.end())
     return nullptr;
-  return I->getValue();
+  return entry->getValue();
 }
 
 /// findInfo - find the resolved ResolveInfo
-const ResolveInfo *NamePool::findInfo(const std::string &SymbolName) const {
-  auto I = GlobalSymbols.find(SymbolName);
-  if (I == GlobalSymbols.end())
+const ResolveInfo *NamePool::findInfo(const std::string &symbolName) const {
+  auto entry = GlobalSymbols.find(symbolName);
+  if (entry == GlobalSymbols.end())
     return nullptr;
-  return I->getValue();
+  return entry->getValue();
 }
 
 /// findSymbol - find the resolved output LDSymbol
-LDSymbol *NamePool::findSymbol(const std::string &SymbolName) {
-  ResolveInfo *Info = findInfo(SymbolName);
-  if (nullptr == Info)
+LDSymbol *NamePool::findSymbol(const std::string &symbolName) {
+  ResolveInfo *info = findInfo(symbolName);
+  if (nullptr == info)
     return nullptr;
-  return Info->outSymbol();
+  return info->outSymbol();
 }
 
 /// findSymbol - find the resolved output LDSymbol
-const LDSymbol *NamePool::findSymbol(const std::string &SymbolName) const {
-  const ResolveInfo *Info = findInfo(SymbolName);
-  if (nullptr == Info)
+const LDSymbol *NamePool::findSymbol(const std::string &symbolName) const {
+  const ResolveInfo *info = findInfo(symbolName);
+  if (nullptr == info)
     return nullptr;
-  return Info->outSymbol();
+  return info->outSymbol();
 }
 
 void NamePool::setupNullSymbol() {

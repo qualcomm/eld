@@ -29,7 +29,7 @@ public:
   RegionFragment(llvm::StringRef Region, ELFSection *Section,
                  Fragment::Type RegionKind, uint32_t Align = 1);
 
-  ~RegionFragment();
+  ~RegionFragment() override;
 
   const llvm::StringRef getRegion() const { return FragmentRegion; }
   llvm::StringRef getRegion() { return FragmentRegion; }
@@ -42,12 +42,12 @@ public:
 
   static bool classof(const RegionFragment *) { return true; }
 
-  template <typename T> bool setContent(T Val);
+  template <typename T> bool setContent(T Value);
 
   size_t size() const override;
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
-                                   const LinkerConfig &Config) override;
+  eld::Expected<void> emit(MemoryRegion &Region, Module &LinkModule,
+                           const LinkerConfig &Config) override;
 
   virtual void copyData(void *Dest, uint32_t NumBytes,
                         uint64_t SourceOffset) const;

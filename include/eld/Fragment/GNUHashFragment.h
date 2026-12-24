@@ -40,9 +40,9 @@ public:
                                    const LinkerConfig &Config) override;
 
 private:
-  unsigned calcNBuckets(unsigned NumHashed) const;
+  unsigned calcNBuckets(unsigned hashedSymbolCount) const;
 
-  unsigned calcMaskWords(unsigned NumHashed) const;
+  unsigned calcMaskWords(unsigned hashedSymbolCount) const;
 
   void writeHeader(uint8_t *&Buf);
 

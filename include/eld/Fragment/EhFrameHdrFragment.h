@@ -30,9 +30,10 @@ public:
     uint32_t FdeVARel;
   };
 
-  EhFrameHdrFragment(EhFrameHdrSection *O, bool CreateTable, bool Is64Bit);
+  EhFrameHdrFragment(EhFrameHdrSection *Section, bool CreateTable,
+                     bool Is64Bit);
 
-  virtual ~EhFrameHdrFragment();
+  ~EhFrameHdrFragment() override;
 
   /// name - name of this stub
   const std::string name() const;
@@ -60,9 +61,10 @@ private:
   uint64_t getFdePc(uint8_t *, const EhFrameFragment &, FDEPiece *, uint8_t Enc,
                     DiagnosticEngine *DiagEngine);
 
-  bool Is64Bit = false;
+  bool shouldCreateTable() const { return CreateTable; }
 
-  bool CreateTable = true;
+  bool Is64Bit;
+  bool CreateTable;
 };
 
 } // namespace eld

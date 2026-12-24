@@ -21,9 +21,9 @@ class InputFile;
 
 class TimingSection : public ELFSection {
 public:
-  explicit TimingSection(DiagnosticEngine *diagEngine,
-                         llvm::StringRef SectionData, uint32_t sh_size,
-                         uint32_t sh_flag, InputFile *iptFile);
+  explicit TimingSection(DiagnosticEngine *DiagEngine,
+                         llvm::StringRef SectionData, uint32_t SectionSize,
+                         uint32_t Flags, InputFile *File);
 
 private:
   bool readContents(llvm::StringRef SectionData, DiagnosticEngine *DiagEngine);

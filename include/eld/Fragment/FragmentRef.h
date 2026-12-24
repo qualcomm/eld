@@ -28,7 +28,7 @@ class Layout;
 class OutputSectionEntry;
 
 /** \class FragmentRef
- *  \brief FragmentRef is a reference of a Fragment's contetnt.
+ *  \brief FragmentRef is a reference to a Fragment's content.
  *
  */
 class FragmentRef {
@@ -40,9 +40,9 @@ public:
 
   static FragmentRef *discard();
 
-  FragmentRef();
+  FragmentRef() = default;
 
-  FragmentRef(Fragment &Frag, Offset OffsetInFragment = 0);
+  FragmentRef(Fragment &ReferencedFragment, Offset OffsetInFragment = 0);
 
   /// Copy NumBytes from the fragment at offset() + ExtraOffset to Dest.
   void memcpy(void *Dest, size_t NumBytes, Offset ExtraOffset = 0) const;
@@ -60,7 +60,7 @@ public:
 
   Fragment *frag() const { return ReferencedFragment; }
 
-  void setFragment(Fragment *Frag) { ReferencedFragment = Frag; }
+  void setFragment(Fragment *NewFragment) { ReferencedFragment = NewFragment; }
 
   Offset offset() const { return FragmentOffset; }
 
@@ -75,7 +75,7 @@ public:
 
   bool operator!=(const FragmentRef &Other) const { return !(*this == Other); }
 
-  Offset getOutputOffset(Module &M, const LinkerConfig &Config) const;
+  Offset getOutputOffset(Module &LinkModule, const LinkerConfig &Config) const;
 
   ELFSection *getOutputELFSection() const;
 
@@ -85,8 +85,8 @@ private:
   Fragment *ReferencedFragment = nullptr;
   Offset FragmentOffset = 0;
 
-  static FragmentRef GNullFragmentRef;
-  static FragmentRef GDiscardFragmentRef;
+  static FragmentRef NullFragmentRef;
+  static FragmentRef DiscardFragmentRef;
 };
 
 } // namespace eld

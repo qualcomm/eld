@@ -14,26 +14,26 @@ class LinkerConfig;
 
 class TimingFragment : public Fragment {
 public:
-  TimingFragment(uint64_t BeginningOfTime, uint64_t Duration,
-                 llvm::StringRef ModuleName, ELFSection *O);
+  TimingFragment(uint64_t StartTime, uint64_t Duration,
+                 llvm::StringRef ModuleName, ELFSection *Section);
 
   TimingFragment(llvm::StringRef Slice, llvm::StringRef InputFileName,
-                 ELFSection *O, DiagnosticEngine *DiagEngine);
+                 ELFSection *Section, DiagnosticEngine *DiagEngine);
 
-  ~TimingFragment();
+  ~TimingFragment() override;
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Timing;
   }
 
   size_t size() const override;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+  eld::Expected<void> emit(MemoryRegion &Region, Module &LinkModule,
                            const LinkerConfig &Config) override;
 
   void dump(llvm::raw_ostream &OS) override;
 
   // set the actual timing info after linking is done
-  void setData(uint64_t BeginningOfTime, uint64_t Duration);
+  void setData(uint64_t StartTime, uint64_t Duration);
 
   const TimingSlice *getTimingSlice() const { return TimeSlice; }
 

@@ -44,25 +44,27 @@ public:
   public:
     SectionReachedListMap() = default;
 
-    /// Add a reference from From to To.
-    void addReference(Section &From, Section &To);
+    /// Add a reference from one section to another.
+    void addReference(Section &Source, Section &Destination);
 
-    /// Get or create the list of sections reachable from CurSection.
-    SectionListTy &getReachedList(Section &CurSection);
-
-    // Like wise for symbols (commons)
-    SymbolListTy &getReachedSymbolList(Section &CurSection);
-
-    /// Find the list of sections reachable from CurSection, if present.
-    SectionListTy *findReachedList(Section &CurSection);
+    /// Get or create the list of sections reachable from Source.
+    SectionListTy &getReachedList(Section &Source);
 
     // Like wise for symbols (commons)
-    SymbolListTy *findReachedSymbolList(Section &CurSection);
+    SymbolListTy &getReachedSymbolList(Section &Source);
+
+    /// Find the list of sections reachable from Source, if present.
+    SectionListTy *findReachedList(Section &Source);
+
+    // Like wise for symbols (commons)
+    SymbolListTy *findReachedSymbolList(Section &Source);
 
     // For bit code sections
-    void findReachedBitCodeSectionsAndSymbols(Module &CurModule);
+    void findReachedBitCodeSectionsAndSymbols(Module &LinkModule);
 
-    void addToWorkQ(Section *W) { InputBitcodeSections.push(W); }
+    void enqueueBitcodeSection(Section *InputSection) {
+      PendingBitcodeSections.push(InputSection);
+    }
 
   private:
     typedef llvm::DenseMap<Section *, SectionListTy> ReachedSectionsTy;
@@ -74,12 +76,12 @@ public:
     // a reachibility map for them too
     ReachedSymbolsTy ReachedSymbols;
     // A queue of sections that needs to be postprocessed.
-    std::queue<Section *> InputBitcodeSections;
+    std::queue<Section *> PendingBitcodeSections;
   };
 
 public:
   GarbageCollection(LinkerConfig &LinkConfig, const GNULDBackend &TargetBackend,
-                    Module &Mod);
+                    Module &LinkModule);
   ~GarbageCollection();
 
   /// run - do garbage collection
@@ -95,6 +97,13 @@ private:
   bool getEntrySections(SectionSetTy &EntrySections);
   void stripSections(SectionSetTy &S, bool CommonSectionsOnly);
   bool treatSymbolAsEntry(ResolveInfo *R) const;
+
+  bool markSectionReferenced(Section *InputSection) {
+    return ReferencedSections.insert(InputSection).second;
+  }
+  bool isSectionReferenced(Section *InputSection) const {
+    return ReferencedSections.contains(InputSection);
+  }
 
   // Add sections marked with SHF_GNU_RETAIN flag to entrySections.
   // Sections marked with SHF_GNU_RETAIN flag should be treated

@@ -126,9 +126,9 @@ public:
 
   uint64_t getMaxSectionAlign() const { return MaxSectionAlign; }
 
-  iterator insert(iterator Position, OutputSectionEntry *Section);
+  iterator insert(iterator position, OutputSectionEntry *outputSection);
 
-  void append(OutputSectionEntry *Section);
+  void append(OutputSectionEntry *outputSection);
 
   void sortSections();
 

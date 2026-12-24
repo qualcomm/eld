@@ -30,14 +30,14 @@ llvm::DenseSet<llvm::CachedHashStringRef> CommonBCSet;
 
 //==========================
 // StaticResolver
-StaticResolver::~StaticResolver() {}
+StaticResolver::~StaticResolver() = default;
 
 bool StaticResolver::resolve(ResolveInfo &OldSymbol,
                              const ResolveInfo &NewSymbol, bool &CurOverride,
                              LDSymbol::ValueType Value, LinkerConfig *Config,
                              bool IsPostLtoPhase) const {
-  bool AmITracing = Config->getPrinter()->traceSymbols();
-  bool WarnCommon = Config->getOptions().warnCommon();
+  const bool TraceSymbols = Config->getPrinter()->traceSymbols();
+  const bool WarnCommon = Config->getOptions().warnCommon();
 
   /* The state table itself.
    * The first index is a link_row and the second index is a bfd_link_hash_type.
@@ -139,7 +139,7 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
       OldSymbol.override(NewSymbol);
       if (!OldSymbol.isDyn())
         OldSymbol.overrideVisibility(NewSymbol);
-      if (AmITracing) {
+      if (TraceSymbols) {
         Config->raise(Diag::adding_new_sym)
             << getOrdinateDesc(Row) << NewSymbol.name();
         Config->raise(Diag::overriding_old_sym)
@@ -149,7 +149,7 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
     }
     case MDEFD:    /* mark symbol dynamic defined.  */
     case MDEFWD: { /* mark symbol dynamic weak defined.  */
-      if (AmITracing)
+      if (TraceSymbols)
         Config->raise(Diag::marking_sym)
             << OldSymbol.name() << getOrdinateDesc(Row);
 
@@ -171,7 +171,7 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
     case DUNDW: {
       OldSymbol.setVisibility(NewSymbol.visibility());
       CurOverride = false;
-      if (AmITracing) {
+      if (TraceSymbols) {
         Config->raise(Diag::override_dyn_sym)
             << OldSymbol.name() << OldSymbol.resolvedOrigin()
             << getOrdinateDesc(Row);
@@ -195,8 +195,6 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
       // We've seen a common symbol and now we see a definition.  The
       // definition overrides.
       //
-      // NOTE: m_Mesg uses 'name' instead of `name' for being compatible to GNU
-      // ld.
       if (!IsPostLtoPhase && ((IsNewBitCode && !NewSymbol.isUndef()) ||
                               (IsOldBitCode ^ IsNewBitCode))) {
         CommonBCSet.insert(llvm::CachedHashStringRef(OldSymbol.name()));
@@ -230,7 +228,7 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
       OldSymbol.overrideAttributes(NewSymbol);
       OldSymbol.overrideVisibility(NewSymbol);
       CurOverride = true;
-      if (AmITracing)
+      if (TraceSymbols)
         Config->raise(Diag::override_common_sym)
             << OldSymbol.name() << OldSymbol.size();
       break;
@@ -253,7 +251,7 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
         OldSymbol.shouldPreserve(true);
       }
       OldSymbol.overrideVisibility(NewSymbol);
-      if (AmITracing)
+      if (TraceSymbols)
         Config->raise(Diag::mark_common_sym)
             << OldSymbol.name() << OldSymbol.size();
       break;

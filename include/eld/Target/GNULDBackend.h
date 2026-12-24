@@ -181,7 +181,7 @@ public:
   // adds dummy fragment with proper size note.qc.timing section
   void insertTimingFragmentStub();
 
-  TimingFragment *getTimingFragment() const { return m_pTimingFragment; }
+  TimingFragment *getTimingFragment() const { return OutputTimingFragment; }
 
   DynStrFragment *getDynStrFragment() const { return m_pDynStrFrag; }
 
@@ -248,7 +248,7 @@ public:
   virtual uint64_t getSectLink(const ELFSection *S) const;
 
   /// readSection - read a target dependent section
-  virtual bool readSection(InputFile &pInput, ELFSection *S);
+  virtual bool readSection(InputFile &Input, ELFSection *Section);
 
   virtual void mayWarnSection(ELFSection *section) const;
 
@@ -270,8 +270,8 @@ public:
   virtual void finalizeBeforeWrite();
 
   /// emitSection - emit target-dependent section data
-  virtual eld::Expected<uint64_t> emitSection(ELFSection *pSection,
-                                              MemoryRegion &pRegion) const;
+  virtual eld::Expected<uint64_t> emitSection(ELFSection *Section,
+                                              MemoryRegion &Region) const;
 
   /// emitRegNamePools - emit regular name pools - .symtab, .strtab
   virtual eld::Expected<void> emitRegNamePools(llvm::FileOutputBuffer &pOutput);
@@ -437,8 +437,8 @@ public:
   virtual Stub *getBranchIslandStub(Relocation *pReloc,
                                     int64_t pTargetValue) const = 0;
 
-  MemoryRegion getFileOutputRegion(llvm::FileOutputBuffer &pBuffer,
-                                   size_t pOffset, size_t pLength);
+  MemoryRegion getFileOutputRegion(llvm::FileOutputBuffer &Buffer,
+                                   size_t Offset, size_t Length);
 
   // Set the TLS size.
   static void setTLSTemplateSize(uint64_t sz) { m_TLSBaseSize = sz; }
@@ -651,8 +651,8 @@ public:
 
   // Find segment with a name segmentName.
   ELFSegment *findSegment(std::string segmentName) const {
-    auto seg = _segments.find(segmentName);
-    if (seg == _segments.end())
+    auto seg = ScriptSegmentsByName.find(segmentName);
+    if (seg == ScriptSegmentsByName.end())
       return nullptr;
     return seg->getValue();
   }
@@ -878,16 +878,16 @@ public:
 
   /// Returns true if file header is loaded.
   bool isFileHeaderLoaded() const {
-    if (!m_ehdr || !isEhdrInLayout())
+    if (!getEhdr() || !isEhdrInLayout())
       return false;
-    return isOutputSectionInLoadSegment(m_ehdr->getOutputSection());
+    return isOutputSectionInLoadSegment(getEhdr()->getOutputSection());
   }
 
   /// Returns true if PHDRS is loaded.
   bool isPHDRSLoaded() const {
-    if (!m_phdr || !isPhdrInLayout())
+    if (!getPhdr() || !isPhdrInLayout())
       return false;
-    return isOutputSectionInLoadSegment(m_phdr->getOutputSection());
+    return isOutputSectionInLoadSegment(getPhdr()->getOutputSection());
   }
 
   bool isOutputSectionInLoadSegment(OutputSectionEntry *OSE) const;
@@ -895,9 +895,9 @@ public:
   const ELFSegment *
   getLoadSegmentForOutputSection(OutputSectionEntry *OSE) const;
 
-  ELFSection *getEhdr() const { return m_ehdr; }
+  ELFSection *getEhdr() const { return ELFHeaderSection; }
 
-  ELFSection *getPhdr() const { return m_phdr; }
+  ELFSection *getPhdr() const { return ProgramHeaderSection; }
 
   uint64_t getSizeOfHeaders() const;
 
@@ -907,7 +907,7 @@ public:
   /// Returns the image start virtual memory address.
   uint64_t getImageStartVMA() const;
 
-  bool hasImageStartVMA() const { return m_ImageStartVMA.has_value(); }
+  bool hasImageStartVMA() const { return InitialImageVMA.has_value(); }
 
   // Allow backends to override sections that are processed for garbage
   // collection
@@ -928,7 +928,7 @@ public:
   virtual std::size_t GOTEntriesCount() const = 0;
 
   /// Returns number of NOLOAD sections.
-  std::size_t NOLOADSectionsCount() const { return noLoadSections.size(); }
+  std::size_t NOLOADSectionsCount() const { return NoLoadSections.size(); }
 
   // ----------------------- Provide Symbols Support --------------------
   void provideSymbols();
@@ -981,7 +981,7 @@ public:
   }
 
 protected:
-  virtual int numReservedSegments() const { return m_NumReservedSegments; }
+  virtual int numReservedSegments() const { return ReservedSegmentCount; }
 
   void DefineStandardSymFromSegment(llvm::StringRef Start, llvm::StringRef SymB,
                                     uint32_t IncludePermissions,
@@ -1092,7 +1092,7 @@ private:
 
 private:
   // Reserved segments.
-  int32_t m_NumReservedSegments = 0;
+  int32_t ReservedSegmentCount = 0;
 
   bool m_NewSectionsAddedToLayout = false;
 
@@ -1243,10 +1243,10 @@ protected:
   bool m_EhFrameHdrContainsTable = true;
 
   // Elf header.
-  ELFSection *m_ehdr = nullptr;
+  ELFSection *ELFHeaderSection = nullptr;
 
   // Program header.
-  ELFSection *m_phdr = nullptr;
+  ELFSection *ProgramHeaderSection = nullptr;
 
   // SysV Hash
   ELFSection *m_pSysVHash = nullptr;
@@ -1258,8 +1258,8 @@ protected:
   ELFSection *m_pComment = nullptr;
 
   // .note.qc.timing
-  ELFSection *m_pTiming = nullptr;
-  TimingFragment *m_pTimingFragment = nullptr;
+  ELFSection *OutputTimingSection = nullptr;
+  TimingFragment *OutputTimingFragment = nullptr;
 
   // NONE segment
   ELFSegment *m_pNONESegment = nullptr;
@@ -1290,16 +1290,16 @@ protected:
 
   std::unordered_map<LDSymbol *, ELFSection *> m_SymbolToSection;
 
-  llvm::StringMap<ELFSegment *> _segments;
+  llvm::StringMap<ELFSegment *> ScriptSegmentsByName;
   std::unordered_map<const OutputSectionEntry *, std::vector<ELFSegment *>>
-      _segmentsForSection;
+      SegmentsByOutputSection;
   // Section to a NOTE segment map.
   std::unordered_map<const OutputSectionEntry *, ELFSegment *>
-      _noteSegmentsForSection;
+      NoteSegmentsByOutputSection;
   llvm::DenseMap<ELFSection *, std::vector<PaddingT>> m_PaddingMap;
   // Version script wildcard match will populate this scope
   std::unordered_map<const ResolveInfo *, VersionSymbol *> SymbolScopes;
-  std::vector<ELFSection *> noLoadSections;
+  std::vector<ELFSection *> NoLoadSections;
   // All provide symbols that may need to be defined.
   llvm::StringMap<Assignment *> ProvideMap;
 
@@ -1332,7 +1332,7 @@ protected:
   LDSymbol *m_pIRelativeStart = nullptr;
   LDSymbol *m_pIRelativeEnd = nullptr;
 
-  std::optional<uint64_t> m_ImageStartVMA;
+  std::optional<uint64_t> InitialImageVMA;
 
   llvm::DenseSet<OutputSectionEntry *> PluginLinkedSections;
 

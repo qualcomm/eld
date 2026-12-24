@@ -42,7 +42,7 @@ public:
   typedef EntryListType::const_iterator const_iterator;
 
 public:
-  ELFDynamic(LinkerConfig &pConfig, ELFSection &pDynSection);
+  ELFDynamic(LinkerConfig &Config, ELFSection &DynamicSection);
 
   virtual ~ELFDynamic() = default;
 
@@ -53,49 +53,49 @@ public:
   size_t numOfBytes() const;
 
   /// reserveEntries - reserve entries
-  void reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
-                      Module &pModule);
+  void reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
+                      Module &LinkModule);
 
   /// reserveNeedEntry - reserve one DT_NEEDED/DT_RUNPATH entry.
   DynEntry *reserveNeedEntry();
 
   /// applyEntries - apply entries
-  void applyEntries(GNULDBackend &pBackend, const ELFSection *DynStrSect,
-                    const Module &pModule);
+  void applyEntries(GNULDBackend &Backend, const ELFSection *DynStrSect,
+                    const Module &LinkModule);
 
-  void applySoname(uint64_t pStrTabIdx);
+  void applySoname(uint64_t StringTableIndex);
 
-  const_iterator needBegin() const { return m_NeedList.begin(); }
-  iterator needBegin() { return m_NeedList.begin(); }
+  const_iterator needBegin() const { return NeededEntries.begin(); }
+  iterator needBegin() { return NeededEntries.begin(); }
 
-  const_iterator needEnd() const { return m_NeedList.end(); }
-  iterator needEnd() { return m_NeedList.end(); }
+  const_iterator needEnd() const { return NeededEntries.end(); }
+  iterator needEnd() { return NeededEntries.end(); }
 
   /// emit
-  void emit(const ELFSection &pSection, MemoryRegion &pRegion) const;
+  void emit(const ELFSection &Section, MemoryRegion &Region) const;
 
   static std::string TagToString(uint64_t Tag);
 
-  void reserveOne(uint64_t pTag);
+  void reserveOne(uint64_t Tag);
 
-  void applyOne(uint64_t pTag, uint64_t pValue);
+  void applyOne(uint64_t Tag, uint64_t Value);
 
   size_t symbolSize() const;
   size_t relSize() const;
   size_t relaSize() const;
 
-  LinkerConfig &config() const { return m_Config; }
+  LinkerConfig &config() const { return LinkConfig; }
 
 private:
   bool is32Bits() const;
 
-  EntryListType m_EntryList;
-  EntryListType m_NeedList;
+  EntryListType DynamicEntries;
+  EntryListType NeededEntries;
   // Counter for applyOne: entries are applied in reservation order, one-by-one.
-  size_t m_Idx = 0;
+  size_t NextEntryIndex = 0;
 
-  LinkerConfig &m_Config;
-  ELFSection &m_DynamicSection;
+  LinkerConfig &LinkConfig;
+  ELFSection &DynamicSection;
 };
 
 } // namespace eld

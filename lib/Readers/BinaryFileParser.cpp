@@ -18,7 +18,7 @@
 using namespace eld;
 
 eld::Expected<void> BinaryFileParser::parseFile(InputFile &File) {
-  LayoutInfo *Layout = LinkModule.getLayoutInfo();
+  LayoutInfo *Layout = getModule().getLayoutInfo();
   if (Layout)
     Layout->recordInputActions(LayoutInfo::Load, File.getInput());
   ELFSection *DataSection = createDataSection(File);
@@ -26,13 +26,13 @@ eld::Expected<void> BinaryFileParser::parseFile(InputFile &File) {
   ObjFile->addSection(DataSection);
   addDescriptionSymbols(File, DataSection);
   // Binary files carry no architecture flags. Explicitly set flags to 0.
-  if (LinkModule.getLinker()->getBackend())
-    LinkModule.getBackend().getInfo().checkFlags(0, &File, false);
+  if (getModule().getLinker()->getBackend())
+    getModule().getBackend().getInfo().checkFlags(0, &File, false);
   return {};
 }
 
 ELFSection *BinaryFileParser::createDataSection(InputFile &File) {
-  SectionMap &Sections = LinkModule.getScript().sectionMap();
+  SectionMap &Sections = getModule().getScript().sectionMap();
   ELFSection *DataSection = Sections.createELFSection(
       ".data", LinkerSectionKind::Regular, llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*EntSize=*/0);
@@ -48,7 +48,7 @@ ELFSection *BinaryFileParser::createDataSection(InputFile &File) {
   return DataSection;
 }
 
-std::string BinaryFileParser::getSymPrefix(const InputFile &File) const {
+std::string BinaryFileParser::getSymbolPrefix(const InputFile &File) const {
   std::string Prefix =
       "_binary_" + File.getInput()->decoratedPath(/*showAbsolute=*/false);
   for (char &Ch : Prefix)
@@ -59,8 +59,8 @@ std::string BinaryFileParser::getSymPrefix(const InputFile &File) const {
 
 void BinaryFileParser::addDescriptionSymbols(InputFile &File,
                                              ELFSection *DataSection) {
-  IRBuilder &Builder = *LinkModule.getIRBuilder();
-  std::string SymbolPrefix = getSymPrefix(File);
+  IRBuilder &Builder = *getModule().getIRBuilder();
+  std::string SymbolPrefix = getSymbolPrefix(File);
   LDSymbol *StartSymbol = Builder.addSymbol(
       File, SymbolPrefix + "_start", ResolveInfo::Type::Object,
       ResolveInfo::Define, ResolveInfo::Binding::Global,

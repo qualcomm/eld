@@ -49,9 +49,11 @@ private:
                          const std::string &Name, ResolveInfo::SizeType Size,
                          LDSymbol::ValueType Value, FragmentRef *TargetRef);
 
-  int64_t NumBranchIslands = 0;
-  int64_t NumClones = 0;
-  bool UseAddends;
+  bool shouldMatchAddends() const { return MatchAddends; }
+
+  int64_t BranchIslandCount = 0;
+  int64_t CloneCount = 0;
+  bool MatchAddends;
   std::mutex Mutex;
   LinkerConfig &Config;
 };

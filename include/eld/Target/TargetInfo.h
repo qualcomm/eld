@@ -33,13 +33,13 @@ public:
     Relocation::Type CopyRelocType;
   };
 
-  TargetInfo(LinkerConfig &m_Config);
+  TargetInfo(LinkerConfig &Config);
 
-  virtual ~TargetInfo() {}
+  virtual ~TargetInfo() = default;
 
   virtual void initializeAttributes(InputBuilder &builder) { return; }
 
-  virtual bool InitializeDefaultMappings(Module &pModule);
+  virtual bool InitializeDefaultMappings(Module &LinkModule);
 
   /// ELFVersion - the value of e_ident[EI_VERSION]
   virtual uint8_t ELFVersion() const { return llvm::ELF::EV_CURRENT; }
@@ -59,12 +59,12 @@ public:
   virtual uint64_t startAddr(bool linkerScriptHasSectionsCommand,
                              bool isDynExec, bool loadPhdr) const = 0;
 
-  virtual bool checkFlags(uint64_t flags, const InputFile *pInput, bool);
+  virtual bool checkFlags(uint64_t Flags, const InputFile *Input, bool);
 
   /// flags - the value of ElfXX_Ehdr::e_flags
   virtual uint64_t flags() const = 0;
 
-  virtual std::string flagString(uint64_t pFlag) const;
+  virtual std::string flagString(uint64_t Flags) const;
 
   /// entry - the symbol name of the entry point
   virtual const char *entry() const { return "_start"; }
@@ -85,7 +85,7 @@ public:
   }
 
   /// needEhdr - load ELF header into memory
-  virtual bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCommand,
+  virtual bool needEhdr(Module &, bool linkerScriptHasSectionsCommand,
                         bool isPhdr) {
     return isPhdr & false;
   }
@@ -93,7 +93,7 @@ public:
   /// processNoteGNUSTACK - target will output any GNUSTACK segment based
   /// on .note.GNU-stack or not
   virtual bool processNoteGNUSTACK() {
-    return !m_Config.getOptions().noGnuStack();
+    return !getConfig().getOptions().noGnuStack();
   }
 
   virtual llvm::StringRef getOutputMCPU() const;
@@ -107,6 +107,8 @@ public:
   TargetRelocationType getTargetRelocationType() const;
 
 protected:
+  LinkerConfig &getConfig() const { return m_Config; }
+
   LinkerConfig &m_Config;
   std::optional<uint8_t> OSAbi;
 

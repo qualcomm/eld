@@ -18,7 +18,7 @@ namespace eld {
 class LinkerConfig;
 class LinkerScript;
 
-bool ELDEmulateELF(LinkerScript &pScript, LinkerConfig &pConfig);
+bool ELDEmulateELF(LinkerScript &Script, LinkerConfig &Config);
 
 } // namespace eld
 

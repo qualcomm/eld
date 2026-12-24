@@ -37,13 +37,12 @@ public:
   typedef uint32_t Size;
   typedef uint32_t Type;
 
-  Relocation();
+  Relocation() = default;
 
-  Relocation(Type pType, FragmentRef *pTargetRef, Address pAddend,
-             DWord pTargetData);
+  Relocation(Type Kind, FragmentRef *Location, Address Value, DWord Data);
 
-  Relocation(const Relocator *Relocator, Type pType, FragmentRef *pTargetRef,
-             Address pAddend);
+  Relocation(const Relocator *TargetRelocator, Type Kind, FragmentRef *Location,
+             Address Value);
 
   ~Relocation();
 
@@ -51,11 +50,11 @@ public:
   /// Create - produce an empty relocation entry
   static Relocation *Create();
 
-  static Relocation *Create(Type pType, Size pSize, FragmentRef *pFragRef,
-                            Address pAddend = 0);
+  static Relocation *Create(Type Kind, Size SizeInBits, FragmentRef *Location,
+                            Address Value = 0);
 
   /// type - relocation type
-  Type type() const { return m_Type; }
+  Type type() const { return RelocType; }
 
   /// symValue - S value - the symbol address
   Address symValue(Module &M, const LinkerConfig &Config) const;
@@ -70,32 +69,32 @@ public:
   ELFSection *outputSection() const;
 
   /// addend - A value
-  Address addend() const { return m_Addend; }
+  Address addend() const { return Addend; }
 
   /// place - P value - address of the place being relocated
   Address place(Module &M, const LinkerConfig &Config) const;
 
   /// size - the size of the relocation in bit
-  Size size(Relocator &pRelocator) const;
+  Size size(Relocator &TargetRelocator) const;
 
   /// symbol info - binding, type
-  ResolveInfo *symInfo() const { return m_pSymInfo; }
+  ResolveInfo *symInfo() const { return SymbolInfo; }
 
   /// target - the target data to relocate
-  const DWord &target() const { return m_TargetData; }
+  const DWord &target() const { return TargetData; }
 
-  DWord &target() { return m_TargetData; }
+  DWord &target() { return TargetData; }
 
   /// targetRef - the reference of the target data
-  FragmentRef *targetRef() const { return m_TargetAddress; }
+  FragmentRef *targetRef() const { return TargetRef; }
 
-  void setTargetRef(FragmentRef *ref) { m_TargetAddress = ref; }
+  void setTargetRef(FragmentRef *Location) { TargetRef = Location; }
 
   size_t getOffset() const;
 
   /// Returns true if the relocation is successfully applied; Otherwise returns
   /// false.
-  bool apply(Relocator &pRelocator, const LinkerConfig &Config);
+  bool apply(Relocator &TargetRelocator, const LinkerConfig &Config);
 
   std::string getSourcePath(const GeneralOptions &options) const;
 
@@ -106,13 +105,13 @@ public:
   void updateAddend(Module &M, const LinkerConfig &Config);
 
   /// ----- modifiers ----- ///
-  void setType(Type pType);
+  void setType(Type Kind);
 
-  void setAddend(Address pAddend);
+  void setAddend(Address Value);
 
-  void setSymInfo(ResolveInfo *pSym);
+  void setSymInfo(ResolveInfo *Info);
 
-  void setTargetData(DWord pTargetData);
+  void setTargetData(DWord Data);
 
   void modifyRelocationFragmentRef(FragmentRef *fragRef);
 
@@ -142,20 +141,20 @@ public:
                                  int64_t Imm) const;
 
 private:
-  /// m_pSymInfo - resolved symbol info of relocation target symbol
-  ResolveInfo *m_pSymInfo = nullptr;
+  /// SymbolInfo - resolved symbol info of relocation target symbol
+  ResolveInfo *SymbolInfo = nullptr;
 
-  /// m_TargetAddress - FragmentRef of the place being relocated
-  FragmentRef *m_TargetAddress = nullptr;
+  /// TargetRef - FragmentRef of the place being relocated
+  FragmentRef *TargetRef = nullptr;
 
-  /// m_Addend - the addend
-  Address m_Addend = 0;
+  /// Addend - the addend
+  Address Addend = 0;
 
-  /// m_TargetData - target data of the place being relocated
-  DWord m_TargetData = 0;
+  /// TargetData - target data of the place being relocated
+  DWord TargetData = 0;
 
-  /// m_Type - the type of the relocation entries
-  Type m_Type = 0;
+  /// RelocType - the type of the relocation entries
+  Type RelocType = 0;
 };
 
 } // namespace eld

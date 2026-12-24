@@ -25,28 +25,30 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 RegionFragment::RegionFragment(llvm::StringRef Region, ELFSection *Section,
                                Fragment::Type RegionKind, uint32_t Align)
-    : Fragment(RegionKind, Section, Align), FragmentRegion(std::move(Region)) {}
+    : Fragment(RegionKind, Section, Align), FragmentRegion(Region) {}
 
-RegionFragment::~RegionFragment() {}
+RegionFragment::~RegionFragment() = default;
 
 size_t RegionFragment::size() const {
   if (isNull())
     return 0;
-  return FragmentRegion.size();
+  return getRegion().size();
 }
 
-eld::Expected<void> RegionFragment::emit(MemoryRegion &Mr, Module &M,
+eld::Expected<void> RegionFragment::emit(MemoryRegion &Region,
+                                         Module &LinkModule,
                                          const LinkerConfig &Config) {
   if (!size())
     return {};
 
-  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
-  memcpy(Out, FragmentRegion.begin(), size());
+  uint8_t *Out = Region.begin() + getOffset(Config.getDiagEngine());
+  memcpy(Out, getRegion().data(), size());
   // Fill with padding value as requested by the user.
   if (this->paddingSize() == 0)
     return {};
-  Out = Mr.begin() + getOffset(Config.getDiagEngine()) - this->paddingSize();
-  std::optional<uint64_t> OptPaddingValue = M.getFragmentPaddingValue(this);
+  Out = Region.begin() + getOffset(Config.getDiagEngine()) - paddingSize();
+  std::optional<uint64_t> OptPaddingValue =
+      LinkModule.getFragmentPaddingValue(this);
   if (!OptPaddingValue)
     return {};
   uint64_t PaddingValue = *OptPaddingValue;
@@ -81,10 +83,10 @@ void RegionFragment::copyData(void *Dest, uint32_t NumBytes,
   std::memcpy(Dest, this->getRegion().begin() + SourceOffset, NumBytes);
 }
 
-template <typename T> bool RegionFragment::setContent(T Val) {
+template <typename T> bool RegionFragment::setContent(T Value) {
   if (size() < sizeof(T))
     return false;
-  std::memcpy((void *)FragmentRegion.data(), &Val, sizeof(T));
+  std::memcpy(const_cast<char *>(getRegion().data()), &Value, sizeof(T));
   return true;
 }
 

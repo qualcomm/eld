@@ -91,14 +91,11 @@ const NameMap map[] = {
 //===----------------------------------------------------------------------===//
 // TargetInfo
 //===----------------------------------------------------------------------===//
-TargetInfo::TargetInfo(LinkerConfig &pConfig) : m_Config(pConfig) {}
+TargetInfo::TargetInfo(LinkerConfig &Config) : m_Config(Config) {}
 
-bool TargetInfo::checkFlags(uint64_t flag, const InputFile *pInputFile,
-                            bool) {
-  return true;
-}
+bool TargetInfo::checkFlags(uint64_t, const InputFile *, bool) { return true; }
 
-std::string TargetInfo::flagString(uint64_t pFlag) const { return ""; }
+std::string TargetInfo::flagString(uint64_t) const { return ""; }
 
 uint8_t TargetInfo::OSABI() const {
   if (OSAbi)
@@ -106,36 +103,39 @@ uint8_t TargetInfo::OSABI() const {
   return llvm::ELF::ELFOSABI_NONE;
 }
 
-bool TargetInfo::InitializeDefaultMappings(Module &pModule) {
-  LinkerScript &pScript = pModule.getScript();
+bool TargetInfo::InitializeDefaultMappings(Module &LinkModule) {
+  LinkerScript &Script = LinkModule.getScript();
   // set up section map
-  if (!pScript.linkerScriptHasSectionsCommand() && !m_Config.isLinkPartial()) {
+  if (!Script.linkerScriptHasSectionsCommand() &&
+      !getConfig().isLinkPartial()) {
     for (auto &elem : map) {
-      std::pair<SectionMap::mapping, bool> res = pScript.sectionMap().insert(
+      std::pair<SectionMap::mapping, bool> res = Script.sectionMap().insert(
           elem.from, elem.to, elem.policy, elem.sortPolicy);
       if (!res.second)
         return false;
     }
-    m_Config.getTargetOptions().addEntrySection(pScript, ".text*personality*");
-    m_Config.getTargetOptions().addEntrySection(pScript, ".data*personality*");
+    getConfig().getTargetOptions().addEntrySection(Script,
+                                                   ".text*personality*");
+    getConfig().getTargetOptions().addEntrySection(Script,
+                                                   ".data*personality*");
   }
 
-  if (!m_Config.isLinkPartial()) {
-    pScript.sectionMap().insert(".got", ".got");
-    pScript.sectionMap().insert(".got.plt", ".got.plt");
+  if (!getConfig().isLinkPartial()) {
+    Script.sectionMap().insert(".got", ".got");
+    Script.sectionMap().insert(".got.plt", ".got.plt");
   }
 
   return true;
 }
 
 llvm::StringRef TargetInfo::getOutputMCPU() const {
-  return m_Config.getTargetOptions().getTargetCPU();
+  return getConfig().getTargetOptions().getTargetCPU();
 }
 
 uint8_t TargetInfo::ELFClass() const {
-  if (m_Config.getTargetOptions().is32Bits())
+  if (getConfig().getTargetOptions().is32Bits())
     return llvm::ELF::ELFCLASS32;
-  if (m_Config.getTargetOptions().is64Bits())
+  if (getConfig().getTargetOptions().is64Bits())
     return llvm::ELF::ELFCLASS64;
   llvm_unreachable("Invalid target architecture!");
 }
@@ -149,8 +149,8 @@ void TargetInfo::setOSABI(const InputFile &In, const uint8_t ABI) {
     OSAbi = ABI;
     return;
   }
-  if ((OSAbi != ABI) && m_Config.showOSABIWarnings()) {
-    m_Config.raise(Diag::warning_abi_differences)
+  if ((OSAbi != ABI) && getConfig().showOSABIWarnings()) {
+    getConfig().raise(Diag::warning_abi_differences)
         << In.getInput()->decoratedPath()
         << std::string(llvm::ELF::convertOSABIToName(ABI))
         << std::string(llvm::ELF::convertOSABIToName(*OSAbi));

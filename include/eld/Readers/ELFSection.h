@@ -226,7 +226,7 @@ public:
 
   uint64_t pAddr() const;
 
-  void setOffsetAndAddr(uint64_t Off);
+  void setOffsetAndAddr(uint64_t SectionOffset);
 
   void setOffset(uint64_t Off) { Offset = Off; }
 
@@ -270,7 +270,9 @@ public:
   }
 
   ELFSection *getOutputELFSection() const {
-    return m_OutputSection ? m_OutputSection->getSection() : nullptr;
+    if (auto *OutputSection = getOutputSection())
+      return OutputSection->getSection();
+    return nullptr;
   }
 
   void setFolded() { IsFolded = true; }

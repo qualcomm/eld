@@ -14,44 +14,44 @@
 #include <vector>
 
 /// Load Input files into a vector
-/// \param Lines The vector to load file contents into
+/// \param lines The vector to load file contents into
 std::error_code
-eld::sys::fs::loadFileContents(llvm::StringRef FilePath,
-                               std::vector<std::string> &Lines,
-                               const ReproduceTarReader *TarReader) {
-  if (TarReader) {
+eld::sys::fs::loadFileContents(llvm::StringRef filePath,
+                               std::vector<std::string> &lines,
+                               const ReproduceTarReader *tarReader) {
+  if (tarReader) {
     // Replay path: read text files (mapping/response/ini/etc.) directly from
     // the in-memory tarball when available.
-    auto BufferOrErr = TarReader->findFile(FilePath);
-    if (BufferOrErr) {
-      llvm::StringRef Buffer = (*BufferOrErr)->getBuffer();
-      while (!Buffer.empty()) {
-        std::pair<llvm::StringRef, llvm::StringRef> LineAndRest =
-            Buffer.split('\n');
-        std::string Line =
-            std::string(LineAndRest.first.data(), LineAndRest.first.size());
-        Lines.push_back(Line);
-        Buffer = LineAndRest.second;
+    auto bufferOrError = tarReader->findFile(filePath);
+    if (bufferOrError) {
+      llvm::StringRef buffer = (*bufferOrError)->getBuffer();
+      while (!buffer.empty()) {
+        std::pair<llvm::StringRef, llvm::StringRef> lineAndRest =
+            buffer.split('\n');
+        std::string line =
+            std::string(lineAndRest.first.data(), lineAndRest.first.size());
+        lines.push_back(line);
+        buffer = lineAndRest.second;
       }
       return std::error_code();
     }
   }
 
   // Map in file list file.
-  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> MB =
-      llvm::MemoryBuffer::getFileOrSTDIN(FilePath);
-  if (std::error_code EC = MB.getError())
-    return EC;
-  llvm::StringRef Buffer = MB->get()->getBuffer();
-  while (!Buffer.empty()) {
+  llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> memoryBuffer =
+      llvm::MemoryBuffer::getFileOrSTDIN(filePath);
+  if (std::error_code error = memoryBuffer.getError())
+    return error;
+  llvm::StringRef buffer = memoryBuffer->get()->getBuffer();
+  while (!buffer.empty()) {
     // Split off each line in the file.
-    std::pair<llvm::StringRef, llvm::StringRef> LineAndRest =
-        Buffer.split('\n');
-    llvm::StringRef Line = LineAndRest.first;
+    std::pair<llvm::StringRef, llvm::StringRef> lineAndRest =
+        buffer.split('\n');
+    llvm::StringRef line = lineAndRest.first;
     // Normalize Windows line endings for line-based parsers.
-    Line = Line.rtrim('\r');
-    Lines.push_back(Line.str());
-    Buffer = LineAndRest.second;
+    line = line.rtrim('\r');
+    lines.push_back(line.str());
+    buffer = lineAndRest.second;
   }
   return std::error_code();
 }
