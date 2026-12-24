@@ -76,33 +76,24 @@ public:
   std::pair<mapping, bool> insert(const InputSectDesc &PInputDesc,
                                   OutputSectDesc &POutputSectionEntryDesc);
 
-  bool empty() const { return MOutputSectionEntryDescList.empty(); }
-  size_t size() const { return MOutputSectionEntryDescList.size(); }
+  bool empty() const { return OutputEntries.empty(); }
+  size_t size() const { return OutputEntries.size(); }
 
-  OutputSectionEntryDescList::iterator begin() {
-    return MOutputSectionEntryDescList.begin();
-  }
+  OutputSectionEntryDescList::iterator begin() { return OutputEntries.begin(); }
   OutputSectionEntryDescList::const_iterator begin() const {
-    return MOutputSectionEntryDescList.begin();
+    return OutputEntries.begin();
   }
-  OutputSectionEntryDescList::iterator end() {
-    return MOutputSectionEntryDescList.end();
-  }
+  OutputSectionEntryDescList::iterator end() { return OutputEntries.end(); }
   OutputSectionEntryDescList::const_iterator end() const {
-    return MOutputSectionEntryDescList.end();
+    return OutputEntries.end();
   }
-  const OutputSectionEntry *front() const {
-    return MOutputSectionEntryDescList.front();
-  }
-  OutputSectionEntry *front() { return MOutputSectionEntryDescList.front(); }
-  const OutputSectionEntry *back() const {
-    return MOutputSectionEntryDescList.back();
-  }
-  OutputSectionEntry *back() { return MOutputSectionEntryDescList.back(); }
+  const OutputSectionEntry *front() const { return OutputEntries.front(); }
+  OutputSectionEntry *front() { return OutputEntries.front(); }
+  const OutputSectionEntry *back() const { return OutputEntries.back(); }
+  OutputSectionEntry *back() { return OutputEntries.back(); }
 
-  OutputSectionRange outputSections() {
-    return llvm::make_range(MOutputSectionEntryDescList.begin(),
-                            MOutputSectionEntryDescList.end());
+  OutputSectionRange getOutputSections() {
+    return llvm::make_range(OutputEntries.begin(), OutputEntries.end());
   }
 
   OutputSectionEntryDescList::iterator
@@ -131,9 +122,9 @@ public:
                                   uint32_t Flag, uint32_t EntSize = 0,
                                   uint64_t Size = 0);
 
-  std::vector<ELFSection *> &getEntrySections() { return MEntrySections; }
+  std::vector<ELFSection *> &getEntrySections() { return EntrySections; }
 
-  void addEntrySection(ELFSection *Sec) { MEntrySections.push_back(Sec); }
+  void addEntrySection(ELFSection *Sec) { EntrySections.push_back(Sec); }
 
   bool matched(const RuleContainer &PInput, InputFile *I,
                std::string const &PInputFile, llvm::StringRef CurInputSection,
@@ -147,7 +138,7 @@ public:
   OutputSectionEntryDescList
   getOutputSectionEntrySectionsForPluginType(plugin::Plugin::Type T);
 
-  LinkerScript &getLinkerScript() const { return MLinkerScript; }
+  LinkerScript &getLinkerScript() const { return Script; }
 
   bool matched(const WildcardPattern &PPattern, llvm::StringRef PName) const;
 
@@ -183,16 +174,16 @@ private:
   getWithSyntacticSugarForCommonPattern(const WildcardPattern &Pattern);
 
 private:
-  LinkerScript &MLinkerScript;
+  LinkerScript &Script;
   const LinkerConfig &ThisConfig;
   bool IsSectionTracingRequested;
-  OutputSectionEntryDescList MOutputSectionEntryDescList;
+  OutputSectionEntryDescList OutputEntries;
   std::unordered_map<std::string,
                      std::pair<OutputSectionEntry *, RuleContainer *>>
       SpecialSections;
-  std::vector<ELFSection *> MEntrySections;
-  const DiagnosticPrinter *MPrinter;
-  LayoutInfo *MLayoutInfo = nullptr;
+  std::vector<ELFSection *> EntrySections;
+  const DiagnosticPrinter *Printer;
+  LayoutInfo *SectionLayout = nullptr;
 };
 
 } // namespace eld

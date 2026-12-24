@@ -22,12 +22,12 @@ NoCrossRefsCmd::NoCrossRefsCmd(const StringList &SectionNames, size_t GroupId)
 void NoCrossRefsCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "NOCROSSREFS(";
   bool IsFirst = true;
-  for (const StrToken *SectionName : SectionNames.tokens()) {
+  for (const StrToken *SectionName : SectionNames.getTokenRange()) {
     if (IsFirst)
       IsFirst = false;
     else
       Outs << ", ";
-    Outs << SectionName->name();
+    Outs << SectionName->getName();
   }
   Outs << ");\n";
 }
@@ -35,7 +35,7 @@ void NoCrossRefsCmd::dump(llvm::raw_ostream &Outs) const {
 eld::Expected<void> NoCrossRefsCmd::activate(Module &CurModule,
                                              LinkerConfig &) {
   auto &NonRefSections = CurModule.getNonRefSections();
-  for (const StrToken *SectionName : SectionNames.tokens())
-    NonRefSections.emplace(SectionName->name(), GroupId);
+  for (const StrToken *SectionName : SectionNames.getTokenRange())
+    NonRefSections.emplace(SectionName->getName(), GroupId);
   return eld::Expected<void>();
 }

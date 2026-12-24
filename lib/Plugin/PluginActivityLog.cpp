@@ -143,7 +143,7 @@ PluginActivityLog::toJSON(const UpdateRulePluginOp &Op) const {
 llvm::json::Object
 PluginActivityLog::toJSON(const ResetOffsetPluginOp &Op) const {
   auto JSONObj = getBaseActivityJSONObject(Op);
-  JSONObj["OutputSection"] = Op.getOutputSection()->name();
+  JSONObj["OutputSection"] = Op.getOutputSection()->getName();
   JSONObj["OldOffset"] = Op.getOldOffset();
   return JSONObj;
 }

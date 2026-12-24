@@ -30,9 +30,7 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &) override;
 
-  const std::string &filename() const { return FileNamePatternName; }
-
-  ScriptFile::Kind kind() const { return ScriptFileKind; }
+  ScriptFile::Kind getKind() const { return ScriptFileKind; }
 
   LinkerScriptFile *getLinkerScriptFile() const {
     return llvm::dyn_cast<eld::LinkerScriptFile>(getInput()->getInputFile());
@@ -43,7 +41,6 @@ public:
   }
 
 private:
-  std::string FileNamePatternName;
   ScriptFile::Kind ScriptFileKind;
 };
 } // namespace eld

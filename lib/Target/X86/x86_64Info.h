@@ -21,7 +21,7 @@ public:
   std::string getMachineStr() const override { return "x86_64"; }
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  uint64_t flags() const override;
+  uint64_t getELFFlags() const override;
 
   uint8_t OSABI() const override;
 
@@ -31,7 +31,7 @@ public:
 
   bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCmd,
                 bool isPhdr) override {
-    if (LinkModule.getScript().linkerScriptHasSectionsCommand())
+    if (LinkModule.getScript().getLinkerScriptHasSectionsCommand())
       return false;
     return true;
   }

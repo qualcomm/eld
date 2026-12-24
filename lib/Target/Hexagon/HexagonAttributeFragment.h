@@ -19,7 +19,7 @@ public:
 
   ~HexagonAttributeFragment() override;
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   llvm::ArrayRef<uint8_t> getContent() const override;
 

@@ -34,10 +34,10 @@ HexagonPLT0 *HexagonPLT0::Create(eld::IRBuilder &I, HexagonGOT *G,
 
   r1 = Relocation::Create(llvm::ELF::R_HEX_B32_PCREL_X, 32,
                           make<FragmentRef>(*P, 0), 0);
-  r1->setSymInfo(symbol->resolveInfo());
+  r1->setSymInfo(symbol->getResolveInfo());
   r2 = Relocation::Create(llvm::ELF::R_HEX_6_PCREL_X, 32,
                           make<FragmentRef>(*P, 4), 4);
-  r2->setSymInfo(symbol->resolveInfo());
+  r2->setSymInfo(symbol->getResolveInfo());
   O->addRelocation(r1);
   O->addRelocation(r2);
 
@@ -53,7 +53,7 @@ HexagonPLTN *HexagonPLTN::Create(eld::IRBuilder &I, HexagonGOT *G,
   // Create a relocation and point to the GOT.
   Relocation *r1 = nullptr;
   Relocation *r2 = nullptr;
-  std::string name = "__gotpltn_for_" + std::string(R->name());
+  std::string name = "__gotpltn_for_" + std::string(R->getNameData());
   // create LDSymbol for the stub
   LDSymbol *symbol = I.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
       O->getInputFile(), name, ResolveInfo::NoType, ResolveInfo::Define,
@@ -65,10 +65,10 @@ HexagonPLTN *HexagonPLTN::Create(eld::IRBuilder &I, HexagonGOT *G,
   symbol->setShouldIgnore(false);
   r1 = Relocation::Create(llvm::ELF::R_HEX_B32_PCREL_X, 32,
                           make<FragmentRef>(*P, 0), 0);
-  r1->setSymInfo(symbol->resolveInfo());
+  r1->setSymInfo(symbol->getResolveInfo());
   r2 = Relocation::Create(llvm::ELF::R_HEX_6_PCREL_X, 32,
                           make<FragmentRef>(*P, 4), 4);
-  r2->setSymInfo(symbol->resolveInfo());
+  r2->setSymInfo(symbol->getResolveInfo());
   O->addRelocation(r1);
   O->addRelocation(r2);
   return P;

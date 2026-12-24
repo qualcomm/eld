@@ -33,7 +33,7 @@ public:
   Result applyRelocation(Relocation &RelocationToProcess) override;
 
   uint32_t getAddend(const Relocation *R) const override {
-    return R->addend() - getTarget().getPacketOffset(*R);
+    return R->getAddend() - getTarget().getPacketOffset(*R);
   }
 
   /// Merge string relocations are modified to point directly to the string so

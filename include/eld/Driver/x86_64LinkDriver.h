@@ -78,7 +78,7 @@ public:
     return "x86_64";
   }
 
-  static bool isMyArch(llvm::StringRef MArch) { return MArch == "x86_64"; }
+  static bool isMyArch(llvm::StringRef Arch) { return Arch == "x86_64"; }
 };
 
 #endif

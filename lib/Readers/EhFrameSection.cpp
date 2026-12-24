@@ -65,7 +65,7 @@ size_t EhFrameSection::readEhRecordSize(size_t RecordOffset) {
 }
 
 bool EhFrameSection::splitEhFrameSection() {
-  if (!size())
+  if (!getSize())
     return true;
 
   if (!getEhFrameFragment()) {
@@ -91,7 +91,7 @@ bool EhFrameSection::splitEhFrameSection() {
     Frame->addPiece(Off, Size, Reloc);
     if (Reloc && getDiagPrinter()->isVerbose())
       getDiagEngine()->raise(Diag::verbose_ehframe)
-          << Reloc->symInfo()->name() << Off << Size;
+          << Reloc->getSymInfo()->getNameData() << Off << Size;
     // The empty record is the end marker.
     if (Size == 4)
       break;
@@ -140,7 +140,7 @@ bool EhFrameSection::createCIEAndFDEFragments() {
       if (Piece.getRelocation() && getDiagPrinter()->isVerbose())
         getDiagEngine()->raise(Diag::verbose_ehframe_remove_fde)
             << std::string("Removing FDE entry for ") +
-                   Piece.getRelocation()->symInfo()->name();
+                   Piece.getRelocation()->getSymInfo()->getNameData();
       continue;
     }
 
@@ -155,7 +155,7 @@ bool EhFrameSection::createCIEAndFDEFragments() {
 EhFrameCIE *EhFrameSection::addCie(EhFramePiece &Piece) {
   ResolveInfo *Symbol = nullptr;
   if (const Relocation *Reloc = Piece.getRelocation())
-    Symbol = Reloc->symInfo();
+    Symbol = Reloc->getSymInfo();
   EhFrameFragment *Frame = getEhFrameFragment();
   EhFrameCIE *Cie = CieMap[{Piece.getData(Frame->getRegion()), Symbol}];
   if (!Cie) {
@@ -170,7 +170,7 @@ EhFrameCIE *EhFrameSection::addCie(EhFramePiece &Piece) {
 
 // Handle fake eh_frame sections.
 void EhFrameSection::finishAddingFragments(Module &LinkModule) {
-  if (!size()) {
+  if (!getSize()) {
     setKind(LinkerSectionKind::Regular);
     return;
   }
@@ -191,18 +191,18 @@ bool EhFrameSection::isFdeLive(EhFramePiece &Piece) {
   Relocation *Reloc = Piece.getRelocation();
   if (!Reloc)
     return false;
-  ResolveInfo *symInfo = Reloc->symInfo();
-  if (!symInfo->outSymbol()->hasFragRef())
+  ResolveInfo *symInfo = Reloc->getSymInfo();
+  if (!symInfo->getOutputSymbol()->hasFragRef())
     return false;
-  if (Reloc->targetRef()->frag()->getOwningSection()->isIgnore())
+  if (Reloc->getTargetRef()->getFragment()->getOwningSection()->isIgnore())
     return false;
-  if (Reloc->targetRef()->frag()->getOwningSection()->isDiscard())
+  if (Reloc->getTargetRef()->getFragment()->getOwningSection()->isDiscard())
     return false;
-  if (symInfo->outSymbol()->shouldIgnore())
+  if (symInfo->getOutputSymbol()->shouldIgnore())
     return false;
-  if (symInfo->outSymbol()->fragRef()->isDiscard())
+  if (symInfo->getOutputSymbol()->getFragRef()->isDiscard())
     return false;
-  if (symInfo->outSymbol()->fragRef()->frag() &&
+  if (symInfo->getOutputSymbol()->getFragRef()->getFragment() &&
       symInfo->getOwningSection()->isIgnore())
     return false;
   return true;

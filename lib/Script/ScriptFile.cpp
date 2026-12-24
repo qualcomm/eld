@@ -71,7 +71,7 @@ ScriptFile::ScriptFile(Kind PKind, LinkerConfig &Config, Module &CurModule,
                        LinkerScriptFile &PInput, InputBuilder &PBuilder)
     : ScriptFileKind(PKind), ThisConfig(Config), ThisModule(CurModule),
       ThisLinkerScriptFile(PInput),
-      Name(PInput.getInput()->getResolvedPath().native()) {
+      Name(PInput.getInput()->getResolvedPath().getNativePath()) {
   setContext(&PInput);
 }
 
@@ -148,15 +148,15 @@ eld::Expected<void> ScriptFile::activate(Module &CurModule,
     // Overlay expressions are evaluated during layout; retain the script path
     // for diagnostics produced at that point.
     if (O->hasStart())
-      O->start()->setContext(getPath().str());
+      O->getStart()->setContext(getPath().str());
     if (O->hasLMA())
-      O->lma()->setContext(getPath().str());
-    for (const StrToken *NameTok : O->pendingMemberNames()) {
+      O->getLMA()->setContext(getPath().str());
+    for (const StrToken *NameTok : O->getPendingMemberNames()) {
       if (!NameTok)
         continue;
       OutputSectionEntry *OSE =
-          CurModule.getScript().sectionMap().findOutputSectionEntry(
-              NameTok->name());
+          CurModule.getScript().getSectionMap().findOutputSectionEntry(
+              NameTok->getName());
       if (!OSE)
         continue;
       if (OSE->hasOverlayDesc() && OSE->getOverlayDesc() != O)
@@ -230,9 +230,9 @@ InputToken *ScriptFile::findResolvedFilename(InputToken *input) {
       llvm::isa<eld::NameSpec>(input))
     return input;
 
-  std::string ResolvedFilename = ThisConfig.getHashFromFile(input->name());
+  std::string ResolvedFilename = ThisConfig.getHashFromFile(input->getName());
   if (llvm::sys::fs::exists(ResolvedFilename))
-    return createFileToken(ResolvedFilename, input->asNeeded());
+    return createFileToken(ResolvedFilename, input->getAsNeeded());
   return input;
 }
 
@@ -446,7 +446,7 @@ void ScriptFile::leaveOutputSectDesc(const OutputSectDesc::Epilog &PEpilog) {
   DefaultSpec.WildcardFilePattern =
       createAndRegisterWildcardPattern(createParserStr("*", 1));
   StringList->pushBack(createAndRegisterWildcardPattern(
-      eld::make<StrToken>(OutputSectionDescription->name())));
+      eld::make<StrToken>(OutputSectionDescription->getName())));
   DefaultSpec.WildcardSectionPattern = StringList;
   DefaultSpec.InputArchiveMember = nullptr;
   DefaultSpec.InputIsArchive = 0;
@@ -463,25 +463,26 @@ void ScriptFile::leaveOutputSectDesc(const OutputSectDesc::Epilog &PEpilog) {
   ScriptStateInsideOutputSection = false;
 
   if (OuthasPhdrs)
-    OldEpilogPhdrs = PEpilog.phdrs();
+    OldEpilogPhdrs = PEpilog.getPhdrs();
 
   // If no PHDR specified and output has NOLOAD, we need to consider this
   // separately.
-  if (OutputSectionDescription->prolog().type() == OutputSectDesc::NOLOAD) {
+  if (OutputSectionDescription->getProlog().getType() ==
+      OutputSectDesc::NOLOAD) {
     OutputSectionDescription = nullptr;
     return;
   }
 
   if (HasEpilogPhdrs && !OuthasPhdrs && OldEpilogPhdrs) {
     if (OldEpilogPhdrs->size() == 1)
-      OutputSectionDescription->epilog().ScriptPhdrs = OldEpilogPhdrs;
+      OutputSectionDescription->getEpilog().ScriptPhdrs = OldEpilogPhdrs;
     else if (OldEpilogPhdrs->size() > 1) {
-      OutputSectionDescription->epilog().ScriptPhdrs = createStringList();
-      OutputSectionDescription->epilog().ScriptPhdrs->pushBack(
-          createStrToken(OldEpilogPhdrs->back()->name()));
+      OutputSectionDescription->getEpilog().ScriptPhdrs = createStringList();
+      OutputSectionDescription->getEpilog().ScriptPhdrs->pushBack(
+          createStrToken(OldEpilogPhdrs->back()->getName()));
     } else
       ThisConfig.raise(Diag::err_cant_figure_which_phdr)
-          << OutputSectionDescription->name();
+          << OutputSectionDescription->getName();
   }
   OutputSectionDescription = nullptr;
 }
@@ -503,7 +504,8 @@ void ScriptFile::addInputSectDesc(InputSectDesc::Policy PPolicy,
 
   if (!PSpec.WildcardSectionPattern) {
     ThisConfig.raise(Diag::files_no_wildcard_rules)
-        << PSpec.file().name() << OutputSectionDescription->name();
+        << PSpec.getFilePattern().getName()
+        << OutputSectionDescription->getName();
     InputSectDesc::Spec NoWildcardSectionsSpec = PSpec;
     StringList *StringList = createStringList();
     // Add a rule to grab all the sections from the input file
@@ -550,7 +552,7 @@ NameSpec *ScriptFile::createNameSpecToken(const std::string &PString,
 
 WildcardPattern *ScriptFile::createAndRegisterWildcardPattern(
     StrToken *S, WildcardPattern::SortPolicy P, ExcludeFiles *E) {
-  auto F = ScriptWildcardPatternMap.find(S->name());
+  auto F = ScriptWildcardPatternMap.find(S->getName());
   if (F != ScriptWildcardPatternMap.end())
     return F->second;
   WildcardPattern *Pat = make<WildcardPattern>(S, P, E);
@@ -565,7 +567,7 @@ WildcardPattern *ScriptFile::createAndRegisterWildcardPattern(
 }
 
 ScriptSymbol *ScriptFile::createScriptSymbol(const StrToken *S) const {
-  return make<ScriptSymbol>(S->name());
+  return make<ScriptSymbol>(S->getName());
 }
 
 ScriptSymbol *ScriptFile::createScriptSymbol(llvm::StringRef S) const {
@@ -658,14 +660,14 @@ std::vector<ScriptSymbol *> *ScriptFile::createDynamicList() {
 void ScriptFile::addSymbolToDynamicList(ScriptSymbol *S) {
   if (ThisModule.getPrinter()->isVerbose())
     ThisConfig.raise(Diag::reading_dynamic_list)
-        << getContext()->getInput()->decoratedPath() << S->name();
+        << getContext()->getInput()->decoratedPath() << S->getName();
   DynamicListSymbols->push_back(S);
 }
 
 void ScriptFile::addSymbolToExternList(StrToken *S) {
   if (ThisModule.getPrinter()->isVerbose())
     ThisConfig.raise(Diag::reading_extern_list)
-        << getContext()->getInput()->decoratedPath() << S->name();
+        << getContext()->getInput()->decoratedPath() << S->getName();
   ScriptFileExternCommand->addExternCommand(S);
 }
 

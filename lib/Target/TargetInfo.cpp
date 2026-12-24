@@ -91,7 +91,7 @@ const NameMap map[] = {
 //===----------------------------------------------------------------------===//
 // TargetInfo
 //===----------------------------------------------------------------------===//
-TargetInfo::TargetInfo(LinkerConfig &Config) : m_Config(Config) {}
+TargetInfo::TargetInfo(LinkerConfig &Config) : LinkConfig(Config) {}
 
 bool TargetInfo::checkFlags(uint64_t, const InputFile *, bool) { return true; }
 
@@ -106,10 +106,10 @@ uint8_t TargetInfo::OSABI() const {
 bool TargetInfo::InitializeDefaultMappings(Module &LinkModule) {
   LinkerScript &Script = LinkModule.getScript();
   // set up section map
-  if (!Script.linkerScriptHasSectionsCommand() &&
+  if (!Script.getLinkerScriptHasSectionsCommand() &&
       !getConfig().isLinkPartial()) {
     for (auto &elem : map) {
-      std::pair<SectionMap::mapping, bool> res = Script.sectionMap().insert(
+      std::pair<SectionMap::mapping, bool> res = Script.getSectionMap().insert(
           elem.from, elem.to, elem.policy, elem.sortPolicy);
       if (!res.second)
         return false;
@@ -121,8 +121,8 @@ bool TargetInfo::InitializeDefaultMappings(Module &LinkModule) {
   }
 
   if (!getConfig().isLinkPartial()) {
-    Script.sectionMap().insert(".got", ".got");
-    Script.sectionMap().insert(".got.plt", ".got.plt");
+    Script.getSectionMap().insert(".got", ".got");
+    Script.getSectionMap().insert(".got.plt", ".got.plt");
   }
 
   return true;

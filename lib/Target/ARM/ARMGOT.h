@@ -56,15 +56,15 @@ public:
     // If the GOT contents needs to reflect a symbol value, then we use the
     // symbol value.
     if (getValueType() == GOT::SymbolValue)
-      Content.a = symInfo()->outSymbol()->value();
+      Content.a = getSymInfo()->getOutputSymbol()->getValue();
     if (getValueType() == GOT::TLSStaticSymbolValue) {
       if (uint32_t Value = getReservedValue(); Value != UINT32_MAX)
         Content.a = Value;
-      else if (symInfo()) {
+      else if (getSymInfo()) {
         if ((GotType == GOT::TLS_GD) || (GotType == GOT::TLS_LD))
-          Content.a = symInfo()->outSymbol()->value();
+          Content.a = getSymInfo()->getOutputSymbol()->getValue();
         else
-          Content.a = 0x8 + symInfo()->outSymbol()->value();
+          Content.a = 0x8 + getSymInfo()->getOutputSymbol()->getValue();
       }
     }
     std::memcpy((void *)Value, (void *)&Content.a, sizeof(Value));
@@ -115,7 +115,7 @@ public:
     uint32_t Val = 0;
     // Fill the value for IFUNC symbols.
     if (getValueType() == GOT::SymbolValue)
-      Val = symInfo()->outSymbol()->value();
+      Val = getSymInfo()->getOutputSymbol()->getValue();
     std::memcpy((void *)Value, (void *)&Val, sizeof(Value));
     return llvm::ArrayRef(Value);
   }

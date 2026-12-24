@@ -34,7 +34,7 @@ void SymbolResolutionInfo::setupLTOObjectSymbolInfo() {
       LTOObjSyms.push_back(sym);
       continue;
     }
-    llvm::StringRef SymName = sym->resolveInfo()->getName();
+    llvm::StringRef SymName = sym->getResolveInfo()->getName();
     if (symInfo.isBitcodeSymbol()) {
       BitcodeSymbolsMap[IF][SymName] = sym;
     }
@@ -46,12 +46,12 @@ void SymbolResolutionInfo::setupLTOObjectSymbolInfo() {
     // Ideally, all the non-undef LTO-object symbols must have a corresponding
     // section. This could be an ASSERT as well, however, we should not fail the
     // link due to a failed condition in a diagnostics part.
-    if (!S->fragRef() || !S->fragRef()->frag() ||
-        !S->fragRef()->frag()->getOwningSection())
+    if (!S->getFragRef() || !S->getFragRef()->getFragment() ||
+        !S->getFragRef()->getFragment()->getOwningSection())
       continue;
     InputFile *OriginalInput =
-        S->fragRef()->frag()->getOwningSection()->originalInput();
-    llvm::StringRef SymName = S->resolveInfo()->getName();
+        S->getFragRef()->getFragment()->getOwningSection()->getOriginalInput();
+    llvm::StringRef SymName = S->getResolveInfo()->getName();
     auto BitcodeSymIter = BitcodeSymbolsMap[OriginalInput].find(SymName);
     if (BitcodeSymIter == BitcodeSymbolsMap[OriginalInput].end())
       continue;
@@ -69,18 +69,18 @@ std::string SymbolResolutionInfo::getSymbolSectionName(
     const BitcodeFile *BitcodeInputFile =
         llvm::cast<const BitcodeFile>(SymInfo.getInputFile());
     Section *BitcodeSect =
-        BitcodeInputFile->getInputSectionForSymbol(*Sym->resolveInfo());
+        BitcodeInputFile->getInputSectionForSymbol(*Sym->getResolveInfo());
     // The check is required here because it is undefined behavior to
     // initialize std::string with nullptr.
     // bitcodeSect can be nullptr in cases where bitcode section cannot be
     // determined. For example: we cannot know input sections for asm symbols.
     if (BitcodeSect)
-      SectName = BitcodeSect->name();
+      SectName = BitcodeSect->getName();
   } else {
-    const FragmentRef *FragRef = Sym->fragRef();
+    const FragmentRef *FragRef = Sym->getFragRef();
     if (FragRef != FragmentRef::null() && FragRef != FragmentRef::discard() &&
-        FragRef != nullptr && FragRef->frag()) {
-      Section *S = FragRef->frag()->getOwningSection();
+        FragRef != nullptr && FragRef->getFragment()) {
+      Section *S = FragRef->getFragment()->getOwningSection();
       // Ideally, we should never have a fragment without an owning section.
       // Thus, this can be an assert. However, if in some corner case this
       // condition is not satisfied, then I don't think we should fail
@@ -131,10 +131,11 @@ llvm::json::Object SymbolResolutionInfo::buildSymbolObject(
     const LDSymbol *Sym, const SymbolInfo &SymInfo,
     const GeneralOptions &Options, bool IsSelected) {
   llvm::json::Object Obj;
-  Obj["Name"] = SymInfo.getName().empty()
-                    ? Sym->resolveInfo()->getDecoratedName(/*DoDemangle=*/false)
-                    : SymInfo.getName();
-  Obj["GroupKey"] = Sym->resolveInfo()->name();
+  Obj["Name"] =
+      SymInfo.getName().empty()
+          ? Sym->getResolveInfo()->getDecoratedName(/*DoDemangle=*/false)
+          : SymInfo.getName();
+  Obj["GroupKey"] = Sym->getResolveInfo()->getNameData();
   Obj["InputFile"] = SymInfo.getInputFile()->getInput()->decoratedPath();
   std::string SectName = getSymbolSectionName(Sym, SymInfo, Options);
   if (!SectName.empty())
@@ -169,9 +170,9 @@ bool SymbolResolutionInfo::emitSymbolResolutionReport(
   llvm::json::Array SymbolsArray;
   for (const auto &[Sym, SymInfo] : SymbolInfoMap) {
     bool IsSelected =
-        Sym->resolveInfo()->outSymbol() == Sym ||
+        Sym->getResolveInfo()->getOutputSymbol() == Sym ||
         (SymInfo.isBitcodeSymbol() &&
-         SymInfo.getInputFile() == Sym->resolveInfo()->resolvedOrigin());
+         SymInfo.getInputFile() == Sym->getResolveInfo()->getResolvedOrigin());
 
     llvm::json::Object SymObj =
         buildSymbolObject(Sym, SymInfo, Options, IsSelected);
@@ -179,7 +180,8 @@ bool SymbolResolutionInfo::emitSymbolResolutionReport(
     if (SymInfo.isBitcodeSymbol()) {
       if (const LDSymbol *LTOSym = getCorrespondingLTOObjectSymIfAny(Sym)) {
         if (std::optional<SymbolInfo> LTOInfo = getSymbolInfo(LTOSym)) {
-          bool LTOIsSelected = LTOSym->resolveInfo()->outSymbol() == LTOSym;
+          bool LTOIsSelected =
+              LTOSym->getResolveInfo()->getOutputSymbol() == LTOSym;
           SymObj["LTOObjectSymbol"] = buildSymbolObject(LTOSym, LTOInfo.value(),
                                                         Options, LTOIsSelected);
         }

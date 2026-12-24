@@ -25,7 +25,7 @@ TemplateLDBackend::~TemplateLDBackend() {}
 
 /// finalizeSymbol - finalize the symbol value
 bool TemplateLDBackend::finalizeTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return true;
 
   return true;
@@ -43,7 +43,7 @@ TemplateLDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
 
 bool TemplateLDBackend::initRelocator() {
   if (nullptr == m_pRelocator)
-    m_pRelocator = make<TemplateRelocator>(*this, config(), m_Module);
+    m_pRelocator = make<TemplateRelocator>(*this, getConfig(), getModule());
 
   return true;
 }
@@ -51,12 +51,12 @@ bool TemplateLDBackend::initRelocator() {
 void TemplateLDBackend::initTargetSections(ObjectBuilder &pBuilder) {}
 
 void TemplateLDBackend::initTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return;
 }
 
 void TemplateLDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
 Stub *TemplateLDBackend::getBranchIslandStub(Relocation *pReloc,

@@ -46,67 +46,66 @@ public:
 
 public:
   explicit WildcardPattern(llvm::StringRef Pattern,
-                           SortPolicy PPolicy = SORT_NONE,
-                           ExcludeFiles *PExcludeFileList = nullptr);
+                           SortPolicy Policy = SORT_NONE,
+                           ExcludeFiles *Exclusions = nullptr);
 
-  explicit WildcardPattern(StrToken *S, SortPolicy PPolicy = SORT_NONE,
-                           ExcludeFiles *PExcludeFileList = nullptr);
+  explicit WildcardPattern(StrToken *Token, SortPolicy Policy = SORT_NONE,
+                           ExcludeFiles *Exclusions = nullptr);
 
   ~WildcardPattern();
 
-  static WildcardPattern *
-  create(StrToken *S, SortPolicy PPolicy = SORT_NONE,
-         ExcludeFiles *PExcludeFileList = nullptr);
+  static WildcardPattern *create(StrToken *Token, SortPolicy Policy = SORT_NONE,
+                                 ExcludeFiles *Exclusions = nullptr);
 
-  SortPolicy sortPolicy() const { return MSortPolicy; }
+  SortPolicy getSortPolicy() const { return PatternSortPolicy; }
 
   bool hasGlob() const;
 
   llvm::StringRef prefix() const {
-    if (MBPatternIsPrefix)
+    if (PatternIsPrefix)
       return llvm::StringRef(Name.c_str(), Name.length() - 1);
     return "";
   }
 
-  bool isPrefix() const { return MBPatternIsPrefix; }
+  bool isPrefix() const { return PatternIsPrefix; }
 
-  bool isSuffix() const { return MBPatternIsSuffix; }
+  bool isSuffix() const { return PatternIsSuffix; }
 
-  llvm::StringRef suffix() const {
-    if (MBPatternIsSuffix)
+  llvm::StringRef getSuffix() const {
+    if (PatternIsSuffix)
       return llvm::StringRef(Name.c_str() + 1, Name.length() - 1);
     return "";
   }
 
-  llvm::StringRef noPrefixSuffix() const {
-    llvm::StringRef Suffix = suffix();
+  llvm::StringRef getNoPrefixSuffix() const {
+    llvm::StringRef Suffix = getSuffix();
     return llvm::StringRef(Suffix.data() + 1, Suffix.size() - 1);
   }
 
   static bool classof(const StrToken *ThisInputToken) {
-    return ThisInputToken->kind() == StrToken::Wildcard;
+    return ThisInputToken->getKind() == StrToken::Wildcard;
   }
 
-  const ExcludeFiles *excludeFiles() const { return MExcudeFiles; }
+  const ExcludeFiles *getExcludeFiles() const { return ExcludedFiles; }
 
   void setHash(uint64_t HashValue) {
-    MBhasHash = true;
+    HasPatternHash = true;
     this->HashValue = HashValue;
   }
 
-  uint64_t hashValue() const { return HashValue; }
+  uint64_t getHashValue() const { return HashValue; }
 
-  bool hasHash() const { return MBhasHash; }
+  bool hasHash() const { return HasPatternHash; }
 
-  void setPrefix() { MBPatternIsPrefix = true; }
+  void setPrefix() { PatternIsPrefix = true; }
 
-  void setSuffix() { MBPatternIsSuffix = true; }
+  void setSuffix() { PatternIsSuffix = true; }
 
-  bool matched(llvm::StringRef PName) const;
+  bool matched(llvm::StringRef Name) const;
 
-  bool matched(llvm::StringRef PName, uint64_t Hash) const;
+  bool matched(llvm::StringRef Name, uint64_t Hash) const;
 
-  void setID(size_t ID) { CurID = ID; }
+  void setID(size_t ID) { PatternID = ID; }
 
   bool isMatchAll() const { return Name == "*"; }
 
@@ -114,14 +113,14 @@ private:
   void createGlobPattern(llvm::StringRef Name);
 
 private:
-  SortPolicy MSortPolicy;
-  ExcludeFiles *MExcudeFiles;
+  SortPolicy PatternSortPolicy;
+  ExcludeFiles *ExcludedFiles;
   uint64_t HashValue;
-  bool MBhasHash;
-  bool MBPatternIsPrefix;
-  bool MBPatternIsSuffix;
-  size_t CurID;
-  llvm::GlobPattern MPattern;
+  bool HasPatternHash = false;
+  bool PatternIsPrefix = false;
+  bool PatternIsSuffix = false;
+  size_t PatternID = 0;
+  llvm::GlobPattern CompiledPattern;
 };
 
 } // namespace eld

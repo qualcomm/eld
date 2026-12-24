@@ -107,7 +107,7 @@ static inline bool SpecToFilename(const std::string &Namespec,
 // SearchDirs
 //===----------------------------------------------------------------------===//
 bool SearchDirs::insert(const std::string &Directory) {
-  auto *Dir = make<ELDDirectory>(Directory, SysRoot.native());
+  auto *Dir = make<ELDDirectory>(Directory, SysRoot.getNativePath());
   if (!llvm::sys::fs::is_directory(Dir->getName())) {
     Dir->setFound(false);
     DirList.push_back(Dir);
@@ -123,7 +123,7 @@ bool SearchDirs::insert(const char *Directory) {
 }
 
 bool SearchDirs::insert(const sys::fs::Path &Directory) {
-  return insert(Directory.native());
+  return insert(Directory.getNativePath());
 }
 
 const eld::sys::fs::Path *
@@ -196,8 +196,9 @@ std::vector<eld::sys::fs::Path> SearchDirs::getDefaultPluginConfigs() const {
   }
   // Create a deterministic order to make it easy to reproduce failures
   // if any
-  std::sort(DefaultPlugins.begin(), DefaultPlugins.end(),
-            [](auto &A, auto &B) { return A.native() < B.native(); });
+  std::sort(DefaultPlugins.begin(), DefaultPlugins.end(), [](auto &A, auto &B) {
+    return A.getNativePath() < B.getNativePath();
+  });
   return DefaultPlugins;
 }
 

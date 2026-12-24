@@ -209,7 +209,7 @@ public:
   }
 
   bool useThreads() const {
-    return GenOptions.threadsEnabled() && GenOptions.getNumThreads() > 1;
+    return GenOptions.getThreadsEnabled() && GenOptions.getNumThreads() > 1;
   }
 
   void addCommandLine(llvm::StringRef Option, bool Flag);

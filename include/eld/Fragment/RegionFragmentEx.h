@@ -43,7 +43,7 @@ public:
 
   void addRequiredNops(uint32_t Offset, uint32_t NumNopsToAdd);
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
@@ -77,7 +77,9 @@ public:
   // nothing was ever applied.
   void dropEdit(const Relocation *Reloc);
 
-  RelaxEdit *pendingEdit(const Relocation *Reloc) { return Plan.find(Reloc); }
+  RelaxEdit *getPendingEdit(const Relocation *Reloc) {
+    return Plan.find(Reloc);
+  }
 
   // True if [DeleteOffset, DeleteOffset + DeleteBytes) overlaps an
   // already-recorded pending deletion (e.g. two relocations reserving the

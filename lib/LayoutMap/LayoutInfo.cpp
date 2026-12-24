@@ -81,12 +81,12 @@ void LayoutInfo::recordSymbol(const Fragment *Frag, LDSymbol *Symbol) {
 }
 
 void LayoutInfo::recordThreadCount() {
-  if (ThisConfig.getOptions().threadsEnabled())
+  if (ThisConfig.getOptions().getThreadsEnabled())
     LinkStats.NumThreads = ThisConfig.getOptions().getNumThreads();
 }
 
 void LayoutInfo::recordSectionStat(const Section *Sect) {
-  if (Sect->isBitcode() || Sect->size())
+  if (Sect->isBitcode() || Sect->getSize())
     return;
   LinkStats.Sections.NumZeroSizedSection++;
 }
@@ -95,25 +95,26 @@ int64_t LayoutInfo::calculateSymbolValue(LDSymbol *Symbol, Module &M) {
   const ELFSection *Section = nullptr;
   const FragmentRef *FragRef = nullptr;
   int64_t SymbolValue = 0;
-  if (Symbol->resolveInfo()->outSymbol()->hasFragRef()) {
-    FragRef = Symbol->resolveInfo()->outSymbol()->fragRef();
+  if (Symbol->getResolveInfo()->getOutputSymbol()->hasFragRef()) {
+    FragRef = Symbol->getResolveInfo()->getOutputSymbol()->getFragRef();
     Section = FragRef->getOutputELFSection();
   }
 
   Fragment *Frag = nullptr;
   if (FragRef)
-    Frag = FragRef->frag();
+    Frag = FragRef->getFragment();
 
   // If allocatable section, value => (address + offset)
   if (Section && (Frag && Frag->getOwningSection() &&
                   !Frag->getOwningSection()->isIgnore() &&
                   !Frag->getOwningSection()->isDiscard())) {
     if (Section->isAlloc())
-      SymbolValue = Section->addr() + FragRef->getOutputOffset(M, ThisConfig);
+      SymbolValue =
+          Section->getAddr() + FragRef->getOutputOffset(M, ThisConfig);
     else
       SymbolValue = FragRef->getOutputOffset(M, ThisConfig);
   } else
-    SymbolValue = Symbol->resolveInfo()->outSymbol()->value();
+    SymbolValue = Symbol->getResolveInfo()->getOutputSymbol()->getValue();
   return SymbolValue;
 }
 
@@ -121,8 +122,8 @@ void LayoutInfo::sortFragmentSymbols(LayoutFragmentInfo *FragInfo) {
   std::sort(FragInfo->Symbols.begin(), FragInfo->Symbols.end(),
             static_cast<bool (*)(LDSymbol *, LDSymbol *)>(
                 [](LDSymbol *A, LDSymbol *B) -> bool {
-                  return A->resolveInfo()->outSymbol()->value() <
-                         B->resolveInfo()->outSymbol()->value();
+                  return A->getResolveInfo()->getOutputSymbol()->getValue() <
+                         B->getResolveInfo()->getOutputSymbol()->getValue();
                 }));
 }
 
@@ -382,7 +383,7 @@ void LayoutInfo::recordOutputSection() { LinkStats.NumOutputSections++; }
 
 void LayoutInfo::recordGC(const ELFSection *Section) {
   LinkStats.NumSectionsGarbageCollected++;
-  if (!Section->size())
+  if (!Section->getSize())
     LinkStats.NumZeroSizedSectionsGarbageCollected++;
 }
 
@@ -488,7 +489,7 @@ LayoutInfo::getAllocatedCommonSymbols(Module &Module) {
     // Skip non-allocated common symbols.
     if (!Sym->hasFragRef())
       continue;
-    CommonSymbols.push_back(Sym->resolveInfo());
+    CommonSymbols.push_back(Sym->getResolveInfo());
   }
   return CommonSymbols;
 }
@@ -504,7 +505,7 @@ LayoutInfo::getCommonsGarbageCollected(Module &Module) {
     if (ComSect->isIgnore()) {
       LDSymbol *Sym = Backend.getCommonSymbol(ComSect);
       ASSERT(Sym, "sym must be non-null!");
-      CommonSymbols.push_back(Sym->resolveInfo());
+      CommonSymbols.push_back(Sym->getResolveInfo());
     }
   }
   return CommonSymbols;
@@ -544,7 +545,8 @@ void LayoutInfo::buildMergedMaps(Module &M) {
       continue;
     AddOutputSection(S->getOutputSection());
   }
-  for (OutputSectionEntry *O : M.getScript().sectionMap().outputSections())
+  for (OutputSectionEntry *O :
+       M.getScript().getSectionMap().getOutputSections())
     AddOutputSection(O);
   bool GlobalMerge = ThisConfig.getOptions().shouldGlobalStringMerge();
   auto AddString = [&](OutputSectionEntry *O, MergeableString *S) {

@@ -37,7 +37,7 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
                              LDSymbol::ValueType Value, LinkerConfig *Config,
                              bool IsPostLtoPhase) const {
   const bool TraceSymbols = Config->getPrinter()->traceSymbols();
-  const bool WarnCommon = Config->getOptions().warnCommon();
+  const bool WarnCommon = Config->getOptions().getWarnCommon();
 
   /* The state table itself.
    * The first index is a link_row and the second index is a bfd_link_hash_type.
@@ -141,9 +141,10 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
         OldSymbol.overrideVisibility(NewSymbol);
       if (TraceSymbols) {
         Config->raise(Diag::adding_new_sym)
-            << getOrdinateDesc(Row) << NewSymbol.name();
+            << getOrdinateDesc(Row) << NewSymbol.getNameData();
         Config->raise(Diag::overriding_old_sym)
-            << OldSymbol.name() << getOrdinateDesc(Col) << NewSymbol.name();
+            << OldSymbol.getNameData() << getOrdinateDesc(Col)
+            << NewSymbol.getNameData();
       }
       break;
     }
@@ -151,9 +152,9 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
     case MDEFWD: { /* mark symbol dynamic weak defined.  */
       if (TraceSymbols)
         Config->raise(Diag::marking_sym)
-            << OldSymbol.name() << getOrdinateDesc(Row);
+            << OldSymbol.getNameData() << getOrdinateDesc(Row);
 
-      if (OldSymbol.visibility() != ResolveInfo::Default) {
+      if (OldSymbol.getVisibility() != ResolveInfo::Default) {
         Cycle = true;
         Row = 0;
         Col = 0;
@@ -163,17 +164,17 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
       OldSymbol.override(NewSymbol);
       if (IsOldWeakUndef)
         OldSymbol.setBinding(ResolveInfo::Weak);
-      Config->raise(Diag::mark_dynamic_defined) << OldSymbol.name();
+      Config->raise(Diag::mark_dynamic_defined) << OldSymbol.getNameData();
       CurOverride = true;
       break;
     }
     case DUND:
     case DUNDW: {
-      OldSymbol.setVisibility(NewSymbol.visibility());
+      OldSymbol.setVisibility(NewSymbol.getVisibility());
       CurOverride = false;
       if (TraceSymbols) {
         Config->raise(Diag::override_dyn_sym)
-            << OldSymbol.name() << OldSymbol.resolvedOrigin()
+            << OldSymbol.getNameData() << OldSymbol.getResolvedOrigin()
             << getOrdinateDesc(Row);
       }
       break;
@@ -182,9 +183,9 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
       // A common symbol does not override a definition.
       if (WarnCommon)
         Config->raise(Diag::common_symbol_doesnot_override_definition)
-            << OldSymbol.name()
-            << OldSymbol.resolvedOrigin()->getInput()->decoratedPath()
-            << NewSymbol.resolvedOrigin()->getInput()->decoratedPath();
+            << OldSymbol.getNameData()
+            << OldSymbol.getResolvedOrigin()->getInput()->decoratedPath()
+            << NewSymbol.getResolvedOrigin()->getInput()->decoratedPath();
       OldSymbol.overrideVisibility(NewSymbol);
       if (!IsPostLtoPhase && !IsNewBitCode && IsOldBitCode)
         OldSymbol.shouldPreserve(true);
@@ -197,14 +198,14 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
       //
       if (!IsPostLtoPhase && ((IsNewBitCode && !NewSymbol.isUndef()) ||
                               (IsOldBitCode ^ IsNewBitCode))) {
-        CommonBCSet.insert(llvm::CachedHashStringRef(OldSymbol.name()));
+        CommonBCSet.insert(llvm::CachedHashStringRef(OldSymbol.getNameData()));
         OldSymbol.shouldPreserve(true);
       }
       if (WarnCommon)
         Config->raise(Diag::comm_override_by_definition)
-            << OldSymbol.name()
-            << OldSymbol.resolvedOrigin()->getInput()->decoratedPath()
-            << NewSymbol.resolvedOrigin()->getInput()->decoratedPath();
+            << OldSymbol.getNameData()
+            << OldSymbol.getResolvedOrigin()->getInput()->decoratedPath()
+            << NewSymbol.getResolvedOrigin()->getInput()->decoratedPath();
       OldSymbol.override(NewSymbol);
       OldSymbol.overrideVisibility(NewSymbol);
       CurOverride = true;
@@ -213,16 +214,16 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
     case BIG: { /* override by symbol common using largest size.  */
       if (WarnCommon)
         Config->raise(Diag::comm_override_by_comm)
-            << OldSymbol.name()
-            << OldSymbol.resolvedOrigin()->getInput()->decoratedPath()
-            << NewSymbol.resolvedOrigin()->getInput()->decoratedPath();
-      if (OldSymbol.size() < NewSymbol.size()) {
-        OldSymbol.setSize(NewSymbol.size());
+            << OldSymbol.getNameData()
+            << OldSymbol.getResolvedOrigin()->getInput()->decoratedPath()
+            << NewSymbol.getResolvedOrigin()->getInput()->decoratedPath();
+      if (OldSymbol.getSize() < NewSymbol.getSize()) {
+        OldSymbol.setSize(NewSymbol.getSize());
         OldSymbol.setInBitCode(NewSymbol.isBitCode());
-        OldSymbol.setResolvedOrigin(NewSymbol.resolvedOrigin());
+        OldSymbol.setResolvedOrigin(NewSymbol.getResolvedOrigin());
       }
       if (!IsPostLtoPhase && (IsOldBitCode ^ IsNewBitCode)) {
-        CommonBCSet.insert(llvm::CachedHashStringRef(OldSymbol.name()));
+        CommonBCSet.insert(llvm::CachedHashStringRef(OldSymbol.getNameData()));
         OldSymbol.shouldPreserve(true);
       }
       OldSymbol.overrideAttributes(NewSymbol);
@@ -230,39 +231,39 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
       CurOverride = true;
       if (TraceSymbols)
         Config->raise(Diag::override_common_sym)
-            << OldSymbol.name() << OldSymbol.size();
+            << OldSymbol.getNameData() << OldSymbol.getSize();
       break;
     }
     case MBIG: { /* mark common symbol by larger size. */
       if (WarnCommon)
         Config->raise(Diag::comm_override_by_comm)
-            << OldSymbol.name()
-            << OldSymbol.resolvedOrigin()->getInput()->decoratedPath()
-            << NewSymbol.resolvedOrigin()->getInput()->decoratedPath();
-      if (OldSymbol.size() < NewSymbol.size()) {
-        OldSymbol.setSize(NewSymbol.size());
+            << OldSymbol.getNameData()
+            << OldSymbol.getResolvedOrigin()->getInput()->decoratedPath()
+            << NewSymbol.getResolvedOrigin()->getInput()->decoratedPath();
+      if (OldSymbol.getSize() < NewSymbol.getSize()) {
+        OldSymbol.setSize(NewSymbol.getSize());
         OldSymbol.setInBitCode(NewSymbol.isBitCode());
-        OldSymbol.setResolvedOrigin(NewSymbol.resolvedOrigin());
+        OldSymbol.setResolvedOrigin(NewSymbol.getResolvedOrigin());
         CurOverride = true;
       } else
         CurOverride = false;
       if (!IsPostLtoPhase && (IsOldBitCode ^ IsNewBitCode)) {
-        CommonBCSet.insert(llvm::CachedHashStringRef(OldSymbol.name()));
+        CommonBCSet.insert(llvm::CachedHashStringRef(OldSymbol.getNameData()));
         OldSymbol.shouldPreserve(true);
       }
       OldSymbol.overrideVisibility(NewSymbol);
       if (TraceSymbols)
         Config->raise(Diag::mark_common_sym)
-            << OldSymbol.name() << OldSymbol.size();
+            << OldSymbol.getNameData() << OldSymbol.getSize();
       break;
     }
     case MDEF: { /* multiple definition error.  */
       if (OldSymbol.isDefine() && NewSymbol.isDefine() &&
           OldSymbol.isAbsolute() && NewSymbol.isAbsolute() &&
-          (OldSymbol.desc() == NewSymbol.desc() ||
-           OldSymbol.desc() == ResolveInfo::NoType ||
-           NewSymbol.desc() == ResolveInfo::NoType)) {
-        if (OldSymbol.outSymbol()->value() == Value) {
+          (OldSymbol.getDesc() == NewSymbol.getDesc() ||
+           OldSymbol.getDesc() == ResolveInfo::NoType ||
+           NewSymbol.getDesc() == ResolveInfo::NoType)) {
+        if (OldSymbol.getOutputSymbol()->getValue() == Value) {
           CurOverride = true;
           OldSymbol.override(NewSymbol);
           OldSymbol.overrideVisibility(NewSymbol);
@@ -270,13 +271,14 @@ bool StaticResolver::resolve(ResolveInfo &OldSymbol,
           break;
         }
         Config->raise(Diag::multiple_absolute_definitions)
-            << NewSymbol.name() << OldSymbol.outSymbol()->value() << Value;
+            << NewSymbol.getNameData()
+            << OldSymbol.getOutputSymbol()->getValue() << Value;
         break;
       }
       Config->raise(Diag::multiple_definitions)
-          << OldSymbol.name()
-          << OldSymbol.resolvedOrigin()->getInput()->decoratedPath()
-          << NewSymbol.resolvedOrigin()->getInput()->decoratedPath();
+          << OldSymbol.getNameData()
+          << OldSymbol.getResolvedOrigin()->getInput()->decoratedPath()
+          << NewSymbol.getResolvedOrigin()->getInput()->decoratedPath();
       break;
     }
     } // end of the big switch (action)

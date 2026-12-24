@@ -64,7 +64,7 @@ TextLayoutPrinter::TextLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout)
 
 eld::Expected<void> TextLayoutPrinter::init() {
   const GeneralOptions &Options = ThisConfig.getOptions();
-  if (Options.printMap())
+  if (Options.getPrintMap())
     return {};
   std::error_code Error;
   // Check if a map file was provided in Linker arguments and open it for
@@ -102,13 +102,13 @@ void TextLayoutPrinter::printOnlyLayoutSection(GNULDBackend const &Backend,
   if (UseColor)
     outputStream().changeColor(llvm::raw_ostream::GREEN);
   outputStream() << "\n";
-  outputStream() << Section->name() << "\t0x";
-  outputStream().write_hex(Section->size());
+  outputStream() << Section->getName() << "\t0x";
+  outputStream().write_hex(Section->getSize());
   outputStream() << "\t# Alignment: 0x";
   outputStream().write_hex(Section->getAddrAlign());
-  if (OS->prolog().hasSubAlign()) {
+  if (OS->getProlog().hasSubAlign()) {
     outputStream() << ", SubAlign: 0x";
-    outputStream().write_hex(OS->prolog().subAlign().resultOrZero());
+    outputStream().write_hex(OS->getProlog().getSubAlign().resultOrZero());
   }
   if (Section->isAlloc())
     printSegments(Backend, OS);
@@ -189,7 +189,7 @@ void TextLayoutPrinter::printStats(LayoutInfo::Stats &L,
   printStat("NumTrampolines", L.NumTrampolines);
   printStat("NoRuleMatches", L.NumNoRuleMatch);
   printStat("NumNOLOADSections", Backend.NOLOADSectionsCount());
-  printStat("NumSegments", Backend.elfSegmentTable().size());
+  printStat("NumSegments", Backend.getELFSegmentTable().size());
   if (L.OutputFileSize)
     printStat("OutputFileSize",
               std::to_string(L.OutputFileSize.value()) + " bytes");
@@ -213,28 +213,28 @@ void TextLayoutPrinter::printSegments(GNULDBackend const &Backend,
   std::ostringstream Output;
   std::for_each(Segments.begin(), Segments.end() - 1,
                 [&Output](const ELFSegment *Seg) {
-                  Output << Seg->getSpec()->name() << ", ";
+                  Output << Seg->getSpec()->getName() << ", ";
                 });
   if (!Segments.back()->getSpec())
     Output << Segments.back()->getName();
   else
-    Output << Segments.back()->getSpec()->name();
+    Output << Segments.back()->getSpec()->getName();
   outputStream() << ", Segments : [ " << Output.str() << " ]";
 }
 
 void TextLayoutPrinter::printMemoryRegions(GNULDBackend const &Backend,
                                            const OutputSectionEntry *OS) {
-  if (!OS->epilog().hasRegion())
+  if (!OS->getEpilog().hasRegion())
     return;
 
-  std::string VMARegionName = OS->epilog().region().getDecoratedName();
+  std::string VMARegionName = OS->getEpilog().getRegion().getDecoratedName();
   std::optional<std::string> LMARegionName;
   // If LMA is set on the output section those sections are not
   // added to the default LMA region which is nothing but the
   // alias VMA region
-  if (!OS->prolog().hasLMA()) {
-    if (OS->epilog().hasLMARegion())
-      LMARegionName = OS->epilog().lmaRegion().getDecoratedName();
+  if (!OS->getProlog().hasLMA()) {
+    if (OS->getEpilog().hasLMARegion())
+      LMARegionName = OS->getEpilog().getLMARegion().getDecoratedName();
     else
       LMARegionName = VMARegionName;
   }
@@ -246,15 +246,15 @@ void TextLayoutPrinter::printMemoryRegions(GNULDBackend const &Backend,
 
 void TextLayoutPrinter::printInsertPlacement(
     const OutputSectionEntry *OS) const {
-  const auto &Epilog = OS->epilog();
+  const auto &Epilog = OS->getEpilog();
   if (!Epilog.hasInsert())
     return;
   outputStream() << "# INSERT "
-                 << (Epilog.insertPlacement() ==
+                 << (Epilog.getInsertPlacement() ==
                              OutputSectDesc::Epilog::InsertPlacement::After
                          ? "AFTER "
                          : "BEFORE ")
-                 << Epilog.insertTarget()->name();
+                 << Epilog.getInsertTarget()->getName();
   const auto *Desc = OS->getOutputSectDesc();
   if (Desc && Desc->hasInputFileInContext())
     outputStream() << " # " << Desc->getContext();
@@ -274,26 +274,26 @@ void TextLayoutPrinter::printSection(GNULDBackend const &Backend,
   if (UseColor)
     outputStream().changeColor(llvm::raw_ostream::GREEN);
   outputStream() << "\n";
-  outputStream() << Section->name();
+  outputStream() << Section->getName();
   if (Backend.getModule().isLinkStateBeforeLayout()) {
     outputStream() << "\n";
     return;
   }
   outputStream() << "\t0x";
   if (Section->isAlloc())
-    outputStream().write_hex(Section->addr());
+    outputStream().write_hex(Section->getAddr());
   else
-    outputStream().write_hex(Section->offset());
+    outputStream().write_hex(Section->getOffset());
 
   outputStream() << "\t0x";
-  outputStream().write_hex(Section->size());
+  outputStream().write_hex(Section->getSize());
 
   outputStream() << " # Offset: 0x";
-  outputStream().write_hex(Section->offset());
+  outputStream().write_hex(Section->getOffset());
 
   if (Section->isAlloc()) {
     outputStream() << ", LMA: 0x";
-    outputStream().write_hex(Section->pAddr());
+    outputStream().write_hex(Section->getPAddr());
   }
 
   // Print alignment
@@ -301,9 +301,9 @@ void TextLayoutPrinter::printSection(GNULDBackend const &Backend,
   outputStream().write_hex(Section->getAddrAlign());
 
   // Print SubAlign if present
-  if (OS->prolog().hasSubAlign()) {
+  if (OS->getProlog().hasSubAlign()) {
     outputStream() << ", SubAlign: 0x";
-    outputStream().write_hex(OS->prolog().subAlign().resultOrZero());
+    outputStream().write_hex(OS->getProlog().getSubAlign().resultOrZero());
   }
 
   // Print flags
@@ -447,7 +447,7 @@ bool TextLayoutPrinter::printChangeOutputSectionPluginOpDetailed(
   if (!Op->getModifiedRule())
     return true;
   ELFSection *S = Op->getELFSection();
-  outputStream() << "#\tSection :" << S->name() << "\t";
+  outputStream() << "#\tSection :" << S->getName() << "\t";
   if (S->hasOldInputFile()) {
     outputStream() << getDecoratedPath(S->getOldInputFile()->getInput());
   } else {
@@ -470,7 +470,7 @@ bool TextLayoutPrinter::printAddChunkPluginOp(PluginOp *Pop) const {
   if (!Op)
     return false;
   ELFSection *S = Op->getFrag()->getOwningSection();
-  outputStream() << "#\tSection :" << S->name() << "\t";
+  outputStream() << "#\tSection :" << S->getName() << "\t";
   if (S->hasOldInputFile()) {
     outputStream() << getDecoratedPath(S->getOldInputFile()->getInput());
   } else {
@@ -489,7 +489,7 @@ bool TextLayoutPrinter::printRemoveChunkPluginOp(PluginOp *Pop) const {
   if (!Op)
     return false;
   ELFSection *S = Op->getFrag()->getOwningSection();
-  outputStream() << "#\tSection :" << S->name() << "\t";
+  outputStream() << "#\tSection :" << S->getName() << "\t";
   if (S->hasOldInputFile()) {
     outputStream() << getDecoratedPath(S->getOldInputFile()->getInput());
   } else {
@@ -521,7 +521,7 @@ bool TextLayoutPrinter::printResetOffsetPluginOp(PluginOp *Op) const {
   auto *R = llvm::dyn_cast<ResetOffsetPluginOp>(Op);
   if (!R)
     return false;
-  outputStream() << "\tSection: " << R->getOutputSection()->name()
+  outputStream() << "\tSection: " << R->getOutputSection()->getName()
                  << " OldOffset: " << R->getOldOffset() << "\n";
   return true;
 }
@@ -532,18 +532,19 @@ bool TextLayoutPrinter::printRelocationDataPluginOp(eld::Module &M,
   if (!Op)
     return false;
   const auto *R = Op->getRelocation();
-  if (const auto *F = R->targetRef()) {
-    const auto *S = F->frag()->getOwningSection();
+  if (const auto *F = R->getTargetRef()) {
+    const auto *S = F->getFragment()->getOwningSection();
     outputStream() << "#\tFile: "
                    << getDecoratedPath(S->getInputFile()->getInput())
-                   << "\tSection: " << S->name() << "\tOffset: 0x";
-    outputStream().write_hex(F->frag()->getOffset() + F->offset());
+                   << "\tSection: " << S->getName() << "\tOffset: 0x";
+    outputStream().write_hex(F->getFragment()->getOffset() + F->getOffset());
     outputStream() << "\n";
   }
   outputStream() << "#\tType: "
-                 << M.getBackend().getRelocator()->getName(R->type()) << "\n";
+                 << M.getBackend().getRelocator()->getName(R->getType())
+                 << "\n";
   outputStream() << "#\tOriginal: 0x";
-  outputStream().write_hex(R->target());
+  outputStream().write_hex(R->getTarget());
   uint64_t RelocationData;
   bool RelocDataFound = M.getRelocationDataForSync(R, RelocationData);
   ASSERT(RelocDataFound, "Relocation data must be available");
@@ -635,9 +636,9 @@ void TextLayoutPrinter::printPadding(ELFSection *Section, int64_t StartOffset,
     outputStream() << "_ALIGNMENT";
   outputStream() << "\t0x";
   if (Section->isAlloc())
-    outputStream().write_hex(Section->addr() + StartOffset);
+    outputStream().write_hex(Section->getAddr() + StartOffset);
   else
-    outputStream().write_hex(Section->offset() + StartOffset);
+    outputStream().write_hex(Section->getOffset() + StartOffset);
   outputStream() << "\t";
   outputStream() << "0x";
   outputStream().write_hex(Sz);
@@ -674,9 +675,10 @@ void TextLayoutPrinter::printMergeString(MergeableString *S, Module &M) const {
     outputStream() << " (merged into "
                    << OutputSection->getDecoratedName(ThisConfig.getOptions())
                    << " at 0x";
-    outputStream().write_hex(S->OutputOffset + (OutputSection->isAlloc()
-                                                    ? OutputSection->addr()
-                                                    : OutputSection->offset()));
+    outputStream().write_hex(S->OutputOffset +
+                             (OutputSection->isAlloc()
+                                  ? OutputSection->getAddr()
+                                  : OutputSection->getOffset()));
     outputStream() << ")";
     outputStream() << "\n";
   }
@@ -705,16 +707,16 @@ void TextLayoutPrinter::printFragInfo(Fragment *Frag, LayoutFragmentInfo *Info,
 
   bool Onlylayout =
       ThisLayoutInfo->showOnlyLayout() || M.isLinkStateBeforeLayout();
-  std::string Type = M.getBackend().getSectionTypeName(Info->type()).str();
-  std::string Permissions = ELFSection::getELFPermissionsStr(Info->flag());
+  std::string Type = M.getBackend().getSectionTypeName(Info->getType()).str();
+  std::string Permissions = ELFSection::getELFPermissionsStr(Info->getFlags());
   std::string Path;
-  if (Info->section()->hasOldInputFile())
-    Path = getDecoratedPath(Info->section()->getOldInputFile()->getInput());
+  if (Info->getSection()->hasOldInputFile())
+    Path = getDecoratedPath(Info->getSection()->getOldInputFile()->getInput());
   else if (Info->ThisInputFile)
     Path = getDecoratedPath(Info->ThisInputFile->getInput());
 
   bool GC = Frag->getOwningSection()->isIgnore();
-  uint32_t Alignment = Frag->alignment();
+  uint32_t Alignment = Frag->getAlignment();
   const GeneralOptions &Options = ThisConfig.getOptions();
   auto PrintOneFragOrString =
       [&, this](uint32_t Size, std::optional<uint64_t> AddressOrOffset) {
@@ -736,14 +738,14 @@ void TextLayoutPrinter::printFragInfo(Fragment *Frag, LayoutFragmentInfo *Info,
         outputStream() << "\t";
         outputStream() << "#";
         outputStream() << Type << "," << Permissions << "," << Alignment;
-        if (Info->section()->hasOldInputFile())
+        if (Info->getSection()->hasOldInputFile())
           outputStream() << "," << Info->getResolvedPath();
-        if (Info->section()->hasAnnotations()) {
+        if (Info->getSection()->hasAnnotations()) {
           outputStream() << ", Annotations: "
-                         << Info->section()->getSectionAnnotations();
+                         << Info->getSection()->getSectionAnnotations();
         }
         if (!Onlylayout) {
-          printChangeOutputSectionInfo(Info->section());
+          printChangeOutputSectionInfo(Info->getSection());
           printChunkOps(M, Frag);
         }
       };
@@ -759,8 +761,8 @@ void TextLayoutPrinter::printFragInfo(Fragment *Frag, LayoutFragmentInfo *Info,
       if (!GC && HasFragInfo)
         AddressOrOffset =
             S.OutputOffset +
-            (Section->isAlloc() ? Section->addr() : Section->offset());
-      PrintOneFragOrString(S.size(), AddressOrOffset);
+            (Section->isAlloc() ? Section->getAddr() : Section->getOffset());
+      PrintOneFragOrString(S.getSize(), AddressOrOffset);
       /// if showStrings there is still extra content to be printed on this line
       if (!ThisLayoutInfo->showStrings())
         outputStream() << "\n";
@@ -775,7 +777,7 @@ void TextLayoutPrinter::printFragInfo(Fragment *Frag, LayoutFragmentInfo *Info,
       if (!GC && HasFragInfo)
         AddressOrOffset =
             C.OutputOffset +
-            (Section->isAlloc() ? Section->addr() : Section->offset());
+            (Section->isAlloc() ? Section->getAddr() : Section->getOffset());
       PrintOneFragOrString(C.getSize(), AddressOrOffset);
       printMergeConstant(&C, M);
     }
@@ -783,8 +785,8 @@ void TextLayoutPrinter::printFragInfo(Fragment *Frag, LayoutFragmentInfo *Info,
     if (!GC && HasFragInfo)
       AddressOrOffset =
           Frag->getOffset() +
-          (Section->isAlloc() ? Section->addr() : Section->offset());
-    PrintOneFragOrString(Frag->size(), AddressOrOffset);
+          (Section->isAlloc() ? Section->getAddr() : Section->getOffset());
+    PrintOneFragOrString(Frag->getSize(), AddressOrOffset);
     outputStream() << "\n";
   }
 }
@@ -824,15 +826,16 @@ void TextLayoutPrinter::printChunkOps(eld::Module &M, Fragment *F) const {
 void TextLayoutPrinter::printOnlyLayoutFrag(eld::Module &CurModule,
                                             ELFSection *Section, Fragment *Frag,
                                             bool UseColor) {
-  if (!Frag->size())
+  if (!Frag->getSize())
     return;
   DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
-  if (Frag->paddingSize() > 0) {
+  if (Frag->getPaddingSize() > 0) {
     std::optional<uint64_t> PaddingValue =
         CurModule.getFragmentPaddingValue(Frag);
-    printOnlyLayoutPadding(
-        Section, Frag->getOffset(DiagEngine) - Frag->paddingSize(),
-        Frag->paddingSize(), PaddingValue ? *PaddingValue : 0, true, UseColor);
+    printOnlyLayoutPadding(Section,
+                           Frag->getOffset(DiagEngine) - Frag->getPaddingSize(),
+                           Frag->getPaddingSize(),
+                           PaddingValue ? *PaddingValue : 0, true, UseColor);
   }
   if (UseColor)
     outputStream().changeColor(llvm::raw_ostream::YELLOW);
@@ -847,10 +850,10 @@ void TextLayoutPrinter::printOnlyLayoutFrag(eld::Module &CurModule,
 
   for (auto *Sym : FragmentInfo->Symbols) {
     // Handle weak symbols.
-    std::string ResolvedPath =
-        getDecoratedPath(Sym->resolveInfo()->resolvedOrigin()->getInput());
+    std::string ResolvedPath = getDecoratedPath(
+        Sym->getResolveInfo()->getResolvedOrigin()->getInput());
 
-    InputFile *ResolvedOrigin = Sym->resolveInfo()->resolvedOrigin();
+    InputFile *ResolvedOrigin = Sym->getResolveInfo()->getResolvedOrigin();
     bool IsBitcode = false;
 
     if (ResolvedOrigin->isBitcode())
@@ -859,11 +862,11 @@ void TextLayoutPrinter::printOnlyLayoutFrag(eld::Module &CurModule,
              FragmentInfo->getResolvedPath())
       continue;
 
-    if (Sym->name() == FragmentInfo->name())
+    if (Sym->getNameData() == FragmentInfo->getName())
       continue;
 
     outputStream() << "\t"
-                   << showDecoratedSymbolName(CurModule, Sym->resolveInfo());
+                   << showDecoratedSymbolName(CurModule, Sym->getResolveInfo());
     if (IsBitcode) {
       outputStream() << "\t"
                      << "#(Bitcode origin:"
@@ -891,11 +894,11 @@ void TextLayoutPrinter::printFrag(eld::Module &CurModule, ELFSection *Section,
 
   DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
 
-  if (Frag->paddingSize() > 0) {
+  if (Frag->getPaddingSize() > 0) {
     std::optional<uint64_t> PaddingValue =
         CurModule.getFragmentPaddingValue(Frag);
-    printPadding(Section, Frag->getOffset(DiagEngine) - Frag->paddingSize(),
-                 Frag->paddingSize(), PaddingValue ? *PaddingValue : 0, true,
+    printPadding(Section, Frag->getOffset(DiagEngine) - Frag->getPaddingSize(),
+                 Frag->getPaddingSize(), PaddingValue ? *PaddingValue : 0, true,
                  UseColor);
   }
 
@@ -922,10 +925,10 @@ void TextLayoutPrinter::printFrag(eld::Module &CurModule, ELFSection *Section,
 
   for (auto *Sym : FragmentInfo->Symbols) {
     // Handle weak symbols.
-    std::string ResolvedPath =
-        getDecoratedPath(Sym->resolveInfo()->resolvedOrigin()->getInput());
+    std::string ResolvedPath = getDecoratedPath(
+        Sym->getResolveInfo()->getResolvedOrigin()->getInput());
 
-    InputFile *ResolvedOrigin = Sym->resolveInfo()->resolvedOrigin();
+    InputFile *ResolvedOrigin = Sym->getResolveInfo()->getResolvedOrigin();
     bool IsBitcode = false;
 
     if (ResolvedOrigin->isBitcode())
@@ -935,15 +938,15 @@ void TextLayoutPrinter::printFrag(eld::Module &CurModule, ELFSection *Section,
              FragmentInfo->getResolvedPath())
       continue;
 
-    if (Sym->name() == FragmentInfo->name())
+    if (Sym->getNameData() == FragmentInfo->getName())
       continue;
 
-    if (Sym->name() == FragmentInfo->getRealName())
+    if (Sym->getNameData() == FragmentInfo->getRealName())
       continue;
 
-    auto Removed = RemovedSymbols.find(Sym->resolveInfo());
+    auto Removed = RemovedSymbols.find(Sym->getResolveInfo());
 
-    auto SetAddress = SetSymbolAddressOps.find(Sym->resolveInfo());
+    auto SetAddress = SetSymbolAddressOps.find(Sym->getResolveInfo());
 
     if (!IsGc) {
       outputStream() << "\t";
@@ -957,7 +960,7 @@ void TextLayoutPrinter::printFrag(eld::Module &CurModule, ELFSection *Section,
       outputStream() << "#";
     }
     outputStream() << "\t"
-                   << showDecoratedSymbolName(CurModule, Sym->resolveInfo());
+                   << showDecoratedSymbolName(CurModule, Sym->getResolveInfo());
     if (Removed != RemovedSymbols.end())
       outputStream() << " {" << Removed->getSecond()->getPluginOpStr() << ", "
                      << Removed->getSecond()->getPluginName() << "}";
@@ -986,7 +989,7 @@ void TextLayoutPrinter::printArchiveRecords(Module &Module, bool UseColor) {
 
   if (!ThisLayoutInfo->getArchiveRecords().empty()) {
     outputStream() << "Archive member included because of file (symbol)\n";
-    for (auto &Record : ThisLayoutInfo->archiveRecords()) {
+    for (auto &Record : ThisLayoutInfo->getArchiveRecordRange()) {
       auto Ret = ThisLayoutInfo->getArchiveRecord(Record);
       outputStream() << Ret.first << "\n\t\t" << Ret.second << "\n";
     }
@@ -1031,8 +1034,8 @@ void TextLayoutPrinter::printCommons(eld::Module &CurModule, bool UseColor) {
 
   for (auto *Sym : CommonSyms) {
     outputStream() << showDecoratedSymbolName(CurModule, Sym) << "\t0x";
-    outputStream().write_hex(Sym->size());
-    InputFile *Input = Sym->resolvedOrigin();
+    outputStream().write_hex(Sym->getSize());
+    InputFile *Input = Sym->getResolvedOrigin();
     if (Input)
       outputStream() << "\t" << getDecoratedPath(Input->getInput());
     outputStream() << "\n";
@@ -1125,7 +1128,7 @@ void TextLayoutPrinter::printScriptIncludes(bool UseColor) {
     outputStream().changeColor(llvm::raw_ostream::GREEN);
   if (ThisLayoutInfo->getLinkerScripts().size())
     outputStream() << "\nLinker scripts used (including INCLUDE command)\n";
-  for (auto &Script : ThisLayoutInfo->linkerScripts()) {
+  for (auto &Script : ThisLayoutInfo->getLinkerScriptRange()) {
     std::string Indent = "";
     for (uint32_t I = 0; I < Script.Depth; ++I)
       Indent += "\t";
@@ -1161,7 +1164,7 @@ void TextLayoutPrinter::printVersionScripts(bool UseColor) {
     outputStream().changeColor(llvm::raw_ostream::GREEN);
   if (ThisLayoutInfo->getVersionScripts().size())
     outputStream() << "\nVersion scripts used\n";
-  for (auto &Script : ThisLayoutInfo->versionScripts()) {
+  for (auto &Script : ThisLayoutInfo->getVersionScriptRange()) {
     std::string VersionScriptName = Script;
     if (ThisConfig.getOptions().hasMappingFile())
       VersionScriptName = ThisLayoutInfo->getPath(VersionScriptName) + "(" +
@@ -1185,7 +1188,7 @@ void TextLayoutPrinter::printBuildStatistics(Module &CurModule, bool UseColor) {
     outputStream().changeColor(llvm::raw_ostream::MAGENTA);
   outputStream() << "\nBuild Statistics";
   outputStream() << "\n# <file> <start time> <duration>\n";
-  for (auto &I : ThisLayoutInfo->inputActions()) {
+  for (auto &I : ThisLayoutInfo->getInputActionRange()) {
     if (I.Inp == nullptr || I.Inp->getInputFile() == nullptr)
       continue;
     if (!I.Inp->getInputFile()->isObjectFile())
@@ -1213,7 +1216,7 @@ void TextLayoutPrinter::printInputActions(bool UseColor) {
   if (UseColor)
     outputStream().changeColor(llvm::raw_ostream::BLUE);
   outputStream() << "\nLinker Script and memory map\n";
-  for (auto &I : ThisLayoutInfo->inputActions())
+  for (auto &I : ThisLayoutInfo->getInputActionRange())
     outputStream() << ThisLayoutInfo->getStringFromLoadSequence(I) << "\n";
   if (UseColor)
     outputStream().resetColor();
@@ -1343,8 +1346,8 @@ void TextLayoutPrinter::printAssignment(const Assignment &A, Module &M,
 void TextLayoutPrinter::printMapFile(eld::Module &Module) {
   ThisLayoutInfo->buildMergedMaps(Module);
   GNULDBackend &Backend = Module.getBackend();
-  bool UseColor =
-      ThisConfig.getOptions().color() && ThisConfig.getOptions().colorMap();
+  bool UseColor = ThisConfig.getOptions().getColor() &&
+                  ThisConfig.getOptions().getColorMap();
   LinkerScript const &Script = Module.getScript();
 
   printArchAndVersion(UseColor, Module);
@@ -1377,7 +1380,7 @@ void TextLayoutPrinter::printMapFile(eld::Module &Module) {
 
   if (Backend.getEntrySymbol())
     outputStream() << "\n"
-                   << "Entry point: " << Backend.getEntrySymbol()->name()
+                   << "Entry point: " << Backend.getEntrySymbol()->getNameData()
                    << "\n";
 
   outputStream() << "\n";
@@ -1388,7 +1391,7 @@ void TextLayoutPrinter::printMapFile(eld::Module &Module) {
 
   for (const auto *X : (Script.getScriptCommands())) {
     if (const Assignment *A = llvm::dyn_cast<Assignment>(X))
-      if (A->level() == Assignment::Level::BeforeSections)
+      if (A->getLevel() == Assignment::Level::BeforeSections)
         printAssignment(*A, Module, UseColor);
   }
 
@@ -1402,13 +1405,13 @@ void TextLayoutPrinter::printLayout(eld::Module &Module) {
   // Get start and end points from section map to iterate over each section.
   LinkerScript const &Script = Module.getScript();
   GNULDBackend &Backend = Module.getBackend();
-  bool UseColor =
-      ThisConfig.getOptions().color() && ThisConfig.getOptions().colorMap();
+  bool UseColor = ThisConfig.getOptions().getColor() &&
+                  ThisConfig.getOptions().getColorMap();
 
   bool LinkerScriptHasSectionsCommand =
-      Module.getScript().linkerScriptHasSectionsCommand();
+      Module.getScript().getLinkerScriptHasSectionsCommand();
 
-  auto Sections = Script.sectionMap().outputSections();
+  auto Sections = Script.getSectionMap().getOutputSections();
   if (Module.isLinkStateBeforeLayout())
     outputStream() << "Initial layout:\n";
   for (auto Out = Sections.begin(), OutEnd = Sections.end(); Out != OutEnd;
@@ -1416,11 +1419,11 @@ void TextLayoutPrinter::printLayout(eld::Module &Module) {
 
     ELFSection *Cur = (*Out)->getSection();
     if ((ThisLayoutInfo->showHeaderDetails() &&
-         (Cur->name() == "__ehdr__" || Cur->name() == "__pHdr__")) ||
+         (Cur->getName() == "__ehdr__" || Cur->getName() == "__pHdr__")) ||
         (!Cur->isNullType() &&
-         (LinkerScriptHasSectionsCommand || Cur->isWanted() || Cur->size() ||
+         (LinkerScriptHasSectionsCommand || Cur->isWanted() || Cur->getSize() ||
           (*Out)->size())) ||
-        (Module.isLinkStateBeforeLayout() && !(*Out)->name().empty()))
+        (Module.isLinkStateBeforeLayout() && !(*Out)->getName().empty()))
       printSection(Backend, *Out, UseColor);
 
     // print padding from output section start to first frag

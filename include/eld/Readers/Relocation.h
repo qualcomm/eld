@@ -54,7 +54,7 @@ public:
                             Address Value = 0);
 
   /// type - relocation type
-  Type type() const { return RelocType; }
+  Type getType() const { return RelocType; }
 
   /// symValue - S value - the symbol address
   Address symValue(Module &M, const LinkerConfig &Config) const;
@@ -69,7 +69,7 @@ public:
   ELFSection *outputSection() const;
 
   /// addend - A value
-  Address addend() const { return Addend; }
+  Address getAddend() const { return Addend; }
 
   /// place - P value - address of the place being relocated
   Address place(Module &M, const LinkerConfig &Config) const;
@@ -78,15 +78,15 @@ public:
   Size size(Relocator &TargetRelocator) const;
 
   /// symbol info - binding, type
-  ResolveInfo *symInfo() const { return SymbolInfo; }
+  ResolveInfo *getSymInfo() const { return SymbolInfo; }
 
   /// target - the target data to relocate
-  const DWord &target() const { return TargetData; }
+  const DWord &getTarget() const { return TargetData; }
 
-  DWord &target() { return TargetData; }
+  DWord &getTarget() { return TargetData; }
 
   /// targetRef - the reference of the target data
-  FragmentRef *targetRef() const { return TargetRef; }
+  FragmentRef *getTargetRef() const { return TargetRef; }
 
   void setTargetRef(FragmentRef *Location) { TargetRef = Location; }
 

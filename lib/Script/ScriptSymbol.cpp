@@ -49,10 +49,10 @@ bool ScriptSymbol::matches(const ResolveInfo &symbol) const {
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   llvm::StringRef symbolName = symbol.getNonVersionedName();
 #else
-  llvm::StringRef symbolName = symbol.name();
+  llvm::StringRef symbolName = symbol.getNameData();
 #endif
   uint64_t hash = llvm::hash_combine(symbolName);
-  if ((hasHash() && hashValue() == hash) ||
+  if ((hasHash() && getHashValue() == hash) ||
       WildcardPattern::matched(symbolName))
     return true;
   return false;
@@ -69,7 +69,7 @@ bool ScriptSymbol::matched(const ResolveInfo &symbol,
 
 bool ScriptSymbol::matches(llvm::StringRef demangledName) const {
   uint64_t Hash = llvm::hash_combine(demangledName);
-  if ((hasHash() && hashValue() == Hash) ||
+  if ((hasHash() && getHashValue() == Hash) ||
       WildcardPattern::matched(demangledName))
     return true;
   return false;

@@ -68,7 +68,7 @@ Linker::Linker(eld::Module &PModule, LinkerConfig &Config)
   // Keep this in sync with the progress updates in this file. Optional LTO
   // work extends the total below when it is enabled.
   LinkerProgress =
-      new ProgressBar(47, 80, ThisConfig->getOptions().showProgressBar());
+      new ProgressBar(47, 80, ThisConfig->getOptions().getShowProgressBar());
   ThisConfig->getDiagEngine()->getPrinter()->setProgressBar(LinkerProgress);
   LinkTime = make<llvm::Timer>("LinkTime", "LinkTime");
   BeginningOfTime = std::chrono::time_point_cast<std::chrono::microseconds>(
@@ -350,7 +350,7 @@ bool Linker::initializeInputTree(std::vector<InputAction *> &Actions) {
 bool Linker::normalize() {
   if (ThisModule->getPrinter()->traceCommandLine()) {
     ThisConfig->printOptions(llvm::outs(), *ThisModule,
-                             ThisConfig->getOptions().color());
+                             ThisConfig->getOptions().getColor());
   }
 
   bool TraceLto = ThisConfig->getOptions().traceLTO();
@@ -400,7 +400,7 @@ bool Linker::normalize() {
       ThisConfig->raise(Diag::parsed_version_script);
     LinkerProgress->incrementAndDisplayProgress("Parse dynamic list");
     if (ThisConfig->isDynamicLink() ||
-        ThisConfig->getOptions().forceDynamic()) {
+        ThisConfig->getOptions().getForceDynamic()) {
       if (ThisModule->getPrinter()->isVerbose())
         ThisConfig->raise(Diag::parsing_dynlist);
       ObjLinker->parseDynList();
@@ -421,7 +421,8 @@ bool Linker::normalize() {
   ObjLinker->assignVersionNodesToSymbols();
 
   // LTO Specific Steps
-  if (ThisModule->needLTOToBeInvoked() || ThisConfig->getOptions().hasLTO()) {
+  if (ThisModule->getNeedLTOToBeInvoked() ||
+      ThisConfig->getOptions().hasLTO()) {
     LinkerProgress->addMoreTicks(3);
     LinkerProgress->incrementAndDisplayProgress("Perform LTO");
     eld::RegisterTimer T("Perform LTO", "LTO",
@@ -558,7 +559,8 @@ bool Linker::resolve() {
   }
 
   LinkerProgress->incrementAndDisplayProgress("Add dynamic-list symbols");
-  if (ThisConfig->isDynamicLink() || ThisConfig->getOptions().forceDynamic()) {
+  if (ThisConfig->isDynamicLink() ||
+      ThisConfig->getOptions().getForceDynamic()) {
     eld::RegisterTimer T("Dynamic List Symbols", "Add Dynamic List Symbols",
                          ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->addDynListSymbols())
@@ -696,7 +698,7 @@ bool Linker::layout() {
     LinkerProgress->incrementAndDisplayProgress("Apply relocations");
     eld::RegisterTimer T("Apply Relocation", "Perform Layout",
                          ThisConfig->getOptions().printTimingStats());
-    ObjLinker->relocation(ThisConfig->getOptions().emitRelocs());
+    ObjLinker->relocation(ThisConfig->getOptions().getEmitRelocs());
   }
 
   {
@@ -799,7 +801,7 @@ bool Linker::emit() {
   }
 
   LinkerProgress->incrementAndDisplayProgress("Verify output file");
-  if (ThisConfig->getOptions().verifyLink()) {
+  if (ThisConfig->getOptions().getVerifyLink()) {
     llvm::sys::fs::file_status FileStatus;
     std::error_code Ec = llvm::sys::fs::status(Path, FileStatus);
     if (Ec != std::error_code()) {
@@ -846,13 +848,13 @@ bool Linker::initBackend(const eld::Target *PTarget) {
   bool HasError = false;
   if (nullptr == Backend) {
     std::string AvailableTargets;
-    for (auto Target : TargetRegistry::targets())
-      AvailableTargets += std::string(Target->name()) + std::string(" ");
+    for (auto Target : TargetRegistry::getTargets())
+      AvailableTargets += std::string(Target->getName()) + std::string(" ");
     ThisConfig->raise(Diag::err_cannot_init_backend)
         << ThisConfig->getTargetOptions().getTriple().str() << AvailableTargets;
     HasError = true;
   }
-  if ((Backend && ThisConfig->getOptions().validateArchOptions() &&
+  if ((Backend && ThisConfig->getOptions().getValidateArchOptions() &&
        !Backend->validateArchOpts()) ||
       HasError)
     return false;
@@ -872,14 +874,14 @@ bool Linker::initEmulator(LinkerScript &CurScript, const eld::Target *PTarget) {
 
 bool Linker::verifyLinkerScript() {
   LinkerScript &CurScript = ThisModule->getScript();
-  if (CurScript.phdrsSpecified() &&
-      !CurScript.linkerScriptHasSectionsCommand()) {
+  if (CurScript.getPhdrsSpecified() &&
+      !CurScript.getLinkerScriptHasSectionsCommand()) {
     ThisConfig->raise(Diag::linker_script_uses_phdrs_no_sections);
     ThisModule->setFailure(true);
     return false;
   }
 
-  if (CurScript.phdrsSpecified())
+  if (CurScript.getPhdrsSpecified())
     return true;
 
   for (auto *ScriptCmd : CurScript.getScriptCommands()) {
@@ -889,12 +891,13 @@ bool Linker::verifyLinkerScript() {
 
     for (auto *SectionCmd : Sections->getCommands()) {
       auto *Out = llvm::dyn_cast<OutputSectDesc>(SectionCmd);
-      if (!Out || !Out->epilog().hasPhdrs())
+      if (!Out || !Out->getEpilog().hasPhdrs())
         continue;
 
-      for (const auto *PhdrNameToken : Out->epilog().phdrs()->tokens()) {
+      for (const auto *PhdrNameToken :
+           Out->getEpilog().getPhdrs()->getTokenRange()) {
         ThisConfig->raise(Diag::error_phdrs_not_specified_ldscript)
-            << Out->getContext() << Out->name() << PhdrNameToken->name();
+            << Out->getContext() << Out->getName() << PhdrNameToken->getName();
         ThisModule->setFailure(true);
         return false;
       }
@@ -940,12 +943,12 @@ void Linker::recordCommonSymbol(const ResolveInfo *R) {
   LayoutInfo *layoutInfo = ThisModule->getLayoutInfo();
   if (!layoutInfo)
     return;
-  LDSymbol *Sym = R->outSymbol();
-  Fragment *F = Sym->fragRef()->frag();
+  LDSymbol *Sym = R->getOutputSymbol();
+  Fragment *F = Sym->getFragRef()->getFragment();
   ASSERT(F, "All non-bitcode common symbols should have a corresponding "
             "fragment!");
   ELFSection *S = F->getOwningSection();
-  layoutInfo->recordFragment(Sym->resolveInfo()->resolvedOrigin(), S, F);
+  layoutInfo->recordFragment(Sym->getResolveInfo()->getResolvedOrigin(), S, F);
   layoutInfo->recordSymbol(F, Sym);
 }
 
@@ -977,7 +980,7 @@ void Linker::reportUnknownOptions() const {
 bool Linker::initializeTarget(uint16_t machine, bool is64bit) {
   eld::Target *Target = TargetRegistry::findTarget(machine, is64bit);
   if (Target)
-    ThisConfig->raise(Diag::verbose_infer_target) << Target->name();
+    ThisConfig->raise(Diag::verbose_infer_target) << Target->getName();
   else {
     ThisConfig->raise(Diag::error_target_not_found)
         << llvm::ELF::convertEMachineToArchName(machine);
@@ -985,18 +988,18 @@ bool Linker::initializeTarget(uint16_t machine, bool is64bit) {
   }
   if (!initEmulator(ThisModule->getScript(), Target)) {
     ThisConfig->raise(Diag::error_emulation_failed_for_target)
-        << Target->name();
+        << Target->getName();
     return false;
   }
   if (!initBackend(Target)) {
-    ThisConfig->raise(Diag::error_backend_init_failed) << Target->name();
+    ThisConfig->raise(Diag::error_backend_init_failed) << Target->getName();
     return false;
   }
 
   // Parse target specific command line options
   GnuLdDriver *Driver = GnuLdDriver::Create(*ThisConfig, machine, is64bit);
   if (!Driver) {
-    ThisConfig->raise(Diag::error_failed_to_find_driver) << Target->name();
+    ThisConfig->raise(Diag::error_failed_to_find_driver) << Target->getName();
     return false;
   }
 

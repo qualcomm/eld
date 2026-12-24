@@ -28,7 +28,7 @@ std::string RISCVInfo::flagString(uint64_t flag) const {
 }
 
 llvm::StringRef RISCVInfo::getOutputMCPU() const {
-  return m_Config.getTargetOptions().getTargetCPU();
+  return getConfig().getTargetOptions().getTargetCPU();
 }
 
 //===----------------------------------------------------------------------===//
@@ -45,36 +45,36 @@ bool RISCVInfo::isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const {
 }
 
 bool RISCVInfo::isCompatible(uint64_t Flag, const std::string &File) const {
-  bool WarnMismatch = m_Config.getOptions().warnMismatch();
+  bool WarnMismatch = getConfig().getOptions().getWarnMismatch();
   bool Result = true;
   assert(OutputELFFlag);
   if (isABIFlagSet(Flag, llvm::ELF::EF_RISCV_FLOAT_ABI_SOFT) ^
       isABIFlagSet(*OutputELFFlag, llvm::ELF::EF_RISCV_FLOAT_ABI_SOFT)) {
-    m_Config.raise(Diag::incompatible_architecture_versions)
+    getConfig().raise(Diag::incompatible_architecture_versions)
         << flagString(Flag) << File << flagString(*OutputELFFlag);
     Result = !WarnMismatch;
   }
   if (isABIFlagSet(Flag, llvm::ELF::EF_RISCV_FLOAT_ABI_SINGLE) ^
       isABIFlagSet(*OutputELFFlag, llvm::ELF::EF_RISCV_FLOAT_ABI_SINGLE)) {
-    m_Config.raise(Diag::incompatible_architecture_versions)
+    getConfig().raise(Diag::incompatible_architecture_versions)
         << flagString(Flag) << File << flagString(*OutputELFFlag);
     Result = !WarnMismatch;
   }
   if (isABIFlagSet(Flag, llvm::ELF::EF_RISCV_FLOAT_ABI_DOUBLE) ^
       isABIFlagSet(*OutputELFFlag, llvm::ELF::EF_RISCV_FLOAT_ABI_DOUBLE)) {
-    m_Config.raise(Diag::incompatible_architecture_versions)
+    getConfig().raise(Diag::incompatible_architecture_versions)
         << flagString(Flag) << File << flagString(*OutputELFFlag);
     Result = !WarnMismatch;
   }
   if (isABIFlagSet(Flag, llvm::ELF::EF_RISCV_FLOAT_ABI_QUAD) ^
       isABIFlagSet(*OutputELFFlag, llvm::ELF::EF_RISCV_FLOAT_ABI_QUAD)) {
-    m_Config.raise(Diag::incompatible_architecture_versions)
+    getConfig().raise(Diag::incompatible_architecture_versions)
         << flagString(Flag) << File << flagString(*OutputELFFlag);
     Result = !WarnMismatch;
   }
   if ((Flag & llvm::ELF::EF_RISCV_RVE) ^
       (*OutputELFFlag & llvm::ELF::EF_RISCV_RVE)) {
-    m_Config.raise(Diag::incompatible_architecture_versions)
+    getConfig().raise(Diag::incompatible_architecture_versions)
         << flagString(Flag) << File << flagString(*OutputELFFlag);
     Result = !WarnMismatch;
   }
@@ -107,24 +107,24 @@ uint8_t RISCVInfo::OSABI() const { return llvm::ELF::ELFOSABI_NONE; }
 bool RISCVInfo::InitializeDefaultMappings(Module &LinkModule) {
   LinkerScript &Script = LinkModule.getScript();
 
-  if (Script.linkerScriptHasSectionsCommand() || m_Config.isLinkPartial())
+  if (Script.getLinkerScriptHasSectionsCommand() || getConfig().isLinkPartial())
     return true;
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
-  if (m_Config.getOptions().hasNow() || m_Config.isStaticLink()) {
-    Script.sectionMap().insert(".got", ".got");
-    Script.sectionMap().insert(".got.plt", ".got");
+  if (getConfig().getOptions().hasNow() || getConfig().isStaticLink()) {
+    Script.getSectionMap().insert(".got", ".got");
+    Script.getSectionMap().insert(".got.plt", ".got");
   }
   TargetInfo::InitializeDefaultMappings(LinkModule);
-  Script.sectionMap().insert(".sdata.1", ".sdata");
-  Script.sectionMap().insert(".sdata.2", ".sdata");
-  Script.sectionMap().insert(".sdata.4", ".sdata");
-  Script.sectionMap().insert(".sdata.8", ".sdata");
-  Script.sectionMap().insert(".sdata*", ".sdata");
-  Script.sectionMap().insert(".sbss.1", ".sbss");
-  Script.sectionMap().insert(".sbss.2", ".sbss");
-  Script.sectionMap().insert(".sbss.4", ".sbss");
-  Script.sectionMap().insert(".sbss.8", ".sbss");
-  Script.sectionMap().insert(".sbss*", ".sbss");
+  Script.getSectionMap().insert(".sdata.1", ".sdata");
+  Script.getSectionMap().insert(".sdata.2", ".sdata");
+  Script.getSectionMap().insert(".sdata.4", ".sdata");
+  Script.getSectionMap().insert(".sdata.8", ".sdata");
+  Script.getSectionMap().insert(".sdata*", ".sdata");
+  Script.getSectionMap().insert(".sbss.1", ".sbss");
+  Script.getSectionMap().insert(".sbss.2", ".sbss");
+  Script.getSectionMap().insert(".sbss.4", ".sbss");
+  Script.getSectionMap().insert(".sbss.8", ".sbss");
+  Script.getSectionMap().insert(".sbss*", ".sbss");
   return true;
 }

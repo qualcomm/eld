@@ -19,7 +19,7 @@ ELFSection *ELFFileBase::getELFSection(uint32_t Index) {
 void ELFFileBase::addSection(ELFSection *S) {
   if (S->isRelocationKind())
     RelocationSections.push_back(S);
-  S->setIndex(MSectionTable.size());
+  S->setIndex(Sections.size());
   ObjectFile::addSection(S);
 }
 

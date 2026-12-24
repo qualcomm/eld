@@ -39,11 +39,11 @@ public:
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   template <class ELFT> eld::Expected<void> emitImpl(uint8_t *Buf, Module &M);
 
-  size_t defCount() const { return VersionDefs.size(); }
+  size_t getDefCount() const { return VersionDefs.size(); }
 
 public:
   struct VerDefInfo {

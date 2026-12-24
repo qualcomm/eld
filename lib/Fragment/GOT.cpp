@@ -22,18 +22,18 @@ GOT::~GOT() = default;
 
 void GOT::setSymInfo(ResolveInfo *Info) { EntrySymbol = Info; }
 
-size_t GOT::size() const { return EntrySize; }
+size_t GOT::getSize() const { return EntrySize; }
 
 eld::Expected<void> GOT::emit(MemoryRegion &Mr, Module &M,
                               const LinkerConfig &Config) {
   std::memcpy(Mr.begin() + getOffset(Config.getDiagEngine()),
-              getContent().data(), size());
+              getContent().data(), getSize());
   return {};
 }
 
 const std::string GOT::name() const {
-  if (const ResolveInfo *Info = symInfo())
-    return (llvm::Twine("GOT entry for ") + Info->name()).str();
+  if (const ResolveInfo *Info = getSymInfo())
+    return (llvm::Twine("GOT entry for ") + Info->getNameData()).str();
   return {};
 }
 

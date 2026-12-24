@@ -25,7 +25,7 @@ public:
     return F->getKind() == Fragment::Timing;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   eld::Expected<void> emit(MemoryRegion &Region, Module &LinkModule,
                            const LinkerConfig &Config) override;

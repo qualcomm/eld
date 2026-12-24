@@ -76,7 +76,7 @@ public:
   static std::string getInferredArch(llvm::StringRef Emulation) {
     return "hexagon";
   }
-  static bool isMyArch(llvm::StringRef MArch) { return MArch == "hexagon"; }
+  static bool isMyArch(llvm::StringRef Arch) { return Arch == "hexagon"; }
 };
 
 #endif

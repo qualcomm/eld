@@ -92,14 +92,14 @@ public:
 
   ~LinkerScript();
 
-  const PhdrSpecList &phdrList() const { return PhdrList; }
-  PhdrSpecList &phdrList() { return PhdrList; }
+  const PhdrSpecList &getPhdrList() const { return PhdrList; }
+  PhdrSpecList &getPhdrList() { return PhdrList; }
 
   void createSectionMap(LayoutInfo *LayoutInfo);
 
-  SectionMap &sectionMap() const { return *OutputSectionMap; }
+  SectionMap &getSectionMap() const { return *OutputSectionMap; }
 
-  Assignments &assignments() { return LinkerScriptAssignments; }
+  Assignments &getAssignments() { return LinkerScriptAssignments; }
 
   /// sysroot
   sys::fs::Path &sysroot() const;
@@ -110,7 +110,7 @@ public:
 
   void setPhdrsSpecified() { HasPhdrsSpecified = true; }
 
-  bool phdrsSpecified() const { return HasPhdrsSpecified; }
+  bool getPhdrsSpecified() const { return HasPhdrsSpecified; }
 
   void sethasPTPHDR() { HasPtphdr = true; }
 
@@ -132,7 +132,7 @@ public:
 
   bool hasError() const { return HasError; }
 
-  bool linkerScriptHasSectionsCommand() const { return HasSectionsCmd; }
+  bool getLinkerScriptHasSectionsCommand() const { return HasSectionsCmd; }
 
   bool hasSeenSectionsForAssignmentLevels() const {
     return SeenSectionsForAssignmentLevels;
@@ -174,7 +174,7 @@ public:
 
   void addPlugin(Plugin *, Module &Module);
 
-  const PluginVectorT &getPlugins() const { return MPlugins; }
+  const PluginVectorT &getPlugins() const { return ScriptPlugins; }
 
   PluginVectorT getPluginForType(plugin::PluginBase::Type T) const;
 
@@ -252,7 +252,7 @@ public:
   bool hasPendingSectionOverride(const plugin::LinkerWrapper *LW) const;
 
   // -------------- Plugin Runlist support -------------------
-  std::vector<Plugin *> &getPluginRunList() { return MRunList; }
+  std::vector<Plugin *> &getPluginRunList() { return PluginRunList; }
 
   // -------------- Annotate Rule Count ------------------------
   uint32_t getRuleCount() const { return RuleCount; }
@@ -294,7 +294,7 @@ public:
 
   // ------------------ Plugin Map --------------------------------
   void recordPlugin(plugin::LinkerWrapper *Wrapper, Plugin *P) {
-    MPluginMap[Wrapper] = P;
+    PluginsByWrapper[Wrapper] = P;
   }
 
   plugin::LinkerPluginConfig *getLinkerPluginConfig(plugin::LinkerWrapper *LW);
@@ -328,8 +328,8 @@ public:
   }
 
   void addMemoryRegion(std::string DescName, eld::ScriptMemoryRegion *M) {
-    MMemoryRegionMap[DescName] = M;
-    MMemoryRegions.push_back(M);
+    MemoryRegionsByName[DescName] = M;
+    ScriptMemoryRegions.push_back(M);
   }
 
   eld::Expected<eld::ScriptMemoryRegion *>
@@ -339,22 +339,22 @@ public:
   getMemoryRegion(llvm::StringRef DescName) const;
 
   const llvm::SmallVector<ScriptMemoryRegion *, 4> &getMemoryRegions() const {
-    return MMemoryRegions;
+    return ScriptMemoryRegions;
   }
   void addPendingRuleInsertion(const plugin::LinkerWrapper *LW,
                                const RuleContainer *R) {
-    MPendingRuleInsertions[LW].insert(R);
+    PendingRuleInsertions[LW].insert(R);
   }
 
   void removePendingRuleInsertion(const plugin::LinkerWrapper *LW,
                                   const RuleContainer *R) {
-    MPendingRuleInsertions[LW].erase(R);
+    PendingRuleInsertions[LW].erase(R);
   }
 
   const std::unordered_map<const plugin::LinkerWrapper *,
                            std::unordered_set<const RuleContainer *>> &
   getPendingRuleInsertions() const {
-    return MPendingRuleInsertions;
+    return PendingRuleInsertions;
   }
 
   void addPendingOutputSectionInsertion(std::string SectionName,
@@ -408,22 +408,22 @@ private:
   bool HasSectionsCmd = false;
   bool SeenSectionsForAssignmentLevels = false;
   bool HasExternCmd = false;
-  PluginVectorT MPlugins;
+  PluginVectorT ScriptPlugins;
   std::atomic<size_t> NumWildCardPatterns{0};
   std::unordered_map<std::string, Plugin *> PluginForOutputSection;
   /// Mapping of plugin library to the first plugin that is loaded from
   /// the library.
-  std::unordered_map<std::string, Plugin *> MLibraryToPluginMap;
+  std::unordered_map<std::string, Plugin *> PluginsByLibrary;
   llvm::DenseMap<const plugin::LinkerWrapper *,
                  std::vector<ChangeOutputSectionPluginOp *>>
       OverrideSectionMatch;
-  std::vector<Plugin *> MRunList;
-  llvm::DenseMap<plugin::LinkerWrapper *, Plugin *> MPluginMap;
+  std::vector<Plugin *> PluginRunList;
+  llvm::DenseMap<plugin::LinkerWrapper *, Plugin *> PluginsByWrapper;
   llvm::StringMap<std::pair<llvm::TimerGroup *, Name2TimerMap>> Map;
   llvm::StringSet<> MemoryDescriptors;
   llvm::StringSet<> MemoryRegionNameAlias;
-  llvm::StringMap<eld::ScriptMemoryRegion *> MMemoryRegionMap;
-  llvm::SmallVector<ScriptMemoryRegion *, 4> MMemoryRegions;
+  llvm::StringMap<eld::ScriptMemoryRegion *> MemoryRegionsByName;
+  llvm::SmallVector<ScriptMemoryRegion *, 4> ScriptMemoryRegions;
   bool HashingEnabled = false;
   llvm::SHA1 Hasher;
   uint32_t RuleCount = 0;
@@ -436,10 +436,10 @@ private:
   MemoryCmd *memoryCmd = nullptr;
   std::unordered_map<const plugin::LinkerWrapper *,
                      std::unordered_set<const RuleContainer *>>
-      MPendingRuleInsertions;
+      PendingRuleInsertions;
   std::vector<PendingOutputSectionInsertion> PendingOutputSectionInsertions;
   std::unordered_map<std::string, std::string> OutputSectionInsertAfterTail;
-  std::unordered_map<std::string, Plugin *> MPluginInfo;
+  std::unordered_map<std::string, Plugin *> PluginInfoByName;
   ELFSection *CurrentOutputSectionForScriptEval = nullptr;
 };
 

@@ -20,7 +20,7 @@ using namespace eld;
 TemplateInfo::TemplateInfo(LinkerConfig &pConfig) : TargetInfo(pConfig) {}
 
 /// flags - the value of ElfXX_Ehdr::e_flags
-uint64_t TemplateInfo::flags() const {
+uint64_t TemplateInfo::getELFFlags() const {
   // FIXME: Add proper code.
   return m_OutputFlag ? *m_OutputFlag : 0;
 }

@@ -397,7 +397,7 @@ bool Plugin::isRelocTypeRegistered(uint32_t RelocType, Relocation *R) {
     return true;
   if ((*SlowPathRelocBitVector)[RelocType] == false)
     return false;
-  llvm::StringRef SymbolName = R->symInfo()->name();
+  llvm::StringRef SymbolName = R->getSymInfo()->getNameData();
   llvm::StringRef RelocPayLoadStr = RelocPayLoadMap[RelocType];
   if (SymbolName.starts_with(RelocPayLoadStr))
     return true;

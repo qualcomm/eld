@@ -46,7 +46,7 @@ HexagonAbsoluteStub::HexagonAbsoluteStub(bool IsOutputPIC) {
     Instructions = (const uint8_t *)TEMPLATE;
     ThisSize = sizeof(TEMPLATE);
   }
-  Alignment = alignment();
+  Alignment = getAlignment();
   addFixup(0u, 0x0, llvm::ELF::R_HEX_B32_PCREL_X);
   if (IsOutputPIC)
     addFixup(4u, 0x4, llvm::ELF::R_HEX_6_PCREL_X);
@@ -77,8 +77,8 @@ bool HexagonAbsoluteStub::isRelocInRange(const Relocation *Reloc,
                                          int64_t targetAddr, int64_t &Offset,
                                          Module &Module,
                                          const LinkerConfig &Config) const {
-  Offset = targetAddr - Reloc->place(Module, Config) + Reloc->addend();
-  switch (Reloc->type()) {
+  Offset = targetAddr - Reloc->place(Module, Config) + Reloc->getAddend();
+  switch (Reloc->getType()) {
   case llvm::ELF::R_HEX_B22_PCREL:
   case llvm::ELF::R_HEX_PLT_B22_PCREL:
   case llvm::ELF::R_HEX_GD_PLT_B22_PCREL:
@@ -87,11 +87,11 @@ bool HexagonAbsoluteStub::isRelocInRange(const Relocation *Reloc,
   case llvm::ELF::R_HEX_B13_PCREL:
   case llvm::ELF::R_HEX_B9_PCREL: {
     LLVMHexagonRelocInfo Info;
-    if (!LLVMHexagonGetRelocationInfo(Reloc->type(), &Info))
+    if (!LLVMHexagonGetRelocationInfo(Reloc->getType(), &Info))
       return false;
     const int64_t Shifted = Offset >> Info.Shift;
     return llvm::isInt<32>(Shifted) &&
-           LLVMHexagonVerifyRange(Reloc->type(),
+           LLVMHexagonVerifyRange(Reloc->getType(),
                                   static_cast<uint32_t>(Shifted));
   }
   default:
@@ -106,42 +106,42 @@ const uint8_t *HexagonAbsoluteStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
 }
 
-size_t HexagonAbsoluteStub::alignment() const { return 4u; }
+size_t HexagonAbsoluteStub::getAlignment() const { return 4u; }
 
 Stub *HexagonAbsoluteStub::clone(InputFile *, Relocation *, eld::IRBuilder *,
                                  const LinkerConfig &Config) {
   std::lock_guard<std::mutex> Guard(Mutex);
-  return make<HexagonAbsoluteStub>(Instructions, ThisSize, fixups().begin(),
-                                   fixups().end(), Alignment);
+  return make<HexagonAbsoluteStub>(Instructions, ThisSize, getFixups().begin(),
+                                   getFixups().end(), Alignment);
 }
 
 Stub *HexagonAbsoluteStub::clone(InputFile *, Relocation *, Fragment *frag,
                                  eld::IRBuilder *, const LinkerConfig &Config) {
   if (frag->getKind() != Fragment::Region) {
     Config.getDiagEngine()->raise(Diag::clone_is_not_supported)
-        << frag->getOwningSection()->name();
+        << frag->getOwningSection()->getName();
     return nullptr;
   }
   assert(frag->getKind() == Fragment::Region ||
          frag->getKind() == Fragment::RegionFragmentEx);
   llvm::StringRef RegionStr = getRegionFromFragment(frag);
   return make<HexagonAbsoluteStub>((const uint8_t *)RegionStr.data(),
-                                   frag->size(), Alignment);
+                                   frag->getSize(), Alignment);
 }
 
 uint32_t
 HexagonAbsoluteStub::getRealAddend(const Relocation &Reloc,
                                    DiagnosticEngine *DiagEngine) const {
-  const Fragment *frag = Reloc.targetRef()->frag();
+  const Fragment *frag = Reloc.getTargetRef()->getFragment();
   if ((frag->getKind() != Fragment::Region) &&
       (frag->getKind() != Fragment::RegionFragmentEx)) {
     DiagEngine->raise(Diag::addend_not_supported)
-        << frag->getOwningSection()->name();
+        << frag->getOwningSection()->getName();
     return 0;
   }
   llvm::StringRef RegionStr = getRegionFromFragment(frag);
-  uint32_t offset = Reloc.targetRef()->offset();
-  assert(offset < frag->size() && "Offset is greater than fragment size!");
+  uint32_t offset = Reloc.getTargetRef()->getOffset();
+  assert(offset < frag->getSize() && "Offset is greater than fragment size!");
   const char *start = RegionStr.data();
   const char *regionAtOffset = start + offset;
   uint32_t maxInstructionsToCheck = 0;

@@ -30,7 +30,7 @@ void ELFObjectFile::createDWARFContext(bool is32Bit) {
   llvm::StringMap<std::unique_ptr<llvm::MemoryBuffer>> sectionsByName;
   uint32_t debugSectionIndex = 0;
   for (Section *section : getSections()) {
-    llvm::StringRef sectionName = section->name();
+    llvm::StringRef sectionName = section->getName();
     sectionName = sectionName.substr(sectionName.find_first_not_of("._z"));
     if (!sectionName.starts_with("debug"))
       continue;
@@ -52,7 +52,7 @@ void ELFObjectFile::createDWARFContext(bool is32Bit) {
 
 void ELFObjectFile::populateDebugSections() {
   for (const Section *S : getSections()) {
-    llvm::StringRef SectionName = S->name();
+    llvm::StringRef SectionName = S->getName();
     SectionName = SectionName.substr(SectionName.find_first_not_of("._z"));
     if (!SectionName.starts_with("debug"))
       continue;

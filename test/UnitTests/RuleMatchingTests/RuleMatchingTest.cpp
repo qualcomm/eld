@@ -296,7 +296,7 @@ protected:
                             bool Common = false) {
     ELFSection *Section =
         Common ? make<CommonELFSection>(Name, Object, 4)
-               : Script->sectionMap().createELFSection(
+               : Script->getSectionMap().createELFSection(
                      Name, LinkerSectionKind::Regular, llvm::ELF::SHT_PROGBITS,
                      llvm::ELF::SHF_ALLOC, 0);
     Section->setInputFile(Object);
@@ -323,10 +323,10 @@ protected:
         auto *Output = llvm::dyn_cast<OutputSectDesc>(SectionCommand);
         if (!Output)
           continue;
-        for (auto *OutputCommand : Output->commands()) {
+        for (auto *OutputCommand : Output->getCommands()) {
           auto *Description = llvm::dyn_cast<InputSectDesc>(OutputCommand);
           if (Description && !Description->isSpecial())
-            Rules.push_back(Script->sectionMap()
+            Rules.push_back(Script->getSectionMap()
                                 .insert(*Description, *Output)
                                 .first.second);
         }
@@ -342,10 +342,10 @@ protected:
   bool matches(const RuleContainer &Rule, const ELFSection &Section) {
     InputFile *Object = Section.getInputFile();
     const Input *ObjectInput = Object->getInput();
-    return Script->sectionMap().matched(
-        Rule, Object, ObjectInput->getResolvedPath().native(),
-        Section.name().str(), llvm::isa<ArchiveMemberInput>(ObjectInput),
-        ObjectInput->getName(), Section.sectionNameHash(),
+    return Script->getSectionMap().matched(
+        Rule, Object, ObjectInput->getResolvedPath().getNativePath(),
+        Section.getName().str(), llvm::isa<ArchiveMemberInput>(ObjectInput),
+        ObjectInput->getName(), Section.getSectionNameHash(),
         ObjectInput->getResolvedPathHash(),
         ObjectInput->getArchiveMemberNameHash(),
         llvm::isa<CommonELFSection>(&Section));
@@ -378,7 +378,7 @@ TEST_P(ParameterizedRuleMatchingTest, ParsedRuleMatchesInputSection) {
   // remapping, so the expected matching result is unchanged.
   for (bool DoNotUseRuleMatchingName : {false, true}) {
     SCOPED_TRACE(DoNotUseRuleMatchingName);
-    EXPECT_EQ(Script->sectionMap().doesRuleMatchWithSection(
+    EXPECT_EQ(Script->getSectionMap().doesRuleMatchWithSection(
                   *Rules.front(), *Section, DoNotUseRuleMatchingName),
               Expected);
   }
@@ -427,7 +427,7 @@ TEST_F(RuleMatchingTest, HashAndGlobMatchingAgree) {
       {R"(\)", R"(\)", false},
       {"*", "", false},
   };
-  auto &Map = Script->sectionMap();
+  auto &Map = Script->getSectionMap();
   for (const auto &TestCase : Cases) {
     SCOPED_TRACE(TestCase.Pattern);
     SCOPED_TRACE(TestCase.Name);
@@ -446,8 +446,8 @@ TEST_F(RuleMatchingTest,
   auto *Section =
       createSection(createObject(InputKind::NonArchive), ".text.foo");
   EXPECT_TRUE(matches(*Rules.front(), *Section));
-  EXPECT_TRUE(Script->sectionMap().doesRuleMatchWithSection(*Rules.front(),
-                                                            *Section, false));
+  EXPECT_TRUE(Script->getSectionMap().doesRuleMatchWithSection(
+      *Rules.front(), *Section, false));
 }
 
 TEST_F(RuleMatchingTest, ThinArchiveCompatibilityUsesMemberBasename) {
@@ -497,15 +497,15 @@ TEST_F(RuleMatchingTest, FirstMatchingOutputSectionWins) {
   auto Rules = parseScript("SECTIONS { .first : { :*(.text*) } "
                            ".second : { *(.text*) } }");
   ASSERT_EQ(Rules.size(), 2u);
-  auto &Map = Script->sectionMap();
+  auto &Map = Script->getSectionMap();
   for (InputKind Kind :
        {InputKind::NonArchive, InputKind::Archive, InputKind::ThinArchive}) {
     auto *Section = createSection(createObject(Kind), ".text.foo");
     Input *ObjectInput = Section->getInputFile()->getInput();
     auto Result = Map.findIn(
-        Map.begin(), ObjectInput->getResolvedPath().native(), *Section,
+        Map.begin(), ObjectInput->getResolvedPath().getNativePath(), *Section,
         Kind != InputKind::NonArchive, ObjectInput->getName(),
-        Section->sectionNameHash(), ObjectInput->getResolvedPathHash(),
+        Section->getSectionNameHash(), ObjectInput->getResolvedPathHash(),
         ObjectInput->getArchiveMemberNameHash());
     auto *Expected = Rules[Kind == InputKind::NonArchive ? 0 : 1];
     ASSERT_NE(Result.first, nullptr);
@@ -520,10 +520,10 @@ TEST_F(RuleMatchingTest, FirstMatchingRuleWithinOutputSectionWins) {
   auto *Section =
       createSection(createObject(InputKind::NonArchive), ".text.foo");
   Input *ObjectInput = Section->getInputFile()->getInput();
-  auto &Map = Script->sectionMap();
+  auto &Map = Script->getSectionMap();
   auto Result = Map.findOnlyIn(
-      Map.findIter(".output"), ObjectInput->getResolvedPath().native(),
-      *Section, false, ObjectInput->getName(), Section->sectionNameHash(),
+      Map.findIter(".output"), ObjectInput->getResolvedPath().getNativePath(),
+      *Section, false, ObjectInput->getName(), Section->getSectionNameHash(),
       ObjectInput->getResolvedPathHash(),
       ObjectInput->getArchiveMemberNameHash());
   EXPECT_EQ(Result.second, Rules[1]);
@@ -537,12 +537,12 @@ TEST_F(RuleMatchingTest, LookupDoesNotMatchUnlistedSections) {
   auto *Section =
       createSection(createObject(InputKind::NonArchive), ".data.foo");
   Input *ObjectInput = Section->getInputFile()->getInput();
-  auto &Map = Script->sectionMap();
-  auto Result =
-      Map.findIn(Map.begin(), ObjectInput->getResolvedPath().native(), *Section,
-                 false, ObjectInput->getName(), Section->sectionNameHash(),
-                 ObjectInput->getResolvedPathHash(),
-                 ObjectInput->getArchiveMemberNameHash());
+  auto &Map = Script->getSectionMap();
+  auto Result = Map.findIn(
+      Map.begin(), ObjectInput->getResolvedPath().getNativePath(), *Section,
+      false, ObjectInput->getName(), Section->getSectionNameHash(),
+      ObjectInput->getResolvedPathHash(),
+      ObjectInput->getArchiveMemberNameHash());
   EXPECT_EQ(Result.first, nullptr);
   EXPECT_EQ(Result.second, nullptr);
 }
@@ -554,7 +554,8 @@ TEST_F(RuleMatchingTest, KeepPolicyPreservesNonArchiveRestriction) {
   EXPECT_TRUE(Rules.front()->getMatchSpec().isNonArchiveFile());
   EXPECT_FALSE(Rules.front()->getMatchSpec().isArchive());
   EXPECT_FALSE(Rules.front()->getMatchSpec().hasArchiveMember());
-  EXPECT_EQ(Rules.front()->getMatchSpec().file().name(), "*file.o");
+  EXPECT_EQ(Rules.front()->getMatchSpec().getFilePattern().getName(),
+            "*file.o");
 }
 
 TEST_F(RuleMatchingTest, RuleSpecEqualityIncludesNonArchiveRestriction) {
@@ -572,11 +573,11 @@ TEST_F(RuleMatchingTest,
                           ".text*)");
   ASSERT_EQ(Rules.size(), 1u);
   auto *Pattern = llvm::cast<WildcardPattern>(
-      Rules.front()->getMatchSpec().sections().front());
-  const ExcludeFiles *Exclusions = Pattern->excludeFiles();
+      Rules.front()->getMatchSpec().getSectionPatterns().front());
+  const ExcludeFiles *Exclusions = Pattern->getExcludeFiles();
   ASSERT_NE(Exclusions, nullptr);
   ASSERT_EQ(Exclusions->size(), 4u);
-  auto Iterator = Exclusions->patterns().begin();
+  auto Iterator = Exclusions->getPatternRange().begin();
   EXPECT_TRUE((*Iterator)->isNonArchiveFile());
   EXPECT_FALSE((*Iterator)->isArchive());
   EXPECT_TRUE((*Iterator)->isFile());
@@ -609,8 +610,8 @@ TEST_F(RuleMatchingTest, DumpPreservesFilePatternSyntax) {
               Rules.front()->getMatchSpec().isNonArchiveFile());
     EXPECT_EQ(RoundTrip.front()->getMatchSpec().isArchive(),
               Rules.front()->getMatchSpec().isArchive());
-    EXPECT_EQ(RoundTrip.front()->getMatchSpec().file().name(),
-              Rules.front()->getMatchSpec().file().name());
+    EXPECT_EQ(RoundTrip.front()->getMatchSpec().getFilePattern().getName(),
+              Rules.front()->getMatchSpec().getFilePattern().getName());
   }
 }
 
@@ -641,7 +642,7 @@ TEST_F(RuleMatchingTest, RuleMatchingSectionNameMapCanBeBypassed) {
   auto *Section = createSection(Object, ".text.original");
   Section->setIndex(7);
   Object->setRuleMatchingSectionNameMap({{7, ".text.remapped"}});
-  auto &Map = Script->sectionMap();
+  auto &Map = Script->getSectionMap();
   EXPECT_TRUE(Map.doesRuleMatchWithSection(*Rules[0], *Section, false));
   EXPECT_FALSE(Map.doesRuleMatchWithSection(*Rules[1], *Section, false));
   EXPECT_FALSE(Map.doesRuleMatchWithSection(*Rules[0], *Section, true));
@@ -656,7 +657,7 @@ TEST_F(RuleMatchingTest, RemappedSectionNameDoesNotBypassFileRestriction) {
     auto *Section = createSection(Object, ".text.original");
     Section->setIndex(7);
     Object->setRuleMatchingSectionNameMap({{7, ".text.remapped"}});
-    EXPECT_FALSE(Script->sectionMap().doesRuleMatchWithSection(
+    EXPECT_FALSE(Script->getSectionMap().doesRuleMatchWithSection(
         *Rules.front(), *Section, false));
   }
 }

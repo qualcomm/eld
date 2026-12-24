@@ -14,12 +14,12 @@ using namespace eld;
 
 llvm::StringRef Section::getSignatureForLinkOnceSection() const {
   ASSERT(isELF(),
-         "Section " + std::string(name()) + " is called with not ELF kind ");
+         "Section " + std::string(getName()) + " is called with not ELF kind ");
   ASSERT(llvm::dyn_cast<ELFSection>(this)->getKind() ==
              LinkerSectionKind::LinkOnce,
-         "Section " + std::string(name()) + " is not GNU linkonce!");
+         "Section " + std::string(getName()) + " is not GNU linkonce!");
   // .gnu.linkonce + "." + type + "." + name
   llvm::StringRef sname(
-      llvm::StringRef(name()).drop_front(strlen(".gnu.linkonce")));
+      llvm::StringRef(getName()).drop_front(strlen(".gnu.linkonce")));
   return sname.substr(sname.rfind(".") + 1);
 }

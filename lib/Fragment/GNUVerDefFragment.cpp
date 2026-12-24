@@ -77,7 +77,7 @@ GNUVerDefFragment::computeVersionDefs(Module &M, const LinkerConfig &Config,
   return {};
 }
 
-size_t GNUVerDefFragment::size() const {
+size_t GNUVerDefFragment::getSize() const {
   size_t VerDefSize = VersionDefs.size() * VerDefEntrySize;
   size_t VerdAuxSize = 0;
   for (const auto &VD : VersionDefs)

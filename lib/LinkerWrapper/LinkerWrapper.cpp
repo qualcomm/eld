@@ -83,12 +83,12 @@ LinkerWrapper::setOutputSection(Section &S, const std::string &OutputSection,
 eld::Expected<void> LinkerWrapper::setPreserveSymbol(Symbol Symbol) {
   eld::ResolveInfo *R = Symbol.getSymbol();
   assert(R->isBitCode());
-  if (!R || !R->outSymbol())
+  if (!R || !R->getOutputSymbol())
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_invalid_symbol, {}));
 
   R->shouldPreserve(true);
-  R->outSymbol()->setShouldIgnore(false);
+  R->getOutputSymbol()->setShouldIgnore(false);
 
   return {};
 }
@@ -168,11 +168,11 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
       *BitcodeFile, Name, ResolveInfo::Type(Type), GetSymbolKind(Kind),
       GetSymbolBinding(Binding), Size, GetSymbolVisibility(Visibility), 0);
 
-  if (InputSection && S->resolveInfo())
-    BitcodeFile->setInputSectionForSymbol(*S->resolveInfo(),
+  if (InputSection && S->getResolveInfo())
+    BitcodeFile->setInputSectionForSymbol(*S->getResolveInfo(),
                                           *InputSection.getSection());
 
-  return plugin::Symbol(S->resolveInfo());
+  return plugin::Symbol(S->getResolveInfo());
 }
 
 eld::Expected<plugin::OutputSection>
@@ -207,7 +207,7 @@ LinkerWrapper::getOutputSectionContents(OutputSection &O) const {
 
 eld::Expected<plugin::OutputSection>
 LinkerWrapper::getOutputSection(const std::string &OS) {
-  eld::SectionMap &SM = m_Module.getScript().sectionMap();
+  eld::SectionMap &SM = m_Module.getScript().getSectionMap();
   eld::ELFSection *S = SM.find(OS);
   if (!S)
     return std::make_unique<DiagnosticEntry>(
@@ -261,7 +261,7 @@ eld::Expected<std::vector<Segment>> LinkerWrapper::getSegmentTable() const {
   CHECK_LINK_STATE(*this, "CreatingSegments", "AfterLayout",
                    "ActBeforeWritingOutput");
   std::vector<Segment> Segments;
-  for (auto *S : m_Module.getBackend().elfSegmentTable().getSegmentRange())
+  for (auto *S : m_Module.getBackend().getELFSegmentTable().getSegmentRange())
     Segments.push_back(Segment(S));
   return Segments;
 }
@@ -356,18 +356,18 @@ LinkerWrapper::getOutputSectionAndRule(Section S) {
   auto *Script = getLinkerScript().getLinkerScript();
   auto *Input = F.getInputFile()->getInput();
 
-  auto Sections = Script->sectionMap().outputSections();
-  auto [Section, Rule] = Script->sectionMap().findIn(
+  auto Sections = Script->getSectionMap().getOutputSections();
+  auto [Section, Rule] = Script->getSectionMap().findIn(
       Sections.begin(), Input->getRuleMatchingPath(),
       *llvm::cast<ELFSection>(S.getSection()), F.isArchive(), Input->getName(),
-      S.getSection()->sectionNameHash(), Input->getRuleMatchingPathHash(),
+      S.getSection()->getSectionNameHash(), Input->getRuleMatchingPathHash(),
       Input->getArchiveMemberNameHash());
 
   ELFSection *inputELFSect = llvm::dyn_cast<ELFSection>(S.getSection());
 
   if (!Section && inputELFSect) {
     ELFSection *outSect = m_Module.createOutputSection(
-        inputELFSect->name().str(), inputELFSect->getKind(),
+        inputELFSect->getName().str(), inputELFSect->getKind(),
         inputELFSect->getType(), inputELFSect->getFlags(),
         inputELFSect->getAddrAlign());
     Section = outSect->getOutputSection();
@@ -414,7 +414,7 @@ bool LinkerWrapper::isLTOEnabled() const {
 }
 
 bool LinkerWrapper::hasLTOInputs() const {
-  return m_Module.needLTOToBeInvoked();
+  return m_Module.getNeedLTOToBeInvoked();
 }
 
 bool LinkerWrapper::isPostLTOPhase() const {
@@ -526,7 +526,7 @@ eld::Expected<Chunk> LinkerWrapper::createChunkWithCustomName(
 eld::Expected<void> LinkerWrapper::replaceSymbolContent(plugin::Symbol S,
                                                         const uint8_t *Buf,
                                                         size_t Sz) {
-  eld::LDSymbol *Sym = S.getSymbol()->outSymbol();
+  eld::LDSymbol *Sym = S.getSymbol()->getOutputSymbol();
   if (!Sym)
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_invalid_symbol, {}));
@@ -535,22 +535,23 @@ eld::Expected<void> LinkerWrapper::replaceSymbolContent(plugin::Symbol S,
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_symbol_has_no_chunk, {S.getName()}));
 
-  eld::FragmentRef *FragRef = Sym->fragRef();
+  eld::FragmentRef *FragRef = Sym->getFragRef();
 
   if (FragRef->getOutputELFSection()->isBSS())
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_chunk_is_bss, {S.getName()}));
 
-  eld::RegionFragment *R = llvm::dyn_cast<eld::RegionFragment>(FragRef->frag());
+  eld::RegionFragment *R =
+      llvm::dyn_cast<eld::RegionFragment>(FragRef->getFragment());
 
   if (!R)
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_chunk_is_bss, {S.getName()}));
 
-  if (Sz > Sym->size())
+  if (Sz > Sym->getSize())
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_symbol_is_small,
-                        {S.getName(), std::to_string(Sz - Sym->size())}));
+                        {S.getName(), std::to_string(Sz - Sym->getSize())}));
 
   m_Module.replaceFragment(FragRef, Buf, Sz);
 
@@ -750,7 +751,7 @@ eld::Expected<TarWriter>
 LinkerWrapper::getTarWriter(const std::string &Name) const {
   llvm::Expected<std::unique_ptr<llvm::TarWriter>> Tar =
       llvm::TarWriter::create(Name, llvm::sys::path::parent_path(Name));
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(Tar);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*m_Config.getDiagEngine(), Tar);
   return TarWriter(std::move(*Tar));
 }
 
@@ -782,7 +783,7 @@ plugin::LinkerWrapper::LinkMode LinkerWrapper::getLinkMode() const {
   if (Config.isBuildingExecutable()) {
     if (Config.getOptions().isPIE())
       return plugin::LinkerWrapper::LinkMode::PIE;
-    if (Config.isDynamicLink() || Config.getOptions().forceDynamic())
+    if (Config.isDynamicLink() || Config.getOptions().getForceDynamic())
       return plugin::LinkerWrapper::LinkMode::DynamicExecutable;
     return plugin::LinkerWrapper::LinkMode::StaticExecutable;
   }
@@ -888,7 +889,7 @@ eld::Expected<Use> LinkerWrapper::createAndAddUse(Chunk C, off_t Offset,
   Use ChunkUse(nullptr);
   eld::Relocation *relocation = m_Module.getIRBuilder()->createRelocation(
       m_Module.getBackend().getRelocator(), *C.getFragment(), RelocationType,
-      *S.getSymbol()->outSymbol(), Offset, Addend);
+      *S.getSymbol()->getOutputSymbol(), Offset, Addend);
   C.getFragment()->getOwningSection()->addRelocation(relocation);
   return Use(relocation);
 }
@@ -902,7 +903,7 @@ eld::Expected<void> LinkerWrapper::getTargetDataForUse(Use &U,
         DiagnosticEntry(Diag::error_invalid_use));
   if (m_Module.getRelocationData(R, Data))
     return {};
-  Data = R->target();
+  Data = R->getTarget();
   return {};
 }
 
@@ -1065,9 +1066,9 @@ LinkerWrapper::getAllOutputSections() const {
                    "ActBeforePerformingLayout", "CreatingSegments",
                    "ActBeforeWritingOutput", "AfterLayout");
 
-  SectionMap sectMap = m_Module.getScript().sectionMap();
+  SectionMap sectMap = m_Module.getScript().getSectionMap();
   std::vector<plugin::OutputSection> outputSects;
-  for (OutputSectionEntry *OSE : sectMap.outputSections()) {
+  for (OutputSectionEntry *OSE : sectMap.getOutputSections()) {
     outputSects.emplace_back(OSE);
   }
   return outputSects;
@@ -1234,7 +1235,7 @@ LinkerWrapper::getRuleMatchingSectionName(Section S) {
 
 eld::Expected<uint64_t> LinkerWrapper::getOutputSymbolIndex(plugin::Symbol S) {
   GNULDBackend &backend = m_Module.getBackend();
-  return backend.getSymbolIdx(S.getSymbol()->outSymbol());
+  return backend.getSymbolIdx(S.getSymbol()->getOutputSymbol());
 }
 
 eld::Expected<bool> LinkerWrapper::doesRuleMatchWithSection(
@@ -1245,7 +1246,7 @@ eld::Expected<bool> LinkerWrapper::doesRuleMatchWithSection(
   if (!S)
     return std::make_unique<DiagnosticEntry>(Diag::error_empty_section,
                                              std::vector<std::string>{});
-  const SectionMap &SM = m_Module.getLinkerScript().sectionMap();
+  const SectionMap &SM = m_Module.getLinkerScript().getSectionMap();
   return SM.doesRuleMatchWithSection(*(R.getRuleContainer()), *(S.getSection()),
                                      doNotUseRSymbolName);
 }

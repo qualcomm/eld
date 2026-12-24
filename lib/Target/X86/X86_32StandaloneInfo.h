@@ -18,7 +18,7 @@ public:
   uint64_t startAddr(bool, bool, bool) const override { return 0; }
 
   void initializeAttributes(InputBuilder &Builder) override {
-    if (m_Config.isLinkPartial() || m_Config.isStaticLink())
+    if (getConfig().isLinkPartial() || getConfig().isStaticLink())
       Builder.makeBStatic();
   }
 };

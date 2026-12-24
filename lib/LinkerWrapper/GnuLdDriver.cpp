@@ -64,8 +64,8 @@ using namespace eld;
 OPT_GnuLdOptTable::OPT_GnuLdOptTable() : OptTable(optionTables()) {}
 
 GnuLdDriver::GnuLdDriver(LinkerConfig &C, DriverFlavor F)
-    : Config(C), DiagEngine(C.getDiagEngine()), m_Script(Config),
-      m_DriverFlavor(F) {}
+    : Config(C), DiagEngine(C.getDiagEngine()), DriverScript(Config),
+      SelectedFlavor(F) {}
 
 GnuLdDriver::~GnuLdDriver() {
   if (SignalDriver == this)
@@ -167,7 +167,7 @@ const char *GnuLdDriver::getLtoStatus() const { return "Enabled"; }
 
 void GnuLdDriver::printAboutInfo() const {
   outs() << "Supported Targets: ";
-  for (const auto &x : m_SupportedTargets)
+  for (const auto &x : SupportedTargets)
     outs() << x << " ";
   outs() << "\n";
   if (!eld::getVendorName().empty()) {
@@ -191,7 +191,7 @@ void GnuLdDriver::printVersionInfo() const {
   // without this, such scripts reject eld as an "unknown linker".
   outs() << "GNU ld compatible linker - eld " << eld::getELDVersion() << "\n";
   outs() << "Supported Targets: ";
-  for (const auto &x : m_SupportedTargets)
+  for (const auto &x : SupportedTargets)
     outs() << x << " ";
   outs() << "\n";
 }
@@ -578,7 +578,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // --rosegment
-  if (!Config.getOptions().rosegment())
+  if (!Config.getOptions().getRosegment())
     Config.getOptions().setROSegment(Args.hasArg(T::rosegment));
 
   // --emit-timing-stats-in-output
@@ -1103,14 +1103,14 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // Disable emit relocs if -shared/-pie/relocatable
-  if (Config.getOptions().emitRelocs() && !conflictingOption.empty()) {
+  if (Config.getOptions().getEmitRelocs() && !conflictingOption.empty()) {
     Config.raise(Diag::warn_incompatible_option)
         << "-emit-relocs" << conflictingOption;
     Config.getOptions().setEmitRelocs(false);
     Config.getOptions().setEmitGNUCompatRelocs(false);
   }
 
-  if ((Config.getOptions().emitRelocs() || Config.isLinkPartial()) &&
+  if ((Config.getOptions().getEmitRelocs() || Config.isLinkPartial()) &&
       (Config.getOptions().getStripSymbolMode() !=
        eld::GeneralOptions::KeepAllSymbols)) {
     Config.raise(Diag::warn_strip_symbols) << "-emit-relocs/-r";
@@ -1151,7 +1151,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     }
   }
 
-  if (Config.getOptions().threadsEnabled()) {
+  if (Config.getOptions().getThreadsEnabled()) {
     // --thread-count
     int numThreads =
         getInteger(Args, T::thread_count, std::thread::hardware_concurrency());
@@ -1182,7 +1182,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // Disable symdef if -shared/-pie/-relocatable
-  if (Config.getOptions().symDef() && !conflictingOption.empty()) {
+  if (Config.getOptions().getSymDef() && !conflictingOption.empty()) {
     Config.raise(Diag::warn_incompatible_option)
         << "-symdef/--symdef-file" << conflictingOption;
     Config.getOptions().setSymDef(false);
@@ -1617,8 +1617,8 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
     // -v prints the version banner and lets linking continue. Unlike
     // --version, -v only short-circuits when there are no real inputs.
     case T::v: {
-      actions.push_back(eld::make<eld::VersionAction>(m_SupportedTargets,
-                                                      Config.getPrinter()));
+      actions.push_back(
+          eld::make<eld::VersionAction>(SupportedTargets, Config.getPrinter()));
       HasVersionAction = true;
     } break;
 
@@ -1689,9 +1689,9 @@ bool GnuLdDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   }
 
   if ((marchPos == -1) && (mtriplePos == -1)) {
-    std::string MArch = Config.getTargetOptions().getArch();
-    if (MArch != triple.getArchTypeName(triple.getArch()))
-      triple.setTriple(MArch);
+    std::string Arch = Config.getTargetOptions().getArch();
+    if (Arch != triple.getArchTypeName(triple.getArch()))
+      triple.setTriple(Arch);
   } else if ((marchPos != -1) && mtriplePos == -1) {
     // If a triple is not passed in the command line, lets infer the triple from
     // march only if the architecture from the triple is not the same as
@@ -1758,7 +1758,7 @@ void GnuLdDriver::writeReproduceTar(void *cookie) {
   if (!versionfile)
     DiagEngine->raise(Diag::unable_to_add_version_file)
         << outputTar->getVersionFileName() << outputTar->getTarFileName();
-  bool out = outputTar->writeOutput(Config.getOptions().showProgressBar());
+  bool out = outputTar->writeOutput(Config.getOptions().getShowProgressBar());
   if (!out)
     DiagEngine->raise(Diag::unable_to_write_reproduce_tarball);
   if (Config.getOptions().getDumpMappings())
@@ -1824,7 +1824,7 @@ bool GnuLdDriver::processReproduceOption(
     if (!llvm::sys::fs::exists(ResolvedPath) && searchScriptDirs) {
       if (const eld::sys::fs::Path *Resolved = Config.getSearchDirs().find(
               CapturePath, eld::SearchDirs::SearchInputType::Script))
-        ResolvedPath = Resolved->native();
+        ResolvedPath = Resolved->getNativePath();
     }
     if (llvm::sys::fs::exists(ResolvedPath) &&
         !outputTar->hasInput(CapturePath)) {
@@ -2043,11 +2043,11 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
     Conf.DwoDir = Arg->getValue();
 
   if (Args.hasArg(OptTable::lto_emit_llvm))
-    m_RunLTOOnly = true;
+    RunLTOOnly = true;
 
   if (Args.hasArg(OptTable::lto_emit_asm)) {
     Conf.CGFileType = CodeGenFileType::AssemblyFile;
-    m_RunLTOOnly = true;
+    RunLTOOnly = true;
   }
 
   if (const auto *Arg = Args.getLastArg(OptTable::thinlto_jobs_eq)) {
@@ -2275,10 +2275,10 @@ bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
   }
   eld::LayoutInfo *layoutInfo = nullptr;
   if (!Config.getOptions().getMapFile().empty() ||
-      Config.getOptions().printMap() ||
+      Config.getOptions().getPrintMap() ||
       Config.getOptions().getArchiveMemberReportFile())
     layoutInfo = eld::make<eld::LayoutInfo>(Config);
-  ThisModule = eld::make<eld::Module>(m_Script, Config, layoutInfo);
+  ThisModule = eld::make<eld::Module>(DriverScript, Config, layoutInfo);
   SignalDriver = this;
 
   // Handle Map Style and set default MapStyle
@@ -2332,7 +2332,7 @@ bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
     linker.unloadPlugins();
     linkStatus &= emitStats(*ThisModule);
   }
-  if (Config.getOptions().displaySummary())
+  if (Config.getOptions().getDisplaySummary())
     Config.getDiagEngine()->finalize();
   if (!linkStatus)
     Config.raise(Diag::linking_had_errors) << getOutputFileName();
@@ -2374,7 +2374,7 @@ bool GnuLdDriver::handleReproduce(llvm::opt::InputArgList &Args,
 }
 
 std::string GnuLdDriver::getDriverFlavorName() const {
-  switch (m_DriverFlavor) {
+  switch (SelectedFlavor) {
   case DriverFlavor::ARM_AArch64:
     return "ARM/AArch64";
   case DriverFlavor::Hexagon:
@@ -2446,12 +2446,12 @@ std::optional<int> GnuLdDriver::parseArgs(llvm::ArrayRef<const char *> Args,
 
 int GnuLdDriver::printHelp(llvm::ArrayRef<const char *> Args, const char *Title,
                            bool ShowHidden) {
-  auto *HelpModule = eld::make<eld::Module>(m_Script, Config, nullptr);
+  auto *HelpModule = eld::make<eld::Module>(DriverScript, Config, nullptr);
   eld::Linker HelpLinker(*HelpModule, Config);
   HelpLinker.setLinkerDriver(this);
   auto &PM = HelpModule->getPluginManager();
   bool Success = HelpModule->readPluginConfig() &&
-                 m_Script.loadUniversalPlugins(*HelpModule);
+                 DriverScript.loadUniversalPlugins(*HelpModule);
   if (Success) {
     PM.storeUniversalPlugins();
     Success = PM.callInitHook();
@@ -2520,7 +2520,7 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
 std::string GnuLdDriver::getOutputFileName() const {
   std::string FileName = Config.getOptions().outputFileName();
   if (FileName != "/dev/null" && FileName != "NUL")
-    FileName = eld::sys::fs::Path(FileName).filename().native();
+    FileName = eld::sys::fs::Path(FileName).filename().getNativePath();
 
   return FileName;
 }

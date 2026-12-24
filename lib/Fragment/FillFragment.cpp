@@ -25,7 +25,7 @@ FillFragment::FillFragment(Module &LinkModule, uint64_t FillValue,
   LinkModule.setFragmentPaddingValue(this, FillValue);
 }
 
-size_t FillFragment::size() const { return FillByteCount; }
+size_t FillFragment::getSize() const { return FillByteCount; }
 
 eld::Expected<void> FillFragment::emit(MemoryRegion &Region, Module &LinkModule,
                                        const LinkerConfig &Config) {
@@ -35,13 +35,13 @@ eld::Expected<void> FillFragment::emit(MemoryRegion &Region, Module &LinkModule,
   if (!ValueSize)
     return {};
   if (ValueSize == 1) {
-    memset(Out, PaddingValue, size());
+    memset(Out, PaddingValue, getSize());
     return {};
   }
 
   // pattern fillment
-  size_t NumTiles = size() / ValueSize;
-  size_t Remainder = size() % ValueSize;
+  size_t NumTiles = getSize() / ValueSize;
+  size_t Remainder = getSize() % ValueSize;
   for (size_t I = 0; I != NumTiles; ++I)
     memcpy(Out + I * ValueSize, &PaddingValue, ValueSize);
 

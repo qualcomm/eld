@@ -122,24 +122,28 @@ public:
   }
 
   DynRelocType getDynRelocType(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_X86_64_GLOB_DAT)
+    if (X->getType() == llvm::ELF::R_X86_64_GLOB_DAT)
       return DynRelocType::GLOB_DAT;
-    if (X->type() == llvm::ELF::R_X86_64_JUMP_SLOT)
+    if (X->getType() == llvm::ELF::R_X86_64_JUMP_SLOT)
       return DynRelocType::JMP_SLOT;
-    if (X->type() == llvm::ELF::R_X86_64_RELATIVE || X->type()==llvm::ELF::R_X86_64_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_X86_64_RELATIVE ||
+        X->getType() == llvm::ELF::R_X86_64_IRELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_X86_64_DTPMOD64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_X86_64_DTPMOD64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPMOD_LOCAL;
       return DynRelocType::DTPMOD_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_X86_64_DTPOFF64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_X86_64_DTPOFF64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPREL_LOCAL;
       return DynRelocType::DTPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_X86_64_TPOFF64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_X86_64_TPOFF64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TPREL_LOCAL;
       return DynRelocType::TPREL_GLOBAL;
     }
@@ -147,13 +151,13 @@ public:
   }
 
   bool hasSymInfo(const Relocation *X) const override {
-    if (!X->symInfo()) {
+    if (!X->getSymInfo()) {
       return false;
     }
-    if (X->type() == llvm::ELF::R_X86_64_RELATIVE ||
-        X->type() == llvm::ELF::R_X86_64_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_X86_64_RELATIVE ||
+        X->getType() == llvm::ELF::R_X86_64_IRELATIVE)
       return false; // RELATIVE and IRELATIVE relocations do not encode a symbol
-    if (X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getSymInfo()->getBinding() == ResolveInfo::Local)
       return false; // locals are not in .dynsym
     return true;
   }

@@ -21,7 +21,7 @@ ArchiveMemberInput::ArchiveMemberInput(DiagnosticEngine *DiagEngine,
     : Input(Name.str(), DiagEngine, Input::ArchiveMember), AF(ArchiveFile),
       ChildOffset(ChildOffset) {
   ResolvedPath = ArchiveFile->getInput()->getResolvedPath();
-  FileName = ResolvedPath->native();
+  FileName = ResolvedPath->getNativePath();
   setRuleMatchingPathAndHash(ArchiveFile->getInput()->getRuleMatchingPath());
   setMemberName(Name);
   setMemArea(Data);
@@ -62,7 +62,7 @@ llvm::StringRef ArchiveMemberInput::getFileContents() const {
   return getMemoryBufferRef().getBuffer();
 }
 
-bool ArchiveMemberInput::noExport() const { return AF->noExport(); }
+bool ArchiveMemberInput::getNoExport() const { return AF->getNoExport(); }
 
 std::string ArchiveMemberInput::getDecoratedRelativePath(
     const std::string &Basepath) const {
@@ -71,7 +71,7 @@ std::string ArchiveMemberInput::getDecoratedRelativePath(
       std::filesystem::relative(getResolvedPath().getFullPath(), Basepath, Ec);
   if (Ec || !std::filesystem::exists(Basepath)) {
     DiagEngine->raise(Diag::warn_unable_to_compute_relpath)
-        << getResolvedPath().native() << Basepath;
+        << getResolvedPath().getNativePath() << Basepath;
     return decoratedPath(/*showAbsolute=*/false);
   }
 
@@ -84,7 +84,7 @@ std::string ArchiveMemberInput::getDecoratedRelativePath(
       std::filesystem::relative(MemAbsPath, Basepath, Ec);
   if (Ec) {
     DiagEngine->raise(Diag::warn_unable_to_compute_relpath)
-        << getResolvedPath().native() << Basepath;
+        << getResolvedPath().getNativePath() << Basepath;
     return P.string() + "(" + Name + ")";
   }
   return P.string() + "(" + MemRelativePath.string() + ")";

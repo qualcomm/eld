@@ -65,9 +65,10 @@ std::error_code SymDefWriter::writeSymDef(Module &LinkModule) {
       continue;
     if (S->isLocal())
       continue;
-    if ((S->type() == ResolveInfo::Section) || (S->type() == ResolveInfo::File))
+    if ((S->getType() == ResolveInfo::Section) ||
+        (S->getType() == ResolveInfo::File))
       continue;
-    uint32_t Type = S->type();
+    uint32_t Type = S->getType();
     StringRef TypeAsStr;
     switch (Type) {
     case ResolveInfo::NoType:
@@ -83,11 +84,11 @@ std::error_code SymDefWriter::writeSymDef(Module &LinkModule) {
       continue;
     }
     outputStream() << "0x";
-    outputStream().write_hex(S->outSymbol()->value());
+    outputStream().write_hex(S->getOutputSymbol()->getValue());
     outputStream() << "\t";
     outputStream() << TypeAsStr;
     outputStream() << "\t";
-    outputStream() << S->name();
+    outputStream() << S->getNameData();
     outputStream() << "\n";
   }
   return std::error_code();

@@ -25,7 +25,7 @@ public:
   /// name - name of this stub
   virtual const std::string name() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Target;

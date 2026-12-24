@@ -22,13 +22,13 @@ public:
     if (linkerScriptHasSectionsCmd)
       return 0;
 
-    if (m_Config.isNonPIEExecutable()) {
+    if (getConfig().isNonPIEExecutable()) {
       return 0x400000;
     }
     return 0;
   }
   void initializeAttributes(InputBuilder &Builder) override {
-    if (m_Config.isLinkPartial() || m_Config.isStaticLink())
+    if (getConfig().isLinkPartial() || getConfig().isStaticLink())
       Builder.makeBStatic();
   }
 };

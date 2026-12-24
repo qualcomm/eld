@@ -46,7 +46,7 @@ bool MergeDataFragment::readConstants(LinkerConfig &Config) {
   const uint32_t EntrySize = S->getEntSize();
   if (EntrySize == 0 || (Contents.size() % EntrySize) != 0) {
     Config.raise(Diag::unexpected_section_size)
-        << S->size() << S->name().str()
+        << S->getSize() << S->getName().str()
         << S->getInputFile()->getInput()->decoratedPath();
     return false;
   }
@@ -60,7 +60,7 @@ bool MergeDataFragment::readConstants(LinkerConfig &Config) {
   return true;
 }
 
-size_t MergeDataFragment::size() const {
+size_t MergeDataFragment::getSize() const {
   size_t Size = 0;
   for (const MergeableConstant &C : Constants)
     Size += C.Exclude ? 0 : C.getSize();
@@ -69,7 +69,7 @@ size_t MergeDataFragment::size() const {
 
 eld::Expected<void> MergeDataFragment::emit(MemoryRegion &Region, Module &M,
                                             const LinkerConfig &Config) {
-  uint64_t Size = size();
+  uint64_t Size = getSize();
   if (!Size)
     return {};
 
@@ -88,7 +88,7 @@ eld::Expected<void> MergeDataFragment::emit(MemoryRegion &Region, Module &M,
 
 const MergeableConstant *
 MergeDataFragment::getConstantAtOffset(uint64_t Offset) const {
-  if (Offset >= getOwningSection()->size())
+  if (Offset >= getOwningSection()->getSize())
     return nullptr;
   uint32_t EntrySize = getOwningSection()->getEntSize();
   if (EntrySize == 0)
@@ -123,7 +123,7 @@ void MergeDataFragment::assignOutputOffsets() {
 }
 
 uint32_t MergeableConstant::getAlignment() const {
-  return Fragment->alignment();
+  return Fragment->getAlignment();
 }
 
 bool MergeableConstant::isAlignmentCompatible(

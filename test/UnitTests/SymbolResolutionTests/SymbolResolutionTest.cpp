@@ -57,8 +57,8 @@ TEST_F(SymbolResolutionTest, StaticSymbolResolution) {
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
   ASSERT_TRUE(symFooWeak != nullptr);
-  ASSERT_TRUE(symFooWeak->resolveInfo()->outSymbol() == symFooWeak);
-  ASSERT_EQ(symFooWeak->resolveInfo()->outSymbol()->value(),
+  ASSERT_TRUE(symFooWeak->getResolveInfo()->getOutputSymbol() == symFooWeak);
+  ASSERT_EQ(symFooWeak->getResolveInfo()->getOutputSymbol()->getValue(),
             static_cast<uint64_t>(0x10));
 
   Input *in2 = make<Input>("b.o", m_DiagEngine);
@@ -72,10 +72,12 @@ TEST_F(SymbolResolutionTest, StaticSymbolResolution) {
       ResolveInfo::Binding::Global, /*pSize=*/10, /*pValue=*/0x0, sect2,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooCommon->resolveInfo()->outSymbol() == symFooCommon);
-  ASSERT_TRUE(symFooWeak->resolveInfo()->outSymbol() == symFooCommon);
-  ASSERT_TRUE(symFooCommon->resolveInfo() == symFooWeak->resolveInfo());
-  ASSERT_EQ(symFooCommon->resolveInfo()->value(), static_cast<uint64_t>(0x0));
+  ASSERT_TRUE(symFooCommon->getResolveInfo()->getOutputSymbol() ==
+              symFooCommon);
+  ASSERT_TRUE(symFooWeak->getResolveInfo()->getOutputSymbol() == symFooCommon);
+  ASSERT_TRUE(symFooCommon->getResolveInfo() == symFooWeak->getResolveInfo());
+  ASSERT_EQ(symFooCommon->getResolveInfo()->getValue(),
+            static_cast<uint64_t>(0x0));
 
   Input *in3 = make<Input>("c.o", m_DiagEngine);
   InputFile *inFile3 = make<ELFObjectFile>(in3, m_DiagEngine);
@@ -88,9 +90,11 @@ TEST_F(SymbolResolutionTest, StaticSymbolResolution) {
       ResolveInfo::Binding::Global, /*pSize=*/10, /*pValue=*/0x30, sect3,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooGlobalDef->resolveInfo()->outSymbol() == symFooGlobalDef);
-  ASSERT_TRUE(symFooGlobalDef->resolveInfo() == symFooCommon->resolveInfo());
-  ASSERT_EQ(symFooGlobalDef->resolveInfo()->value(),
+  ASSERT_TRUE(symFooGlobalDef->getResolveInfo()->getOutputSymbol() ==
+              symFooGlobalDef);
+  ASSERT_TRUE(symFooGlobalDef->getResolveInfo() ==
+              symFooCommon->getResolveInfo());
+  ASSERT_EQ(symFooGlobalDef->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x30));
 }
 
@@ -107,7 +111,8 @@ TEST_F(SymbolResolutionTest, CommonSymbolResolution) {
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
   ASSERT_TRUE(symFooCommon50 != nullptr);
-  ASSERT_TRUE(symFooCommon50->resolveInfo()->outSymbol() == symFooCommon50);
+  ASSERT_TRUE(symFooCommon50->getResolveInfo()->getOutputSymbol() ==
+              symFooCommon50);
 
   Input *in2 = make<Input>("b.o", m_DiagEngine);
   InputFile *inFile2 = make<ELFObjectFile>(in2, m_DiagEngine);
@@ -121,8 +126,10 @@ TEST_F(SymbolResolutionTest, CommonSymbolResolution) {
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
   ASSERT_TRUE(symFooCommon10 != nullptr);
-  ASSERT_TRUE(symFooCommon10->resolveInfo()->outSymbol() == symFooCommon50);
-  ASSERT_TRUE(symFooCommon10->resolveInfo() == symFooCommon50->resolveInfo());
+  ASSERT_TRUE(symFooCommon10->getResolveInfo()->getOutputSymbol() ==
+              symFooCommon50);
+  ASSERT_TRUE(symFooCommon10->getResolveInfo() ==
+              symFooCommon50->getResolveInfo());
 
   Input *in3 = make<Input>("c.o", m_DiagEngine);
   InputFile *inFile3 = make<ELFObjectFile>(in3, m_DiagEngine);
@@ -136,8 +143,10 @@ TEST_F(SymbolResolutionTest, CommonSymbolResolution) {
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
   ASSERT_TRUE(symFooCommon200 != nullptr);
-  ASSERT_TRUE(symFooCommon200->resolveInfo()->outSymbol() == symFooCommon200);
-  ASSERT_TRUE(symFooCommon200->resolveInfo() == symFooCommon10->resolveInfo());
+  ASSERT_TRUE(symFooCommon200->getResolveInfo()->getOutputSymbol() ==
+              symFooCommon200);
+  ASSERT_TRUE(symFooCommon200->getResolveInfo() ==
+              symFooCommon10->getResolveInfo());
 }
 
 TEST_F(SymbolResolutionTest, DynamicSymbolResolution) {
@@ -153,8 +162,9 @@ TEST_F(SymbolResolutionTest, DynamicSymbolResolution) {
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
   ASSERT_TRUE(symFooDyn1 != nullptr);
-  ASSERT_TRUE(symFooDyn1->resolveInfo()->outSymbol() == nullptr);
-  ASSERT_EQ(symFooDyn1->resolveInfo()->value(), static_cast<uint64_t>(0x10));
+  ASSERT_TRUE(symFooDyn1->getResolveInfo()->getOutputSymbol() == nullptr);
+  ASSERT_EQ(symFooDyn1->getResolveInfo()->getValue(),
+            static_cast<uint64_t>(0x10));
 
   Input *in2 = make<Input>("b.o", m_DiagEngine);
   InputFile *inFile2 = make<ELFObjectFile>(in2, m_DiagEngine);
@@ -165,10 +175,11 @@ TEST_F(SymbolResolutionTest, DynamicSymbolResolution) {
       /*isPostLTOPhase=*/false, /*shndx=*/0,
       /*idx=*/1);
   ASSERT_TRUE(symFooUndef != nullptr);
-  ASSERT_TRUE(symFooUndef->resolveInfo()->outSymbol() == symFooDyn1);
-  ASSERT_TRUE(symFooUndef->resolveInfo() == symFooDyn1->resolveInfo());
-  ASSERT_EQ(symFooUndef->resolveInfo()->value(), static_cast<uint64_t>(0x10));
-  ASSERT_TRUE(symFooUndef->resolveInfo()->resolvedOrigin() == inFile1);
+  ASSERT_TRUE(symFooUndef->getResolveInfo()->getOutputSymbol() == symFooDyn1);
+  ASSERT_TRUE(symFooUndef->getResolveInfo() == symFooDyn1->getResolveInfo());
+  ASSERT_EQ(symFooUndef->getResolveInfo()->getValue(),
+            static_cast<uint64_t>(0x10));
+  ASSERT_TRUE(symFooUndef->getResolveInfo()->getResolvedOrigin() == inFile1);
 
   Input *in3 = make<Input>("c.o", m_DiagEngine);
   InputFile *inFile3 = make<ELFDynObjectFile>(in3, m_DiagEngine);
@@ -182,10 +193,11 @@ TEST_F(SymbolResolutionTest, DynamicSymbolResolution) {
       /*pValue=*/0x30, sect3, ResolveInfo::Visibility::Default,
       /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooDyn2->resolveInfo()->outSymbol() == symFooDyn1);
-  ASSERT_TRUE(symFooDyn2->resolveInfo() == symFooUndef->resolveInfo());
-  ASSERT_EQ(symFooDyn2->resolveInfo()->value(), static_cast<uint64_t>(0x10));
-  ASSERT_TRUE(symFooDyn2->resolveInfo()->resolvedOrigin() == inFile1);
+  ASSERT_TRUE(symFooDyn2->getResolveInfo()->getOutputSymbol() == symFooDyn1);
+  ASSERT_TRUE(symFooDyn2->getResolveInfo() == symFooUndef->getResolveInfo());
+  ASSERT_EQ(symFooDyn2->getResolveInfo()->getValue(),
+            static_cast<uint64_t>(0x10));
+  ASSERT_TRUE(symFooDyn2->getResolveInfo()->getResolvedOrigin() == inFile1);
 }
 TEST_F(SymbolResolutionTest, LTOSymbolResolution) {
   Input *in1 = make<Input>("a.o", m_DiagEngine);
@@ -200,10 +212,12 @@ TEST_F(SymbolResolutionTest, LTOSymbolResolution) {
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
   ASSERT_TRUE(symFooBitcode != nullptr);
-  ASSERT_TRUE(symFooBitcode->resolveInfo()->outSymbol() == symFooBitcode);
-  ASSERT_EQ(symFooBitcode->resolveInfo()->value(), static_cast<uint64_t>(0x10));
+  ASSERT_TRUE(symFooBitcode->getResolveInfo()->getOutputSymbol() ==
+              symFooBitcode);
+  ASSERT_EQ(symFooBitcode->getResolveInfo()->getValue(),
+            static_cast<uint64_t>(0x10));
 
-  symFooBitcode->resolveInfo()->setInBitCode(true);
+  symFooBitcode->getResolveInfo()->setInBitCode(true);
 
   Input *in2 = make<Input>("b.o", m_DiagEngine);
   InputFile *inFile2 = make<ELFObjectFile>(in2, m_DiagEngine);
@@ -217,7 +231,9 @@ TEST_F(SymbolResolutionTest, LTOSymbolResolution) {
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/true, /*shndx=*/1,
       /*idx=*/1);
   ASSERT_TRUE(symFooLTOObject != nullptr);
-  ASSERT_TRUE(symFooLTOObject->resolveInfo()->outSymbol() == symFooLTOObject);
-  ASSERT_TRUE(symFooLTOObject->resolveInfo() == symFooBitcode->resolveInfo());
-  ASSERT_TRUE(symFooLTOObject->resolveInfo()->isBitCode() == false);
+  ASSERT_TRUE(symFooLTOObject->getResolveInfo()->getOutputSymbol() ==
+              symFooLTOObject);
+  ASSERT_TRUE(symFooLTOObject->getResolveInfo() ==
+              symFooBitcode->getResolveInfo());
+  ASSERT_TRUE(symFooLTOObject->getResolveInfo()->isBitCode() == false);
 }

@@ -15,7 +15,7 @@ DynamicFragment::DynamicFragment(ELFSection *Section, ELFDynamic &Dynamic,
     : Fragment(Fragment::Type::Dynamic, Section, Align), DynamicTable(Dynamic) {
 }
 
-size_t DynamicFragment::size() const { return getDynamic().numOfBytes(); }
+size_t DynamicFragment::getSize() const { return getDynamic().getNumBytes(); }
 
 eld::Expected<void> DynamicFragment::emit(MemoryRegion &Mr, Module &M,
                                           const LinkerConfig &Config) {
@@ -24,7 +24,7 @@ eld::Expected<void> DynamicFragment::emit(MemoryRegion &Mr, Module &M,
   getDynamic().applyEntries(M.getBackend(), DynStr, M);
 
   uint8_t *Base = Mr.begin() + getOffset(Config.getDiagEngine());
-  MemoryRegion SubRegion(Base, getDynamic().numOfBytes());
+  MemoryRegion SubRegion(Base, getDynamic().getNumBytes());
   getDynamic().emit(*getOwningSection(), SubRegion);
   return {};
 }

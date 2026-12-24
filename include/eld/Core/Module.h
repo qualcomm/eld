@@ -190,12 +190,12 @@ public:
   }
 
   void addOutputSectionToTable(ELFSection *S) {
-    OutputSectionTableMap[S->name()] = S;
+    OutputSectionTableMap[S->getName()] = S;
   }
 
   void addOutputSection(ELFSection *S) {
     OutputSectionTable.push_back(S);
-    OutputSectionTableMap[S->name()] = S;
+    OutputSectionTableMap[S->getName()] = S;
   }
 
   iterator begin() { return OutputSectionTable.begin(); }
@@ -219,7 +219,7 @@ public:
   NamePool &getNamePool() { return SymbolNamePool; }
 
   // ------ Dynamic List symbols ----//
-  ScriptSymbolList &dynListSyms() { return DynamicListSymbols; }
+  ScriptSymbolList &getDynamicListSymbols() { return DynamicListSymbols; }
 
   VersionScriptNodes &getVersionScriptNodes() {
     return LinkerVersionScriptNodes;
@@ -274,7 +274,7 @@ public:
 
   void setFailure(bool Fails = false);
 
-  bool linkFail() const { return Failure; }
+  bool getLinkFail() const { return Failure; }
 
   Linker *getLinker() const { return L; }
 
@@ -355,7 +355,7 @@ public:
 
   bool sortSymbols();
 
-  GroupSignatureMap &signatureMap() { return SectionGroupSignatureMap; }
+  GroupSignatureMap &getSignatureMap() { return SectionGroupSignatureMap; }
 
   // ------------------Plugin Support-----------------------------------
   bool readPluginConfig();
@@ -408,7 +408,7 @@ public:
   /// ------------- LTO-related functions ------------------
 
   /// A flag that is used to check if LTO is really needed.
-  bool needLTOToBeInvoked() const { return UsesLto; }
+  bool getNeedLTOToBeInvoked() const { return UsesLto; }
 
   void setLTONeeded() { UsesLto = true; }
 

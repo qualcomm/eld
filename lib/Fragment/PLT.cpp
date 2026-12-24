@@ -21,17 +21,17 @@ PLT::~PLT() = default;
 
 void PLT::setSymInfo(ResolveInfo *Info) { EntrySymbol = Info; }
 
-size_t PLT::size() const { return EntrySize; }
+size_t PLT::getSize() const { return EntrySize; }
 
 eld::Expected<void> PLT::emit(MemoryRegion &Mr, Module &M,
                               const LinkerConfig &Config) {
   memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent().data(),
-         size());
+         getSize());
   return {};
 }
 
 const std::string PLT::name() const {
-  if (const ResolveInfo *Info = symInfo())
-    return (llvm::Twine("PLT entry for ") + Info->name()).str();
+  if (const ResolveInfo *Info = getSymInfo())
+    return (llvm::Twine("PLT entry for ") + Info->getNameData()).str();
   return {};
 }

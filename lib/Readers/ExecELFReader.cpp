@@ -15,18 +15,19 @@ using namespace eld;
 
 template <class ELFT>
 eld::Expected<bool> ExecELFReader<ELFT>::readSectionHeaders() {
-  ASSERT(this->m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  if (!this->m_RawSectHdrs)
-    LLVMEXP_EXTRACT_AND_CHECK(this->m_RawSectHdrs,
-                              this->m_LLVMELFFile->sections());
-  ASSERT(this->m_RawSectHdrs, "m_RawSectHdrs must be initialized!");
+  ASSERT(this->LLVMELFFile, "LLVMELFFile must be initialized!");
+  if (!this->RawSectionHeaders)
+    LLVMEXP_EXTRACT_AND_CHECK(*this->getConfig().getDiagEngine(),
+                              this->RawSectionHeaders,
+                              this->LLVMELFFile->sections());
+  ASSERT(this->RawSectionHeaders, "RawSectionHeaders must be initialized!");
 
-  if (this->m_RawSectHdrs->empty())
+  if (this->RawSectionHeaders->empty())
     return true;
 
   /// Create all sections, including the first null section.
   for (const typename ELFReader<ELFT>::Elf_Shdr &rawSectHdr :
-       this->m_RawSectHdrs.value()) {
+       this->RawSectionHeaders.value()) {
     eld::Expected<ELFSection *> expSection = this->createSection(rawSectHdr);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expSection);
     ELFSection *S = expSection.value();
@@ -36,8 +37,8 @@ eld::Expected<bool> ExecELFReader<ELFT>::readSectionHeaders() {
 
   this->setLinkInfoAttributes();
 
-  auto &PM = this->m_Module.getPluginManager();
-  if (!PM.callVisitSectionsHook(this->m_InputFile))
+  auto &PM = this->getModule().getPluginManager();
+  if (!PM.callVisitSectionsHook(this->getSourceInput()))
     return false;
 
   return true;
@@ -46,7 +47,7 @@ eld::Expected<bool> ExecELFReader<ELFT>::readSectionHeaders() {
 template <class ELFT>
 eld::Expected<ELFSection *> ExecELFReader<ELFT>::createSection(
     typename ELFReader<ELFT>::Elf_Shdr rawSectHdr) {
-  Module &module = this->m_Module;
+  Module &module = this->getModule();
   eld::Expected<std::string> expSectName = this->getSectionName(rawSectHdr);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expSectName);
   std::string sectName = expSectName.value();
@@ -71,15 +72,15 @@ eld::Expected<ELFSection *> ExecELFReader<ELFT>::createSection(
     SectionIsIgnore = true;
 
   if (kind == LinkerSectionKind::EhFrame)
-    return module.getScript().sectionMap().createEhFrameSection(
+    return module.getScript().getSectionMap().createEhFrameSection(
         sectName, rawSectHdr.sh_type, rawSectHdr.sh_flags,
         rawSectHdr.sh_entsize);
   if (kind == LinkerSectionKind::SFrame)
-    return module.getScript().sectionMap().createSFrameSection(
+    return module.getScript().getSectionMap().createSFrameSection(
         sectName, rawSectHdr.sh_type, rawSectHdr.sh_flags,
         rawSectHdr.sh_entsize);
 
-  return module.getScript().sectionMap().createELFSection(
+  return module.getScript().getSectionMap().createELFSection(
       sectName, (SectionIsIgnore ? LinkerSectionKind::Discard : kind),
       rawSectHdr.sh_type, rawSectHdr.sh_flags, rawSectHdr.sh_entsize);
 }

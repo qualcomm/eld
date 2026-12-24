@@ -126,8 +126,8 @@ public:
   SymbolResolutionInfo &getSRI() { return SymbolResInfo; }
 
   void addSharedLibSymbol(LDSymbol *Sym) {
-    ASSERT(Sym->resolveInfo(), "symbol must have a resolveInfo!");
-    SharedLibsSymbols[Sym->resolveInfo()] = Sym;
+    ASSERT(Sym->getResolveInfo(), "symbol must have a resolveInfo!");
+    SharedLibsSymbols[Sym->getResolveInfo()] = Sym;
   }
 
   LDSymbol *getSharedLibSymbol(const ResolveInfo *RI) {

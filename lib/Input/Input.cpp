@@ -63,7 +63,7 @@ bool Input::resolvePathMappingFile(const LinkerConfig &PConfig,
   // Inputs may already name the captured file or still need a mapping lookup.
   std::string MappedFileName = PConfig.getHashFromFile(MappingKey);
   ResolvedPath = eld::sys::fs::Path(PConfig.getFileFromHash(MappedFileName));
-  std::string ResolvedPathStr = ResolvedPath->native();
+  std::string ResolvedPathStr = ResolvedPath->getNativePath();
   if (!isPathValid(MappedFileName)) {
     return false;
   }
@@ -120,7 +120,7 @@ std::string Input::expandSysrootMarkers(llvm::StringRef Name,
 
   std::string ExpandedPath = Suffix.str();
   if (PSearchDirs.hasSysRoot())
-    ExpandedPath = (PSearchDirs.getSysRoot().native() + Suffix).str();
+    ExpandedPath = (PSearchDirs.getSysRoot().getNativePath() + Suffix).str();
 
   DiagEngine.raise(Diag::verbose_sysroot_expansion) << Name << ExpandedPath;
   return ExpandedPath;
@@ -164,10 +164,10 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
       ResolvedPath = PSearchDirs.getSysRoot();
       ResolvedPath->append(ExpandedFileName);
     }
-    bool ExistsOnDisk = PConfig.existsInChroot(ResolvedPath->native());
+    bool ExistsOnDisk = PConfig.existsInChroot(ResolvedPath->getNativePath());
     // During --replay, script files may exist only in the tarball.
     bool ExistsInReplay =
-        TarReader && TarReader->hasFile(ResolvedPath->native());
+        TarReader && TarReader->hasFile(ResolvedPath->getNativePath());
     if (!ExistsOnDisk && !ExistsInReplay) {
       // FIXME: Should we use expanded filename here?
       const eld::sys::fs::Path *P =
@@ -198,13 +198,13 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
     shouldApplyChroot = false;
   }
 
-  RuleMatchingPath = ResolvedPath->native();
+  RuleMatchingPath = ResolvedPath->getNativePath();
   if (shouldApplyChroot) {
     ResolvedPath =
-        eld::sys::fs::Path(PConfig.applyChroot(ResolvedPath->native()));
+        eld::sys::fs::Path(PConfig.applyChroot(ResolvedPath->getNativePath()));
   }
 
-  std::string ResolvedPathStr = ResolvedPath->native();
+  std::string ResolvedPathStr = ResolvedPath->getNativePath();
   if (!isPathValid(ResolvedPathStr)) {
     return false;
   }
@@ -270,7 +270,7 @@ std::string Input::getDecoratedRelativePath(const std::string &Basepath) const {
       std::filesystem::relative(getResolvedPath().getFullPath(), Basepath, Ec);
   if (Ec || !std::filesystem::exists(Basepath)) {
     DiagEngine->raise(Diag::warn_unable_to_compute_relpath)
-        << getResolvedPath().native() << Basepath;
+        << getResolvedPath().getNativePath() << Basepath;
     return decoratedPath(/*showAbsolute=*/false);
   }
   return P.string();

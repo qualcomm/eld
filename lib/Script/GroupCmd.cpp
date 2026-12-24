@@ -31,18 +31,18 @@ void GroupCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "GROUP(";
   bool Prev = false, Cur = false;
   bool HasInput = false;
-  for (auto *Entry : InputList.tokens()) {
+  for (auto *Entry : InputList.getTokenRange()) {
     InputToken *Input = llvm::cast<InputToken>(Entry);
-    Cur = Input->asNeeded();
+    Cur = Input->getAsNeeded();
     if (!Prev && Cur)
       Outs << "AS_NEEDED(";
     else if (Prev && !Cur)
       Outs << ")";
     if (HasInput)
       Outs << " ";
-    if (Input->type() == InputToken::NameSpec)
+    if (Input->getType() == InputToken::NameSpec)
       Outs << "-l";
-    Outs << Input->name();
+    Outs << Input->getName();
     HasInput = true;
     Prev = Cur;
   }
@@ -61,22 +61,22 @@ eld::Expected<void> GroupCmd::activate(Module &CurModule,
   // Prefer ScriptCommand context (handles included scripts).
   InputFile *ParentScriptFile = &SourceScript.getLinkerScriptFile();
 
-  for (auto *Entry : InputList.tokens()) {
+  for (auto *Entry : InputList.getTokenRange()) {
     InputToken *Token = llvm::cast<InputToken>(Entry);
     Token = SourceScript.findResolvedFilename(Token);
-    if (Token->asNeeded())
+    if (Token->getAsNeeded())
       Builder.getAttributes().setAsNeeded();
     else
       Builder.getAttributes().unsetAsNeeded();
-    switch (Token->type()) {
+    switch (Token->getType()) {
     case InputToken::File: {
       Input *DeferredInput =
-          Builder.createDeferredInput(Token->name(), Input::Script);
+          Builder.createDeferredInput(Token->getName(), Input::Script);
       DeferredInput->setParentScriptFile(ParentScriptFile);
       break;
     }
     case InputToken::NameSpec: {
-      Builder.createDeferredInput(Token->name(), Input::Namespec);
+      Builder.createDeferredInput(Token->getName(), Input::Namespec);
       break;
     }
     default:

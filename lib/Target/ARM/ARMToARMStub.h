@@ -36,7 +36,7 @@ public:
 
   const uint8_t *getContent() const override;
 
-  size_t alignment() const override;
+  size_t getAlignment() const override;
 
   ARMToARMStub(const ARMToARMStub &);
 

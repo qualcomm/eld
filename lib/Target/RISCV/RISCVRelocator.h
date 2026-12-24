@@ -42,7 +42,7 @@ public:
 
   Size getSize(Relocation::Type RelocType) const override;
 
-  bool is32bit() const { return config().getTargetOptions().is32Bits(); }
+  bool is32bit() const { return getConfig().getTargetOptions().is32Bits(); }
 
 protected:
   bool isRelocSupported(const Relocation &Reloc) const override;
@@ -109,7 +109,7 @@ public:
   RISCVLDBackend &TargetBackend;
 
 private:
-  std::mutex m_RelocMutex;
+  std::mutex TargetRelocationMutex;
 };
 
 } // namespace eld

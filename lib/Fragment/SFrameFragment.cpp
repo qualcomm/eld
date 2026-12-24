@@ -28,5 +28,5 @@ eld::Expected<void> SFrameFragment::emit(MemoryRegion &Mr, Module &M,
 }
 
 void SFrameFragment::dump(llvm::raw_ostream &OS) {
-  OS << "SFrameFragment: size=" << size();
+  OS << "SFrameFragment: size=" << getSize();
 }

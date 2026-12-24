@@ -30,7 +30,7 @@ public:
   RISCVTableJumpFragment(RISCVLDBackend &B, const LinkerConfig &Config,
                          ELFSection *O);
 
-  size_t size() const override;
+  size_t getSize() const override;
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &) override;
   void dump(llvm::raw_ostream &OS) override;

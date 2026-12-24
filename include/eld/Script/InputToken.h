@@ -30,12 +30,12 @@ protected:
   InputToken(Type TokenType, const std::string &Name, bool AsNeeded);
 
 public:
-  Type type() const { return InputType; }
+  Type getType() const { return InputType; }
 
-  bool asNeeded() const { return IsAsNeeded; }
+  bool getAsNeeded() const { return IsAsNeeded; }
 
   static bool classof(const StrToken *Token) {
-    return Token->kind() == StrToken::Input;
+    return Token->getKind() == StrToken::Input;
   }
 
   ~InputToken() override = default;

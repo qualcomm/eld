@@ -72,7 +72,7 @@ public:
   uint32_t getRelocationInputOffset(Relocation *R);
 
   /// Total live size: sum of all piece sizes (excludes GC'd entries).
-  size_t size() const override;
+  size_t getSize() const override;
 
   void dump(llvm::raw_ostream &OS) override;
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
@@ -99,7 +99,7 @@ public:
   const std::string name() const override { return "EXIDXSentinel"; }
   // Size is 0 until setActive(true) is called; this keeps the fragment
   // invisible when no real .ARM.exidx input sections exist.
-  size_t size() const override { return Active ? 8 : 0; }
+  size_t getSize() const override { return Active ? 8 : 0; }
 
   // Called by sortEXIDX() once the sentinel decision is known.
   void setActive(bool IsActive) { Active = IsActive; }

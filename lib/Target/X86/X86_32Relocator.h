@@ -29,7 +29,7 @@ public:
 
   Size getSize(Relocation::Type) const override;
   uint32_t getNumRelocs() const override;
-  uint32_t relocType() const override { return llvm::ELF::SHT_REL; }
+  uint32_t getRelocSectionType() const override { return llvm::ELF::SHT_REL; }
 
 protected:
   bool canIssueUndefRef(ResolveInfo *Sym) override;

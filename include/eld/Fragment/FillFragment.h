@@ -31,7 +31,7 @@ public:
 
   static bool classof(const FillFragment *) { return true; }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   eld::Expected<void> emit(MemoryRegion &Region, Module &LinkModule,
                            const LinkerConfig &Config) override;

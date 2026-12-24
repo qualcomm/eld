@@ -40,9 +40,9 @@ public:
   // -----  observers  ----- //
   bool isNull() const;
 
-  const char *name() const {
+  const char *getNameData() const {
     assert(nullptr != ThisResolveInfo);
-    return ThisResolveInfo->name();
+    return ThisResolveInfo->getNameData();
   }
 
   // Added in latest commit, guard for old builds.
@@ -58,15 +58,15 @@ public:
     return !str().empty();
   }
 
-  unsigned int nameSize() const {
+  unsigned int getNameSize() const {
     assert(nullptr != ThisResolveInfo);
-    return ThisResolveInfo->nameSize();
+    return ThisResolveInfo->getNameSize();
   }
 
   llvm::StringRef str() const {
     assert(nullptr != ThisResolveInfo);
-    return llvm::StringRef(ThisResolveInfo->name(),
-                           ThisResolveInfo->nameSize());
+    return llvm::StringRef(ThisResolveInfo->getNameData(),
+                           ThisResolveInfo->getNameSize());
   }
 
   bool isDyn() const {
@@ -79,30 +79,30 @@ public:
     return ThisResolveInfo->isSection();
   }
 
-  unsigned int type() const {
+  unsigned int getType() const {
     assert(nullptr != ThisResolveInfo);
-    return ThisResolveInfo->type();
+    return ThisResolveInfo->getType();
   }
-  unsigned int desc() const {
+  unsigned int getDesc() const {
     assert(nullptr != ThisResolveInfo);
-    return ThisResolveInfo->desc();
+    return ThisResolveInfo->getDesc();
   }
-  unsigned int binding() const {
+  unsigned int getBinding() const {
     assert(nullptr != ThisResolveInfo);
-    return ThisResolveInfo->binding();
-  }
-
-  uint8_t other() const {
-    assert(nullptr != ThisResolveInfo);
-    return ThisResolveInfo->other();
+    return ThisResolveInfo->getBinding();
   }
 
-  uint8_t visibility() const {
+  uint8_t getOther() const {
     assert(nullptr != ThisResolveInfo);
-    return ThisResolveInfo->other();
+    return ThisResolveInfo->getOther();
   }
 
-  ValueType value() const { return ThisResolveInfo->value(); }
+  uint8_t getVisibility() const {
+    assert(nullptr != ThisResolveInfo);
+    return ThisResolveInfo->getOther();
+  }
+
+  ValueType getValue() const { return ThisResolveInfo->getValue(); }
 
   //  This is  method is used only for COMMONS
   // and is effective when GC ios turned on.
@@ -112,27 +112,27 @@ public:
     ThisSymbolGarbageCollected = Ignore;
   }
 
-  bool scriptDefined() const { return ThisSymbolsIsScriptDefined; }
+  bool getScriptDefined() const { return ThisSymbolsIsScriptDefined; }
 
   void setScriptDefined(bool Value = true) {
     ThisSymbolsIsScriptDefined = Value;
   }
 
-  bool scriptValueDefined() const { return ThisSymbolHasScriptValue; }
+  bool getScriptValueDefined() const { return ThisSymbolHasScriptValue; }
 
   void setScriptValueDefined(bool Value = true) {
     ThisSymbolHasScriptValue = Value;
   }
 
-  const FragmentRef *fragRef() const { return ThisFragRef; }
+  const FragmentRef *getFragRef() const { return ThisFragRef; }
 
-  FragmentRef *fragRef() { return ThisFragRef; }
+  FragmentRef *getFragRef() { return ThisFragRef; }
 
-  SizeType size() const { return ThisResolveInfo->size(); }
+  SizeType getSize() const { return ThisResolveInfo->getSize(); }
 
-  ResolveInfo *resolveInfo() { return ThisResolveInfo; }
+  ResolveInfo *getResolveInfo() { return ThisResolveInfo; }
 
-  const ResolveInfo *resolveInfo() const { return ThisResolveInfo; }
+  const ResolveInfo *getResolveInfo() const { return ThisResolveInfo; }
 
   bool hasFragRef() const;
 
@@ -156,7 +156,7 @@ public:
   // from which section it came from
   void setSectionIndex(uint32_t Shndx) { ThisShndx = Shndx; }
 
-  uint32_t sectionIndex() const { return ThisShndx; }
+  uint32_t getSectionIndex() const { return ThisShndx; }
 
   uint32_t getSymbolIndex() const { return ThisSymIdx; }
 

@@ -41,14 +41,14 @@ RISCVTableJumpFragment::RISCVTableJumpFragment(RISCVLDBackend &B,
                      /*Align=*/64, /*Size=*/0),
       Backend(B), ThisConfig(Config) {}
 
-size_t RISCVTableJumpFragment::size() const { return ThisSize; }
+size_t RISCVTableJumpFragment::getSize() const { return ThisSize; }
 
 eld::Expected<void> RISCVTableJumpFragment::emit(MemoryRegion &Mr, Module &M,
                                                  const LinkerConfig &) {
-  if (size() == 0)
+  if (getSize() == 0)
     return {};
   uint8_t *Buf = Mr.begin() + getOffset(ThisConfig.getDiagEngine());
-  memset(Buf, 0, size());
+  memset(Buf, 0, getSize());
   writeTo(Buf);
   return {};
 }
@@ -64,7 +64,7 @@ static int64_t getCallDisplace(RISCVLDBackend &Backend,
                                const LinkerConfig &Config,
                                const Relocation &R) {
   int64_t S = static_cast<int64_t>(Backend.getSymbolValuePLT(R));
-  int64_t A = static_cast<int64_t>(R.addend());
+  int64_t A = static_cast<int64_t>(R.getAddend());
   int64_t P = static_cast<int64_t>(R.place(Backend.getModule(), Config));
   return S + A - P;
 }
@@ -93,40 +93,41 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
                                                   RelocRange.end());
   for (size_t I = 0; I < Relocs.size(); ++I) {
     const Relocation *R = Relocs[I];
-    if (R->type() != llvm::ELF::R_RISCV_JAL &&
-        R->type() != llvm::ELF::R_RISCV_CALL &&
-        R->type() != llvm::ELF::R_RISCV_CALL_PLT &&
-        R->type() != eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT)
+    if (R->getType() != llvm::ELF::R_RISCV_JAL &&
+        R->getType() != llvm::ELF::R_RISCV_CALL &&
+        R->getType() != llvm::ELF::R_RISCV_CALL_PLT &&
+        R->getType() != eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT)
       continue;
 
     if (!Backend.hasRelax(*R))
       continue;
 
-    if (R->type() == eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT &&
+    if (R->getType() == eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT &&
         (!ThisConfig.getOptions().getRISCVRelax() ||
          !ThisConfig.getTargetOptions().is32Bits() ||
          !ThisConfig.getOptions().getRISCVRelaxXqci() ||
          !ThisConfig.getOptions().getRISCVRelaxToC() ||
-         !llvm::isUInt<32>(Backend.getSymbolValuePLT(*R) + R->addend())))
+         !llvm::isUInt<32>(Backend.getSymbolValuePLT(*R) + R->getAddend())))
       continue;
 
-    const ResolveInfo *Sym = R->symInfo();
+    const ResolveInfo *Sym = R->getSymInfo();
     if (!Sym || Sym->isUndef())
       continue;
 
     uint8_t Rd = 0;
-    if (R->type() == llvm::ELF::R_RISCV_JAL) {
-      Rd = (R->target() >> 7) & 0x1f;
-    } else if (R->type() == eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT) {
+    if (R->getType() == llvm::ELF::R_RISCV_JAL) {
+      Rd = (R->getTarget() >> 7) & 0x1f;
+    } else if (R->getType() ==
+               eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT) {
       // QC.E.J has func2=0b00 and QC.E.JAL has func2=0b01. Use this as the
       // rd-equivalent selector because QC.E.J does not write a link register.
-      Rd = getQCEJumpRd(R->target());
+      Rd = getQCEJumpRd(R->getTarget());
       if (!isValidQCEJumpRd(Rd))
         continue;
     } else {
       // CALL/CALL_PLT: read the following JALR to get rd.
       uint32_t Insn = 0;
-      R->targetRef()->memcpy(&Insn, sizeof(Insn), 4);
+      R->getTargetRef()->memcpy(&Insn, sizeof(Insn), 4);
       Rd = (Insn >> 7) & 0x1f;
     }
 
@@ -146,7 +147,7 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
     }
 
     int Saved = 0;
-    if (R->type() == eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT) {
+    if (R->getType() == eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT) {
       // For qc.e.j/qc.e.jal, tbljal saves 4 bytes (6->2). If the instruction
       // can already relax to JAL, the incremental saving is only 2 bytes
       // (4->2), matching the profitability model used for CALL/JAL.
@@ -186,7 +187,7 @@ static void selectEntries(
     const uint64_t BVA = getTableJumpTargetVA(Backend, B.first);
     if (AVA != BVA)
       return AVA < BVA;
-    return A.first->name() < B.first->name();
+    return A.first->getNameData() < B.first->getNameData();
   });
 
   if (Entries.size() > MaxSize)
@@ -232,8 +233,8 @@ static void selectCallEntries(
     const uint64_t BVA = getTableJumpTargetVA(Backend, B.Sym);
     const int ASaved = -A.Entry.Saved;
     const int BSaved = -B.Entry.Saved;
-    const llvm::StringRef AName = A.Sym->name();
-    const llvm::StringRef BName = B.Sym->name();
+    const llvm::StringRef AName = A.Sym->getNameData();
+    const llvm::StringRef BName = B.Sym->getNameData();
     return std::tie(ASaved, AVA, AName, A.UseT0) <
            std::tie(BSaved, BVA, BName, B.UseT0);
   });
@@ -351,7 +352,7 @@ void RISCVTableJumpFragment::dump(llvm::raw_ostream &OS) {
   OS << "#\t.riscv.jvt entries:\n";
   for (const auto &Entry : Entries) {
     OS << "#\t  [" << Entry.Index << "] " << Entry.Insn << "\t"
-       << Entry.Sym->name() << "\t0x";
+       << Entry.Sym->getNameData() << "\t0x";
     OS.write_hex(Entry.VA);
     OS << "\n";
   }

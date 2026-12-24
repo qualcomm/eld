@@ -24,19 +24,19 @@ class Relocation;
 class EhFramePiece {
 public:
   EhFramePiece(size_t Off, size_t Sz, Relocation *R)
-      : MOffset(Off), ThisSize(Sz), MRelocation(R) {}
+      : InputOffset(Off), ThisSize(Sz), FrameRelocation(R) {}
 
   size_t getSize() const { return ThisSize; }
 
-  size_t getOffset() const { return MOffset; }
+  size_t getOffset() const { return InputOffset; }
 
-  bool hasOutputOffset() const { return MOutputOffset != (size_t)-1; };
+  bool hasOutputOffset() const { return OutputOffset != (size_t)-1; };
 
-  size_t getOutputOffset() const { return MOutputOffset; }
+  size_t getOutputOffset() const { return OutputOffset; }
 
-  void setOutputOffset(size_t Off) { MOutputOffset = Off; }
+  void setOutputOffset(size_t Off) { OutputOffset = Off; }
 
-  Relocation *getRelocation() const { return MRelocation; }
+  Relocation *getRelocation() const { return FrameRelocation; }
 
   llvm::ArrayRef<uint8_t> getData(llvm::StringRef Region) const;
 
@@ -59,10 +59,10 @@ public:
 
 private:
   llvm::ArrayRef<uint8_t> D;
-  size_t MOffset = 0;
-  size_t MOutputOffset = -1;
+  size_t InputOffset = 0;
+  size_t OutputOffset = -1;
   size_t ThisSize = 0;
-  Relocation *MRelocation = nullptr;
+  Relocation *FrameRelocation = nullptr;
 };
 
 class EhFrameCIE {
@@ -71,7 +71,7 @@ public:
 
   const std::string name() const { return "CIE"; }
 
-  size_t size() const;
+  size_t getSize() const;
 
   EhFramePiece &getCIE() { return CIE; }
 
@@ -115,7 +115,7 @@ public:
   std::vector<EhFrameCIE *> &getCIEs() { return CIEs; }
   const std::vector<EhFrameCIE *> &getCIEs() const { return CIEs; }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   void setOffset(uint32_t Offset) override;
 
@@ -133,7 +133,7 @@ class FDEPiece {
 public:
   explicit FDEPiece(EhFramePiece &P) : FDE(P) {}
 
-  size_t size() const { return FDE.getSize(); }
+  size_t getSize() const { return FDE.getSize(); }
 
   llvm::ArrayRef<uint8_t> getContent(const EhFrameFragment &F) const {
     return FDE.getData(F.getRegion());

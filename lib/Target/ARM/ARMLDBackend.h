@@ -109,7 +109,7 @@ public:
 
   void initSegmentFromLinkerScript(ELFSegment *Segment) override;
 
-  int numReservedSegments() const override;
+  int getNumReservedSegments() const override;
 
   /// LTO Flow Setup
   bool ltoCallExternalAssembler(const std::string &Input,
@@ -139,41 +139,44 @@ public:
   int64_t getPLTAddr(ResolveInfo *Info) const override;
 
   bool hasSymInfo(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_ARM_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_IRELATIVE)
       return false;
-    if (X->type() == llvm::ELF::R_ARM_RELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_RELATIVE)
       return false;
     // Local-dynamic TLS identifies the current module with symbol index zero.
-    if (X->type() == llvm::ELF::R_ARM_TLS_DTPMOD32 && !X->symInfo())
+    if (X->getType() == llvm::ELF::R_ARM_TLS_DTPMOD32 && !X->getSymInfo())
       return false;
-    if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getSymInfo() && X->getSymInfo()->getBinding() == ResolveInfo::Local)
       return false;
     return true;
   }
 
   DynRelocType getDynRelocType(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_ARM_GLOB_DAT)
+    if (X->getType() == llvm::ELF::R_ARM_GLOB_DAT)
       return DynRelocType::GLOB_DAT;
-    if (X->type() == llvm::ELF::R_ARM_JUMP_SLOT)
+    if (X->getType() == llvm::ELF::R_ARM_JUMP_SLOT)
       return DynRelocType::JMP_SLOT;
-    if (X->type() == llvm::ELF::R_ARM_ABS32)
+    if (X->getType() == llvm::ELF::R_ARM_ABS32)
       return DynRelocType::WORD_DEPOSIT;
-    if (X->type() == llvm::ELF::R_ARM_RELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_RELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_ARM_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_IRELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_ARM_TLS_DTPMOD32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_ARM_TLS_DTPMOD32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPMOD_LOCAL;
       return DynRelocType::DTPMOD_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_ARM_TLS_DTPOFF32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_ARM_TLS_DTPOFF32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPREL_LOCAL;
       return DynRelocType::DTPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_ARM_TLS_TPOFF32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_ARM_TLS_TPOFF32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TPREL_LOCAL;
       return DynRelocType::TPREL_GLOBAL;
     }

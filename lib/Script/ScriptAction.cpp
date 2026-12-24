@@ -62,7 +62,7 @@ bool ScriptAction::activate(InputBuilder &Builder, const LinkerConfig &Config) {
       }
       return false;
     }
-    Path = Res->native();
+    Path = Res->getNativePath();
     FoundInSearchDirs = true;
   }
   setFileName(Path);

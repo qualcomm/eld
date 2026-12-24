@@ -34,7 +34,7 @@ RuleContainer::RuleContainer(SectionMap *Parent, std::string SectionName,
 }
 
 RuleContainer::RuleContainer(SectionMap *Parent, const InputSectDesc &InputDesc)
-    : MatchPolicy(InputDesc.policy()), MatchSpec(InputDesc.spec()),
+    : MatchPolicy(InputDesc.getPolicy()), MatchSpec(InputDesc.getSpec()),
       InputDesc(&InputDesc) {
   RuleSection =
       Parent->createELFSection("", LinkerSectionKind::Regular, /*Type=*/0,
@@ -83,7 +83,7 @@ Fragment *RuleContainer::getLastFrag() const {
 void RuleContainer::updateMatchedSections(const Module &Module) {
   // Clear the vector of sections collected by the rules.
   for (OutputSectionEntry *OutSect :
-       Module.getScript().sectionMap().outputSections()) {
+       Module.getScript().getSectionMap().getOutputSections()) {
     for (RuleContainer *Rule : *OutSect)
       Rule->clearSections();
   }

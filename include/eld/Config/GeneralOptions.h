@@ -159,17 +159,17 @@ public:
 
   bool asmopts(void) const;
 
-  uint32_t trace() const { return DiagEngine->getPrinter()->trace(); }
+  uint32_t getTrace() const { return DiagEngine->getPrinter()->getTrace(); }
 
   void setBsymbolic(bool Enabled = true) { Symbolic = Enabled; }
 
-  bool bsymbolic() const { return Symbolic; }
+  bool getBsymbolic() const { return Symbolic; }
 
   void setBsymbolicFunctions(bool Enabled = true) {
     SymbolicFunctions = Enabled;
   }
 
-  bool bsymbolicFunctions() const { return SymbolicFunctions; }
+  bool getBsymbolicFunctions() const { return SymbolicFunctions; }
 
   void setPIE(bool Enabled = true) { PIE = Enabled; }
 
@@ -177,7 +177,7 @@ public:
 
   void setBgroup(bool Enabled = true) { Group = Enabled; }
 
-  bool bgroup() const { return Group; }
+  bool getBgroup() const { return Group; }
 
   void setLinkerPath(const std::string &Path) { LinkerPath = Path; }
 
@@ -228,7 +228,7 @@ public:
 
   void setColor(bool Enabled = true) { ColorEnabled = Enabled; }
 
-  bool color() const { return ColorEnabled; }
+  bool getColor() const { return ColorEnabled; }
 
   void setNoUndefined(bool Enabled = true) {
     NoUndefined = (Enabled ? YES : NO);
@@ -236,19 +236,19 @@ public:
 
   void setNoInhibitExec(bool Enabled);
 
-  bool noInhibitExec() const { return NoInhibitExec; }
+  bool getNoInhibitExec() const { return NoInhibitExec; }
 
-  bool noGnuStack() const { return NoGnuStack; }
+  bool getNoGnuStack() const { return NoGnuStack; }
 
   void setNoTrampolines() { NoTrampolines = true; }
 
-  bool noTrampolines() const { return NoTrampolines; }
+  bool getNoTrampolines() const { return NoTrampolines; }
 
   void setMulDefs(bool Enabled = true) { MulDefs = (Enabled ? YES : NO); }
 
   void setWarnOnce(bool Enabled = true) { WarnOnce = Enabled; }
 
-  bool warnOnce() const { return WarnOnce; }
+  bool getWarnOnce() const { return WarnOnce; }
 
   void setEhFrameHdr(bool Enabled = true) {
     CreateEhFrameHdr = Enabled;
@@ -282,7 +282,7 @@ public:
 
   bool hasNow() const { return Now; }
 
-  bool textRelocsAllowed() const { return TextRelocsAllowed; }
+  bool getTextRelocsAllowed() const { return TextRelocsAllowed; }
 
   void disableNow() { Now = false; }
 
@@ -320,7 +320,7 @@ public:
   // -n, --nmagic
   void setNMagic(bool Enabled = true) { NMagic = Enabled; }
 
-  bool nmagic() const { return NMagic; }
+  bool getNmagic() const { return NMagic; }
 
   // -N, --omagic
   void setOMagic(bool Enabled = true) { OMagic = Enabled; }
@@ -330,24 +330,24 @@ public:
   // -S, --strip-debug
   void setStripDebug(bool Enabled = true) { StripDebug = Enabled; }
 
-  bool stripDebug() const { return StripDebug; }
+  bool getStripDebug() const { return StripDebug; }
 
   // -E, --export-dynamic
   void setExportDynamic(bool Enabled = true) { ExportDynamic = Enabled; }
 
-  bool exportDynamic() const { return ExportDynamic; }
+  bool getExportDynamic() const { return ExportDynamic; }
 
   // --warn-shared-textrel
   void setWarnSharedTextrel(bool Enabled = true) {
     WarnSharedTextrel = Enabled;
   }
 
-  bool warnSharedTextrel() const { return WarnSharedTextrel; }
+  bool getWarnSharedTextrel() const { return WarnSharedTextrel; }
 
   // --no-warn-rwx-segments
   void setWarnRWXSegments(bool V = true) { WarnRWXSegments = V; }
 
-  bool warnRWXSegments() const { return WarnRWXSegments; }
+  bool getWarnRWXSegments() const { return WarnRWXSegments; }
 
   void setDefineCommon(bool Enabled = true) { DefineCommon = Enabled; }
 
@@ -388,7 +388,7 @@ public:
 
   void setNoStdlib(bool Enabled = true) { NoStdlib = Enabled; }
 
-  bool nostdlib() const { return NoStdlib; }
+  bool getNostdlib() const { return NoStdlib; }
 
   void setShared() { HasShared = true; }
 
@@ -471,9 +471,9 @@ public:
     NoReuseOfTrampolinesFile = File;
   }
 
-  bool cref() { return Cref; }
+  bool getCref() { return Cref; }
 
-  bool cref() const { return Cref; }
+  bool getCref() const { return Cref; }
 
   CrefTableType &getCrefTable() { return CrefTable; }
 
@@ -493,32 +493,32 @@ public:
 
   void setMergeEXIDXEntries(bool Merge) { MergeEXIDXEntries = Merge; }
 
-  bool mergeEXIDXEntries() const { return MergeEXIDXEntries; }
+  bool getMergeEXIDXEntries() const { return MergeEXIDXEntries; }
 
   // -M, --print-map
   void setPrintMap(bool Enabled = true) { PrintMap = Enabled; }
 
-  bool printMap() const { return PrintMap; }
+  bool getPrintMap() const { return PrintMap; }
 
   void setWarnMismatch(bool Enable) { WarnMismatch = Enable; }
 
-  bool warnMismatch() const { return WarnMismatch; }
+  bool getWarnMismatch() const { return WarnMismatch; }
 
   // --gc-sections
   void setGCSections(bool Enabled = true) { GCSections = Enabled; }
 
-  bool gcSections() const { return GCSections; }
+  bool getGcSections() const { return GCSections; }
 
   // --print-gc-sections
   void setPrintGCSections(bool Enabled = true) { PrintGCSections = Enabled; }
 
-  bool printGCSections() const { return PrintGCSections; }
+  bool getPrintGCSections() const { return PrintGCSections; }
 
   void setICFMode(ICFMode Mode) { ICF = Mode; }
   bool icfEnabled() const { return ICF != ICFMode::None; }
 
   void setPrintICFSections(bool Enable = true) { PrintICFSections = Enable; }
-  bool printICFSections() const { return PrintICFSections; }
+  bool getPrintICFSections() const { return PrintICFSections; }
 
   // --plugin-activity-file
   void setPluginActivityLogFile(llvm::StringRef File) {
@@ -554,7 +554,7 @@ public:
   // --ld-generated-unwind-info
   void setGenUnwindInfo(bool Enabled = true) { GenUnwindInfo = Enabled; }
 
-  bool genUnwindInfo() const { return GenUnwindInfo; }
+  bool getGenUnwindInfo() const { return GenUnwindInfo; }
 
   // --Map <file>
   std::string getMapFile() const { return MapFile; }
@@ -574,7 +574,7 @@ public:
   // --force-dynamic
   void setForceDynamic() { ForceDynamic = true; }
 
-  bool forceDynamic() const { return ForceDynamic; }
+  bool getForceDynamic() const { return ForceDynamic; }
 
   // --dynamic-list
   void setDynamicList() { DynamicListEnabled = true; }
@@ -583,7 +583,7 @@ public:
 
   void setAllowUndefinedVersion(bool Enable) { AllowUndefinedVersion = Enable; }
 
-  bool allowUndefinedVersion() const { return AllowUndefinedVersion; }
+  bool getAllowUndefinedVersion() const { return AllowUndefinedVersion; }
 
   void setDefaultSymver() { DefaultSymver = true; }
 
@@ -596,7 +596,7 @@ public:
   // -----  link-in rpath  ----- //
   const RpathListType &getRpathList() const { return RpathList; }
   RpathListType &getRpathList() { return RpathList; }
-  RpathRange rpaths() {
+  RpathRange getRPathRange() {
     return llvm::make_range(RpathList.begin(), RpathList.end());
   }
 
@@ -613,7 +613,7 @@ public:
     return ExportDynSymList;
   }
   UndefSymListType &getExportDynSymList() { return ExportDynSymList; }
-  UndefSymRange undefinedSymbols() {
+  UndefSymRange getUndefinedSymbolRange() {
     return llvm::make_range(UndefSymList.begin(), UndefSymList.end());
   }
 
@@ -642,11 +642,11 @@ public:
   // ---- add extern symbols from list file ---- //
   const ExtList &getExternList() const { return ExternList; }
   ExtList &getExternList() { return ExternList; }
-  ExtListRange externSymbols() {
+  ExtListRange getExternSymbolRange() {
     return llvm::make_range(ExternList.begin(), ExternList.end());
   }
 
-  DynListRange dynamicSymbols() {
+  DynListRange getDynamicSymbolRange() {
     return llvm::make_range(DynList.begin(), DynList.end());
   }
 
@@ -668,7 +668,7 @@ public:
     MergeStringsEnabled = MergeStrings;
   }
 
-  bool mergeStrings() const { return MergeStringsEnabled; }
+  bool getMergeStrings() const { return MergeStringsEnabled; }
 
   void setMergeConstants(bool MergeConstants) {
     MergeConstantsEnabled = MergeConstants;
@@ -686,34 +686,34 @@ public:
 
   void setRecordCommandLine(bool Enable = true) { RecordCommandLine = Enable; }
 
-  bool recordCommandLine() const { return RecordCommandLine; }
+  bool getRecordCommandLine() const { return RecordCommandLine; }
 
   void setEmitRelocs(bool EmitRelocs) {
     EmitRelocations = EmitRelocs;
     ;
   }
 
-  bool emitRelocs() const { return EmitRelocations; }
+  bool getEmitRelocs() const { return EmitRelocations; }
 
   void setEmitGNUCompatRelocs(bool Value = true) {
     EmitGNUCompatRelocs = Value;
   }
 
-  bool emitGNUCompatRelocs() const { return EmitGNUCompatRelocs; }
+  bool getEmitGNUCompatRelocs() const { return EmitGNUCompatRelocs; }
 
   // Align segments to a page boundary by default. Use --no-align-segments
   // to disable it.
   void setAlignSegments(bool Align = true) { PageAlignSegments = Align; }
 
-  bool alignSegmentsToPage() const { return PageAlignSegments; }
+  bool getAlignSegmentsToPage() const { return PageAlignSegments; }
 
   PreserveList &getPreserveList() { return PreserveCmdLine; }
 
-  StringListConstRange codeGenOpts() const {
+  StringListConstRange getCodeGenOptionRange() const {
     return llvm::make_range(CodegenOpts.cbegin(), CodegenOpts.cend());
   }
 
-  StringListConstRange asmOpts() const {
+  StringListConstRange getAsmOptionRange() const {
     return llvm::make_range(AsmOpts.cbegin(), AsmOpts.cend());
   }
 
@@ -727,9 +727,9 @@ public:
 
   StringListConstRange ltoOutputFile(void) const;
 
-  size_t ltoAsmFileSize() const { return LTOAsmFile.size(); }
+  size_t getLtoAsmFileSize() const { return LTOAsmFile.size(); }
 
-  size_t ltoOutputFileSize() const { return LTOOutputFile.size(); }
+  size_t getLtoOutputFileSize() const { return LTOOutputFile.size(); }
 
   void setLTOOutputFile(llvm::StringRef LtoAsmFile);
 
@@ -739,11 +739,11 @@ public:
 
   void setLTOUseAs() { LTOUseAs = true; }
 
-  bool ltoUseAssembler() const { return LTOUseAs; }
+  bool getLtoUseAssembler() const { return LTOUseAs; }
 
   void setLTOOptions(uint32_t LtoOption);
 
-  bool rosegment() const { return Rosegment; }
+  bool getRosegment() const { return Rosegment; }
 
   void setROSegment(bool R = false) { Rosegment = R; }
 
@@ -753,13 +753,13 @@ public:
 
   void setSeparateSegmentKind(SeparateSegmentKind K) { SeparateSegments = K; }
 
-  bool verifyLink() const { return Verify; }
+  bool getVerifyLink() const { return Verify; }
 
   void setVerifyLink(bool V = true) { Verify = V; }
 
   void setMapFileWithColor(bool Color = false) { Colormap = Color; }
 
-  bool colorMap() const { return Colormap; }
+  bool getColorMap() const { return Colormap; }
 
   void setInsertTimingStats(bool T) { InsertTimingStats = T; };
 
@@ -769,7 +769,7 @@ public:
 
   bool setErrorStyle(std::string ErrorStyle);
 
-  bool useOldRuleMatching() const { return UseOldRuleMatching; }
+  bool getUseOldRuleMatching() const { return UseOldRuleMatching; }
 
   void setUseOldRuleMatching(bool B) { UseOldRuleMatching = B; }
 
@@ -843,7 +843,7 @@ public:
 
   void disableThreads() { EnableThreads = false; }
 
-  bool threadsEnabled() const { return EnableThreads; }
+  bool getThreadsEnabled() const { return EnableThreads; }
 
   void setNumThreads(int N) { NumThreads = N; }
 
@@ -852,15 +852,15 @@ public:
   // SymDef File.
   void setSymDef(bool Enable = true) { SymDef = Enable; }
 
-  bool symDef() const { return SymDef; }
+  bool getSymDef() const { return SymDef; }
 
   void setAllowBSSMixing(bool Enable = true) { AllowBSSMixing = Enable; }
-  bool allowBssMixing() const { return AllowBSSMixing; }
+  bool getAllowBssMixing() const { return AllowBSSMixing; }
 
   void setAllowBSSConversion(bool Enable = true) {
     AllowBSSConversion = Enable;
   }
-  bool allowBssConversion() const { return AllowBSSConversion; }
+  bool getAllowBssConversion() const { return AllowBSSConversion; }
 
   void setSymDefFile(std::string S) {
     setSymDef();
@@ -877,7 +877,7 @@ public:
 
   llvm::StringRef getSymDefFileStyle() const { return SymDefFileStyle; }
 
-  bool fixCortexA53Erratum843419() const { return FixCortexA53Errata843419; }
+  bool getFixCortexA53Erratum843419() const { return FixCortexA53Errata843419; }
 
   void setFixCortexA53Errata843419(bool EnableErrata = true) {
     FixCortexA53Errata843419 = EnableErrata;
@@ -885,11 +885,11 @@ public:
 
   void setBuildCRef() { BuildCref = true; }
 
-  bool buildCRef() const { return BuildCref; }
+  bool getBuildCRef() const { return BuildCref; }
 
   void setVerify(llvm::StringRef VerifyType);
 
-  uint32_t verify() const { return DiagEngine->getPrinter()->verify(); }
+  uint32_t getVerify() const { return DiagEngine->getPrinter()->getVerify(); }
 
   std::set<std::string> &getVerifyRelocList() { return RelocVerify; }
 
@@ -947,7 +947,7 @@ public:
 
   void setPrintTimingStats() { PrintTimeStats = true; }
 
-  bool allUserPluginStatsRequested() const {
+  bool getAllUserPluginStatsRequested() const {
     return PrintAllUserPluginTimeStats;
   }
 
@@ -972,7 +972,7 @@ public:
   bool shouldDemangle() const { return Demangle; }
 
   // -----------------Arch specific checking --------------------------
-  bool validateArchOptions() const { return ValidateArchOpts; }
+  bool getValidateArchOptions() const { return ValidateArchOpts; }
 
   void setValidateArchOptions() { ValidateArchOpts = true; }
 
@@ -1035,7 +1035,7 @@ public:
 
   bool getRISCVRelaxGOT() const { return RiscvRelaxGOT; }
 
-  bool warnCommon() const { return WarnCommon; }
+  bool getWarnCommon() const { return WarnCommon; }
 
   void setWarnCommon() { WarnCommon = true; }
 
@@ -1043,13 +1043,13 @@ public:
     AllowIncompatibleSectionsMix = F;
   }
 
-  bool allowIncompatibleSectionsMix() const {
+  bool getAllowIncompatibleSectionsMix() const {
     return AllowIncompatibleSectionsMix;
   }
 
   void setShowProgressBar() { ProgressBar = true; }
 
-  bool showProgressBar() const { return ProgressBar; }
+  bool getShowProgressBar() const { return ProgressBar; }
 
   void setRecordInputfiles() { RecordInputFiles = true; }
 
@@ -1093,7 +1093,7 @@ public:
 
   void setDisplaySummary() { DisplaySummary = true; }
 
-  bool displaySummary() { return DisplaySummary; }
+  bool getDisplaySummary() { return DisplaySummary; }
 
   void setSymbolTracingRequested() { SymbolTracingRequested = true; }
 
@@ -1183,7 +1183,7 @@ public:
   // --no-check-sections
   void setDisableCheckSectionOverlaps() { EnableOverlapChecks = false; }
 
-  bool doCheckOverlaps() const { return EnableOverlapChecks; }
+  bool getDoCheckOverlaps() const { return EnableOverlapChecks; }
 
   // --relax=<regex> support
   bool isLinkerRelaxationEnabled(llvm::StringRef Name) const;
@@ -1289,7 +1289,7 @@ public:
   bool shouldShowRMSectNameInDiag() const { return ShowRMSectNameInDiag; }
 
   // default plugins
-  bool useDefaultPlugins() const { return UseDefaultPlugins; }
+  bool getUseDefaultPlugins() const { return UseDefaultPlugins; }
 
   void setNoDefaultPlugins() { UseDefaultPlugins = false; }
 

@@ -37,7 +37,7 @@ bool GroupReader::readGroup(InputBuilder::InputIteratorT &CurrentNode,
   }
 
   // first time read the sub-tree
-  while ((*CurrentNode)->kind() != Node::GroupEnd) {
+  while ((*CurrentNode)->getKind() != Node::GroupEnd) {
 
     FileNode *InputNode = llvm::dyn_cast<FileNode>(*CurrentNode);
     if (!InputNode) {

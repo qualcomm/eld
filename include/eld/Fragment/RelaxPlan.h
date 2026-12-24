@@ -56,7 +56,7 @@ public:
 
   // Sum of DeleteBytes over edits with DeleteOffset < Off.
   uint32_t shiftAt(uint32_t OrigOff) const;
-  uint32_t totalShift() const;
+  uint32_t getTotalShift() const;
 
   // True if [DeleteOffset, DeleteOffset + DeleteBytes) would overlap an
   // already-recorded edit's delete range.

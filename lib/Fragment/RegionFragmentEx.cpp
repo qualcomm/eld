@@ -28,8 +28,8 @@ bool RegionFragmentEx::replaceInstruction(uint32_t Offset, Relocation *Reloc,
   return true;
 }
 
-size_t RegionFragmentEx::size() const {
-  return getRegion().size() - Plan.totalShift();
+size_t RegionFragmentEx::getSize() const {
+  return getRegion().size() - Plan.getTotalShift();
 }
 
 eld::Expected<void> RegionFragmentEx::emit(MemoryRegion &Mr, Module &M,
@@ -110,8 +110,8 @@ void RegionFragmentEx::commitRelaxEdits() {
   size_t OrigSize = getRegion().size();
 
   for (auto &Reloc : getOwningSection()->getRelocations()) {
-    FragmentRef *Ref = Reloc->targetRef();
-    FragmentRef::Offset Off = Ref->offset();
+    FragmentRef *Ref = Reloc->getTargetRef();
+    FragmentRef::Offset Off = Ref->getOffset();
     if (Off < OrigSize) {
       uint32_t Shift = Plan.shiftAt(Off);
       if (Shift)
@@ -120,15 +120,15 @@ void RegionFragmentEx::commitRelaxEdits() {
   }
 
   for (ResolveInfo *Info : Symbols) {
-    LDSymbol *Sym = Info->outSymbol();
-    FragmentRef *Ref = Sym->fragRef();
-    FragmentRef::Offset Off = Ref->offset();
+    LDSymbol *Sym = Info->getOutputSymbol();
+    FragmentRef *Ref = Sym->getFragRef();
+    FragmentRef::Offset Off = Ref->getOffset();
     uint32_t StartShift = 0;
     if (!Info->isSection()) {
       // Plan offsets refer to the original buffer. Map both original symbol
       // boundaries so each deletion contributes to the new size.
       StartShift = Plan.shiftAt(Off);
-      FragmentRef::Offset End = Off + Sym->size();
+      FragmentRef::Offset End = Off + Sym->getSize();
       uint32_t EndShift = Plan.shiftAt(End);
       Sym->setSize((End - EndShift) - (Off - StartShift));
     } else if (Off <= OrigSize) {
@@ -151,7 +151,7 @@ void RegionFragmentEx::commitRelaxEdits() {
     Src = E.DeleteOffset + E.DeleteBytes;
   }
   std::memmove((void *)(Data + Dst), (void *)(Data + Src), OrigSize - Src);
-  DataSize = OrigSize - Plan.totalShift();
+  DataSize = OrigSize - Plan.getTotalShift();
 
   for (const RelaxEdit &E : Plan.edits()) {
     if (!E.Active)

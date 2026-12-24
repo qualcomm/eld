@@ -26,7 +26,7 @@ TimingFragment::TimingFragment(llvm::StringRef Slice,
 
 TimingFragment::~TimingFragment() = default;
 
-size_t TimingFragment::size() const {
+size_t TimingFragment::getSize() const {
   if (isNull())
     return 0;
   return 8 + 8 + getTimingSlice()->getModuleName().size() + 1;
@@ -37,7 +37,7 @@ void TimingFragment::setData(uint64_t StartTime, uint64_t Duration) {
 }
 
 void TimingFragment::dump(llvm::raw_ostream &OS) {
-  uint32_t FragmentSize = size();
+  uint32_t FragmentSize = getSize();
   uint8_t *Buf = new uint8_t[FragmentSize];
   llvm::MutableArrayRef<uint8_t> Data =
       llvm::MutableArrayRef(Buf, FragmentSize);
@@ -67,6 +67,6 @@ eld::Expected<void> TimingFragment::emit(MemoryRegion &Region, Module &,
   llvm::raw_string_ostream Stream(Contents);
   dump(Stream);
   uint8_t *Out = Region.begin() + getOffset(Config.getDiagEngine());
-  memcpy(Out, Stream.str().c_str(), size());
+  memcpy(Out, Stream.str().c_str(), getSize());
   return {};
 }

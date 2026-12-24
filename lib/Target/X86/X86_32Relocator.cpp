@@ -29,17 +29,18 @@ bool isGOTBaseRelocation(Relocation::Type Type) {
 }
 
 bool isGOTBaseSymbol(const ResolveInfo *SymInfo) {
-  return SymInfo && llvm::StringRef(SymInfo->name()) == "_GLOBAL_OFFSET_TABLE_";
+  return SymInfo &&
+         llvm::StringRef(SymInfo->getNameData()) == "_GLOBAL_OFFSET_TABLE_";
 }
 
 // i386 is SHT_REL: the addend is stored in the target field itself, sign
 // extended from the width of the field it was read from.
 Relocator::DWord getImplicitAddend(const Relocation &RelocToProcess) {
   const x86_32::RelocationDescriptor &Info =
-      x86_32::Relocs[RelocToProcess.type()];
+      x86_32::Relocs[RelocToProcess.getType()];
   const unsigned Bits = x86_32::getFieldBits(Info.Width);
-  return llvm::SignExtend64(RelocToProcess.target(), Bits) +
-         RelocToProcess.addend();
+  return llvm::SignExtend64(RelocToProcess.getTarget(), Bits) +
+         RelocToProcess.getAddend();
 }
 
 // Range-check the computed relocation value and, if it fits, encode it into
@@ -48,7 +49,7 @@ Relocator::Result applyRelocationValue(Relocation &RelocToProcess,
                                        uint64_t Value,
                                        X86_32Relocator &Parent) {
   const x86_32::RelocationDescriptor &Info =
-      x86_32::Relocs[RelocToProcess.type()];
+      x86_32::Relocs[RelocToProcess.getType()];
   const unsigned Bits = x86_32::getFieldBits(Info.Width);
   // ELF32 relocation expressions wrap at 32 bits before narrow-field checks.
   const uint32_t Value32 = static_cast<uint32_t>(Value);
@@ -60,16 +61,16 @@ Relocator::Result applyRelocationValue(Relocation &RelocToProcess,
   case x86_32::RangeCheck::SignedOrUnsigned:
     if (!llvm::isIntN(Bits, SignedValue) &&
         !llvm::isUIntN(Bits, static_cast<uint64_t>(SignedValue))) {
-      RelocToProcess.issueSignedOverflow(Parent, Parent.config(), SignedValue,
-                                         llvm::minIntN(Bits),
+      RelocToProcess.issueSignedOverflow(Parent, Parent.getConfig(),
+                                         SignedValue, llvm::minIntN(Bits),
                                          llvm::maxUIntN(Bits));
       return Relocator::Overflow;
     }
     break;
   case x86_32::RangeCheck::Signed:
     if (!llvm::isIntN(Bits, SignedValue)) {
-      RelocToProcess.issueSignedOverflow(Parent, Parent.config(), SignedValue,
-                                         llvm::minIntN(Bits),
+      RelocToProcess.issueSignedOverflow(Parent, Parent.getConfig(),
+                                         SignedValue, llvm::minIntN(Bits),
                                          llvm::maxIntN(Bits));
       return Relocator::Overflow;
     }
@@ -79,16 +80,17 @@ Relocator::Result applyRelocationValue(Relocation &RelocToProcess,
     // the wraparound that occurs in 16-bit real-mode code, before truncating
     // the value to the 16-bit field.
     if (!llvm::isIntN(17, SignedValue)) {
-      RelocToProcess.issueSignedOverflow(Parent, Parent.config(), SignedValue,
-                                         llvm::minIntN(17), llvm::maxIntN(17));
+      RelocToProcess.issueSignedOverflow(Parent, Parent.getConfig(),
+                                         SignedValue, llvm::minIntN(17),
+                                         llvm::maxIntN(17));
       return Relocator::Overflow;
     }
     break;
   }
 
   const uint32_t Mask = Bits == 32 ? 0xFFFFFFFFU : (1U << Bits) - 1;
-  RelocToProcess.target() =
-      (static_cast<uint32_t>(RelocToProcess.target()) & ~Mask) |
+  RelocToProcess.getTarget() =
+      (static_cast<uint32_t>(RelocToProcess.getTarget()) & ~Mask) |
       (Value32 & Mask);
   return Relocator::OK;
 }
@@ -112,18 +114,19 @@ bool X86_32Relocator::canIssueUndefRef(ResolveInfo *Sym) {
 
 Relocator::Result
 X86_32Relocator::applyRelocation(Relocation &RelocationToProcess) {
-  const Relocation::Type Type = RelocationToProcess.type();
+  const Relocation::Type Type = RelocationToProcess.getType();
   if (Type >= x86_32::RelocationTableSize)
     return Relocator::Unknown;
 
-  ResolveInfo *SymInfo = RelocationToProcess.symInfo();
+  ResolveInfo *SymInfo = RelocationToProcess.getSymInfo();
   if (SymInfo) {
-    LDSymbol *OutSymbol = SymInfo->outSymbol();
+    LDSymbol *OutSymbol = SymInfo->getOutputSymbol();
     if (OutSymbol && OutSymbol->hasFragRef()) {
-      ELFSection *Section = OutSymbol->fragRef()->frag()->getOwningSection();
+      ELFSection *Section =
+          OutSymbol->getFragRef()->getFragment()->getOwningSection();
       if (Section->isDiscard() || (Section->getOutputSection() &&
                                    Section->getOutputSection()->isDiscard())) {
-        std::lock_guard<std::mutex> RelocGuard(m_RelocMutex);
+        std::lock_guard<std::mutex> RelocGuard(RelocationMutex);
         issueUndefRef(RelocationToProcess, *Section->getInputFile(), Section);
         return Relocator::OK;
       }
@@ -134,19 +137,19 @@ X86_32Relocator::applyRelocation(Relocation &RelocationToProcess) {
 }
 
 bool X86_32Relocator::isRelocSupported(const Relocation &Reloc) const {
-  return isSupportedRelocation(Reloc.type()) &&
-         (!isGOTBaseSymbol(Reloc.symInfo()) ||
-          isGOTBaseRelocation(Reloc.type()));
+  return isSupportedRelocation(Reloc.getType()) &&
+         (!isGOTBaseSymbol(Reloc.getSymInfo()) ||
+          isGOTBaseRelocation(Reloc.getType()));
 }
 
 bool X86_32Relocator::needsSerialScan(const Relocation &Reloc,
                                       const ELFSection &) const {
-  return isGOTBaseRelocation(Reloc.type());
+  return isGOTBaseRelocation(Reloc.getType());
 }
 
 void X86_32Relocator::scanDeferredRelocation(InputFile &, Relocation &Reloc,
                                              ELFSection &, CopyRelocs &) {
-  if (isGOTBaseRelocation(Reloc.type()))
+  if (isGOTBaseRelocation(Reloc.getType()))
     getTarget().ensureGOTBaseRelocations();
 }
 
@@ -180,13 +183,13 @@ Relocator::Result none(Relocation &, X86_32Relocator &) {
 Relocator::Result relocAbs(Relocation &RelocToProcess,
                            X86_32Relocator &TargetReloc) {
   Relocator::Address Symbol =
-      RelocToProcess.symValue(TargetReloc.module(), TargetReloc.config());
+      RelocToProcess.symValue(TargetReloc.getModule(), TargetReloc.getConfig());
   const Relocator::DWord Addend = getImplicitAddend(RelocToProcess);
-  ResolveInfo *SymInfo = RelocToProcess.symInfo();
+  ResolveInfo *SymInfo = RelocToProcess.getSymInfo();
 
   // A weak undefined symbol has value zero in a static executable.
   if (SymInfo && SymInfo->isWeakUndef() &&
-      TargetReloc.config().isNonPIEExecutable())
+      TargetReloc.getConfig().isNonPIEExecutable())
     Symbol = 0;
 
   return applyRelocationValue(RelocToProcess, Symbol + Addend, TargetReloc);
@@ -196,10 +199,10 @@ Relocator::Result relocAbs(Relocation &RelocToProcess,
 Relocator::Result relocPCRel(Relocation &RelocToProcess,
                              X86_32Relocator &TargetReloc) {
   const Relocator::Address Symbol =
-      RelocToProcess.symValue(TargetReloc.module(), TargetReloc.config());
+      RelocToProcess.symValue(TargetReloc.getModule(), TargetReloc.getConfig());
   const Relocator::DWord Addend = getImplicitAddend(RelocToProcess);
   const Relocator::Address Place =
-      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
+      RelocToProcess.place(TargetReloc.getModule(), TargetReloc.getConfig());
 
   return applyRelocationValue(RelocToProcess, Symbol + Addend - Place,
                               TargetReloc);
@@ -209,7 +212,7 @@ Relocator::Result relocPCRel(Relocation &RelocToProcess,
 Relocator::Result relocGOTOFF(Relocation &RelocToProcess,
                               X86_32Relocator &TargetReloc) {
   const Relocator::Address Symbol =
-      RelocToProcess.symValue(TargetReloc.module(), TargetReloc.config());
+      RelocToProcess.symValue(TargetReloc.getModule(), TargetReloc.getConfig());
   const Relocator::DWord Addend = getImplicitAddend(RelocToProcess);
   const Relocator::Address GOT = TargetReloc.getTarget().getGOTSymbolAddr();
 
@@ -222,7 +225,7 @@ Relocator::Result relocGOTPC(Relocation &RelocToProcess,
                              X86_32Relocator &TargetReloc) {
   const Relocator::DWord Addend = getImplicitAddend(RelocToProcess);
   const Relocator::Address Place =
-      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
+      RelocToProcess.place(TargetReloc.getModule(), TargetReloc.getConfig());
   const Relocator::Address GOT = TargetReloc.getTarget().getGOTSymbolAddr();
 
   return applyRelocationValue(RelocToProcess, GOT + Addend - Place,

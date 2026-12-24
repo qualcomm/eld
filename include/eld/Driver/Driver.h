@@ -70,9 +70,9 @@ protected:
   eld::LinkerConfig Config;
 
 private:
-  DriverFlavor m_DriverFlavor = Invalid;
+  DriverFlavor SelectedFlavor = Invalid;
   std::string InferredArchFromProgramName;
-  std::vector<std::string> m_SupportedTargets;
+  std::vector<std::string> SupportedTargets;
 };
 
 #endif

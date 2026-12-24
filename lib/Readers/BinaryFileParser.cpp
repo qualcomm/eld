@@ -32,7 +32,7 @@ eld::Expected<void> BinaryFileParser::parseFile(InputFile &File) {
 }
 
 ELFSection *BinaryFileParser::createDataSection(InputFile &File) {
-  SectionMap &Sections = getModule().getScript().sectionMap();
+  SectionMap &Sections = getModule().getScript().getSectionMap();
   ELFSection *DataSection = Sections.createELFSection(
       ".data", LinkerSectionKind::Regular, llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*EntSize=*/0);
@@ -69,13 +69,13 @@ void BinaryFileParser::addDescriptionSymbols(InputFile &File,
   LDSymbol *EndSymbol =
       Builder.addSymbol(File, SymbolPrefix + "_end", ResolveInfo::Type::Object,
                         ResolveInfo::Define, ResolveInfo::Binding::Global,
-                        /*size=*/0, /*value=*/DataSection->size(), DataSection,
-                        ResolveInfo::Visibility::Default,
+                        /*size=*/0, /*value=*/DataSection->getSize(),
+                        DataSection, ResolveInfo::Visibility::Default,
                         /*isPostLTOPhase=*/0, /*idx=*/1, /*idx=*/0);
   LDSymbol *SizeSymbol = Builder.addSymbol(
       File, SymbolPrefix + "_size", ResolveInfo::Type::Object,
       ResolveInfo::Define, ResolveInfo::Binding::Absolute, /*size=*/0,
-      /*value=*/DataSection->size(), DataSection,
+      /*value=*/DataSection->getSize(), DataSection,
       ResolveInfo::Visibility::Default,
       /*isPostLTOPhase=*/0, /*idx=*/2, /*idx=*/llvm::ELF::SHN_ABS);
 

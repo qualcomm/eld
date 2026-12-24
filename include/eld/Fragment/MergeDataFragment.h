@@ -58,7 +58,7 @@ public:
     return F->getKind() == Fragment::MergeData;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   bool isZeroSizedFrag() const override { return Constants.empty(); }
 

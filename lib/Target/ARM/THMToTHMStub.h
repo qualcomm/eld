@@ -36,7 +36,7 @@ public:
 
   const uint8_t *getContent() const override;
 
-  size_t alignment() const override;
+  size_t getAlignment() const override;
 
   // for T bit of this stub
   uint64_t initSymValue() const override;

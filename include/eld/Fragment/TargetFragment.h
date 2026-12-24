@@ -46,12 +46,12 @@ public:
     return llvm::ArrayRef<uint8_t>();
   }
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
-  Kind targetFragmentKind() const { return TargetKind; }
+  Kind getTargetFragmentKind() const { return TargetKind; }
 
   /// symInfo - ResolveInfo of this GOT.
-  ResolveInfo *symInfo() const { return SymInfo; }
+  ResolveInfo *getSymInfo() const { return SymInfo; }
 
   /// ----- modifiers ----- ///
   void setSymInfo(ResolveInfo *Info);

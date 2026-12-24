@@ -37,7 +37,7 @@ public:
 
   static std::string getInferredArch(llvm::StringRef) { return "i386"; }
 
-  static bool isMyArch(llvm::StringRef MArch) { return MArch == "i386"; }
+  static bool isMyArch(llvm::StringRef Arch) { return Arch == "i386"; }
 };
 
 #endif

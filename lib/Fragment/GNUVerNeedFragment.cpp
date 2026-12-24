@@ -57,7 +57,7 @@ eld::Expected<void> GNUVerNeedFragment::computeVersionNeeds(
   return {};
 }
 
-size_t GNUVerNeedFragment::size() const {
+size_t GNUVerNeedFragment::getSize() const {
   size_t VerNeedSize = VersionNeeds.size() * VerNeedEntrySize;
   size_t VernAuxSize = 0;
   for (const auto &VNI : VersionNeeds) {

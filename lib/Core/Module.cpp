@@ -109,7 +109,7 @@ eld::IRBuilder *Module::getIRBuilder() const {
 ELFSection *Module::createOutputSection(const std::string &Name,
                                         LinkerSectionKind PKind, uint32_t Type,
                                         uint32_t PFlag, uint32_t PAlign) {
-  ELFSection *OutputSect = getScript().sectionMap().createOutputSectionEntry(
+  ELFSection *OutputSect = getScript().getSectionMap().createOutputSectionEntry(
       Name, PKind, Type, PFlag, PAlign);
   addOutputSection(OutputSect);
   if (getPrinter()->isVerbose())
@@ -286,7 +286,7 @@ ELFSection *Module::createInternalSection(InputFile &I, LinkerSectionKind K,
                                           std::string Name, uint32_t Type,
                                           uint32_t PFlag, uint32_t PAlign,
                                           uint32_t EntSize) {
-  ELFSection *InputSect = getScript().sectionMap().createELFSection(
+  ELFSection *InputSect = getScript().getSectionMap().createELFSection(
       Name, K, Type, PFlag, /*EntSize=*/0);
   InputSect->setAddrAlign(PAlign);
   InputSect->setEntSize(EntSize);
@@ -295,7 +295,7 @@ ELFSection *Module::createInternalSection(InputFile &I, LinkerSectionKind K,
     ThisConfig.raise(Diag::internal_section_create)
         << InputSect->getDecoratedName(ThisConfig.getOptions())
         << utility::toHex(InputSect->getAddrAlign())
-        << utility::toHex(InputSect->size())
+        << utility::toHex(InputSect->getSize())
         << ELFSection::getELFPermissionsStr(InputSect->getFlags());
   InputSect->setInputFile(&I);
   if (I.getKind() == InputFile::InputFileKind::InternalInputKind)
@@ -318,7 +318,7 @@ EhFrameHdrSection *Module::createEhFrameHdrSection(InternalInputType IType,
                                                    uint32_t PFlag,
                                                    uint32_t PAlign) {
   EhFrameHdrSection *InputSect =
-      getScript().sectionMap().createEhFrameHdrSection(Name, Type, PFlag);
+      getScript().getSectionMap().createEhFrameHdrSection(Name, Type, PFlag);
   InputSect->setAddrAlign(PAlign);
   InputSect->setInputFile(InternalFiles[Type]);
   llvm::dyn_cast<eld::InternalInputFile>(InternalFiles[IType])
@@ -365,8 +365,8 @@ bool Module::sortCommonSymbols() {
     std::sort(CommonSymbols.begin(), CommonSymbols.end(),
               [&](const ResolveInfo *A, const ResolveInfo *B) {
                 if (IsSortingCommonSymbolsAscendingAlignment)
-                  return A->value() < B->value();
-                return A->value() > B->value();
+                  return A->getValue() < B->getValue();
+                return A->getValue() > B->getValue();
               });
     return true;
   }
@@ -374,18 +374,18 @@ bool Module::sortCommonSymbols() {
       CommonSymbols.begin(), CommonSymbols.end(),
       static_cast<bool (*)(ResolveInfo *, ResolveInfo *)>(
           [](ResolveInfo *A, ResolveInfo *B) -> bool {
-            auto OrdA = A->resolvedOrigin()->getInput()->getInputOrdinal();
-            auto OrdB = B->resolvedOrigin()->getInput()->getInputOrdinal();
+            auto OrdA = A->getResolvedOrigin()->getInput()->getInputOrdinal();
+            auto OrdB = B->getResolvedOrigin()->getInput()->getInputOrdinal();
             if (OrdA == OrdB) {
-              auto ValA = A->outSymbol()->value();
-              auto ValB = B->outSymbol()->value();
+              auto ValA = A->getOutputSymbol()->getValue();
+              auto ValB = B->getOutputSymbol()->getValue();
               if (ValA == ValB)
-                return A->outSymbol()->getSymbolIndex() <
-                       B->outSymbol()->getSymbolIndex();
+                return A->getOutputSymbol()->getSymbolIndex() <
+                       B->getOutputSymbol()->getSymbolIndex();
               return ValA < ValB;
             }
-            return A->resolvedOrigin()->getInput()->getInputOrdinal() <
-                   B->resolvedOrigin()->getInput()->getInputOrdinal();
+            return A->getResolvedOrigin()->getInput()->getInputOrdinal() <
+                   B->getResolvedOrigin()->getInput()->getInputOrdinal();
           }));
   return true;
 }
@@ -393,27 +393,29 @@ bool Module::sortCommonSymbols() {
 bool Module::sortSymbols() {
   auto Cmp = [](ResolveInfo *A, ResolveInfo *B) -> bool {
     // Section symbols always appear first.
-    if (A->type() == ResolveInfo::Section &&
-        (B->type() != ResolveInfo::Section))
+    if (A->getType() == ResolveInfo::Section &&
+        (B->getType() != ResolveInfo::Section))
       return true;
-    if (A->type() != ResolveInfo::Section &&
-        (B->type() == ResolveInfo::Section))
+    if (A->getType() != ResolveInfo::Section &&
+        (B->getType() == ResolveInfo::Section))
       return false;
     // ELF requires all locals before all globals.
     if (A->isLocal() != B->isLocal())
       return A->isLocal();
     // Deterministic order: by (input ordinal, input .symtab index).
-    auto OrdA = A->resolvedOrigin()->getInput()->getInputOrdinal();
-    auto OrdB = B->resolvedOrigin()->getInput()->getInputOrdinal();
+    auto OrdA = A->getResolvedOrigin()->getInput()->getInputOrdinal();
+    auto OrdB = B->getResolvedOrigin()->getInput()->getInputOrdinal();
     if (OrdA != OrdB)
       return OrdA < OrdB;
-    if (A->outSymbol()->getSymbolIndex() != B->outSymbol()->getSymbolIndex())
-      return A->outSymbol()->getSymbolIndex() <
-             B->outSymbol()->getSymbolIndex();
+    if (A->getOutputSymbol()->getSymbolIndex() !=
+        B->getOutputSymbol()->getSymbolIndex())
+      return A->getOutputSymbol()->getSymbolIndex() <
+             B->getOutputSymbol()->getSymbolIndex();
     // Linker-created symbols share an input and carry no input .symtab index;
     // break ties by final address then name to keep the order total.
-    if (A->outSymbol()->value() != B->outSymbol()->value())
-      return A->outSymbol()->value() < B->outSymbol()->value();
+    if (A->getOutputSymbol()->getValue() != B->getOutputSymbol()->getValue())
+      return A->getOutputSymbol()->getValue() <
+             B->getOutputSymbol()->getValue();
     return A->getName() < B->getName();
   };
   llvm::stable_sort(Symbols, Cmp);
@@ -421,13 +423,13 @@ bool Module::sortSymbols() {
 }
 
 bool Module::readPluginConfig() {
-  if (ThisConfig.getOptions().useDefaultPlugins()) {
+  if (ThisConfig.getOptions().getUseDefaultPlugins()) {
     std::vector<eld::sys::fs::Path> DefaultPlugins =
         ThisConfig.getSearchDirs().getDefaultPluginConfigs();
     if (!ThisConfig.getDiagEngine()->diagnose())
       return false;
     for (auto &Cfg : DefaultPlugins) {
-      if (!readOnePluginConfig(Cfg.native(), /*IsDefaultConfig=*/true))
+      if (!readOnePluginConfig(Cfg.getNativePath(), /*IsDefaultConfig=*/true))
         return false;
     }
   }
@@ -479,7 +481,7 @@ bool Module::readOnePluginConfig(llvm::StringRef CfgFile,
     bool PrintTimingStats =
         ThisConfig.getOptions().printTimingStats("Plugin") ||
         ThisConfig.getOptions().printTimingStats(G.PluginName.c_str()) ||
-        ThisConfig.getOptions().allUserPluginStatsRequested();
+        ThisConfig.getOptions().getAllUserPluginStatsRequested();
     getScript().addPlugin(G.PluginType, G.LibraryName, G.PluginName, G.Options,
                           PrintTimingStats, IsDefaultConfig, *this);
     if (getPrinter()->isVerbose())
@@ -490,7 +492,7 @@ bool Module::readOnePluginConfig(llvm::StringRef CfgFile,
     bool PrintTimingStats =
         ThisConfig.getOptions().printTimingStats("Plugin") ||
         ThisConfig.getOptions().printTimingStats(O.PluginName.c_str()) ||
-        ThisConfig.getOptions().allUserPluginStatsRequested();
+        ThisConfig.getOptions().getAllUserPluginStatsRequested();
     eld::Plugin *P = getScript().addPlugin(
         O.PluginType, O.LibraryName, O.PluginName, O.Options, PrintTimingStats,
         IsDefaultConfig, *this);
@@ -507,8 +509,8 @@ bool Module::updateOutputSectionsWithPlugins() {
     return true;
 
   llvm::StringMap<OutputSectionEntry *> OutputSections;
-  for (auto *OutputSect : getScript().sectionMap().outputSections())
-    OutputSections.insert(std::make_pair(OutputSect->name(), OutputSect));
+  for (auto *OutputSect : getScript().getSectionMap().getOutputSections())
+    OutputSections.insert(std::make_pair(OutputSect->getName(), OutputSect));
 
   for (auto &Plugin : getScript().getPluginOutputSection()) {
     llvm::StringRef OS = Plugin.first;
@@ -520,7 +522,7 @@ bool Module::updateOutputSectionsWithPlugins() {
       continue;
     }
     OutputSectionEntry *CurOutputSection = OutputSection->getValue();
-    CurOutputSection->prolog().setPlugin(P);
+    CurOutputSection->getProlog().setPlugin(P);
   }
   return true;
 }
@@ -535,14 +537,15 @@ void Module::addSymbolCreatedByPluginToFragment(Fragment *F, std::string Symbol,
   LDSymbol *S = SymbolNamePool.createPluginSymbol(
       getInternalInput(Module::InternalInputType::Plugin), Symbol, F, Val);
   if (S && ThisConfig.getOptions().shouldEmitSymbolResolutionReport()) {
-    const ResolveInfo *Info = S->resolveInfo();
+    const ResolveInfo *Info = S->getResolveInfo();
     SymbolResolutionInfo &SRI = SymbolNamePool.getSRI();
     SRI.recordSymbolInfo(
-        S, SymbolInfo{Saver.save(Symbol), Info->resolvedOrigin(), Info->size(),
-                      static_cast<ResolveInfo::Binding>(Info->binding()),
-                      static_cast<ResolveInfo::Type>(Info->type()),
-                      Info->visibility(),
-                      static_cast<ResolveInfo::Desc>(Info->desc()),
+        S, SymbolInfo{Saver.save(Symbol), Info->getResolvedOrigin(),
+                      Info->getSize(),
+                      static_cast<ResolveInfo::Binding>(Info->getBinding()),
+                      static_cast<ResolveInfo::Type>(Info->getType()),
+                      Info->getVisibility(),
+                      static_cast<ResolveInfo::Desc>(Info->getDesc()),
                       /*isBitcode=*/false});
     SRI.recordPluginSymbol(S, Plugin);
   }
@@ -550,7 +553,7 @@ void Module::addSymbolCreatedByPluginToFragment(Fragment *F, std::string Symbol,
   PluginFragmentToSymbols[F].push_back(S);
   llvm::dyn_cast<eld::ObjectFile>(F->getOwningSection()->getInputFile())
       ->addLocalSymbol(S);
-  addSymbol(S->resolveInfo());
+  addSymbol(S->getResolveInfo());
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::adding_symbol_to_fragment) << Symbol;
 }
@@ -559,7 +562,7 @@ Fragment *Module::createPluginFillFragment(std::string PluginName,
                                            uint32_t Alignment,
                                            uint32_t PaddingSize) {
   LayoutInfo *layoutInfo = getLayoutInfo();
-  ELFSection *InputSect = getScript().sectionMap().createELFSection(
+  ELFSection *InputSect = getScript().getSectionMap().createELFSection(
       ".bss.paddingchunk." + PluginName, LinkerSectionKind::Regular,
       llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC, /*EntSize=*/0);
   InputSect->setAddrAlign(Alignment);
@@ -577,7 +580,7 @@ Fragment *Module::createPluginCodeFragment(std::string PluginName,
                                            std::string Name, uint32_t Alignment,
                                            const char *Buf, size_t Sz) {
   LayoutInfo *layoutInfo = getLayoutInfo();
-  ELFSection *InputSect = getScript().sectionMap().createELFSection(
+  ELFSection *InputSect = getScript().getSectionMap().createELFSection(
       ".text.codechunk." + Name + "." + PluginName, LinkerSectionKind::Internal,
       llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
       /*EntSize=*/0);
@@ -595,7 +598,7 @@ Fragment *Module::createPluginDataFragmentWithCustomName(
     const std::string &PluginName, std::string Name, uint32_t Alignment,
     const char *Buf, size_t Sz) {
   LayoutInfo *layoutInfo = getLayoutInfo();
-  ELFSection *InputSect = getScript().sectionMap().createELFSection(
+  ELFSection *InputSect = getScript().getSectionMap().createELFSection(
       Name, LinkerSectionKind::Internal, llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*EntSize=*/0);
   InputSect->setAddrAlign(Alignment);
@@ -621,7 +624,7 @@ Fragment *Module::createPluginBSSFragment(std::string PluginName,
                                           std::string Name, uint32_t Alignment,
                                           size_t Sz) {
   LayoutInfo *layoutInfo = getLayoutInfo();
-  ELFSection *InputSect = getScript().sectionMap().createELFSection(
+  ELFSection *InputSect = getScript().getSectionMap().createELFSection(
       ".data.bsschunk." + Name + "." + PluginName, LinkerSectionKind::Internal,
       llvm::ELF::SHT_NOBITS, llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
       /*EntSize=*/0);
@@ -639,7 +642,7 @@ Module::createPluginFragmentWithCustomName(std::string Name, size_t SectType,
                                            size_t SectFlags, uint32_t Alignment,
                                            const char *Buf, size_t Sz) {
   LayoutInfo *layoutInfo = getLayoutInfo();
-  ELFSection *InputSect = getScript().sectionMap().createELFSection(
+  ELFSection *InputSect = getScript().getSectionMap().createELFSection(
       Name, LinkerSectionKind::Internal, SectType, SectFlags, /*EntSize=*/0);
   InputSect->setAddrAlign(Alignment);
   InputSect->setInputFile(InternalFiles[Plugin]);
@@ -664,9 +667,9 @@ void Module::replaceFragment(FragmentRef *F, const uint8_t *Data, size_t Sz) {
 }
 
 void Module::addSymbol(ResolveInfo *R) {
-  FragmentRef *Ref = R->outSymbol()->fragRef();
-  if (Ref && Ref->frag())
-    Ref->frag()->addSymbol(R);
+  FragmentRef *Ref = R->getOutputSymbol()->getFragRef();
+  if (Ref && Ref->getFragment())
+    Ref->getFragment()->addSymbol(R);
   Symbols.push_back(R);
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::added_symbol)
@@ -706,7 +709,7 @@ LDSymbol *Module::addSymbolFromBitCode(
   if (!ResolvedResult.Info)
     return nullptr;
 
-  if (ThisConfig.getOptions().cref())
+  if (ThisConfig.getOptions().getCref())
     getIRBuilder()->addToCref(CurInput, ResolvedResult);
 
   if (ResolvedResult.Overriden || !ResolvedResult.Existent)
@@ -723,7 +726,7 @@ LDSymbol *Module::addSymbolFromBitCode(
                                               /*isBitcode=*/true));
   }
 
-  if (!ResolvedResult.Info->outSymbol())
+  if (!ResolvedResult.Info->getOutputSymbol())
     ResolvedResult.Info->setOutSymbol(InputSym);
 
   if (IsLocalSym)
@@ -731,11 +734,11 @@ LDSymbol *Module::addSymbolFromBitCode(
   else
     CurInput.addSymbol(InputSym);
 
-  if (InputSym->resolveInfo() &&
-      ThisConfig.getOptions().traceSymbol(*(InputSym->resolveInfo()))) {
+  if (InputSym->getResolveInfo() &&
+      ThisConfig.getOptions().traceSymbol(*(InputSym->getResolveInfo()))) {
     ThisConfig.raise(Diag::add_new_symbol)
-        << InputSym->name() << CurInput.getInput()->decoratedPath()
-        << InputSym->resolveInfo()->infoAsString();
+        << InputSym->getNameData() << CurInput.getInput()->decoratedPath()
+        << InputSym->getResolveInfo()->infoAsString();
   }
 
   return InputSym;
@@ -806,23 +809,23 @@ void Module::addPluginFrag(Fragment *F) {
 char *Module::getUninitBuffer(size_t Sz) { return BAlloc.Allocate<char>(Sz); }
 
 bool Module::resetSymbol(ResolveInfo *R, Fragment *F) {
-  if (!R->outSymbol())
+  if (!R->getOutputSymbol())
     return false;
   if (R->isDefine())
     return false;
   FragmentRef *FRef = eld::make<FragmentRef>(*F, 0);
   R->setDesc(ResolveInfo::Define);
-  R->outSymbol()->setFragmentRef(FRef);
+  R->getOutputSymbol()->setFragmentRef(FRef);
   return true;
 }
 
 bool Module::setSymbolAddress(ResolveInfo *R, uint64_t Addr) {
-  if (!R || !R->outSymbol())
+  if (!R || !R->getOutputSymbol())
     return false;
   // Clearing the fragment ref (rather than setBinding(Absolute)) is what
   // makes the symbol emit with SHN_ABS; see GNULDBackend::getSymbolShndx.
   // The symbol's original binding (e.g. Local) is preserved.
-  R->outSymbol()->setFragmentRef(FragmentRef::null());
+  R->getOutputSymbol()->setFragmentRef(FragmentRef::null());
   R->setDesc(ResolveInfo::Define);
   R->setValue(Addr, /*IsFinal=*/true);
   return true;
@@ -833,17 +836,18 @@ uint64_t Module::getImageLayoutChecksum() const {
   if (!isLinkStateAfterLayout())
     return 0;
   for (const eld::ELFSection *S : *this) {
-    Hash = llvm::hash_combine(Hash, S->getIndex(), std::string(S->name()),
-                              S->getType(), S->addr(), S->offset(), S->size(),
-                              S->getEntSize(), S->getFlags(), S->getLink(),
-                              S->getInfo(), S->getAddrAlign());
+    Hash = llvm::hash_combine(Hash, S->getIndex(), std::string(S->getName()),
+                              S->getType(), S->getAddr(), S->getOffset(),
+                              S->getSize(), S->getEntSize(), S->getFlags(),
+                              S->getLink(), S->getInfo(), S->getAddrAlign());
   }
   for (auto &S : getSymbols()) {
-    Hash = llvm::hash_combine(Hash, std::string(S->name()), S->size(),
-                              S->binding(), S->type(), S->visibility());
-    if (!S->outSymbol())
+    Hash =
+        llvm::hash_combine(Hash, std::string(S->getNameData()), S->getSize(),
+                           S->getBinding(), S->getType(), S->getVisibility());
+    if (!S->getOutputSymbol())
       continue;
-    Hash = llvm::hash_combine(Hash, S->outSymbol()->value());
+    Hash = llvm::hash_combine(Hash, S->getOutputSymbol()->getValue());
   }
   return Hash;
 }
@@ -928,14 +932,14 @@ Module::createCommonELFSection(const std::string &SectionName, uint32_t Align,
   CommonSection->setInputFile(CommonInputFile);
   CommonInputFile->addSection(CommonSection);
   if (ThisConfig.getOptions().isSectionTracingRequested() &&
-      ThisConfig.getOptions().traceSection(CommonSection->name().str()))
+      ThisConfig.getOptions().traceSection(CommonSection->getName().str()))
     ThisConfig.raise(Diag::internal_section_create)
         << CommonSection->getDecoratedName(ThisConfig.getOptions())
         << utility::toHex(CommonSection->getAddrAlign())
-        << utility::toHex(CommonSection->size())
+        << utility::toHex(CommonSection->getSize())
         << ELFSection::getELFPermissionsStr(CommonSection->getFlags());
   ThisConfig.raise(Diag::created_internal_section)
-      << CommonSection->name() << CommonSection->getType()
+      << CommonSection->getName() << CommonSection->getType()
       << CommonSection->getFlags() << CommonSection->getAddrAlign()
       << CommonSection->getEntSize();
   return CommonSection;

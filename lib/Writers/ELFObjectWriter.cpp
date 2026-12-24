@@ -88,7 +88,7 @@ ELFObjectWriter::writeSection(llvm::FileOutputBuffer &Output,
     if (OutputSection->isNoBits())
       return {};
     Region = getModule().getBackend().getFileOutputRegion(
-        Output, OutputSection->offset(), OutputSection->size());
+        Output, OutputSection->getOffset(), OutputSection->getSize());
     if (Region.size() == 0) {
       return {};
     }
@@ -105,7 +105,7 @@ ELFObjectWriter::writeSection(llvm::FileOutputBuffer &Output,
     return {};
   default:
     getConfig().raise(Diag::unsupported_section_kind)
-        << static_cast<unsigned>(Section->getKind()) << Section->name();
+        << static_cast<unsigned>(Section->getKind()) << Section->getName();
     return {};
   }
   eld::Expected<void> ExpWrite = writeRegion(Section, Region);
@@ -211,7 +211,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
   if (IsBinary) {
     // Iterate over the loadable segments and write the corresponding sections
     for (auto *Seg :
-         getModule().getBackend().elfSegmentTable().getSegmentRange()) {
+         getModule().getBackend().getELFSegmentTable().getSegmentRange()) {
       if (llvm::ELF::PT_LOAD == Seg->getType()) {
         for (auto Sect = Seg->begin(), SectEnd = Seg->end(); Sect != SectEnd;
              ++Sect) {
@@ -333,10 +333,10 @@ void ELFObjectWriter::writeELFHeader(llvm::FileOutputBuffer &CurOutput) const {
     Header->e_phoff = 0x0;
 
   Header->e_shoff = getLastStartOffset<ELFT>();
-  Header->e_flags = getModule().getBackend().getInfo().flags();
+  Header->e_flags = getModule().getBackend().getInfo().getELFFlags();
   Header->e_ehsize = sizeof(ElfXX_Ehdr);
   Header->e_phentsize = sizeof(ElfXX_Phdr);
-  Header->e_phnum = getModule().getBackend().elfSegmentTable().size();
+  Header->e_phnum = getModule().getBackend().getELFSegmentTable().size();
   Header->e_shentsize = sizeof(ElfXX_Shdr);
   if (getModule().size() >= SHN_LORESERVE)
     Header->e_shnum = SHN_UNDEF;
@@ -362,13 +362,13 @@ uint64_t ELFObjectWriter::getEntryPoint() const {
     const LDSymbol *EntrySymbol =
         getModule().getNamePool().findSymbol(EntryName.str());
     if (EntrySymbol &&
-        (EntrySymbol->desc() != ResolveInfo::Define && IssueWarning)) {
+        (EntrySymbol->getDesc() != ResolveInfo::Define && IssueWarning)) {
       getConfig().raise(Diag::warn_entry_symbol_not_found) << EntryName << 0;
       return (Result = 0);
     }
     if (!EntrySymbol)
       return (Result = 0);
-    Result = EntrySymbol->value();
+    Result = EntrySymbol->getValue();
   } else {
     if (EntryName.getAsInteger(0, Result)) {
       getConfig().raise(Diag::warn_entry_symbol_bad_value) << EntryName << 0;
@@ -398,12 +398,12 @@ void ELFObjectWriter::emitSectionHeader(
     Shdr[SectIdx].sh_name = Shstridx;
     Shdr[SectIdx].sh_type = LdSect->getType();
     Shdr[SectIdx].sh_flags = LdSect->getFlags();
-    Shdr[SectIdx].sh_addr = LdSect->addr();
-    Shdr[SectIdx].sh_offset = LdSect->offset();
+    Shdr[SectIdx].sh_addr = LdSect->getAddr();
+    Shdr[SectIdx].sh_offset = LdSect->getOffset();
     if (SectIdx == 0 && getModule().size() >= SHN_LORESERVE)
       Shdr[SectIdx].sh_size = getModule().size();
     else
-      Shdr[SectIdx].sh_size = LdSect->size();
+      Shdr[SectIdx].sh_size = LdSect->getSize();
     Shdr[SectIdx].sh_addralign = LdSect->getAddrAlign();
     Shdr[SectIdx].sh_entsize = getSectEntrySize<ELFT>(LdSect);
     if (SectIdx == 0 &&
@@ -414,7 +414,7 @@ void ELFObjectWriter::emitSectionHeader(
     Shdr[SectIdx].sh_info = getSectInfo(LdSect);
 
     // adjust strshidx
-    Shstridx += LdSect->name().size() + 1;
+    Shstridx += LdSect->getName().size() + 1;
   }
 }
 
@@ -425,7 +425,7 @@ void ELFObjectWriter::emitProgramHeader(llvm::FileOutputBuffer &Output) const {
   constexpr uint64_t StartOffset = sizeof(typename ELFT::Ehdr);
   constexpr uint64_t EntrySize = sizeof(ProgramHeader);
   auto &Backend = getModule().getBackend();
-  auto &Segments = Backend.elfSegmentTable();
+  auto &Segments = Backend.getELFSegmentTable();
   // Program header must start directly after ELF header
   MemoryRegion Region = Backend.getFileOutputRegion(
       Output, StartOffset, Segments.size() * EntrySize);
@@ -451,12 +451,12 @@ void ELFObjectWriter::emitShStrTab(ELFSection *StringTable,
                                    llvm::FileOutputBuffer &Output) {
   // write out data
   MemoryRegion Region = getModule().getBackend().getFileOutputRegion(
-      Output, StringTable->offset(), StringTable->size());
+      Output, StringTable->getOffset(), StringTable->getSize());
   char *Data = reinterpret_cast<char *>(Region.begin());
   size_t StringTableOffset = 0;
   for (const ELFSection *Section : getModule()) {
-    strcpy(Data + StringTableOffset, Section->name().data());
-    StringTableOffset += Section->name().size() + 1;
+    strcpy(Data + StringTableOffset, Section->getName().data());
+    StringTableOffset += Section->getName().size() + 1;
   }
 }
 
@@ -488,14 +488,14 @@ void ELFObjectWriter::emitRel(ELFSection *CurSection, MemoryRegion &CurRegion,
   for (auto &R : CurSection->getRelocations()) {
     ElfXX_Addr ROffset = (ElfXX_Addr)0;
     ElfXX_Word RSym = (ElfXX_Word)0;
-    FragRef = R->targetRef();
+    FragRef = R->getTargetRef();
 
-    if ((isDyn || !getConfig().getOptions().emitRelocs() ||
-         getConfig().getOptions().emitGNUCompatRelocs()) &&
+    if ((isDyn || !getConfig().getOptions().getEmitRelocs() ||
+         getConfig().getOptions().getEmitGNUCompatRelocs()) &&
         (getConfig().isSharedLibraryOrPIE() ||
          getConfig().isNonPIEExecutable())) {
       ROffset = static_cast<ElfXX_Addr>(
-          FragRef->getOutputELFSection()->addr() +
+          FragRef->getOutputELFSection()->getAddr() +
           FragRef->getOutputOffset(getModule(), getConfig()));
     } else {
       ROffset = static_cast<ElfXX_Addr>(
@@ -503,11 +503,11 @@ void ELFObjectWriter::emitRel(ELFSection *CurSection, MemoryRegion &CurRegion,
     }
 
     if (!isDyn) {
-      if (R->symInfo()) {
+      if (R->getSymInfo()) {
         RSym = static_cast<ElfXX_Word>(getModule().getBackend().getSymbolIdx(
-            R->symInfo()->outSymbol(), true));
+            R->getSymInfo()->getOutputSymbol(), true));
         if (shouldEmitReloc(R)) {
-          emitRelocation<ELFT>(*Rel, R->type(), RSym, ROffset);
+          emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset);
           ++Rel;
         }
       }
@@ -523,34 +523,34 @@ void ELFObjectWriter::emitRel(ELFSection *CurSection, MemoryRegion &CurRegion,
     case GNULDBackend::DynRelocType::GLOB_DAT:
     case GNULDBackend::DynRelocType::TPREL_GLOBAL:
     case GNULDBackend::DynRelocType::WORD_DEPOSIT: {
-      RSym = static_cast<ElfXX_Word>(
-          getModule().getBackend().getDynSymbolIdx(R->symInfo()->outSymbol()));
+      RSym = static_cast<ElfXX_Word>(getModule().getBackend().getDynSymbolIdx(
+          R->getSymInfo()->getOutputSymbol()));
 
-      emitRelocation<ELFT>(*Rel, R->type(), RSym, ROffset);
+      emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset);
       break;
     }
     case GNULDBackend::DynRelocType::RELATIVE:
-      emitRelocation<ELFT>(*Rel, R->type(), 0, ROffset);
+      emitRelocation<ELFT>(*Rel, R->getType(), 0, ROffset);
       break;
     case GNULDBackend::DynRelocType::TLSDESC_GLOBAL:
     case GNULDBackend::DynRelocType::TLSDESC_LOCAL:
       break;
     case GNULDBackend::DynRelocType::DTPMOD_GLOBAL:
     case GNULDBackend::DynRelocType::DTPREL_GLOBAL: {
-      if (R->symInfo())
+      if (R->getSymInfo())
         RSym = static_cast<ElfXX_Word>(getModule().getBackend().getDynSymbolIdx(
-            R->symInfo()->outSymbol()));
+            R->getSymInfo()->getOutputSymbol()));
 
-      emitRelocation<ELFT>(*Rel, R->type(), RSym, ROffset);
+      emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset);
       break;
     }
     case GNULDBackend::DynRelocType::DTPMOD_LOCAL:
     case GNULDBackend::DynRelocType::DTPREL_LOCAL:
-      emitRelocation<ELFT>(*Rel, R->type(), 0, ROffset);
+      emitRelocation<ELFT>(*Rel, R->getType(), 0, ROffset);
       break;
 
     case GNULDBackend::DynRelocType::TPREL_LOCAL:
-      emitRelocation<ELFT>(*Rel, R->type(), 0, ROffset);
+      emitRelocation<ELFT>(*Rel, R->getType(), 0, ROffset);
       break;
     }
     ++Rel;
@@ -573,31 +573,31 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
     ElfXX_Addr ROffset = (ElfXX_Addr)0;
     ElfXX_Word RSym = (ElfXX_Word)0;
 
-    FragRef = R->targetRef();
+    FragRef = R->getTargetRef();
 
-    if ((isDyn || !getConfig().getOptions().emitRelocs() ||
-         getConfig().getOptions().emitGNUCompatRelocs()) &&
+    if ((isDyn || !getConfig().getOptions().getEmitRelocs() ||
+         getConfig().getOptions().getEmitGNUCompatRelocs()) &&
         (getConfig().isSharedLibraryOrPIE() ||
          getConfig().isNonPIEExecutable())) {
       ROffset = static_cast<ElfXX_Addr>(
-          FragRef->getOutputELFSection()->addr() +
+          FragRef->getOutputELFSection()->getAddr() +
           FragRef->getOutputOffset(getModule(), getConfig()));
     } else {
       ROffset = static_cast<ElfXX_Addr>(
           FragRef->getOutputOffset(getModule(), getConfig()));
     }
 
-    auto RAddend = R->addend();
+    auto RAddend = R->getAddend();
     if (!isDyn) {
-      if (R->symInfo()) {
+      if (R->getSymInfo()) {
         // TODO: QTOOL-102747: relocations to discarded debug sections
         // should be removed when tombstones are inserted or replaced with
         // REL_NONE. In that case getSymbolIdx should never be expected to
         // look for an invalid symbol.
         RSym = static_cast<ElfXX_Word>(getModule().getBackend().getSymbolIdx(
-            R->symInfo()->outSymbol(), true));
+            R->getSymInfo()->getOutputSymbol(), true));
         if (shouldEmitReloc(R)) {
-          emitRelocation<ELFT>(*Rel, R->type(), RSym, ROffset, RAddend);
+          emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset, RAddend);
           ++Rel;
         }
       }
@@ -613,15 +613,15 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
     case GNULDBackend::DynRelocType::GLOB_DAT:
     case GNULDBackend::DynRelocType::TPREL_GLOBAL:
     case GNULDBackend::DynRelocType::WORD_DEPOSIT: {
-      RSym = static_cast<ElfXX_Word>(
-          getModule().getBackend().getDynSymbolIdx(R->symInfo()->outSymbol()));
+      RSym = static_cast<ElfXX_Word>(getModule().getBackend().getDynSymbolIdx(
+          R->getSymInfo()->getOutputSymbol()));
 
-      emitRelocation<ELFT>(*Rel, R->type(), RSym, ROffset, RAddend);
+      emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset, RAddend);
       break;
     }
     case GNULDBackend::DynRelocType::RELATIVE: {
       emitRelocation<ELFT>(
-          *Rel, R->type(), 0, ROffset,
+          *Rel, R->getType(), 0, ROffset,
           getModule().getBackend().getRelocator()->getSymValue(R) + RAddend);
       // llvm::errs() << "Writer Name : " << R->symInfo()->name() << " Addend :
       // " << r_addend << "\n";
@@ -630,21 +630,21 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
     case GNULDBackend::DynRelocType::TLSDESC_GLOBAL:
     case GNULDBackend::DynRelocType::DTPMOD_GLOBAL:
     case GNULDBackend::DynRelocType::DTPREL_GLOBAL: {
-      if (R->symInfo())
+      if (R->getSymInfo())
         RSym = static_cast<ElfXX_Word>(getModule().getBackend().getDynSymbolIdx(
-            R->symInfo()->outSymbol()));
-      emitRelocation<ELFT>(*Rel, R->type(), RSym, ROffset, RAddend);
+            R->getSymInfo()->getOutputSymbol()));
+      emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset, RAddend);
       break;
     }
     case GNULDBackend::DynRelocType::DTPMOD_LOCAL:
     case GNULDBackend::DynRelocType::DTPREL_LOCAL:
-      emitRelocation<ELFT>(*Rel, R->type(), 0, ROffset, 0);
+      emitRelocation<ELFT>(*Rel, R->getType(), 0, ROffset, 0);
       break;
 
     case GNULDBackend::DynRelocType::TLSDESC_LOCAL:
     case GNULDBackend::DynRelocType::TPREL_LOCAL:
       emitRelocation<ELFT>(
-          *Rel, R->type(), 0, ROffset,
+          *Rel, R->getType(), 0, ROffset,
           getModule().getBackend().getRelocator()->getSymValue(R) + RAddend);
       break;
     }
@@ -749,7 +749,7 @@ uint64_t ELFObjectWriter::getSectInfo(ELFSection *CurSection) const {
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   if (llvm::ELF::SHT_GNU_verdef == CurSection->getType()) {
-    return getModule().getBackend().getGNUVerDefFragment()->defCount();
+    return getModule().getBackend().getGNUVerDefFragment()->getDefCount();
   }
   if (llvm::ELF::SHT_GNU_verneed == CurSection->getType())
     return getModule().getBackend().getGNUVerNeedFragment()->getNeedCount();
@@ -764,7 +764,8 @@ uint64_t ELFObjectWriter::getSectInfo(ELFSection *CurSection) const {
       Idx = getModule().getBackend().getSectionIdx(
           InfoLink->getOutputELFSection());
       ASSERT(Idx != UINT32_MAX, "Relocation section " +
-                                    CurSection->name().str() + "is not linked");
+                                    CurSection->getName().str() +
+                                    "is not linked");
       if (Idx != UINT32_MAX)
         return Idx;
     }
@@ -778,8 +779,8 @@ template <typename ELFT> uint64_t ELFObjectWriter::getLastStartOffset() const {
   const ELFSection *lastSect = getModule().back();
   assert(lastSect != nullptr);
   if (ELFT::Is64Bits)
-    return llvm::alignTo<64>(lastSect->offset() + lastSect->size());
-  return llvm::alignTo<32>(lastSect->offset() + lastSect->size());
+    return llvm::alignTo<64>(lastSect->getOffset() + lastSect->getSize());
+  return llvm::alignTo<32>(lastSect->getOffset() + lastSect->getSize());
 }
 
 /// emitGroupData
@@ -793,7 +794,7 @@ void ELFObjectWriter::emitGroup(ELFSection *S, MemoryRegion &CurRegion) {
     size_t GroupDataSize =
         RegionFrag.getRegion().size() / sizeof(llvm::ELF::Elf32_Word);
     // copy the contents
-    memcpy(CurRegion.begin() + CurOffset, From, Frag->size());
+    memcpy(CurRegion.begin() + CurOffset, From, Frag->getSize());
     uint8_t *GroupData = (uint8_t *)(CurRegion.begin() + CurOffset);
     auto *Si = S->getGroupSections().begin();
     auto *Se = S->getGroupSections().end();
@@ -805,7 +806,7 @@ void ELFObjectWriter::emitGroup(ELFSection *S, MemoryRegion &CurRegion) {
                   &SectionIdx, sizeof(llvm::ELF::Elf32_Word));
       ++Si;
     }
-    CurOffset += Frag->size();
+    CurOffset += Frag->getSize();
   }
 }
 
@@ -820,10 +821,10 @@ eld::Expected<void> ELFObjectWriter::emitSection(ELFSection *Section,
 }
 
 bool ELFObjectWriter::shouldEmitReloc(const Relocation *R) const {
-  ResolveInfo *RI = R->symInfo();
+  ResolveInfo *RI = R->getSymInfo();
   if (RI == ResolveInfo::null())
     return true;
-  return getModule().getBackend().getSymbolIdx(RI->outSymbol(),
+  return getModule().getBackend().getSymbolIdx(RI->getOutputSymbol(),
                                                /*IgnoreUnknown=*/true);
 }
 

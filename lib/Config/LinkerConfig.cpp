@@ -133,7 +133,7 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
     Outs.changeColor(llvm::raw_ostream::YELLOW);
   if (isDynamicLink()) {
     Outs << "Dynamic";
-    if (getOptions().bsymbolic())
+    if (getOptions().getBsymbolic())
       Outs << " and Bsymbolic set\n";
     else
       Outs << " and Bsymbolic not set\n";
@@ -141,7 +141,7 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
     Outs << "Static\n";
   }
   // Print LTO flag status and parameters
-  if (M.needLTOToBeInvoked() || getOptions().hasLTO()) {
+  if (M.getNeedLTOToBeInvoked() || getOptions().hasLTO()) {
     std::vector<llvm::StringRef> LtoOptions;
     if (UseColor)
       Outs.resetColor();
@@ -177,7 +177,7 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
   if (UseColor)
     Outs.changeColor(llvm::raw_ostream::YELLOW);
   Outs << "0x";
-  Outs.write_hex(M.getBackend().abiPageSize());
+  Outs.write_hex(M.getBackend().getABIPageSize());
   Outs << "\n";
   if (UseColor)
     Outs.resetColor();
@@ -333,6 +333,6 @@ std::string LinkerConfig::getSymDefString() const {
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
 bool LinkerConfig::shouldBuildDynamicArtifact() const {
-  return isDynamicLink() || getOptions().forceDynamic();
+  return isDynamicLink() || getOptions().getForceDynamic();
 }
 #endif

@@ -54,19 +54,19 @@ public:
                      LinkerSectionKind PKind, uint32_t PType, uint32_t PFlag,
                      uint32_t PAlign);
 
-  llvm::StringRef name() const { return Name; }
+  llvm::StringRef getName() const { return Name; }
 
-  const OutputSectDesc::Prolog &prolog() const {
-    return OutputSectionDesc->prolog();
+  const OutputSectDesc::Prolog &getProlog() const {
+    return OutputSectionDesc->getProlog();
   }
-  OutputSectDesc::Prolog &prolog() { return OutputSectionDesc->prolog(); }
+  OutputSectDesc::Prolog &getProlog() { return OutputSectionDesc->getProlog(); }
 
-  const OutputSectDesc::Epilog &epilog() const {
-    return OutputSectionDesc->epilog();
+  const OutputSectDesc::Epilog &getEpilog() const {
+    return OutputSectionDesc->getEpilog();
   }
-  OutputSectDesc::Epilog &epilog() { return OutputSectionDesc->epilog(); }
+  OutputSectDesc::Epilog &getEpilog() { return OutputSectionDesc->getEpilog(); }
 
-  size_t order() const { return Order; }
+  size_t getOrder() const { return Order; }
 
   bool hasOrder() const { return (Order != UINT_MAX); }
 
@@ -110,7 +110,7 @@ public:
     return postOutputSectionAssignments;
   }
 
-  PostOutputSectionAssignmentsRange postOutputSectionSymbols() {
+  PostOutputSectionAssignmentsRange getPostOutputSectionAssignmentRange() {
     return llvm::make_range(postOutputSectionAssignments.begin(),
                             postOutputSectionAssignments.end());
   }
@@ -145,7 +145,7 @@ public:
   RuleContainer *createDefaultRule(Module &M);
 
   // ------------------Branch island support ------------------------
-  BranchIslandsRange branchIslands() {
+  BranchIslandsRange getBranchIslands() {
     return llvm::make_range(BranchIslands.begin(), BranchIslands.end());
   }
 
@@ -167,7 +167,7 @@ public:
     return Hash;
   }
 
-  uint64_t pAddr() const { return PAddr; }
+  uint64_t getPAddr() const { return PAddr; }
   void setPaddr(uint64_t A) { PAddr = A; }
 
   bool hasOverlayDesc() const { return ThisOverlayDesc != nullptr; }

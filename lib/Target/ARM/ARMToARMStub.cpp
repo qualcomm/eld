@@ -41,7 +41,7 @@ ARMToARMStub::ARMToARMStub(uint32_t Type, ARMGNULDBackend *Target)
     ThisSize = sizeof(TEMPLATE);
     addFixup(4u, 0x0, llvm::ELF::R_ARM_ABS32);
   }
-  Alignment = alignment();
+  Alignment = getAlignment();
   TargetBackend = Target;
 }
 
@@ -74,7 +74,7 @@ bool ARMToARMStub::isNeeded(const Relocation *Reloc, int64_t TargetValue,
 bool ARMToARMStub::isRelocInRange(const Relocation *Reloc, int64_t TargetValue,
                                   int64_t &Offset, Module &Module,
                                   const LinkerConfig &Config) const {
-  switch (Reloc->type()) {
+  switch (Reloc->getType()) {
   case llvm::ELF::R_ARM_PC24:
   case llvm::ELF::R_ARM_CALL:
   case llvm::ELF::R_ARM_JUMP24:
@@ -82,7 +82,7 @@ bool ARMToARMStub::isRelocInRange(const Relocation *Reloc, int64_t TargetValue,
     // Check if the branch target is too far
     // TODO: find addend stored in opcode
     // 8 is the bias addend for branch target
-    int addend = Reloc->addend() + 8;
+    int addend = Reloc->getAddend() + 8;
     int64_t Offset = llvm::SignExtend64<32>(TargetValue + addend -
                                             Reloc->place(Module, Config));
     if ((Offset > ARMGNULDBackend::ARM_MAX_FWD_BRANCH_OFFSET) ||
@@ -103,12 +103,12 @@ const uint8_t *ARMToARMStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
 }
 
-size_t ARMToARMStub::alignment() const { return 4u; }
+size_t ARMToARMStub::getAlignment() const { return 4u; }
 
 Stub *ARMToARMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *Builder,
                           const LinkerConfig &Config) {
-  Stub *S = make<ARMToARMStub>(Instructions, ThisSize, fixups().begin(),
-                               fixups().end(), Alignment, StubCount++);
+  Stub *S = make<ARMToARMStub>(Instructions, ThisSize, getFixups().begin(),
+                               getFixups().end(), Alignment, StubCount++);
   Builder->addLinkerInternalLocalSymbol(F,
                                         "$a.a2a." + std::to_string(StubCount),
                                         eld::make<FragmentRef>(*S, 0), 0);
@@ -134,8 +134,8 @@ std::string ARMToARMStub::getStubName(const Relocation &Reloc, bool isClone,
   (void)numClone;
   (void)relocAddend;
   std::string name("__");
-  const ResolveInfo *Info = Reloc.symInfo();
-  name += Info->name() + std::string("_") + StubName + std::string("@island-") +
-          std::to_string(StubCount);
+  const ResolveInfo *Info = Reloc.getSymInfo();
+  name += Info->getNameData() + std::string("_") + StubName +
+          std::string("@island-") + std::to_string(StubCount);
   return name;
 }

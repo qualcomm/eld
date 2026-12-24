@@ -24,9 +24,9 @@ TemplateRelocator::TemplateRelocator(TemplateLDBackend &pParent,
                                      LinkerConfig &pConfig, Module &pModule)
     : Relocator(pConfig, pModule), m_Target(pParent) {
   // Mark force verify bit for specified relocations
-  if (m_Module.getPrinter()->verifyReloc() &&
-      config().getOptions().getVerifyRelocList().size()) {
-    auto &list = config().getOptions().getVerifyRelocList();
+  if (this->getModule().getPrinter()->verifyReloc() &&
+      getConfig().getOptions().getVerifyRelocList().size()) {
+    auto &list = getConfig().getOptions().getVerifyRelocList();
     for (auto &i : RelocDesc) {
       auto RelocInfo = llvm::Template::Relocs[i.type];
       if (list.find(RelocInfo.Name) != list.end())
@@ -36,17 +36,18 @@ TemplateRelocator::TemplateRelocator(TemplateLDBackend &pParent,
 }
 
 Relocator::Result TemplateRelocator::applyRelocation(Relocation &pRelocation) {
-  Relocation::Type type = pRelocation.type();
+  Relocation::Type type = pRelocation.getType();
 
-  ResolveInfo *symInfo = pRelocation.symInfo();
+  ResolveInfo *symInfo = pRelocation.getSymInfo();
 
   if (symInfo) {
-    LDSymbol *outSymbol = symInfo->outSymbol();
+    LDSymbol *outSymbol = symInfo->getOutputSymbol();
     if (outSymbol && outSymbol->hasFragRef()) {
-      ELFSection *S = outSymbol->fragRef()->frag()->getOwningSection();
+      ELFSection *S =
+          outSymbol->getFragRef()->getFragment()->getOwningSection();
       if (S->isDiscard() ||
           (S->getOutputSection() && S->getOutputSection()->isDiscard())) {
-        std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
+        std::lock_guard<std::mutex> relocGuard(TargetRelocationMutex);
         issueUndefRef(pRelocation, *S->getInputFile(), S);
         return Relocator::OK;
       }
@@ -65,8 +66,8 @@ void TemplateRelocator::scanDeferredRelocation(InputFile &Input,
                                                Relocation &Reloc,
                                                ELFSection &Section,
                                                CopyRelocs &CopyRelocSet) {
-  eld::IRBuilder &Linker = *module().getIRBuilder();
-  if (Reloc.symInfo()->isLocal())
+  eld::IRBuilder &Linker = *getModule().getIRBuilder();
+  if (Reloc.getSymInfo()->isLocal())
     scanLocalReloc(Input, Reloc, Linker, Section);
   else
     scanGlobalReloc(Input, Reloc, Linker, Section);
@@ -86,18 +87,18 @@ void TemplateRelocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
 void TemplateRelocator::partialScanRelocation(Relocation &pReloc,
                                               const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module, config());
+  pReloc.updateAddend(this->getModule(), getConfig());
 
   // if we meet a section symbol
-  if (pReloc.symInfo()->type() == ResolveInfo::Section) {
-    LDSymbol *input_sym = pReloc.symInfo()->outSymbol();
+  if (pReloc.getSymInfo()->getType() == ResolveInfo::Section) {
+    LDSymbol *input_sym = pReloc.getSymInfo()->getOutputSymbol();
 
     // 1. update the relocation target offset
     assert(input_sym->hasFragRef());
     // 2. get the output ELFSection which the symbol defined in
-    ELFSection *out_sect = input_sym->fragRef()->getOutputELFSection();
+    ELFSection *out_sect = input_sym->getFragRef()->getOutputELFSection();
 
-    ResolveInfo *sym_info = m_Module.getSectionSymbol(out_sect);
+    ResolveInfo *sym_info = this->getModule().getSectionSymbol(out_sect);
     // set relocation target symbol to the output section symbol's resolveInfo
     pReloc.setSymInfo(sym_info);
   }

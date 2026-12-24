@@ -294,8 +294,8 @@ private:
 // by the linker.
 class UpdateLinkStateOp : public PluginOp {
 public:
-  UpdateLinkStateOp(LinkState pNewState)
-      : PluginOp(PluginOpType::UpdateLinkState), NewState(pNewState) {}
+  UpdateLinkStateOp(LinkState NewState)
+      : PluginOp(PluginOpType::UpdateLinkState), NewState(NewState) {}
 
   LinkState getNewState() const { return NewState; }
 

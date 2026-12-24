@@ -32,7 +32,7 @@ template <class ELFT> const std::string SysVHashFragment<ELFT>::name() const {
   return "Fragment for SysVHash";
 }
 
-template <class ELFT> size_t SysVHashFragment<ELFT>::size() const {
+template <class ELFT> size_t SysVHashFragment<ELFT>::getSize() const {
   typedef typename ELFT::Word Elf_Word;
   unsigned NumEntries = 2;                     // nbucket and nchain.
   NumEntries += (2 * (DynamicSymbols.size())); // The chain entries.
@@ -56,7 +56,7 @@ eld::Expected<void> SysVHashFragment<ELFT>::emit(MemoryRegion &mr, Module &M,
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
     llvm::StringRef Name = R->getNonVersionedName();
 #else
-    llvm::StringRef Name = R->name();
+    llvm::StringRef Name = R->getNameData();
 #endif
     // For the null entry.
     unsigned I = It - DynamicSymbols.begin();

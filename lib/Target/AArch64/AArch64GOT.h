@@ -87,7 +87,7 @@ public:
     uint64_t Val = 0;
     // Fill the value for IFUNC symbols.
     if (getValueType() == GOT::SymbolValue)
-      Val = symInfo()->outSymbol()->value();
+      Val = getSymInfo()->getOutputSymbol()->getValue();
     std::memcpy((void *)Value, (void *)&Val, sizeof(Value));
     return llvm::ArrayRef(Value);
   }

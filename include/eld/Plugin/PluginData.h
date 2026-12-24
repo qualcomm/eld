@@ -21,7 +21,7 @@ public:
 
   void *getData() const { return Data; }
 
-  virtual ~PluginData() {}
+  virtual ~PluginData() = default;
 
 protected:
   uint32_t Key;

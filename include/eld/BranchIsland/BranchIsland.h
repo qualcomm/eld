@@ -51,17 +51,17 @@ public:
 
   bool canReuseBranchIsland(ResolveInfo *SymbolInfo, int64_t RelocAddend,
                             bool UseAddends, Stub *CandidateStub) {
-    if (stub() && !stub()->isCompatible(CandidateStub))
+    if (getStub() && !getStub()->isCompatible(CandidateStub))
       return false;
-    ResolveInfo *SavedInfo = stub()->savedSymInfo();
+    ResolveInfo *SavedInfo = getStub()->getSavedSymInfo();
     // For local symbols, the filename should also match.
-    if (SymbolInfo->type() == ResolveInfo::Section ||
-        SymbolInfo->binding() == ResolveInfo::Local) {
+    if (SymbolInfo->getType() == ResolveInfo::Section ||
+        SymbolInfo->getBinding() == ResolveInfo::Local) {
       if (SavedInfo &&
-          SymbolInfo->resolvedOrigin() != SavedInfo->resolvedOrigin())
+          SymbolInfo->getResolvedOrigin() != SavedInfo->getResolvedOrigin())
         return false;
     }
-    if (!SavedInfo || SavedInfo->name() != SymbolInfo->name())
+    if (!SavedInfo || SavedInfo->getNameData() != SymbolInfo->getNameData())
       return false;
     return !UseAddends || RelocAddend == Addend;
   }
@@ -78,9 +78,9 @@ public:
 
   int64_t branchIslandAddr(Module &LinkModule, const LinkerConfig &Config);
 
-  ResolveInfo *symInfo() const;
+  ResolveInfo *getSymInfo() const;
 
-  Stub *stub() const { return IslandStub; }
+  Stub *getStub() const { return IslandStub; }
 
   eld::Relocation *getOrigRelocation() const { return OriginalRelocation; }
 

@@ -140,7 +140,7 @@ void ScriptParser::readEntry() {
 
 eld::Expression *ScriptParser::readExpr(bool DeferSegmentStarts) {
   if (atEOF()) {
-    Module &Module = ThisScriptFile.module();
+    Module &Module = ThisScriptFile.getModule();
     // We do not return nullptr here because the returned expression is
     // dereferenced at many places. We can add a null-pointer check everywhere,
     // but that would impose issues if we want to extend the parser to continue
@@ -205,7 +205,7 @@ int ScriptParser::precedence(StringRef Op) {
 
 eld::Expression &ScriptParser::combine(llvm::StringRef Op, eld::Expression &L,
                                        eld::Expression &R) {
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (Op == "+")
     return *(make<BinaryOp>("+", Expression::ADD, Module, ThisConfig, L, R));
   if (Op == "-")
@@ -264,7 +264,7 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
   if (peek() == "(")
     return readParenExpr(true, DeferSegmentStarts);
 
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (consume("~")) {
     Expression *E = readPrimary(DeferSegmentStarts);
     return make<UnaryOp>("~", Expression::COM, Module, ThisConfig, *E);
@@ -444,7 +444,7 @@ StringRef ScriptParser::readParenLiteral() {
 
 Expression *ScriptParser::readConstant() {
   StringRef S = readParenLiteral();
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (S == "COMMONPAGESIZE")
     return make<Constant>(Module, ThisConfig, "COMMONPAGESIZE",
                           Expression::COMMONPAGESIZE);
@@ -504,7 +504,7 @@ bool ScriptParser::readSymbolAssignment(StringRef Tok,
   bool DeferSegmentStarts = AssignType == Assignment::Type::PROVIDE ||
                             AssignType == Assignment::Type::PROVIDE_HIDDEN;
   Expression *E = readExpr(DeferSegmentStarts);
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (Op != "=") {
     Symbol *S = make<Symbol>(Module, ThisConfig, Name.str());
     std::string Loc = getCurrentLocation();
@@ -557,7 +557,7 @@ Expression *ScriptParser::readTernary(Expression *Cond,
   Expression *L = readExpr(DeferSegmentStarts);
   expect(":");
   Expression *R = readExpr(DeferSegmentStarts);
-  return make<Ternary>(ThisScriptFile.module(), ThisConfig, *Cond, *L, *R);
+  return make<Ternary>(ThisScriptFile.getModule(), ThisConfig, *Cond, *L, *R);
 }
 
 void ScriptParser::readProvideHidden(StringRef Tok) {
@@ -695,10 +695,10 @@ void ScriptParser::readOverlayMemberOutputSectionDescription(
       setError("overlay member output sections do not support output section "
                "epilogue");
     }
-    bool WasInOverlayMemberEpilogue = MInOverlayMemberEpilogue;
-    MInOverlayMemberEpilogue = true;
+    bool WasInOverlayMemberEpilogue = InOverlayMemberEpilogue;
+    InOverlayMemberEpilogue = true;
     (void)readOutputSectDescEpilogue();
-    MInOverlayMemberEpilogue = WasInOverlayMemberEpilogue;
+    InOverlayMemberEpilogue = WasInOverlayMemberEpilogue;
   }
 
   OutputSectDesc::Epilog Epilogue;
@@ -712,8 +712,8 @@ Expression *ScriptParser::readAssert(bool DeferSegmentStarts) {
   expect(",");
   StringRef Msg = unquote(next());
   expect(")");
-  Expression *AssertCmd =
-      make<eld::AssertCmd>(ThisScriptFile.module(), ThisConfig, Msg.str(), *E);
+  Expression *AssertCmd = make<eld::AssertCmd>(ThisScriptFile.getModule(),
+                                               ThisConfig, Msg.str(), *E);
   ThisScriptFile.addAssignment("ASSERT", AssertCmd, Assignment::ASSERT);
   return AssertCmd;
 }
@@ -733,8 +733,9 @@ Expression *ScriptParser::readPrint() {
   }
 
   expect(")");
-  Expression *PrintCmd = make<eld::PrintCmd>(
-      ThisScriptFile.module(), ThisConfig, std::move(Format), std::move(Args));
+  Expression *PrintCmd =
+      make<eld::PrintCmd>(ThisScriptFile.getModule(), ThisConfig,
+                          std::move(Format), std::move(Args));
   ThisScriptFile.addAssignment("PRINT", PrintCmd, Assignment::PRINT);
   return PrintCmd;
 }
@@ -775,11 +776,11 @@ void ScriptParser::readAsNeeded() {
 void ScriptParser::addFile(StringRef Name) {
   StrToken *InputStrTok = nullptr;
   if (Name.consume_front("-l"))
-    InputStrTok = ThisScriptFile.createNameSpecToken(Name.str(),
-                                                     ThisScriptFile.asNeeded());
+    InputStrTok = ThisScriptFile.createNameSpecToken(
+        Name.str(), ThisScriptFile.getAsNeeded());
   else {
-    InputStrTok =
-        ThisScriptFile.createFileToken(Name.str(), ThisScriptFile.asNeeded());
+    InputStrTok = ThisScriptFile.createFileToken(Name.str(),
+                                                 ThisScriptFile.getAsNeeded());
   }
   ThisScriptFile.getCurrentStringList()->pushBack(InputStrTok);
 }
@@ -897,8 +898,8 @@ InputSectDesc::Spec ScriptParser::readInputSectionDescSpec(StringRef Tok) {
     ThisScriptFile.createStringList();
     while (peek() != ")" && !atEOF()) {
       WildcardPattern *SectPat = readWildcardPattern();
-      if (!isValidSectionPattern(SectPat->name()))
-        setError("Invalid section pattern: " + SectPat->name());
+      if (!isValidSectionPattern(SectPat->getName()))
+        setError("Invalid section pattern: " + SectPat->getName());
       ThisScriptFile.getCurrentStringList()->pushBack(SectPat);
     }
     expect(")");
@@ -1068,7 +1069,7 @@ std::optional<uint32_t> ScriptParser::readPhdrType(llvm::StringRef Tok) const {
 }
 
 OutputSectDesc::Epilog ScriptParser::readOutputSectDescEpilogue() {
-  MInOutputSectEpilogue = true;
+  InOutputSectionEpilogue = true;
   OutputSectDesc::Epilog Epilogue;
 
   if (consume(">")) {
@@ -1113,7 +1114,7 @@ OutputSectDesc::Epilog ScriptParser::readOutputSectDescEpilogue() {
     }
     llvm::StringRef Anchor = unquote(next());
     if (Placement != OutputSectDesc::Epilog::InsertPlacement::None) {
-      if (MInOverlayMemberEpilogue) {
+      if (InOverlayMemberEpilogue) {
         setWarn("INSERT is not supported inside OVERLAY member blocks");
       }
       Epilogue.setInsert(Placement, ThisScriptFile.createParserStr(Anchor));
@@ -1121,7 +1122,7 @@ OutputSectDesc::Epilog ScriptParser::readOutputSectDescEpilogue() {
   }
   // Consume optional comma following output section command.
   consume(",");
-  MInOutputSectEpilogue = false;
+  InOutputSectionEpilogue = false;
   return Epilogue;
 }
 
@@ -1480,7 +1481,7 @@ PluginCmd *ScriptParser::readOutputSectionPluginDirective() {
 void ScriptParser::readFill() {
   expect("(");
   Expression *E = readExpr();
-  Fill *Fill = make<eld::Fill>(ThisScriptFile.module(), ThisConfig, *E);
+  Fill *Fill = make<eld::Fill>(ThisScriptFile.getModule(), ThisConfig, *E);
   ThisScriptFile.addAssignment("FILL", Fill, Assignment::FILL);
   expect(")");
 }
@@ -1511,7 +1512,7 @@ bool ScriptParser::readInclude(llvm::StringRef Tok) {
           << RemappedFileName << *Replacement;
     RemappedFileName = std::move(*Replacement);
   }
-  LayoutInfo *layoutInfo = ThisScriptFile.module().getLayoutInfo();
+  LayoutInfo *layoutInfo = ThisScriptFile.getModule().getLayoutInfo();
   bool Result = true;
   llvm::StringRef RemappedFrom;
   std::string ResolvedFileName = ThisScriptFile.findIncludeFile(
@@ -1525,7 +1526,7 @@ bool ScriptParser::readInclude(llvm::StringRef Tok) {
   if (!Result) {
     // Preserve the existing failure-path hash contribution. There is no
     // parser buffer to hash when a required include cannot be resolved.
-    ThisScriptFile.module().getScript().addToHash(ResolvedFileName);
+    ThisScriptFile.getModule().getScript().addToHash(ResolvedFileName);
     return true;
   }
   Input *Input = make<eld::Input>(ResolvedFileName, ThisConfig.getDiagEngine(),
@@ -1542,8 +1543,8 @@ bool ScriptParser::readInclude(llvm::StringRef Tok) {
   Input->setInputFile(IF);
   // Hash the same contents that are used to parse the include. In mapping
   // or replay mode, reopening ResolvedFileName may read a different file.
-  ThisScriptFile.module().getScript().addToHash(ResolvedFileName,
-                                                IF->getContents());
+  ThisScriptFile.getModule().getScript().addToHash(ResolvedFileName,
+                                                   IF->getContents());
   ThisScriptFile.setContext(IF);
   llvm::MemoryBufferRef MemRef = Input->getMemoryBufferRef();
 
@@ -1741,17 +1742,17 @@ StrToken *ScriptParser::readName(llvm::StringRef Name) {
 
 WildcardPattern *ScriptParser::createAndRegisterWildcardPattern(
     StrToken *S, WildcardPattern::SortPolicy P, ExcludeFiles *E) {
-  WildcardPattern *WP = ThisScriptFile.findWildcardPattern(S->name());
+  WildcardPattern *WP = ThisScriptFile.findWildcardPattern(S->getName());
   if (!WP)
     WP = WildcardPattern::create(S, P, E);
   if (!WP) {
-    setError("Invalid glob pattern: " + S->name());
+    setError("Invalid glob pattern: " + S->getName());
     // The error has been emitted. Returning a non-null pattern helps
     // the link to continue (parsing, no-inhibit-exec, ...) without
     // adding extensive if-checks.
     WP = make<WildcardPattern>("<<InvalidWildcardPattern>>", P, E);
   }
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   Module.getScript().registerWildCardPattern(WP);
   return WP;
 }
@@ -1763,7 +1764,7 @@ WildcardPattern *ScriptParser::createAndRegisterWildcardPattern(
 }
 
 ExcludePattern *ScriptParser::createExcludePattern(StrToken *S) {
-  std::string Name = unquote(S->name()).str();
+  std::string Name = unquote(S->getName()).str();
   size_t ColonPos = Name.find(":");
   WildcardPattern *ArchivePattern = nullptr;
   WildcardPattern *FilePattern = nullptr;

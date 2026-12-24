@@ -86,8 +86,8 @@ public:
     return Emulation.starts_with("arm") || Emulation.starts_with("aarch64");
   }
 
-  static bool isMyArch(llvm::StringRef MArch) {
-    return MArch == "arm" || MArch == "aarch64";
+  static bool isMyArch(llvm::StringRef Arch) {
+    return Arch == "arm" || Arch == "aarch64";
   }
 };
 

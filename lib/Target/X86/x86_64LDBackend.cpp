@@ -40,7 +40,7 @@ x86_64LDBackend::~x86_64LDBackend() = default;
 
 bool x86_64LDBackend::initRelocator() {
   if (nullptr == TargetRelocator)
-    TargetRelocator = make<x86_64Relocator>(*this, config(), getModule());
+    TargetRelocator = make<x86_64Relocator>(*this, getConfig(), getModule());
   return true;
 }
 
@@ -66,7 +66,7 @@ void x86_64LDBackend::initDynamicSections(InputFile &InputFile) {
 }
 
 void x86_64LDBackend::initTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return;
 
   LDSymbol *Symbol =
@@ -101,16 +101,16 @@ x86_64LDBackend::getGOTPCRELXOpcode(uint8_t op, uint8_t modrm) const {
 bool x86_64LDBackend::isGOTPCRELXRelaxable(const Relocation *reloc) const {
   // Partial links have no final layout, so relaxation is not possible; keep
   // the GOT slot and let the final link decide.
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return false;
-  if (reloc->type() != llvm::ELF::R_X86_64_GOTPCRELX)
+  if (reloc->getType() != llvm::ELF::R_X86_64_GOTPCRELX)
     return false;
   // GNU as may emit GOTPCRELX with addend != -4. Such an instruction does not
   // load the full GOT entry (e.g. movl x@GOTPCREL+4(%rip) loads the high 32
   // bits), so it cannot be relaxed. Matches lld's adjustGotPcExpr.
-  if (static_cast<int64_t>(reloc->addend()) != -4)
+  if (static_cast<int64_t>(reloc->getAddend()) != -4)
     return false;
-  const ResolveInfo *rsym = reloc->symInfo();
+  const ResolveInfo *rsym = reloc->getSymInfo();
   // IFUNC symbols must retain their GOT slot: the IRELATIVE resolver runs at
   // load time and deposits the selected implementation's address there.
   // Relaxing to a PC-relative access would bypass that resolution. Note a
@@ -118,10 +118,11 @@ bool x86_64LDBackend::isGOTPCRELXRelaxable(const Relocation *reloc) const {
   // redundant with isSymbolPreemptible().
   if (isSymbolPreemptible(*rsym) || rsym->isIFunc())
     return false;
-  auto *RF = llvm::dyn_cast<RegionFragment>(reloc->targetRef()->frag());
+  auto *RF =
+      llvm::dyn_cast<RegionFragment>(reloc->getTargetRef()->getFragment());
   if (!RF)
     return false;
-  uint32_t offset = reloc->targetRef()->offset();
+  uint32_t offset = reloc->getTargetRef()->getOffset();
   // The opcode and ModR/M byte sit at offset-2 and offset-1 relative to the
   // displacement field. A corrupt or hand-crafted object could place the
   // relocation at offset 0 or 1, making those reads out-of-bounds.
@@ -146,7 +147,7 @@ x86_64LDBackend::postProcessing(llvm::FileOutputBuffer &Output) {
 
   // Relaxation rewrites bytes in the laid-out output image; it is not
   // applicable to partial links, which have no final layout.
-  if (config().getOptions().getRelax() && !config().isLinkPartial())
+  if (getConfig().getOptions().getRelax() && !getConfig().isLinkPartial())
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(doRelax(Output));
 
   return {};
@@ -160,7 +161,7 @@ eld::Expected<void> x86_64LDBackend::doRelax(llvm::FileOutputBuffer &Output) {
   // relocations, and dispatch on the relocation type. Future relaxable types
   // (e.g. R_X86_64_REX_GOTPCRELX, TLS relaxations) add a case here.
   for (Relocation *reloc : GOTPCRELXRelaxCandidates) {
-    switch (reloc->type()) {
+    switch (reloc->getType()) {
     case llvm::ELF::R_X86_64_GOTPCRELX:
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(relaxGOTPCRELXReloc(reloc, buf));
       break;
@@ -177,10 +178,11 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
   // Only RegionFragment relocations are recorded as relaxation candidates
   // (isGOTPCRELXRelaxable requires a RegionFragment), so this cast must
   // succeed.
-  auto *RF = llvm::dyn_cast<RegionFragment>(reloc->targetRef()->frag());
+  auto *RF =
+      llvm::dyn_cast<RegionFragment>(reloc->getTargetRef()->getFragment());
   assert(RF && "GOTPCRELX relax candidate must reference a RegionFragment");
 
-  uint32_t offset = reloc->targetRef()->offset();
+  uint32_t offset = reloc->getTargetRef()->getOffset();
   // isGOTPCRELXRelaxable checks offset >= 2 before recording a candidate,
   // so this must hold for every relocation that reaches here.
   assert(offset >= 2 && "GOTPCRELX relax candidate must have offset >= 2");
@@ -188,10 +190,10 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
   const uint8_t *loc =
       reinterpret_cast<const uint8_t *>(RF->getRegion().data()) + offset;
 
-  ResolveInfo *rsym = reloc->symInfo();
-  Relocator::Address S = reloc->symValue(getModule(), config());
-  Relocator::DWord A = reloc->addend();
-  Relocator::DWord P = reloc->place(getModule(), config());
+  ResolveInfo *rsym = reloc->getSymInfo();
+  Relocator::Address S = reloc->symValue(getModule(), getConfig());
+  Relocator::DWord A = reloc->getAddend();
+  Relocator::DWord P = reloc->place(getModule(), getConfig());
   // Relaxed form is a direct PC-relative access: displacement = S + A - P.
   int64_t val = static_cast<int64_t>(S) + static_cast<int64_t>(A) -
                 static_cast<int64_t>(P);
@@ -205,20 +207,21 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
     ELFSection *overflowSect = RF->getOwningSection();
     assert(overflowSect &&
            "RegionFragment in relax candidate must have an owning section");
-    location = overflowSect->getLocation(offset, config().getOptions());
+    location = overflowSect->getLocation(offset, getConfig().getOptions());
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::error_x86_gotpcrelx_relax_overflow,
         {std::move(location), "R_X86_64_GOTPCRELX", llvm::itostr(val),
          llvm::itostr(std::numeric_limits<int32_t>::min()),
          llvm::itostr(std::numeric_limits<int32_t>::max()),
-         std::string(rsym->name())}));
+         std::string(rsym->getNameData())}));
   }
 
   FragmentRef::Offset off =
-      reloc->targetRef()->getOutputOffset(getModule(), config());
+      reloc->getTargetRef()->getOutputOffset(getModule(), getConfig());
   if (off == (FragmentRef::Offset)-1)
     return {};
-  size_t out_off = reloc->targetRef()->getOutputELFSection()->offset() + off;
+  size_t out_off =
+      reloc->getTargetRef()->getOutputELFSection()->getOffset() + off;
 
   uint8_t op = loc[-2];
   uint8_t modrm = loc[-1];
@@ -264,9 +267,9 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
     ELFSection *traceSect = RF->getOwningSection();
     assert(traceSect &&
            "RegionFragment in relax candidate must have an owning section");
-    location = traceSect->getLocation(offset, config().getOptions());
-    config().raise(Diag::trace_relax_gotpcrelx)
-        << location << kind << rsym->name();
+    location = traceSect->getLocation(offset, getConfig().getOptions());
+    getConfig().raise(Diag::trace_relax_gotpcrelx)
+        << location << kind << rsym->getNameData();
   }
 
   return {};
@@ -274,14 +277,14 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
 
 /// finalizeSymbol - finalize the symbol value
 bool x86_64LDBackend::finalizeTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return true;
 
   // Get the pointer to the real end of the image.
   if (LDSymbol *Symbol = getEndOfImageSymbol();
-      Symbol && !Symbol->scriptDefined()) {
+      Symbol && !Symbol->getScriptDefined()) {
     uint64_t imageEnd = 0;
-    for (auto *seg : elfSegmentTable().getSegmentRange()) {
+    for (auto *seg : getELFSegmentTable().getSegmentRange()) {
       if (seg->getType() != llvm::ELF::PT_LOAD)
         continue;
       uint64_t segSz = seg->getPaddr() + seg->getMemsz();
@@ -296,7 +299,7 @@ bool x86_64LDBackend::finalizeTargetSymbols() {
 }
 
 void x86_64LDBackend::doPreLayout() {
-  if (!config().isLinkPartial()) {
+  if (!getConfig().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelaEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
@@ -307,16 +310,16 @@ void x86_64LDBackend::doPreLayout() {
 }
 
 void x86_64LDBackend::reserveTargetDynamicEntries() {
-  dynamic()->reserveOne(llvm::ELF::DT_RELACOUNT);
+  getDynamicTable()->reserveOne(llvm::ELF::DT_RELACOUNT);
 }
 
 void x86_64LDBackend::applyTargetDynamicEntries() {
   uint32_t relaCount = 0;
   for (auto &R : getRelaDyn()->getRelocations()) {
-    if (R->type() == llvm::ELF::R_X86_64_RELATIVE)
+    if (R->getType() == llvm::ELF::R_X86_64_RELATIVE)
       relaCount++;
   }
-  dynamic()->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
+  getDynamicTable()->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
 }
 
 // Create GOT entry.
@@ -388,7 +391,7 @@ x86_64GOT *x86_64LDBackend::findEntryInGOT(ResolveInfo *I) const {
 
 // Create PLT entry.
 x86_64PLT *x86_64LDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
-  bool hasNow = config().getOptions().hasNow();
+  bool hasNow = getConfig().getOptions().hasNow();
   tracePLTCreation(R);
 
   reportErrorIfPLTIsDiscarded(R);
@@ -442,7 +445,7 @@ x86_64PLT *x86_64LDBackend::findEntryInPLT(ResolveInfo *I) const {
 
 uint64_t x86_64LDBackend::getDefaultTombstoneValue(const Relocation *R) const {
   if (const LDSymbol *Symbol = getEndOfImageSymbol())
-    return Symbol->value();
+    return Symbol->getValue();
   return GNULDBackend::getDefaultTombstoneValue(R);
 }
 
@@ -451,9 +454,10 @@ void x86_64LDBackend::initializeAttributes() {
 }
 
 void x86_64LDBackend::setDefaultConfigs() {
-  if (config().getOptions().threadsEnabled() &&
-      !config().isGlobalThreadingEnabled()) {
-    config().disableThreadOptions(LinkerConfig::EnableThreadsOpt::AllThreads);
+  if (getConfig().getOptions().getThreadsEnabled() &&
+      !getConfig().isGlobalThreadingEnabled()) {
+    getConfig().disableThreadOptions(
+        LinkerConfig::EnableThreadsOpt::AllThreads);
   }
 }
 

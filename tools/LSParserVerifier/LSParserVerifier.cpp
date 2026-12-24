@@ -32,7 +32,7 @@ class CommonTargetInfo : public eld::TargetInfo {
 public:
   CommonTargetInfo(eld::LinkerConfig &config) : eld::TargetInfo(config) {}
 
-  uint64_t flags() const override { return 0; }
+  uint64_t getELFFlags() const override { return 0; }
 
   uint32_t machine() const override { return 0; }
 
@@ -57,7 +57,7 @@ public:
   void initTargetSymbols() override { return; }
   size_t getRelEntrySize() override { return 0; }
   size_t getRelaEntrySize() override { return 0; }
-  eld::ELFDynamic *dynamic() override { return nullptr; }
+  eld::ELFDynamic *getDynamicTable() override { return nullptr; }
   std::size_t PLTEntriesCount() const override { return 0; }
   std::size_t GOTEntriesCount() const override { return 0; }
   eld::Stub *getBranchIslandStub(eld::Relocation *pReloc,

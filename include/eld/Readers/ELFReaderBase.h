@@ -28,13 +28,13 @@ class Module;
 /// eld::Expected.
 class ELFReaderBase {
 public:
-  explicit ELFReaderBase(LinkerConfig &Config, Module &module,
-                         InputFile &inputFile);
+  explicit ELFReaderBase(LinkerConfig &Config, Module &LinkModule,
+                         InputFile &Source);
 
   // defaulted copy-constructor.
-  ELFReaderBase(const ELFReaderBase &other) = default;
+  ELFReaderBase(const ELFReaderBase &Other) = default;
 
-  virtual ~ELFReaderBase() {}
+  virtual ~ELFReaderBase() = default;
 
   /// Creates refined section headers by reading raw section headers.
   ///
@@ -65,7 +65,7 @@ public:
   virtual void setSymbolsAliasInfo();
 
   /// Returns the corresponding input file for the reader.
-  InputFile *getInputFile() { return &m_InputFile; }
+  InputFile *getInputFile() { return &getSourceInput(); }
 
   /// Record input actions if layout printer is available.
   virtual void recordInputActions() const = 0;
@@ -147,9 +147,15 @@ protected:
   createImpl(LinkerConfig &Config, Module &module, InputFile &inputFile);
 
 protected:
-  LinkerConfig &m_Config;
-  Module &m_Module;
-  InputFile &m_InputFile;
+  Module &getModule() const { return LinkModule; }
+  InputFile &getSourceInput() const { return SourceInput; }
+
+  LinkerConfig &getConfig() const { return LinkConfig; }
+
+private:
+  LinkerConfig &LinkConfig;
+  Module &LinkModule;
+  InputFile &SourceInput;
 };
 } // namespace eld
 

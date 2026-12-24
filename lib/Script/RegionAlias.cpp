@@ -21,17 +21,17 @@ RegionAlias::RegionAlias(const StrToken *AliasToken,
 void RegionAlias::dump(llvm::raw_ostream &Outs) const {
   Outs << "REGION_ALIAS";
   Outs << "(";
-  Outs << "\"" << AliasToken->name() << "\"";
+  Outs << "\"" << AliasToken->getName() << "\"";
   Outs << ",";
-  Outs << "\"" << RegionToken->name() << "\"";
+  Outs << "\"" << RegionToken->getName() << "\"";
   Outs << ")";
   Outs << "\n";
 }
 
 eld::Expected<void> RegionAlias::activate(Module &CurModule, LinkerConfig &) {
   LinkerScript &Script = CurModule.getLinkerScript();
-  std::string AliasName = AliasToken->name();
-  std::string RegionName = RegionToken->name();
+  std::string AliasName = AliasToken->getName();
+  std::string RegionName = RegionToken->getName();
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(
       Script.insertRegionAlias(AliasName, getContext()));
   auto Region = Script.getMemoryRegionForRegionAlias(RegionName, getContext());

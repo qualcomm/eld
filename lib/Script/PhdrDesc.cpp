@@ -21,24 +21,24 @@ PhdrDesc::PhdrDesc(const PhdrSpec &Spec)
 
 void PhdrDesc::dump(llvm::raw_ostream &Outs) const {
   const PhdrSpec &Spec = getPhdrSpec();
-  Outs << Spec.name();
-  Outs << " " << eld::ELFSegment::TypeToELFTypeStr(Spec.type()).str();
+  Outs << Spec.getName();
+  Outs << " " << eld::ELFSegment::TypeToELFTypeStr(Spec.getType()).str();
   if (Spec.hasFileHdr())
     Outs << " "
          << "FILEHDR";
   if (Spec.hasPhdr())
     Outs << " "
          << "PHDRS";
-  if (Spec.atAddress()) {
+  if (Spec.getAtAddress()) {
     Outs << " "
          << "AT(";
-    Spec.atAddress()->dump(Outs);
+    Spec.getAtAddress()->dump(Outs);
     Outs << ")";
   }
-  if (Spec.flags()) {
+  if (Spec.getFlags()) {
     Outs << " "
          << "FLAGS(";
-    Spec.flags()->dump(Outs);
+    Spec.getFlags()->dump(Outs);
     Outs << ")";
   }
   Outs << ";";
@@ -47,12 +47,12 @@ void PhdrDesc::dump(llvm::raw_ostream &Outs) const {
 
 eld::Expected<void> PhdrDesc::activate(Module &CurModule, LinkerConfig &) {
   const PhdrSpec &Spec = getPhdrSpec();
-  if (Spec.flags())
-    Spec.flags()->setContext(getContext());
-  if (Spec.atAddress())
-    Spec.atAddress()->setContext(getContext());
+  if (Spec.getFlags())
+    Spec.getFlags()->setContext(getContext());
+  if (Spec.getAtAddress())
+    Spec.getAtAddress()->setContext(getContext());
   CurModule.getScript().insertPhdrSpec(Spec);
-  if (Spec.type() == llvm::ELF::PT_PHDR)
+  if (Spec.getType() == llvm::ELF::PT_PHDR)
     CurModule.getScript().sethasPTPHDR();
   return eld::Expected<void>();
 }

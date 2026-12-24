@@ -33,7 +33,7 @@ public:
   /// Returns the byte offset of \p S, or nullopt if not present.
   std::optional<std::size_t> getStringOffset(const std::string &S) const;
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;

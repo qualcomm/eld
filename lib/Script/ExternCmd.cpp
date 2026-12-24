@@ -23,8 +23,8 @@ ExternCmd::ExternCmd(StringList &ExternSymbols)
     : ScriptCommand(ScriptCommand::EXTERN), ExternSymbols(ExternSymbols) {}
 
 void ExternCmd::dump(llvm::raw_ostream &Outs) const {
-  for (const StrToken *Token : getExternList().tokens())
-    Outs << "EXTERN(" << Token->name() << ")"
+  for (const StrToken *Token : getExternList().getTokenRange())
+    Outs << "EXTERN(" << Token->getName() << ")"
          << "\n";
 }
 
@@ -33,8 +33,8 @@ eld::Expected<void> ExternCmd::activate(Module &CurModule,
   InputFile *ExternInput =
       CurModule.getInternalInput(Module::InternalInputType::ExternList);
   auto *IRBuilder = CurModule.getIRBuilder();
-  for (StrToken *Token : getExternList().tokens()) {
-    std::string Name = Token->name();
+  for (StrToken *Token : getExternList().getTokenRange()) {
+    std::string Name = Token->getName();
     LDSymbol *Symbol =
         IRBuilder->addSymbol<IRBuilder::SymbolDefinePolicy::Force,
                              IRBuilder::SymbolResolvePolicy::Resolve>(
@@ -51,7 +51,7 @@ eld::Expected<void> ExternCmd::activate(Module &CurModule,
       eld::Expected<void> Result = ScriptSym->activate();
       if (!Result)
         return Result;
-      ScriptSym->addResolveInfoToContainer(Symbol->resolveInfo());
+      ScriptSym->addResolveInfoToContainer(Symbol->getResolveInfo());
       SymbolContainers.push_back(ScriptSym->getSymbolContainer());
     }
   }

@@ -29,7 +29,7 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName)
 }
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, ELFSection *S)
-    : Name(S->name()), OutputELFSection(S) {
+    : Name(S->getName()), OutputELFSection(S) {
   OutputSectionDesc = eld::make<OutputSectDesc>(Name);
   S->setOutputSection(this);
   IsDiscard = Name.compare("/DISCARD/") == 0;
@@ -51,7 +51,7 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName,
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent,
                                        OutputSectDesc &POutputDesc)
-    : Name(POutputDesc.name()), OutputSectionDesc(&POutputDesc) {
+    : Name(POutputDesc.getName()), OutputSectionDesc(&POutputDesc) {
   OutputELFSection =
       Parent->createELFSection(Name, LinkerSectionKind::Regular,
                                /*Type*/ 0, /*Flags*/ 0, /*EntSize*/ 0);
@@ -63,13 +63,13 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent,
 
 bool OutputSectionEntry::hasContent() const {
   return OutputELFSection != nullptr &&
-         (OutputELFSection->isWanted() || (OutputELFSection->size() != 0));
+         (OutputELFSection->isWanted() || (OutputELFSection->getSize() != 0));
 }
 void OutputSectionEntry::computeHash() {
   std::string Res;
   llvm::raw_string_ostream OSS(Res);
   dump(OSS);
-  Hash = llvm::hash_combine(name(), OutputELFSection->getIndex(), Res);
+  Hash = llvm::hash_combine(getName(), OutputELFSection->getIndex(), Res);
 }
 
 uint64_t
@@ -113,7 +113,7 @@ RuleContainer *OutputSectionEntry::createDefaultRule(eld::Module &M) {
   Input->setInputFileInContext(
       M.getInternalInput(Module::InternalInputType::Script));
 
-  auto *RC = make<RuleContainer>(&M.getScript().sectionMap(), *Input);
+  auto *RC = make<RuleContainer>(&M.getScript().getSectionMap(), *Input);
   RC->getSection()->setOutputSection(this);
 
   if (this->getLastRule())
@@ -150,7 +150,8 @@ RuleContainer *OutputSectionEntry::createRule(eld::Module &M,
                           InputSectDesc::SpecialNoKeep, Spec, *O);
   Input->setInputFileInContext(I);
 
-  RuleContainer *R = make<RuleContainer>(&M.getScript().sectionMap(), *Input);
+  RuleContainer *R =
+      make<RuleContainer>(&M.getScript().getSectionMap(), *Input);
   R->getSection()->setOutputSection(this);
   return R;
 }

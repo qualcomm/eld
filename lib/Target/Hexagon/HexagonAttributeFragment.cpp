@@ -29,11 +29,11 @@ bool HexagonAttributeFragment::classof(const Fragment *F) {
          F->getOwningSection()->getType() == llvm::ELF::SHT_HEXAGON_ATTRIBUTES;
 }
 
-size_t HexagonAttributeFragment::size() const { return Size; }
+size_t HexagonAttributeFragment::getSize() const { return Size; }
 
 eld::Expected<void> HexagonAttributeFragment::emit(MemoryRegion &R, Module &M,
                                                    const LinkerConfig &Config) {
-  const uint64_t Size = size();
+  const uint64_t Size = getSize();
   uint8_t *Buf = R.begin() + getOffset(Config.getDiagEngine());
   uint8_t *End = Buf + Size;
 
@@ -93,10 +93,10 @@ bool HexagonAttributeFragment::update(ELFSection &S, DiagnosticEngine &Engine,
                                       ObjectFile &O, bool AddFeatures) {
   llvm::HexagonAttributeParser Parser;
   llvm::ArrayRef<uint8_t> Data(
-      reinterpret_cast<const uint8_t *>(S.getContents().data()), S.size());
+      reinterpret_cast<const uint8_t *>(S.getContents().data()), S.getSize());
   if (auto E = Parser.parse(Data, llvm::endianness::little)) {
     Engine.raise(Diag::warn_attribute_parse_fail)
-        << S.getInputFile()->getInput()->decoratedPath() << S.name()
+        << S.getInputFile()->getInput()->decoratedPath() << S.getName()
         << llvm::toString(std::move(E));
   }
   for (const auto &Tag : llvm::HexagonAttrs::getHexagonAttributeTags()) {

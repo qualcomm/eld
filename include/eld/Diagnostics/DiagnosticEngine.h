@@ -39,11 +39,10 @@
 
 /// If llvm::Error contains an error, then returns diagnostic entry
 /// created from llvm::Error; Otherwise does nothing.
-#define LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(llvmExp)                             \
-  if (auto E = llvmExp.takeError()) {                                          \
-    plugin::DiagnosticEntry diagEntry =                                        \
-        this->m_Config.getDiagEngine()->convertToDiagEntry(std::move(E));      \
-    return std::make_unique<plugin::DiagnosticEntry>(diagEntry);               \
+#define LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(DG, LLVMExp)                         \
+  if (auto Err = (LLVMExp).takeError()) {                                      \
+    return std::make_unique<plugin::DiagnosticEntry>(                          \
+        (DG).convertToDiagEntry(std::move(Err)));                              \
   }
 
 namespace eld {
@@ -276,9 +275,9 @@ private:
   // emit - process the message to printer
   bool emit(std::unique_lock<std::timed_mutex> Lock);
 
-  State &state() { return State; }
+  State &getState() { return State; }
 
-  const State &state() const { return State; }
+  const State &getState() const { return State; }
 
 private:
   DiagnosticPrinter *Printer = nullptr;

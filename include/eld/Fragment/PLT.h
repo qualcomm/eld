@@ -40,10 +40,10 @@ public:
   /// getContent - content of the stub
   virtual llvm::ArrayRef<uint8_t> getContent() const = 0;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   /// symInfo - ResolveInfo of this PLT.
-  ResolveInfo *symInfo() const { return EntrySymbol; }
+  ResolveInfo *getSymInfo() const { return EntrySymbol; }
 
   /// ----- modifiers ----- ///
   void setSymInfo(ResolveInfo *Info);

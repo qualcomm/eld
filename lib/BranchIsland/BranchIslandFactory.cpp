@@ -46,12 +46,12 @@ BranchIsland *BranchIslandFactory::findBranchIsland(Module &LinkModule,
                                                     Stub *TargetStub,
                                                     int64_t Addend) {
   OutputSectionEntry *OutputSection =
-      BranchReloc.targetRef()->getOutputSection();
+      BranchReloc.getTargetRef()->getOutputSection();
 
-  ResolveInfo *Symbol = BranchReloc.symInfo();
+  ResolveInfo *Symbol = BranchReloc.getSymInfo();
 
   if (!Config.getOptions().getNoReuseOfTrampolinesFile().empty() &&
-      LinkModule.findCanReuseTrampolinesForSymbol(Symbol->name()))
+      LinkModule.findCanReuseTrampolinesForSymbol(Symbol->getNameData()))
     return nullptr;
 
   std::vector<BranchIsland *> Islands =
@@ -94,27 +94,33 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
   // Lets not generate a trampoline for a trampoline :-)
   Fragment *RelocFrag = nullptr;
 
-  if (!BranchReloc.symInfo()->isDyn() && !BranchReloc.symInfo()->isAbsolute())
-    RelocFrag = BranchReloc.symInfo()->outSymbol()->fragRef()->frag();
+  if (!BranchReloc.getSymInfo()->isDyn() &&
+      !BranchReloc.getSymInfo()->isAbsolute())
+    RelocFrag = BranchReloc.getSymInfo()
+                    ->getOutputSymbol()
+                    ->getFragRef()
+                    ->getFragment();
 
-  Fragment *TargetFrag = BranchReloc.targetRef()->frag();
+  Fragment *TargetFrag = BranchReloc.getTargetRef()->getFragment();
 
   if (RelocFrag != nullptr && RelocFrag->getKind() == Fragment::Stub)
-    BranchReloc.setSymInfo(((Stub *)RelocFrag)->savedSymInfo());
+    BranchReloc.setSymInfo(((Stub *)RelocFrag)->getSavedSymInfo());
 
-  ResolveInfo *RInfo = BranchReloc.symInfo();
+  ResolveInfo *RInfo = BranchReloc.getSymInfo();
 
-  llvm::StringRef Str = RInfo->name();
+  llvm::StringRef Str = RInfo->getNameData();
 
   if (Builder.getModule().findInCopyFarCallSet(Str))
     ShouldCloneFragment = true;
 
-  bool IsSectionRelative = (RInfo->type() == ResolveInfo::Section);
+  bool IsSectionRelative = (RInfo->getType() == ResolveInfo::Section);
 
-  if (!RInfo->outSymbol()->isDyn() && !BranchReloc.symInfo()->isAbsolute())
-    RelocFrag = RInfo->outSymbol()->fragRef()->frag();
+  if (!RInfo->getOutputSymbol()->isDyn() &&
+      !BranchReloc.getSymInfo()->isAbsolute())
+    RelocFrag = RInfo->getOutputSymbol()->getFragRef()->getFragment();
 
-  ELFSection *OutputElfSection = BranchReloc.targetRef()->getOutputELFSection();
+  ELFSection *OutputElfSection =
+      BranchReloc.getTargetRef()->getOutputELFSection();
   ELFSection *TrampolineInputSection = nullptr;
 
   if (ShouldCloneFragment && RelocFrag &&
@@ -122,7 +128,7 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
     std::lock_guard<std::mutex> Guard(Mutex);
     Config.raise(Diag::unable_to_clone_fragment)
         << Str << BranchReloc.getSourcePath(Config.getOptions())
-        << OutputElfSection->name() << "\n";
+        << OutputElfSection->getName() << "\n";
     Builder.getModule().removeFromCopyFarCallSet(Str);
     ShouldCloneFragment = false;
   }
@@ -135,10 +141,10 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
       RealAddend =
           TargetStub->getRealAddend(BranchReloc, Config.getDiagEngine());
       // Offset to the real symbol
-      RelocAddend = BranchReloc.addend() - RealAddend;
+      RelocAddend = BranchReloc.getAddend() - RealAddend;
       BranchReloc.setAddend(RealAddend);
     } else {
-      assert(BranchReloc.addend() ==
+      assert(BranchReloc.getAddend() ==
              TargetStub->getRealAddend(BranchReloc, Config.getDiagEngine()));
     }
   }
@@ -204,34 +210,34 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
 
       // create LDSymbol for the stub
       Symbol = createSymbol(LinkModule, TrampolineInput, SymbolName,
-                            TargetStub->size(),         // size
+                            TargetStub->getSize(),      // size
                             TargetStub->initSymValue(), // value
                             make<FragmentRef>(*Clone, Clone->initSymValue()));
 
       Symbol->setShouldIgnore(false);
 
-      Builder.getModule().addSymbol(Symbol->resolveInfo());
+      Builder.getModule().addSymbol(Symbol->getResolveInfo());
     }
 
-    Clone->setSymInfo(Symbol->resolveInfo());
+    Clone->setSymInfo(Symbol->getResolveInfo());
 
-    Clone->setSavedSymInfo(BranchReloc.symInfo());
+    Clone->setSavedSymInfo(BranchReloc.getSymInfo());
 
     // Set the branch target of this cloned stub.
     {
       std::lock_guard<std::mutex> Guard(Mutex);
-      for (auto *Fixup : Clone->fixups()) {
+      for (auto *Fixup : Clone->getFixups()) {
         Relocation *Reloc = Relocation::Create(
-            Fixup->type(), TargetRelocator->getSize(Fixup->type()),
-            make<FragmentRef>(*Clone, Fixup->offset()),
-            Fixup->addend() + RelocAddend);
-        Reloc->setSymInfo(BranchReloc.symInfo());
+            Fixup->getType(), TargetRelocator->getSize(Fixup->getType()),
+            make<FragmentRef>(*Clone, Fixup->getOffset()),
+            Fixup->getAddend() + RelocAddend);
+        Reloc->setSymInfo(BranchReloc.getSymInfo());
         Island->addRelocation(*Reloc);
       }
     }
 
     // Current nodes.
-    CurNode = BranchReloc.targetRef()->frag();
+    CurNode = BranchReloc.getTargetRef()->getFragment();
 
     MatchedRule = CurNode->getOwningSection()->getMatchedLinkerScriptRule();
     MatchedSection = MatchedRule->getSection();
@@ -245,14 +251,14 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
     {
       std::lock_guard<std::mutex> Guard(Mutex);
       TrampolineInputSection =
-          LinkModule.getLinkerScript().sectionMap().createELFSection(
+          LinkModule.getLinkerScript().getSectionMap().createELFSection(
               ".text." + SymbolName, LinkerSectionKind::Internal,
               llvm::ELF::SHT_PROGBITS, MatchedSection->getFlags(),
               /*EntSize=*/0);
       TrampolineInputSection->setMatchedLinkerScriptRule(MatchedRule);
       TrampolineInputSection->setOutputSection(
           OutputElfSection->getOutputSection());
-      TrampolineInputSection->setSize(Clone->size());
+      TrampolineInputSection->setSize(Clone->getSize());
       TrampolineInputSection->setInputFile(
           LinkModule.getInternalInput(Module::Trampoline));
       LinkModule.getLinker()->getObjectLinker()->addInputSection(
@@ -263,13 +269,13 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
 
     // Default stub offset.
     size_t StubOffset =
-        CurNode->getOffset(Config.getDiagEngine()) + CurNode->size();
+        CurNode->getOffset(Config.getDiagEngine()) + CurNode->getSize();
 
     // If the fragment is the only fragment in the section, lets go to the end
     // of
     // the list and try appending the stub.
     if ((CurNodeIter + 1) == EndNodeIter) {
-      FragAddr = OutputElfSection->addr() + StubOffset;
+      FragAddr = OutputElfSection->getAddr() + StubOffset;
       IsLastFragInSection = true;
     }
 
@@ -285,22 +291,22 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
         if (CurNode->getKind() == Fragment::Region) {
           FoundRegionFragment = true;
           if (PrevNode)
-            StubOffset =
-                PrevNode->getOffset(Config.getDiagEngine()) + PrevNode->size();
+            StubOffset = PrevNode->getOffset(Config.getDiagEngine()) +
+                         PrevNode->getSize();
           break;
         }
         PrevNode = CurNode;
       }
       if (!FoundRegionFragment)
         StubOffset =
-            CurNode->getOffset(Config.getDiagEngine()) + CurNode->size();
+            CurNode->getOffset(Config.getDiagEngine()) + CurNode->getSize();
       // Fetch the address of the fragment and see if the reloc is able to reach
       // it.
-      FragAddr = OutputElfSection->addr() + StubOffset;
+      FragAddr = OutputElfSection->getAddr() + StubOffset;
     }
 
     FragAddr +=
-        llvm::offsetToAlignment(FragAddr, llvm::Align(Clone->alignment()));
+        llvm::offsetToAlignment(FragAddr, llvm::Align(Clone->getAlignment()));
 
     int64_t Offset = 0;
 
@@ -316,11 +322,11 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
           << Relocation::getFragmentPath(nullptr, RelocFrag,
                                          Config.getOptions())
           << std::string(LinkModule.getBackend().getRelocator()->getName(
-                 BranchReloc.type()));
+                 BranchReloc.getType()));
       Builder.getModule().setFailure(true);
       return std::make_pair(nullptr, false);
     }
-    Clone->setOffset(FragAddr - OutputElfSection->addr());
+    Clone->setOffset(FragAddr - OutputElfSection->getAddr());
   }
   // Trampoline fragment list.
   {
@@ -337,7 +343,7 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
       F->getOwningSection()->setMatchedLinkerScriptRule(MatchedRule);
 
     MatchedSection->splice(CurNodeIter, ToBeInsertedFrags);
-    Symbol->resolveInfo()->setResolvedOrigin(TrampolineInput);
+    Symbol->getResolveInfo()->setResolvedOrigin(TrampolineInput);
 
     if (Layout && !Layout->showOnlyLayout()) {
       std::lock_guard<std::mutex> Guard(Mutex);
@@ -346,8 +352,8 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
       Layout->recordTrampolines();
     }
 
-    OutputElfSection->getOutputSection()->addBranchIsland(BranchReloc.symInfo(),
-                                                          Island);
+    OutputElfSection->getOutputSection()->addBranchIsland(
+        BranchReloc.getSymInfo(), Island);
     Island->saveTrampolineInfo(BranchReloc, RelocAddend);
 
     // Add the branch island to the output section.

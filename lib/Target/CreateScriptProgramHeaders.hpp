@@ -23,27 +23,27 @@ bool GNULDBackend::createScriptProgramHdrs() {
   // Dot symbol.
   LDSymbol *DotSymbol = LinkModule.getNamePool().findSymbol(".");
 
-  ELFSection *InterpreterSection = script.sectionMap().find(".interp");
-  if (InterpreterSection && InterpreterSection->size())
+  ELFSection *InterpreterSection = script.getSectionMap().find(".interp");
+  if (InterpreterSection && InterpreterSection->getSize())
     HasInterpreter = true;
 
   addTargetSpecificSegments();
 
   auto AssignFileHeader = [&] {
     // Assign fileheader / program header to the segment.
-    for (auto &Phdr : script.phdrList()) {
+    for (auto &Phdr : script.getPhdrList()) {
       if (Phdr->getPhdrSpec().hasFileHdr()) {
         SegmentsByOutputSection[getEhdr()->getOutputSection()].push_back(
-            ScriptSegmentsByName[Phdr->getPhdrSpec().name()]);
+            ScriptSegmentsByName[Phdr->getPhdrSpec().getName()]);
       }
     }
   };
 
   auto AssignProgramHeader = [&] {
-    for (auto &Phdr : script.phdrList()) {
+    for (auto &Phdr : script.getPhdrList()) {
       if (Phdr->getPhdrSpec().hasPhdr()) {
         SegmentsByOutputSection[getPhdr()->getOutputSection()].push_back(
-            ScriptSegmentsByName[Phdr->getPhdrSpec().name()]);
+            ScriptSegmentsByName[Phdr->getPhdrSpec().getName()]);
       }
     }
     const ELFSegment *PhdrLoadSegment =
@@ -52,13 +52,13 @@ bool GNULDBackend::createScriptProgramHdrs() {
         getLoadSegmentForOutputSection(getEhdr()->getOutputSection());
     if (EhdrInLoadSegment && !PhdrLoadSegment)
       SegmentsByOutputSection[getPhdr()->getOutputSection()].push_back(
-          ScriptSegmentsByName[EhdrInLoadSegment->getSpec()->name()]);
+          ScriptSegmentsByName[EhdrInLoadSegment->getSpec()->getName()]);
   };
 
   auto ResetLayoutState = [&](OutputSectionEntry *OS = nullptr) {
     // Reset the state, and start from beginning.
-    OutputSectionsBegin = script.sectionMap().outputSections().begin();
-    OutputSectionsEnd = script.sectionMap().outputSections().end();
+    OutputSectionsBegin = script.getSectionMap().getOutputSections().begin();
+    OutputSectionsEnd = script.getSectionMap().getOutputSections().end();
     OutputSectionIt = OutputSectionsBegin;
     DisconnectLMAFromVMA = false;
     LastAllocSection = nullptr;
@@ -70,7 +70,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     for (auto &seg : ScriptSegmentsByName)
       seg.getValue()->clear();
     if (ELFSection *ProgramHeader = getPhdr())
-      ProgramHeader->setSize(elfSegmentTable().size() * getOnePhdrSize());
+      ProgramHeader->setSize(getELFSegmentTable().size() * getOnePhdrSize());
     NoLoadSections.clear();
     resetNewSectionsAddedToLayout();
     vma = getImageBase(HasInterpreter, false);
@@ -80,7 +80,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
 
     {
       eld::RegisterTimer T("Evaluate Script Assignments", "Establish Layout",
-                           config().getOptions().printTimingStats());
+                           getConfig().getOptions().printTimingStats());
       evaluateBeforeSectionsAssignments(/*evaluateAsserts=*/false);
     }
   };
@@ -93,7 +93,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
   for (OutputSectionIt = OutputSectionsBegin;
        OutputSectionIt != OutputSectionsEnd; ++OutputSectionIt) {
     if ((*OutputSectionIt)->getOverlayDesc()) {
-      config().raise(Diag::error_overlay_not_supported_with_phdrs);
+      getConfig().raise(Diag::error_overlay_not_supported_with_phdrs);
       return true;
     }
   }
@@ -135,7 +135,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     }
 
     bool IsNoLoad =
-        ((*OutputSectionIt)->prolog().type() == OutputSectDesc::NOLOAD);
+        ((*OutputSectionIt)->getProlog().getType() == OutputSectDesc::NOLOAD);
 
     bool HasVMARegion = false;
     bool HasLMARegion = false;
@@ -172,21 +172,21 @@ bool GNULDBackend::createScriptProgramHdrs() {
       }
     }
 
-    if ((!isCurAllocSection) && CurrentSection->size())
+    if ((!isCurAllocSection) && CurrentSection->getSize())
       CurrentSectionIsDebug = true;
 
     std::optional<uint64_t> ScriptVMA;
     bool ShouldAlign = true;
     // If the output section specified a VMA value.
-    if ((*OutputSectionIt)->prolog().hasVMA()) {
-      (*OutputSectionIt)->prolog().vma().evaluateAndRaiseError();
-      ScriptVMA = (*OutputSectionIt)->prolog().vma().result();
+    if ((*OutputSectionIt)->getProlog().hasVMA()) {
+      (*OutputSectionIt)->getProlog().getVMA().evaluateAndRaiseError();
+      ScriptVMA = (*OutputSectionIt)->getProlog().getVMA().result();
       if (isCurAllocSection)
         DotSymbol->setValue(*ScriptVMA);
-      if ((*OutputSectionIt)->epilog().hasRegion() &&
+      if ((*OutputSectionIt)->getEpilog().hasRegion() &&
           (*OutputSectionIt)
-              ->epilog()
-              .region()
+              ->getEpilog()
+              .getRegion()
               .containsVMA(ScriptVMA.value())) {
         HasVMARegion = true;
       }
@@ -195,13 +195,13 @@ bool GNULDBackend::createScriptProgramHdrs() {
       // reflected in the section alignment.
       // The linker doesn't align the section if there was no alignment
       // specified for the output section but a "VMA" was specified.
-      if (!(*OutputSectionIt)->prolog().hasAlign())
+      if (!(*OutputSectionIt)->getProlog().hasAlign())
         ShouldAlign = false;
     }
 
     // If we find that a section is specified with an address
     if (auto Address =
-            config().getOptions().sectionStart(CurrentSection->name())) {
+            getConfig().getOptions().sectionStart(CurrentSection->getName())) {
       vma = *Address;
       ScriptVMA = vma;
       if (isCurAllocSection)
@@ -209,8 +209,8 @@ bool GNULDBackend::createScriptProgramHdrs() {
     }
 
     // Check if the user specified MEMORY
-    if ((*OutputSectionIt)->epilog().hasRegion() && !ScriptVMA) {
-      ScriptMemoryRegion &R = (*OutputSectionIt)->epilog().region();
+    if ((*OutputSectionIt)->getEpilog().hasRegion() && !ScriptVMA) {
+      ScriptMemoryRegion &R = (*OutputSectionIt)->getEpilog().getRegion();
       vma = R.getVirtualAddr();
       if (isCurAllocSection)
         DotSymbol->setValue(vma);
@@ -218,7 +218,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     }
     if (CurrentSectionIsDebug || (*OutputSectionIt)->isDiscard()) {
       // Use addr=0; restore dot after evaluateAssignments resets it to 0.
-      uint64_t SavedDot = DotSymbol->value();
+      uint64_t SavedDot = DotSymbol->getValue();
       CurrentSection->setAddr(0);
       CurrentSection->setPaddr(0);
       evaluateAssignments(*OutputSectionIt);
@@ -229,13 +229,13 @@ bool GNULDBackend::createScriptProgramHdrs() {
     }
 
     if (CurrentSection->isFixedAddr()) {
-      vma = CurrentSection->addr();
+      vma = CurrentSection->getAddr();
       if (isCurAllocSection)
         DotSymbol->setValue(vma);
     }
 
     // Get the value from the dot value.
-    vma = DotSymbol->value();
+    vma = DotSymbol->getValue();
 
     if (ShouldAlign)
       alignAddress(vma, CurrentSection->getAddrAlign());
@@ -252,13 +252,13 @@ bool GNULDBackend::createScriptProgramHdrs() {
     // if this is the first section and the VMA was forced then
     // set PMA = VMA. For all sections following the first section
     // PMA will be calculated separately below
-    if ((*OutputSectionIt)->prolog().hasLMA()) {
+    if ((*OutputSectionIt)->getProlog().hasLMA()) {
       ShouldSetLMA = true;
       DisconnectLMAFromVMA = true;
     }
 
     // Check if the user specified MEMORY for LMA
-    if ((*OutputSectionIt)->epilog().hasLMARegion()) {
+    if ((*OutputSectionIt)->getEpilog().hasLMARegion()) {
       HasLMARegion = true;
       DisconnectLMAFromVMA = true;
     }
@@ -270,30 +270,31 @@ bool GNULDBackend::createScriptProgramHdrs() {
       // this pma by the PreviousSection->pAddr + size and include the VMAOffset
       // if this not the start of a new segment.
       if (!PreviousSectionStartedSegment)
-        pma = PreviousSection->pAddr() + (vma - PreviousSection->addr());
+        pma = PreviousSection->getPAddr() + (vma - PreviousSection->getAddr());
     } else {
       pma = vma;
     }
 
-    if (CurrentSection->isFixedAddr() && (vma != CurrentSection->addr())) {
-      config().raise(Diag::cannot_set_at_address) << CurrentSection->name();
+    if (CurrentSection->isFixedAddr() && (vma != CurrentSection->getAddr())) {
+      getConfig().raise(Diag::cannot_set_at_address)
+          << CurrentSection->getName();
       HasError = true;
     }
 
     CurrentSection->setAddr(vma);
 
     if (ShouldSetLMA) {
-      (*OutputSectionIt)->prolog().lma().evaluateAndRaiseError();
-      pma = (*OutputSectionIt)->prolog().lma().result();
+      (*OutputSectionIt)->getProlog().getLMA().evaluateAndRaiseError();
+      pma = (*OutputSectionIt)->getProlog().getLMA().result();
     } else if (HasVMARegion || HasLMARegion) {
-      ScriptMemoryRegion &R = (*OutputSectionIt)->epilog().lmaRegion();
+      ScriptMemoryRegion &R = (*OutputSectionIt)->getEpilog().getLMARegion();
       pma = R.getPhysicalAddr(*OutputSectionIt);
-      if (!(*OutputSectionIt)->prolog().hasAlignWithInput()) {
+      if (!(*OutputSectionIt)->getProlog().hasAlignWithInput()) {
         // Apply alignment to LMA when there is no explicit AT> region, or when
         // the script explicitly requested alignment via ALIGN() in the section
         // description. Natural input-section alignment is suppressed with AT>
         // because the LMA region cursor is authoritative in that case.
-        bool explicitAlign = (*OutputSectionIt)->prolog().hasAlign();
+        bool explicitAlign = (*OutputSectionIt)->getProlog().hasAlign();
         if (!HasLMARegion || explicitAlign)
           if (CurrentSection->getAddrAlign() > 0 &&
               vma % CurrentSection->getAddrAlign() == 0)
@@ -316,20 +317,20 @@ bool GNULDBackend::createScriptProgramHdrs() {
 
     if (HasVMARegion)
       (*OutputSectionIt)
-          ->epilog()
-          .region()
+          ->getEpilog()
+          .getRegion()
           .addOutputSectionVMA(*OutputSectionIt);
     // Only update the LMA region cursor when it is a distinct region
     if (!ShouldSetLMA && HasLMARegion)
       (*OutputSectionIt)
-          ->epilog()
-          .lmaRegion()
+          ->getEpilog()
+          .getLMARegion()
           .addOutputSectionLMA(*OutputSectionIt);
-    if (!config().getDiagEngine()->diagnose()) {
+    if (!getConfig().getDiagEngine()->diagnose()) {
       return false;
     }
-    CurrentSection->setWanted(CurrentSection->wantedInOutput() ||
-                              CurrentSection->size());
+    CurrentSection->setWanted(CurrentSection->isWantedInOutput() ||
+                              CurrentSection->getSize());
     if (CurrentSection->isWanted()) {
       changeSymbolsFromAbsoluteToGlobal(*OutputSectionIt);
       if (PreviousSectionStartedSegment)
@@ -353,7 +354,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     for (auto &seg : SegmentsByOutputSection[*OutputSectionIt]) {
       // If there is a VMA assigned for the section,
       // lets just add the section.
-      if (CurrentSection->isWanted() || CurrentSection->wantedInOutput() ||
+      if (CurrentSection->isWanted() || CurrentSection->isWantedInOutput() ||
           (ScriptVMA && ScriptVMA.value())) {
         seg->append(*OutputSectionIt);
         // Always update segment flags, including for TBSS, so that a segment
@@ -362,30 +363,30 @@ bool GNULDBackend::createScriptProgramHdrs() {
         // p_flags=0 when no other section in that segment updates the flags.
         seg->updateFlagPhdr(getSegmentFlag(CurrentSection->getFlags()));
       }
-      if (seg->isLoadSegment() && !config().getOptions().isOMagic())
-        seg->setAlign(abiPageSize());
+      if (seg->isLoadSegment() && !getConfig().getOptions().isOMagic())
+        seg->setAlign(getABIPageSize());
       else
         seg->setAlign(seg->getMaxSectionAlign());
     }
 
     // Evaluate Assignments at the end of the output section.
     evaluatePostOutputSectionAssignments(*OutputSectionIt);
-    CurrentSection->setWanted(CurrentSection->wantedInOutput() ||
-                              CurrentSection->size());
-    if (!config().getDiagEngine()->diagnose()) {
+    CurrentSection->setWanted(CurrentSection->isWantedInOutput() ||
+                              CurrentSection->getSize());
+    if (!getConfig().getDiagEngine()->diagnose()) {
       return false;
     }
 
     ++OutputSectionIt;
   }
 
-  for (auto *seg : elfSegmentTable().getSegmentRange()) {
+  for (auto *seg : getELFSegmentTable().getSegmentRange()) {
     // Handle empty segments
     if (!seg->size()) {
-      if (seg->isLoadSegment() && !config().getOptions().isOMagic())
-        seg->setAlign(abiPageSize());
+      if (seg->isLoadSegment() && !getConfig().getOptions().isOMagic())
+        seg->setAlign(getABIPageSize());
       else
-        seg->setAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
+        seg->setAlign(getConfig().getTargetOptions().is32Bits() ? 4 : 8);
     }
   }
 

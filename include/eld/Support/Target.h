@@ -35,7 +35,7 @@ struct Target {
   Target();
 
   /// getName - get the target name
-  llvm::StringRef name() const { return Name; }
+  llvm::StringRef getName() const { return Name; }
 
   /// emulate - given MCLinker default values for the other aspects of the
   /// target system.
