@@ -366,8 +366,7 @@ bool ObjectLinker::normalize() {
 // object files.
 bool ObjectLinker::parseVersionScript() {
   if (ThisConfig.options().hasDefaultSymver() &&
-      (ThisConfig.isCodeDynamic() || ThisConfig.options().forceDynamic() ||
-       ThisConfig.isCodeIndep()))
+      (ThisConfig.isDynamicLink() || ThisConfig.options().forceDynamic()))
     createDefaultSymverNode();
 
   if (!ThisConfig.options().getVersionScripts().empty()) {
@@ -2059,8 +2058,7 @@ bool ObjectLinker::addScriptSymbols() {
 bool ObjectLinker::addDynListSymbols() {
   // Dynamic list is only for non-shared libraries that use dynamic symbol
   // tables
-  if (ThisConfig.codeGenType() == LinkerConfig::DynObj &&
-      !ThisConfig.options().isPIE())
+  if (ThisConfig.isSharedLibraryOrPIE() && !ThisConfig.options().isPIE())
     return true;
   bool NoError = true;
   std::vector<ScriptSymbol *> &DynListSyms = ThisModule->dynListSyms();
@@ -3275,8 +3273,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
 
         // This copies the behavior of the gold plugin.
         if (!Info->isDyn() && !Info->isUndef() &&
-            (ThisConfig.codeGenType() == LinkerConfig::Exec ||
-             ThisConfig.options().isPIE() ||
+            (ThisConfig.isNonPIEExecutable() || ThisConfig.options().isPIE() ||
              Info->visibility() != ResolveInfo::Default))
           LTORes.FinalDefinitionInLinkageUnit = true;
       }
@@ -3747,10 +3744,8 @@ ObjectLinker::ltoCodegenModel() const {
   // Only
   // Non static builds, Shared library builds or PIE builds will set the LTO
   // Codegen model to be Dynamic.
-  if ((!ThisConfig.isStaticLink() &&
-       ThisConfig.codeGenType() != LinkerConfig::Exec) ||
-      (LinkerConfig::DynObj == ThisConfig.codeGenType()) ||
-      ThisConfig.options().isPIE()) {
+  if ((!ThisConfig.isStaticLink() && !ThisConfig.isNonPIEExecutable()) ||
+      ThisConfig.isSharedLibraryOrPIE() || ThisConfig.options().isPIE()) {
     if (MTraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "Dynamic";
     return std::make_pair(llvm::Reloc::PIC_, "pic");
@@ -3957,7 +3952,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
                          ThisConfig.options().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
-    if (ThisConfig.codeGenType() != LinkerConfig::Exec) {
+    if (!ThisConfig.isNonPIEExecutable()) {
       ThisConfig.raise(Diag::symdef_incompatible_option);
       return false;
     }

@@ -9,17 +9,38 @@ run-name: "Linux kernel boot ${{ inputs.pr_number && format('PR #{0} @{1}', inpu
 # use the nightly toolchain base.
 
 on:
-  # BusyBox runs after Nightly check and publishes the binary used by the
-  # kernel boot test, so wait for it to finish before starting this workflow.
-  # zizmor: ignore[dangerous-triggers] -- "BusyBox with ELD" is itself only
-  # reachable via workflow_run/workflow_dispatch/workflow_call, never directly
-  # by PR content; this job only downloads a named artifact from it.
-  workflow_run:
-    workflows: ["BusyBox with ELD"]
-    types: [completed]
   workflow_dispatch:
+    inputs:
+      nightly_branch:
+        description: ELD and llvm-project branch pair to test
+        required: true
+        type: choice
+        options:
+          - main
+          - release/23.x
+        default: main
   workflow_call:
     inputs:
+      nightly_run:
+        description: "This job is part of the nightly workflow"
+        required: false
+        type: boolean
+        default: false
+      nightly_toolchain_run_id:
+        description: "Run containing the nightly toolchain artifact"
+        required: false
+        type: string
+        default: ""
+      nightly_toolchain_artifact:
+        description: "Nightly toolchain artifact name"
+        required: false
+        type: string
+        default: ""
+      nightly_branch:
+        description: "Branch containing the nightly toolchain"
+        required: false
+        type: string
+        default: main
       pr_number:
         description: "Pull request number used to scope kernel artifacts"
         required: false
@@ -67,11 +88,15 @@ env:
 jobs:
   kernel-boot:
     runs-on: ubuntu-latest
+    env:
+      NIGHTLY_BRANCH_SLUG: ${{ inputs.nightly_branch == 'release/23.x' && 'release-23.x' || 'main' }}
+      ELD_BRANCH: ${{ inputs.nightly_branch }}
+      KERNEL_IMAGE: ${{ matrix.kernel_image }}
+      CCACHE_DIR: ${{ github.workspace }}/ccache-linux
+      CCACHE_COMPILERCHECK: content
     if: |
       github.repository == 'qualcomm/eld' &&
-       ((github.event_name == 'workflow_run' &&
-         github.event.workflow_run.conclusion == 'success') ||
-        github.event_name == 'workflow_dispatch' ||
+       (inputs.nightly_run || github.event_name == 'workflow_dispatch' ||
         inputs.pr_sha != '')
     strategy:
       fail-fast: false
@@ -135,24 +160,27 @@ jobs:
     permissions:
       contents: write # BuildStatusDataRecorder pushes to the dashboard branch
       actions: write # list/download artifacts and remove superseded kernel artifacts
-    env:
-      KERNEL_IMAGE: ${{ matrix.kernel_image }}
     steps:
       - name: Checkout eld
         if: matrix.enabled == 1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ (inputs.nightly_run || github.event_name == 'workflow_dispatch') && inputs.nightly_branch || github.ref }}
           path: llvm-project/llvm/tools/eld
           persist-credentials: false
 
-      - name: Configure workflow environment variables
+      - name: Checkout workflow scripts
         if: matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/ConfigureBuildWorkflowENV
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: eld-workflow-source
+          sparse-checkout: .github/workflows
 
       - name: Record pre-build entry
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+        if: github.event_name == 'schedule' && matrix.enabled == 1
+        uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
           project: "llvm-project/llvm/tools/eld"
@@ -166,10 +194,12 @@ jobs:
 
       - name: Fetch nightly toolchain base
         if: matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        uses: ./eld-workflow-source/.github/workflows/DownloadWorkflowArtifact
         with:
           workflow-id: nightly.yml
-          artifact-name: install-eld-toolchain-main.tar.xz
+          run-id: ${{ inputs.nightly_toolchain_run_id }}
+          artifact-name: ${{ inputs.nightly_toolchain_artifact || format('install-eld-toolchain-{0}.tar.xz', env.NIGHTLY_BRANCH_SLUG) }}
+          branch: main
           extract-archive: true
           extract-to: inst
           strip-components: "1"
@@ -177,7 +207,7 @@ jobs:
 
       - name: Overlay ELD toolset
         if: matrix.enabled == 1 && inputs.toolset_run_id != ''
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        uses: ./eld-workflow-source/.github/workflows/DownloadWorkflowArtifact
         with:
           run-id: ${{ inputs.toolset_run_id }}
           artifact-name: ${{ inputs.toolset_artifact }}
@@ -206,8 +236,11 @@ jobs:
           sudo apt update
           sudo apt install -y bison flex libssl-dev libelf-dev bc \
             qemu-system-misc qemu-system-riscv qemu-system-x86 qemu-system-arm \
-            opensbi cpio ccache \
+            opensbi cpio \
             clang-23 llvm-23 lld-23 libclang-rt-23-dev
+          if [[ "${ELD_BRANCH}" == "main" ]]; then
+            sudo apt install -y ccache
+          fi
 
       - name: Configure stable Clang
         if: matrix.enabled == 1
@@ -216,16 +249,16 @@ jobs:
 
       - name: Download BusyBox binary
         if: matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadWorkflowArtifact
+        uses: ./eld-workflow-source/.github/workflows/DownloadWorkflowArtifact
         with:
           workflow-id: busybox.yml
           run-id: ${{ inputs.busybox_run_id }}
-          artifact-name: ${{ inputs.busybox_artifact_prefix != '' && format('{0}{1}-{2}', inputs.busybox_artifact_prefix, matrix.arch, inputs.pr_sha) || format('busybox-eld-{0}', matrix.arch) }}
+          artifact-name: ${{ inputs.busybox_artifact_prefix != '' && format('{0}{1}-{2}', inputs.busybox_artifact_prefix, matrix.arch, inputs.pr_sha) || format('busybox-eld-{0}-{1}', env.NIGHTLY_BRANCH_SLUG, matrix.arch) }}
           path: busybox-dl
 
       - name: Download clang-cross toolchain
         if: matrix.enabled == 1
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DownloadClangCrossToolchain
+        uses: ./eld-workflow-source/.github/workflows/DownloadClangCrossToolchain
         with:
           workspace: ${{ github.workspace }}
           assets: ${{ matrix.target_triple }}.tar.xz
@@ -272,21 +305,32 @@ jobs:
           fi
           make ARCH="${KBUILD_ARCH}" olddefconfig
 
+      - name: Prepare ccache directory
+        if: matrix.enabled == 1 && env.ELD_BRANCH == 'main'
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --version | head -1
+
       - name: Restore ccache
-        if: matrix.enabled == 1
+        if: matrix.enabled == 1 && env.ELD_BRANCH == 'main'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
-          path: ${{ github.workspace }}/ccache-linux
+          path: ${{ env.CCACHE_DIR }}
           key: linux-kernel-ccache-${{ matrix.arch }}-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
             linux-kernel-ccache-${{ matrix.arch }}-${{ runner.os }}-
+
+      - name: Configure ccache
+        if: matrix.enabled == 1 && env.ELD_BRANCH == 'main'
+        run: |
+          ccache --zero-stats
+          ccache --show-config
 
       - name: Build kernel with ELD
         id: build_kernel
         if: matrix.enabled == 1
         shell: bash
         env:
-          CCACHE_DIR: ${{ github.workspace }}/ccache-linux
           KBUILD_ARCH: ${{ matrix.kbuild_arch }}
           TARGET_TRIPLE: ${{ matrix.target_triple }}
           LINKER_FLAGS: ${{ inputs.linker_flags }}
@@ -296,7 +340,10 @@ jobs:
           command -v ld.eld
           clang --version | head -1
           ld.eld --version | head -1
-          ccache -s
+          compiler="clang"
+          if [[ "${ELD_BRANCH}" == "main" ]]; then
+            compiler="ccache clang"
+          fi
 
           cd linux
           make -j"$(nproc)" \
@@ -304,29 +351,29 @@ jobs:
             CROSS_COMPILE="${TARGET_TRIPLE}-" \
             LLVM=1 \
             KBUILD_BUILD_TIMESTAMP='' \
-            CC="ccache clang" \
+            CC="${compiler}" \
             LD="ld.eld ${LINKER_FLAGS}" \
             "$(basename "${KERNEL_IMAGE}")"
 
-          ccache -s
+      - name: Show ccache statistics
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main'
+        run: ccache --show-stats --dir="$CCACHE_DIR"
 
       - name: Prune ccache before save
-        if: always() && matrix.enabled == 1 && steps.build_kernel.outcome == 'success'
-        env:
-          CCACHE_DIR: ${{ github.workspace }}/ccache-linux
-        run: ccache --evict-older-than 7200s
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main' && steps.build_kernel.outcome == 'success'
+        run: ccache --evict-older-than 7200s --dir="$CCACHE_DIR"
 
       - name: Save ccache
-        if: always() && matrix.enabled == 1 && steps.build_kernel.outcome == 'success' && inputs.pr_sha == ''
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main' && steps.build_kernel.outcome == 'success' && inputs.pr_sha == ''
         id: save_ccache
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
         with:
-          path: ${{ github.workspace }}/ccache-linux
+          path: ${{ env.CCACHE_DIR }}
           key: linux-kernel-ccache-${{ matrix.arch }}-${{ runner.os }}-${{ github.run_id }}
 
       - name: Delete old ccache entries
-        if: always() && matrix.enabled == 1 && steps.save_ccache.outcome == 'success'
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
+        if: always() && matrix.enabled == 1 && env.ELD_BRANCH == 'main' && steps.save_ccache.outcome == 'success'
+        uses: ./eld-workflow-source/.github/workflows/DeleteOldCaches
         with:
           cache-key-prefixes: linux-kernel-ccache-${{ matrix.arch }}-${{ runner.os }}-
 
@@ -334,7 +381,7 @@ jobs:
         if: matrix.enabled == 1 && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: kernel-boot${{ inputs.pr_sha && format('-pr-{0}', inputs.pr_number) || '' }}-${{ matrix.arch }}-vmlinux
+          name: kernel-boot${{ inputs.pr_sha && format('-pr-{0}', inputs.pr_number) || format('-{0}', env.NIGHTLY_BRANCH_SLUG) }}-${{ matrix.arch }}-vmlinux
           # Keep a fallback copy in case the workflow fails before cleanup.
           retention-days: 7
           path: |
@@ -429,7 +476,7 @@ jobs:
         if: matrix.enabled == 1 && always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
         with:
-          name: kernel-boot${{ inputs.pr_sha && format('-pr-{0}', inputs.pr_number) || '' }}-${{ matrix.arch }}-log
+          name: kernel-boot${{ inputs.pr_sha && format('-pr-{0}', inputs.pr_number) || format('-{0}', env.NIGHTLY_BRANCH_SLUG) }}-${{ matrix.arch }}-log
           # Keep a fallback copy in case the workflow fails before cleanup.
           retention-days: 7
           path: /tmp/kernel-boot-output.txt
@@ -443,8 +490,8 @@ jobs:
           FileCheck --input-file=/tmp/kernel-boot-output.txt "${TEST_FAILURES}"
 
       - name: Update build entry
-        if: matrix.enabled == 1 && success() && github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/BuildStatusDataRecorder
+        if: matrix.enabled == 1 && success() && github.event_name == 'schedule'
+        uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
           project: "llvm-project/llvm/tools/eld"
@@ -459,8 +506,8 @@ jobs:
       - name: Delete older kernel artifacts
         if: matrix.enabled == 1 && success() && inputs.pr_sha == ''
         continue-on-error: true
-        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldArtifacts
+        uses: ./eld-workflow-source/.github/workflows/DeleteOldArtifacts
         with:
           artifact-names: |
-            kernel-boot-${{ matrix.arch }}-vmlinux
-            kernel-boot-${{ matrix.arch }}-log
+            kernel-boot-${{ env.NIGHTLY_BRANCH_SLUG }}-${{ matrix.arch }}-vmlinux
+            kernel-boot-${{ env.NIGHTLY_BRANCH_SLUG }}-${{ matrix.arch }}-log

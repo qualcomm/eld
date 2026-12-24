@@ -85,7 +85,7 @@ bool HexagonLDBackend::initRelocator() {
 }
 
 void HexagonLDBackend::setOptions() {
-  if (LinkerConfig::DynObj == config().codeGenType())
+  if (config().isSharedLibraryOrPIE())
     config().options().setGPSize(0);
 }
 
@@ -413,7 +413,7 @@ void HexagonLDBackend::initTargetSymbols() {
       config().raise(Diag::target_specific_symbol) << SymbolName;
   }
 
-  if (LinkerConfig::DynObj == config().codeGenType())
+  if (config().isSharedLibraryOrPIE())
     return;
   SymbolName = "_MSG_BASE_";
   m_pMSGBase =
@@ -441,8 +441,8 @@ bool HexagonLDBackend::initBRIslandFactory() {
 
 bool HexagonLDBackend::initStubFactory() {
   if (nullptr == m_pStubFactory)
-    m_pStubFactory = make<StubFactory>(make<HexagonAbsoluteStub>(
-        config().codeGenType() == LinkerConfig::DynObj));
+    m_pStubFactory = make<StubFactory>(
+        make<HexagonAbsoluteStub>(config().isSharedLibraryOrPIE()));
   return true;
 }
 

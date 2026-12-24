@@ -87,7 +87,7 @@ bool x86_64Relocator::needsSerialScan(const Relocation &Reloc,
   switch (getRelocationScanKind(Reloc.type())) {
   case RelocationScanKind::Absolute64:
   case RelocationScanKind::AbsoluteNarrow:
-    return config().isCodeIndep() ||
+    return config().isSharedLibraryOrPIE() ||
            (!Sym->isLocal() && m_Target.isSymbolPreemptible(*Sym));
   case RelocationScanKind::PLT:
     return !Sym->isLocal() && ((Sym->isIFunc() && config().isStaticLink()) ||
@@ -240,7 +240,7 @@ void x86_64Relocator::scanLocalReloc(InputFile &pInputFile, Relocation &pReloc,
   ResolveInfo *rsym = pReloc.symInfo();
   switch (getRelocationScanKind(pReloc.type())) {
   case RelocationScanKind::Absolute64: {
-    if (config().isCodeIndep()) {
+    if (config().isSharedLibraryOrPIE()) {
       if (!checkDynamicRelocAllowed(pReloc, pSection, true))
         return;
       rsym->setReserved(rsym->reserved() | ReserveRel);
@@ -252,7 +252,7 @@ void x86_64Relocator::scanLocalReloc(InputFile &pInputFile, Relocation &pReloc,
     return;
   }
   case RelocationScanKind::AbsoluteNarrow:
-    if (config().isCodeIndep())
+    if (config().isSharedLibraryOrPIE())
       checkDynamicRelocAllowed(pReloc, pSection, true);
     return;
   case RelocationScanKind::GOTTPOFF: {
@@ -611,8 +611,7 @@ Relocator::Result x86_64::relocAbs(Relocation &pReloc,
   // symbol value which is 0. For non absolute relocations, the call is set to a
   // symbol defined by the linker which returns back to the caller.
 
-  if (rsym && rsym->isWeakUndef() &&
-      (pParent.config().codeGenType() == LinkerConfig::Exec)) {
+  if (rsym && rsym->isWeakUndef() && pParent.config().isNonPIEExecutable()) {
     S = 0;
     return ApplyReloc(pReloc, S + A, DiagEngine, options, pParent);
   }
