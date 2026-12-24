@@ -68,61 +68,20 @@ following checks by commenting the command on the pull request:
 | `check-picolibc` | Picolibc with ELD |
 | `check-reviter` | Reverse iterator build and tests |
 | `check-zephyr` | Zephyr with ELD |
-| `new-zephyr-check` | Opt-in Zephyr check using the native reproducer |
 | `check-tsan` | Thread sanitizer |
 | `check-asan-ubsan` | Address and undefined behavior sanitizers |
 | `check-msan` | Memory with origins sanitizer |
 | `check-windows` | Windows CI |
 | `check-macos` | macOS CI |
-| `check-all-workflows` | All standard checks |
+| `check-all-workflows` | All available checks |
 
 Requests are accepted from users with GitHub `COLLABORATOR`, `MEMBER`, or
 `OWNER` association. The command must be the complete comment, with no
 additional text. Multiple checks can be requested together by separating
 commands with spaces, for example `check-busybox check-macos`. Use
-`check-all-workflows` by itself to request every standard check, including
-`check-zephyr`. Request `new-zephyr-check` explicitly while it is being tested.
+`check-all-workflows` by itself to request every check.
 
-By default, `new-zephyr-check` uses the weekly Zephyr RTOS revision. To test
-an exact commit, comment `new-zephyr-check --zephyr-sha <40-character-sha>`
-or set `zephyr_sha` when manually dispatching the PR comment router with
-`new-zephyr-check`. This does not change the ELD PR SHA being tested.
-
-`new-zephyr-check` uses the standard `self-hosted`, `Linux`, and `X64` labels;
-no custom label or runner group is required. PR-built linkers execute on
-these runners, so use isolated machines without sudo, access to internal
-services, or shared writable caches. Preinstall the host dependencies;
-on Ubuntu 24.04, install `build-essential`, `cmake`, `curl`,
-`device-tree-compiler`, `git`, `gperf`, `jq`, `libglib2.0-0t64`,
-`libpixman-1-0`, `ninja-build`, `python3-venv`, `wget`, and `xz-utils`.
-The runner account also needs write access to `/local/mnt/workspace/zephyr-check`
-for temporary job directories and system QEMU binaries in `/opt/qemu/bin`.
-If the scratch base does not exist, the workflow creates it.
-
-To test without a PR, run **Native Zephyr RTOS Tests with ELD** on `main`.
-Its only manual input is the optional `zephyr_sha`. This uses the main nightly
-ELD toolset and the same `tests/kernel` scope as the PR check.
-
-Manual board jobs reuse the checkout, west modules, and Python environment
-under `/local/mnt/workspace/zephyr-check/setups/<zephyr_sha>`. The first job
-for a SHA on a runner creates the setup; later jobs with that exact SHA
-reuse it. A job using a new SHA removes the old setup before creating the
-new one. Manual jobs on the same runner take turns using the setup cache
-so pruning cannot remove an active checkout. Build output still goes in
-per-job scratch. PR jobs keep their setup in private scratch.
-
-Manual tests automatically populate a missing toolchain cache on the runner
-that picks up the board job, then reuse the versioned SDK and CPULLVM archive
-under `/local/mnt/workspace/zephyr-check/toolchains`. Run **Refresh Zephyr SDK and
-CPULLVM Cache** on `main` with a Zephyr SHA to preinstall the tools on the
-runner that picks up the job. Refresh fills missing versions; it does not
-evict older versions. If the path is local to each runner, each machine
-warms its own cache. PR runs reuse a populated cache only when it is mounted
-read-only at that path; otherwise they download into their private scratch
-directory. Do not expose the writable cache or its backing storage to PR jobs.
-
-The router uses the exact pull request head SHA when running a check. The
-native check uses only the PR toolset for these runs. If a
+The router uses the exact pull request head SHA when running a check. If a
 matching ELD toolset artifact already exists, it is reused; otherwise the CI
 workflow builds the toolset first. Push a new commit to the pull request and
 request the check again to test the new SHA.
@@ -154,8 +113,6 @@ Use `--phase quarantine` to reproduce an advisory quarantine failure and
 Pass `--quarantine-list /path/to/quarantine.yml` to replace the repository's
 list for both regular Twister runs and quarantine verification.
 The script runs natively, so host tool versions can differ from CI.
-Pass `--qemu-dir /opt/qemu/bin` to use an installed QEMU instead of Zephyr's
-default discovery. This overrides `QEMU_BIN_PATH` and is saved in `repro-env.sh`.
 
 Setup is reused by Zephyr SHA under `/tmp/zephyr-repro-$UID` by default. Pass
 `--setup-dir /path/to/cache` to keep it on another filesystem. Each invocation
@@ -184,9 +141,8 @@ To compare linkers without changing compilers, use `--linker gnu --linker-path
 
 To reproduce with the exact CI linker instead of the one on `PATH`, take the
 `.tar.xz` payload from the artifact named in **Fetch nightly toolset** and pass
-it with `--nightly-toolset`. For a PR run, pass the PR artifact's `.tar.xz`
-with `--pr-toolset` instead. To reproduce the original hosted workflow's
-overlay, pass both archives.
+it with `--nightly-toolset`. For a PR run, also pass the `.tar.xz` payload from
+**Overlay PR ELD toolset** with `--pr-toolset`.
 
 The printed workspace contains `repro.log`, `run_output.log` (boot output),
 and `twister-out/` (Twister results and per-test logs), as applicable.
