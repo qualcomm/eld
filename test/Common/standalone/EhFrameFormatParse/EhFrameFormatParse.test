@@ -61,3 +61,8 @@ RUN: %not %link %linkopts --verbose --eh-frame-hdr %t1.eh-frame.value-format.8.o
 
 RUN: %not %link %linkopts --verbose --eh-frame-hdr %t1.eh-frame.value-format.9.o -o %t2.out.9 2>&1 | %filecheck %s -check-prefix=NINE
 #NINE: EhFrame Read Error : CIE/FDE ends past the end of the section from file
+
+# The FDE is missing the PC range field required by its CIE's R encoding.
+RUN: %clang %clangopts -c %p/Inputs/eh-frame-value-format10.s -o %t1.eh-frame.value-format.10.o
+RUN: %not %link %linkopts %t1.eh-frame.value-format.10.o -o %t2.out.10 2>&1 | %filecheck %s -check-prefix=TEN
+#TEN: Error: EhFrame Read Error : FDE is too small for the address encoding of its CIE from file
