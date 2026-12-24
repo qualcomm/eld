@@ -106,7 +106,7 @@ private:
                     HexagonTLSStub::StubType DynStub);
 
   HexagonLDBackend &m_Target;
-  LDSymbol *m_Guard;
+  LDSymbol *m_Guard = nullptr;
 };
 
 } // namespace eld

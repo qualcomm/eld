@@ -32,9 +32,8 @@ using namespace eld;
 Assignment::Assignment(Level AssignmentLevel, Type AssignmentType,
                        std::string Symbol, Expression *ScriptExpression)
     : ScriptCommand(ScriptCommand::ASSIGNMENT),
-      AssignmentLevel(AssignmentLevel), ThisType(AssignmentType),
-      ExpressionValue(0), Name(Symbol), ExpressionToEvaluate(ScriptExpression),
-      ThisSymbol(nullptr) {}
+      AssignmentLevel(AssignmentLevel), ThisType(AssignmentType), Name(Symbol),
+      ExpressionToEvaluate(ScriptExpression) {}
 
 void Assignment::dump(llvm::raw_ostream &Outs) const {
   bool CloseParen = true;

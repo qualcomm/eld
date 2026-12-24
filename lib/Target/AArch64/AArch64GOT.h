@@ -59,7 +59,7 @@ private:
 class AArch64GOTPLT0 : public AArch64GOT {
 public:
   AArch64GOTPLT0(ELFSection *O, ResolveInfo *R)
-      : AArch64GOT(GOT::GOTPLT0, O, R, 8, 24), Value() {
+      : AArch64GOT(GOT::GOTPLT0, O, R, 8, 24) {
     std::memset(Value, 0, sizeof(Value));
   }
 
@@ -75,7 +75,7 @@ public:
   static AArch64GOTPLT0 *Create(ELFSection *O, ResolveInfo *R);
 
 private:
-  uint8_t Value[24];
+  uint8_t Value[24] = {};
 };
 
 class AArch64GOTPLTN : public AArch64GOT {

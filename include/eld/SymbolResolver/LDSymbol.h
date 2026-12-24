@@ -170,10 +170,10 @@ protected:
   // -----  Symbol's fields  ----- //
   ResolveInfo *ThisResolveInfo;
   FragmentRef *ThisFragRef;
-  uint32_t ThisShndx;
-  uint32_t ThisSymIdx;
-  bool ThisSymbolsIsScriptDefined;
-  bool ThisSymbolHasScriptValue;
+  uint32_t ThisShndx = 0;
+  uint32_t ThisSymIdx = 0;
+  bool ThisSymbolsIsScriptDefined = false;
+  bool ThisSymbolHasScriptValue = false;
   // used for ignore garbage collected Common symbols
   bool ThisSymbolGarbageCollected;
 };

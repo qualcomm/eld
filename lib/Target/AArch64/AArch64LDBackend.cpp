@@ -55,9 +55,7 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 AArch64LDBackend::AArch64LDBackend(LinkerConfig &Config, eld::Module &pModule,
                                    TargetInfo *pInfo)
-    : GNULDBackend(Config, pModule, pInfo), m_pErrata843419Factory(nullptr),
-      m_pAArch64ErrataIslandFactory(nullptr), m_pRelocator(nullptr),
-      m_ptdata(nullptr), m_ptbss(nullptr) {}
+    : GNULDBackend(Config, pModule, pInfo) {}
 
 AArch64LDBackend::~AArch64LDBackend() {}
 

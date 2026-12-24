@@ -38,7 +38,7 @@ private:
   void addHeader();
 
   LinkerConfig &Config;
-  llvm::raw_fd_ostream *SymDefFile;
+  llvm::raw_fd_ostream *SymDefFile = nullptr;
 };
 
 } // namespace eld

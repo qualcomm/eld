@@ -19,12 +19,7 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // TargetOptions
 //===----------------------------------------------------------------------===//
-TargetOptions::TargetOptions() : Endian(Unknown), BitClass(0) {}
-
-TargetOptions::TargetOptions(const std::string &PTriple)
-    : Endian(Unknown), BitClass(0) {
-  setTriple(PTriple);
-}
+TargetOptions::TargetOptions(const std::string &PTriple) { setTriple(PTriple); }
 
 TargetOptions::~TargetOptions() {}
 

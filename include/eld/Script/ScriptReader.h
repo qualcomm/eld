@@ -43,8 +43,8 @@ private:
                                       ScriptFile &PScriptFile);
 
 private:
-  bool MBTraceScanning;
-  bool MBTraceParsing;
+  bool MBTraceScanning = false;
+  bool MBTraceParsing = false;
 };
 
 } // namespace eld

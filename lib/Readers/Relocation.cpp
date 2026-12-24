@@ -54,20 +54,17 @@ Relocation *Relocation::Create(Type pType, Size pSize, FragmentRef *pFragRef,
 //===----------------------------------------------------------------------===//
 // Relocation
 //===----------------------------------------------------------------------===//
-Relocation::Relocation()
-    : m_pSymInfo(nullptr), m_TargetAddress(0x0), m_Addend(0x0), m_TargetData(0),
-      m_Type(0) {}
+Relocation::Relocation() = default;
 
 Relocation::Relocation(Relocation::Type pType, FragmentRef *pTargetRef,
                        Relocation::Address pAddend,
                        Relocation::DWord pTargetData)
-    : m_pSymInfo(nullptr), m_TargetAddress(pTargetRef), m_Addend(pAddend),
-      m_TargetData(pTargetData), m_Type(pType) {}
+    : m_TargetAddress(pTargetRef), m_Addend(pAddend), m_TargetData(pTargetData),
+      m_Type(pType) {}
 
 Relocation::Relocation(const Relocator *pRelocator, Relocation::Type pType,
                        FragmentRef *pTargetRef, Relocation::Address pAddend)
-    : m_pSymInfo(nullptr), m_TargetAddress(pTargetRef), m_Addend(pAddend),
-      m_TargetData(0), m_Type(pType) {
+    : m_TargetAddress(pTargetRef), m_Addend(pAddend), m_Type(pType) {
   // Size is returned in bits
   Size relocSize = pRelocator->getSize(pType) / 8;
   ASSERT(relocSize <= sizeof(m_TargetData), "unexpected relocation size.");

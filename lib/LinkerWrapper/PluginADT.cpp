@@ -284,7 +284,7 @@ plugin::INIFile::INIFile(const std::string FileName) {
 }
 
 plugin::INIFile::INIFile(const std::string &FileName, eld::Expected<bool> &de)
-    : m_Reader(nullptr), m_LastError(ErrorCode::Success) {
+    : m_LastError(ErrorCode::Success) {
   if (!llvm::sys::fs::exists(FileName)) {
     m_LastError = ErrorCode::FileDoesNotExist;
     de = std::make_unique<DiagnosticEntry>(ErrorDiagnosticEntry(
@@ -309,8 +309,7 @@ plugin::INIFile::INIFile() {
 // We cannot use compiler-generated move operations here because
 // compiler-generated move-operations copy 'm_Reader' member value
 // as there are no built-in move operations for pointers.
-INIFile::INIFile(INIFile &&other) noexcept
-    : m_Reader(nullptr), m_LastError(ErrorCode::Success) {
+INIFile::INIFile(INIFile &&other) noexcept : m_LastError(ErrorCode::Success) {
   *this = std::move(other);
 }
 
@@ -1674,7 +1673,7 @@ std::unique_ptr<eld::MemoryArea> plugin::MemoryBuffer::getBuffer() {
 
 plugin::MemoryBuffer::~MemoryBuffer() {}
 
-InputSymbol::InputSymbol() : Sym(nullptr), SymInfo(nullptr) {}
+InputSymbol::InputSymbol() = default;
 
 InputSymbol::InputSymbol(eld::LDSymbol *sym, std::string_view symName,
                          std::unique_ptr<eld::SymbolInfo> symInfo)

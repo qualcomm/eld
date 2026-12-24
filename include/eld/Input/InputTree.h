@@ -74,18 +74,16 @@ public:
 
   Attribute(const Attribute &) = default;
 
-  Attribute()
-      : WholeArchive(false), AsNeeded(false), AddNeeded(false), Static(false),
-        JustSymbols(false), IsBinary(false) {}
+  Attribute() = default;
 
 private:
   // FIXME: Convert to std::optional<bool>
-  bool WholeArchive;
-  bool AsNeeded;
-  bool AddNeeded;
-  bool Static;
-  bool JustSymbols;
-  bool IsBinary;
+  bool WholeArchive = false;
+  bool AsNeeded = false;
+  bool AddNeeded = false;
+  bool Static = false;
+  bool JustSymbols = false;
+  bool IsBinary = false;
 };
 
 // -----  comparisons  ----- //

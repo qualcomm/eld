@@ -24,7 +24,7 @@ template <class ELFT>
 GNUHashFragment<ELFT>::GNUHashFragment(ELFSection *O,
                                        std::vector<ResolveInfo *> &R)
     : TargetFragment(TargetFragment::Kind::GNUHash, O, nullptr, 4, 0),
-      DynamicSymbols(R), NBuckets(0), MaskWords(0), Shift2(0) {
+      DynamicSymbols(R) {
   sortSymbols();
 }
 

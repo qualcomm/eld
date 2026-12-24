@@ -34,7 +34,7 @@ using namespace eld;
 
 /// ctor
 BranchIslandFactory::BranchIslandFactory(bool UseAddends, LinkerConfig &Config)
-    : NumBranchIsland(0), NumClone(0), UseAddends(UseAddends), Config(Config) {}
+    : UseAddends(UseAddends), Config(Config) {}
 
 BranchIslandFactory::~BranchIslandFactory() {}
 

@@ -239,7 +239,7 @@ private:
 
 private:
   plugin::Plugin::Type ThisType;
-  uint32_t CurID;
+  uint32_t CurID = 0;
   std::string Name;
   std::string PluginLibraryName;
   std::string PluginType;

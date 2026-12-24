@@ -31,7 +31,7 @@ public:
   };
 
   Section(Kind k, const std::string &name, uint64_t size)
-      : m_SectionKind(k), m_Name(name), m_Size(size), m_InputFile(nullptr) {
+      : m_SectionKind(k), m_Name(name), m_Size(size) {
     m_sectionNameHash = llvm::hash_combine(name);
   }
 
@@ -112,7 +112,7 @@ protected:
   /// Can this be removed entirely or made 32 bit?
   uint64_t m_Size;
   /// FIXME: Next four fields are only relevant to input sections
-  InputFile *m_InputFile;
+  InputFile *m_InputFile = nullptr;
   uint64_t m_sectionNameHash = 0;
   OutputSectionEntry *m_OutputSection = nullptr;
   RuleContainer *RC = nullptr;

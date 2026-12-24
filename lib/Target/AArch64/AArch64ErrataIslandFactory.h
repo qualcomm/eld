@@ -33,7 +33,7 @@ public:
 
 private:
   const LinkerConfig &Config;
-  int64_t numAArch64ErrataIsland;
+  int64_t numAArch64ErrataIsland = 0;
 };
 
 } // namespace eld

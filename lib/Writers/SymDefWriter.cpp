@@ -12,8 +12,7 @@
 using namespace llvm;
 using namespace eld;
 
-SymDefWriter::SymDefWriter(LinkerConfig &PConfig)
-    : Config(PConfig), SymDefFile(nullptr) {}
+SymDefWriter::SymDefWriter(LinkerConfig &PConfig) : Config(PConfig) {}
 
 eld::Expected<void> SymDefWriter::init() {
   std::error_code Error;

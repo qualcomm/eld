@@ -72,7 +72,7 @@ class x86_64PLTN : public x86_64PLT {
 public:
   x86_64PLTN(x86_64GOT *G, eld::IRBuilder &I, ELFSection *P, ResolveInfo *R,
              uint32_t Align, uint32_t Size)
-      : x86_64PLT(PLT::PLTN, I, G, P, R, Align, Size), m_RelocIndex(0) {}
+      : x86_64PLT(PLT::PLTN, I, G, P, R, Align, Size) {}
 
   virtual ~x86_64PLTN() {}
 
@@ -98,7 +98,7 @@ public:
                             ResolveInfo *R, bool HasNow);
 
 private:
-  uint32_t m_RelocIndex; // Position in .rela.plt for dynamic linker lookup
+  uint32_t m_RelocIndex = 0; // Position in .rela.plt for dynamic linker lookup
   mutable uint8_t m_Content[16];
 };
 

@@ -68,10 +68,7 @@ static bool isExtabRef(uint32_t unwind) {
 //===----------------------------------------------------------------------===//
 ARMGNULDBackend::ARMGNULDBackend(LinkerConfig &Config, eld::Module &pModule,
                                  TargetInfo *pInfo)
-    : GNULDBackend(Config, pModule, pInfo), m_pRelocator(nullptr),
-      m_pEXIDXStart(nullptr), m_pEXIDXEnd(nullptr), m_pEXIDX(nullptr),
-      m_pRWPIBase(nullptr), m_pSBRELSegment(nullptr),
-      m_pARMAttributeSection(nullptr), AttributeFragment(nullptr) {}
+    : GNULDBackend(Config, pModule, pInfo) {}
 
 ARMGNULDBackend::~ARMGNULDBackend() {}
 

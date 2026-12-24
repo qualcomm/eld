@@ -22,9 +22,7 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 ELFSegment::ELFSegment(uint32_t pType, uint32_t pFlag, Expression *E,
                        const PhdrSpec *Spec)
-    : m_Type(pType), m_Flag(pFlag), m_Offset(0x0), m_Vaddr(0x0), m_Paddr(0x0),
-      m_Filesz(0x0), m_Memsz(0x0), m_Align(0x0), m_MaxSectionAlign(0x0),
-      m_Ordinal(0x0), m_AtAddress(0), m_Spec(Spec) {
+    : m_Type(pType), m_Flag(pFlag), m_Spec(Spec) {
   if (E)
     setFixedLMA(E);
 }

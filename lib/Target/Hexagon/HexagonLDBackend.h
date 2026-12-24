@@ -297,33 +297,33 @@ private:
   void setOptions() override;
 
 private:
-  Relocator *m_pRelocator;
+  Relocator *m_pRelocator = nullptr;
 
-  ELFSection *m_psdata;
-  ELFSection *m_pscommon_1;
-  ELFSection *m_pscommon_2;
-  ELFSection *m_pscommon_4;
-  ELFSection *m_pscommon_8;
-  ELFSection *m_pstart;
-  ELFSection *m_pguard;
-  LDSymbol *m_psdabase;
+  ELFSection *m_psdata = nullptr;
+  ELFSection *m_pscommon_1 = nullptr;
+  ELFSection *m_pscommon_2 = nullptr;
+  ELFSection *m_pscommon_4 = nullptr;
+  ELFSection *m_pscommon_8 = nullptr;
+  ELFSection *m_pstart = nullptr;
+  ELFSection *m_pguard = nullptr;
+  LDSymbol *m_psdabase = nullptr;
 
   // .hexagon.attributes section
-  ELFSection *AttributeSection;
-  HexagonAttributeFragment *AttributeFragment;
+  ELFSection *AttributeSection = nullptr;
+  HexagonAttributeFragment *AttributeFragment = nullptr;
 
   LDSymbol *m_pBSSEnd;
-  LDSymbol *m_pTLSBASE;
-  LDSymbol *m_pTDATAEND;
-  LDSymbol *m_pTLSEND;
+  LDSymbol *m_pTLSBASE = nullptr;
+  LDSymbol *m_pTDATAEND = nullptr;
+  LDSymbol *m_pTLSEND = nullptr;
 
-  uint64_t m_scommon_1_hash;
-  uint64_t m_scommon_2_hash;
-  uint64_t m_scommon_4_hash;
-  uint64_t m_scommon_8_hash;
-  uint64_t m_common_hash;
-  LDSymbol *m_pMSGBase;
-  LDSymbol *m_pEndOfImage;
+  uint64_t m_scommon_1_hash = 0;
+  uint64_t m_scommon_2_hash = 0;
+  uint64_t m_scommon_4_hash = 0;
+  uint64_t m_scommon_8_hash = 0;
+  uint64_t m_common_hash = 0;
+  LDSymbol *m_pMSGBase = nullptr;
+  LDSymbol *m_pEndOfImage = nullptr;
 
   llvm::DenseMap<ResolveInfo *, HexagonGOT *> m_GOTMap;
   llvm::DenseMap<ResolveInfo *, HexagonGOT *> m_GOTPLTMap;

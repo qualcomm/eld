@@ -18,7 +18,7 @@ using namespace eld;
 // StrToken
 //===----------------------------------------------------------------------===//
 StrToken::StrToken(const std::string &PString, StrToken::Kind K)
-    : Name(PString), Quoted(false), ScriptFileKind(K) {}
+    : Name(PString), ScriptFileKind(K) {}
 
 std::string StrToken::getDecoratedName() const {
   std::string R = "";

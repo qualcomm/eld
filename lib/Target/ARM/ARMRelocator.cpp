@@ -252,11 +252,11 @@ typedef Relocator::Result (*ApplyFunctionType)(Relocation &pReloc,
 
 // The table entry of applying functions.
 struct ApplyFunctionEntry {
-  ApplyFunctionEntry() : func(nullptr), name(nullptr) {}
+  ApplyFunctionEntry() = default;
   ApplyFunctionEntry(ApplyFunctionType pFunc, const char *pName)
       : func(pFunc), name(pName) {}
-  ApplyFunctionType func;
-  const char *name;
+  ApplyFunctionType func = nullptr;
+  const char *name = nullptr;
 };
 
 static constexpr size_t ARM_MAXRELOCS = llvm::ELF::R_ARM_TLS_IE32_FDPIC + 1;

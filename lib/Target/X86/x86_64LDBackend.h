@@ -180,9 +180,9 @@ private:
   eld::Expected<void> doRelax(llvm::FileOutputBuffer &pOutput);
 
 private:
-  Relocator *m_pRelocator;
+  Relocator *m_pRelocator = nullptr;
 
-  LDSymbol *m_pEndOfImage;
+  LDSymbol *m_pEndOfImage = nullptr;
   // Tracks .rela.plt entry index
   // m_RelaPLTIndex starts at 0 for the first function PLT entry
   uint32_t m_RelaPLTIndex = 0;

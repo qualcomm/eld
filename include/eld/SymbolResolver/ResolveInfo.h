@@ -411,13 +411,13 @@ public:
   ~ResolveInfo();
 
 private:
-  SizeType SymbolSize;
-  uint64_t SymbolValue;
-  LDSymbol *OutputSymbol;
-  uint32_t ThisBitField;
-  llvm::StringRef SymbolName;
-  ResolveInfo *SymbolAlias;
-  InputFile *SymbolResolvedOrigin;
+  SizeType SymbolSize = 0;
+  uint64_t SymbolValue = 0;
+  LDSymbol *OutputSymbol = nullptr;
+  uint32_t ThisBitField = 0;
+  llvm::StringRef SymbolName = "";
+  ResolveInfo *SymbolAlias = nullptr;
+  InputFile *SymbolResolvedOrigin = nullptr;
 };
 
 } // namespace eld

@@ -56,8 +56,7 @@ public:
     REGION_ALIAS
   };
 
-  ScriptCommand(Kind PKind)
-      : ScriptFileKind(PKind), ParentScriptCommand(nullptr) {}
+  ScriptCommand(Kind PKind) : ScriptFileKind(PKind) {}
 
   virtual ~ScriptCommand() {};
 
@@ -160,7 +159,7 @@ private:
   // m_LineNum represents the line number corresponding to the script command in
   // m_ScriptFile
   std::optional<size_t> LineNumber;
-  ScriptCommand *ParentScriptCommand;
+  ScriptCommand *ParentScriptCommand = nullptr;
 };
 
 } // namespace eld

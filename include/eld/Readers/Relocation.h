@@ -143,19 +143,19 @@ public:
 
 private:
   /// m_pSymInfo - resolved symbol info of relocation target symbol
-  ResolveInfo *m_pSymInfo;
+  ResolveInfo *m_pSymInfo = nullptr;
 
   /// m_TargetAddress - FragmentRef of the place being relocated
-  FragmentRef *m_TargetAddress;
+  FragmentRef *m_TargetAddress = nullptr;
 
   /// m_Addend - the addend
-  Address m_Addend;
+  Address m_Addend = 0;
 
   /// m_TargetData - target data of the place being relocated
-  DWord m_TargetData;
+  DWord m_TargetData = 0;
 
   /// m_Type - the type of the relocation entries
-  Type m_Type;
+  Type m_Type = 0;
 };
 
 } // namespace eld

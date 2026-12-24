@@ -15,8 +15,7 @@ using namespace eld;
 RuleContainer::RuleContainer(SectionMap *Parent, std::string PName,
                              InputSectDesc::Policy PPolicy,
                              WildcardPattern::SortPolicy SortPolicy)
-    : MPolicy(PPolicy), MDirty(false), MFrag(nullptr), MDesc(nullptr),
-      MMatchCount(0), MMatchTime(0), MNextRule(nullptr) {
+    : MPolicy(PPolicy) {
   WildcardPattern *P1 = make<WildcardPattern>("*");
   Parent->getLinkerScript().registerWildCardPattern(P1);
   MSpec.WildcardFilePattern = P1;
@@ -38,8 +37,7 @@ RuleContainer::RuleContainer(SectionMap *Parent, std::string PName,
 
 RuleContainer::RuleContainer(SectionMap *Parent,
                              const InputSectDesc &PInputDesc)
-    : MPolicy(PInputDesc.policy()), MDirty(false), MFrag(nullptr),
-      MDesc(&PInputDesc), MMatchCount(0), MMatchTime(0), MNextRule(nullptr) {
+    : MPolicy(PInputDesc.policy()), MDesc(&PInputDesc) {
   // FIXME: We can use an overloaded assignment operator of InputSectDesc::Spec
   // instead of explicitly setting each value.
   MSpec.WildcardFilePattern = PInputDesc.spec().WildcardFilePattern;

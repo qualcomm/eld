@@ -22,7 +22,7 @@ using namespace eld;
 //==========================
 // BranchIsland
 
-BranchIsland::BranchIsland(Stub *Stub) : S(Stub), Reloc(nullptr) {}
+BranchIsland::BranchIsland(Stub *Stub) : S(Stub) {}
 
 BranchIsland::~BranchIsland() {}
 

@@ -16,7 +16,7 @@ using namespace eld;
 GOT::GOT(GOTType T, ELFSection *O, ResolveInfo *R, uint32_t Align,
          uint32_t Size)
     : Fragment(Fragment::Got, O, Align), ThisSymInfo(R), ThisSize(Size),
-      ThisValueType(Default), GotType(T) {}
+      GotType(T) {}
 
 GOT::~GOT() {}
 
