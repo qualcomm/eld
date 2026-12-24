@@ -80,8 +80,8 @@ public:
   typedef CommandQueue::reference reference;
 
 public:
-  ScriptFile(Kind PKind, Module &CurModule, LinkerScriptFile &PInput,
-             InputBuilder &PBuilder);
+  ScriptFile(Kind PKind, LinkerConfig &Config, Module &CurModule,
+             LinkerScriptFile &PInput, InputBuilder &PBuilder);
 
   ~ScriptFile();
 
@@ -332,6 +332,8 @@ public:
 
 private:
   void setCommandContext(ScriptCommand *Cmd);
+  bool searchIncludeFile(llvm::StringRef Name, llvm::StringRef FileName,
+                         bool UseChroot) const;
 
   /// Returns true if the command should be activated during early activation.
   static bool shouldEarlyActivate(const ScriptCommand *Cmd);
@@ -340,6 +342,7 @@ private:
   eld::Expected<void> earlyActivate(Module &CurModule, ScriptCommand *Cmd);
 
   Kind ScriptFileKind;
+  LinkerConfig &ThisConfig;
   Module &ThisModule;
   LinkerScriptFile &ThisLinkerScriptFile;
   std::string Name;

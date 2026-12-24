@@ -22,8 +22,9 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 
 /// ctor
-AArch64ErrataIslandFactory::AArch64ErrataIslandFactory()
-    : numAArch64ErrataIsland(0) {}
+AArch64ErrataIslandFactory::AArch64ErrataIslandFactory(
+    const LinkerConfig &Config)
+    : Config(Config), numAArch64ErrataIsland(0) {}
 
 AArch64ErrataIslandFactory::~AArch64ErrataIslandFactory() {}
 
@@ -31,11 +32,10 @@ AArch64ErrataIslandFactory::~AArch64ErrataIslandFactory() {}
 BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
     Fragment *frag, uint32_t pOffset, Stub *stub, eld::IRBuilder &pBuilder) {
   LayoutInfo *layoutInfo = pBuilder.getModule().getLayoutInfo();
-  DiagnosticEngine *DiagEngine =
-      pBuilder.getModule().getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   ELFSection *outputELFSection = frag->getOutputELFSection();
 
-  Stub *clone = stub->clone(nullptr, nullptr, nullptr, DiagEngine);
+  Stub *clone = stub->clone(nullptr, nullptr, nullptr, Config);
 
   BranchIsland *island = make<BranchIsland>(clone);
 
@@ -61,8 +61,8 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
       true /* isPostLTOPhase */);
   symbol->setShouldIgnore(false);
   pBuilder.getModule().addSymbol(symbol->resolveInfo());
-  if (pBuilder.getModule().getConfig().options().isSymbolTracingRequested() &&
-      pBuilder.getModule().getConfig().options().traceSymbol(name))
+  if (Config.options().isSymbolTracingRequested() &&
+      Config.options().traceSymbol(name))
     DiagEngine->raise(Diag::target_specific_symbol) << name;
 
   clone->setSymInfo(symbol->resolveInfo());
@@ -82,8 +82,8 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
           true /* isPostLTOPhase */);
   returnSymbol->setShouldIgnore(false);
   pBuilder.getModule().addSymbol(returnSymbol->resolveInfo());
-  if (pBuilder.getModule().getConfig().options().isSymbolTracingRequested() &&
-      pBuilder.getModule().getConfig().options().traceSymbol(returnName))
+  if (Config.options().isSymbolTracingRequested() &&
+      Config.options().traceSymbol(returnName))
     DiagEngine->raise(Diag::target_specific_symbol) << returnName;
   // Set the branch target of this cloned stub.
   for (auto *Fixup : clone->fixups()) {
@@ -156,7 +156,7 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
   // information to the data structures will increase memory!
   if (!stub->isRelocInRange(nullptr,
                             fragAddr - outputELFSection->addr() - pOffset,
-                            StubOffset, pBuilder.getModule())) {
+                            StubOffset, pBuilder.getModule(), Config)) {
     pBuilder.getModule().setFailure(true);
     return nullptr;
   }

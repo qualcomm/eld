@@ -41,7 +41,8 @@ public:
   std::pair<BranchIsland *, bool> create(Relocation &PReloc,
                                          eld::IRBuilder &PBuilder,
                                          BranchIslandFactory &PBrIslandFactory,
-                                         GNULDBackend &PBackend);
+                                         GNULDBackend &PBackend,
+                                         const LinkerConfig &Config);
 
   void registerStub(Stub *PStub);
 

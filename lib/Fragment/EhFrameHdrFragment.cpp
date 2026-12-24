@@ -94,16 +94,17 @@ void EhFrameHdrFragment::dump(llvm::raw_ostream &OS) {
 
 EhFrameHdrFragment::~EhFrameHdrFragment() {}
 
-eld::Expected<void> EhFrameHdrFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> EhFrameHdrFragment::emit(MemoryRegion &Mr, Module &M,
+                                             const LinkerConfig &Config) {
   std::vector<FdeData> Fdes;
   uint8_t *Buf = Mr.begin() +
                  getOwningSection()->getOutputELFSection()->offset() +
-                 getOffset(M.getConfig().getDiagEngine());
+                 getOffset(Config.getDiagEngine());
   Buf[0] = 1;
   Buf[1] = llvm::dwarf::DW_EH_PE_pcrel | llvm::dwarf::DW_EH_PE_sdata4;
 
   if (CreateTable) {
-    Fdes = getFdeData(Mr.begin(), M.getConfig().getDiagEngine());
+    Fdes = getFdeData(Mr.begin(), Config.getDiagEngine());
     Buf[2] = llvm::dwarf::DW_EH_PE_udata4;
     Buf[3] = llvm::dwarf::DW_EH_PE_datarel | llvm::dwarf::DW_EH_PE_sdata4;
   } else {

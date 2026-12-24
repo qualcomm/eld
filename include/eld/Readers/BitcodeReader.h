@@ -13,18 +13,20 @@ class LinkerPlugin;
 
 namespace eld {
 
+class LinkerConfig;
 class Module;
 class InputFile;
 
 class BitcodeReader {
 
 public:
-  BitcodeReader(Module &);
+  BitcodeReader(LinkerConfig &Config, Module &);
   ~BitcodeReader();
 
   bool readInput(InputFile &pFile, plugin::LinkerPlugin *LTOPlugin);
 
 private:
+  LinkerConfig &m_Config;
   Module &m_Module;
   bool m_TraceLTO;
 };

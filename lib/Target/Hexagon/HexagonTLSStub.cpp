@@ -23,8 +23,10 @@ HexagonTLSStub::HexagonTLSStub(StubType T, ELFSection *O, ResolveInfo *R,
     O->addFragmentAndUpdateSize(this);
 }
 
-HexagonTLSStub *HexagonGDStub::Create(Module &pModule, ELFSection *O) {
-  DiagnosticEngine *DiagEngine = pModule.getConfig().getDiagEngine();
+HexagonTLSStub *HexagonGDStub::Create(Module &pModule,
+                                      const LinkerConfig &Config,
+                                      ELFSection *O) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::string name = HexagonTLSStub::stubName(HexagonTLSStub::GD).str();
   LDSymbol *symbol =
       pModule.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
@@ -33,8 +35,8 @@ HexagonTLSStub *HexagonGDStub::Create(Module &pModule, ELFSection *O) {
           0, // size
           0, // value
           FragmentRef::null(), ResolveInfo::Default, true /* isPostLTOPhase */);
-  if (pModule.getConfig().options().isSymbolTracingRequested() &&
-      pModule.getConfig().options().traceSymbol(name))
+  if (Config.options().isSymbolTracingRequested() &&
+      Config.options().traceSymbol(name))
     DiagEngine->raise(Diag::target_specific_symbol) << name;
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
@@ -42,8 +44,10 @@ HexagonTLSStub *HexagonGDStub::Create(Module &pModule, ELFSection *O) {
   return T;
 }
 
-HexagonTLSStub *HexagonGDIEStub::Create(Module &pModule, ELFSection *O) {
-  DiagnosticEngine *DiagEngine = pModule.getConfig().getDiagEngine();
+HexagonTLSStub *HexagonGDIEStub::Create(Module &pModule,
+                                        const LinkerConfig &Config,
+                                        ELFSection *O) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   HexagonTLSStub *T = make<HexagonGDIEStub>(O, nullptr);
   LDSymbol *symbol =
       pModule.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
@@ -53,8 +57,8 @@ HexagonTLSStub *HexagonGDIEStub::Create(Module &pModule, ELFSection *O) {
           0,         // value
           make<FragmentRef>(*T, 0), ResolveInfo::Default,
           true /* isPostLTOPhase */);
-  if (pModule.getConfig().options().isSymbolTracingRequested() &&
-      pModule.getConfig().options().traceSymbol(T->name()))
+  if (Config.options().isSymbolTracingRequested() &&
+      Config.options().traceSymbol(T->name()))
     DiagEngine->raise(Diag::target_specific_symbol) << T->name();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
@@ -68,8 +72,10 @@ HexagonTLSStub *HexagonGDIEStub::Create(Module &pModule, ELFSection *O) {
   return T;
 }
 
-HexagonTLSStub *HexagonLDLEStub::Create(Module &pModule, ELFSection *O) {
-  DiagnosticEngine *DiagEngine = pModule.getConfig().getDiagEngine();
+HexagonTLSStub *HexagonLDLEStub::Create(Module &pModule,
+                                        const LinkerConfig &Config,
+                                        ELFSection *O) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   HexagonTLSStub *T = make<HexagonLDLEStub>(O, nullptr);
   LDSymbol *symbol =
       pModule.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
@@ -80,8 +86,8 @@ HexagonTLSStub *HexagonLDLEStub::Create(Module &pModule, ELFSection *O) {
           make<FragmentRef>(*T, 0), ResolveInfo::Default,
           true /* isPostLTOPhase */);
   symbol->resolveInfo()->setResolvedOrigin(O->getInputFile());
-  if (pModule.getConfig().options().isSymbolTracingRequested() &&
-      pModule.getConfig().options().traceSymbol(T->name()))
+  if (Config.options().isSymbolTracingRequested() &&
+      Config.options().traceSymbol(T->name()))
     DiagEngine->raise(Diag::target_specific_symbol) << T->name();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);

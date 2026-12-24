@@ -83,8 +83,9 @@ static size_t getSymSize(const llvm::lto::InputFile::Symbol &Sym) {
 /// BitcodeReader
 
 /// constructor
-BitcodeReader::BitcodeReader(Module &Mod) : m_Module(Mod) {
-  m_TraceLTO = m_Module.getConfig().options().traceLTO();
+BitcodeReader::BitcodeReader(LinkerConfig &Config, Module &Mod)
+    : m_Config(Config), m_Module(Mod) {
+  m_TraceLTO = m_Config.options().traceLTO();
 }
 
 BitcodeReader::~BitcodeReader() {}
@@ -99,8 +100,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   }
 
   if (m_Module.getPrinter()->traceFiles())
-    m_Module.getConfig().raise(Diag::trace_file)
-        << InputFile.getInput()->decoratedPath();
+    m_Config.raise(Diag::trace_file) << InputFile.getInput()->decoratedPath();
 
   BitcodeFile *BitcodeFile = llvm::dyn_cast<eld::BitcodeFile>(&InputFile);
   assert(BitcodeFile);
@@ -132,7 +132,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   if (!PluginLTOHash && LTOPlugin) {
     auto PluginLTOHashExp = LTOPlugin->OverrideLTOModuleHash(
         plugin::BitcodeFile(*BitcodeFile), PathWithArchiveOffset);
-    if (!m_Module.getConfig().getDiagEngine()->diagnose())
+    if (!m_Config.getDiagEngine()->diagnose())
       return false;
     if (PluginLTOHashExp)
       PluginLTOHash = *PluginLTOHashExp;
@@ -185,7 +185,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   // to the plugin.
   if (LTOPlugin) {
     LTOPlugin->ReadSymbols(*BitcodeFile->getPluginModule());
-    if (!m_Module.getConfig().getDiagEngine()->diagnose())
+    if (!m_Config.getDiagEngine()->diagnose())
       return false;
   } else {
     // Read global symbols from input file.
@@ -205,7 +205,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
 
   // TODO: Assume locals cannot be wrapped so the code that reads locals is
   // moved later.
-  for (auto &wrapper : m_Module.getConfig().options().renameMap()) {
+  for (auto &wrapper : m_Config.options().renameMap()) {
     llvm::StringRef name = wrapper.first();
     if (!m_Module.hasWrapReference(name) || name.starts_with("__real_"))
       continue;
@@ -213,8 +213,8 @@ bool BitcodeReader::readInput(InputFile &InputFile,
     if (sym && !sym->resolveInfo()->isBitCode())
       continue;
     std::string wrapName = std::string("__wrap_") + name.str();
-    if (m_Module.getConfig().getPrinter()->traceWrapSymbols())
-      m_Module.getConfig().raise(Diag::insert_wrapper) << wrapName;
+    if (m_Config.getPrinter()->traceWrapSymbols())
+      m_Config.raise(Diag::insert_wrapper) << wrapName;
     Resolver::Result result;
     m_Module.getNamePool().insertSymbol(
         &InputFile, wrapName, false, eld::ResolveInfo::NoType,

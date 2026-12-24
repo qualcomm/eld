@@ -40,7 +40,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::REGION_ALIAS;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   const StrToken *MemoryAliasName = nullptr;

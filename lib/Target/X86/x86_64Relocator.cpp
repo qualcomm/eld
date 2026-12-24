@@ -487,7 +487,7 @@ void x86_64Relocator::defineSymbolforGuard(eld::IRBuilder &pBuilder,
 
 void x86_64Relocator::partialScanRelocation(Relocation &pReloc,
                                             const ELFSection &pSection) {
-  pReloc.updateAddend(module());
+  pReloc.updateAddend(module(), config());
 
   // if we meet a section symbol
   if (pReloc.symInfo()->type() == ResolveInfo::Section) {
@@ -603,7 +603,7 @@ Relocator::Result x86_64::relocAbs(Relocation &pReloc,
                                    x86_64Relocator &pParent) {
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
   ResolveInfo *rsym = pReloc.symInfo();
-  Relocator::Address S = pReloc.symValue(pParent.module());
+  Relocator::Address S = pReloc.symValue(pParent.module(), pParent.config());
   Relocator::DWord A = pReloc.addend();
   const GeneralOptions &options = pParent.config().options();
   // For absolute relocations, and If we are building a static executable and if
@@ -638,9 +638,9 @@ Relocator::Result x86_64::relocPCRel(Relocation &pReloc,
   //  ResolveInfo *rsym = pReloc.symInfo();
   Relocator::DWord Result;
   DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  Relocator::Address S = pReloc.symValue(pParent.module());
+  Relocator::Address S = pReloc.symValue(pParent.module(), pParent.config());
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
 
   FragmentRef *target_fragref = pReloc.targetRef();
   Fragment *target_frag = target_fragref->frag();
@@ -680,11 +680,11 @@ Relocator::Result x86_64::relocPLT32(Relocation &pReloc,
     S = pltEntry->getAddr(DiagEngine);
   } else {
     // No PLT entry - use direct symbol address
-    S = pReloc.symValue(pParent.module());
+    S = pReloc.symValue(pParent.module(), pParent.config());
   }
   // Calculate PC-relative offset: S + A - P
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord Result = S + A - P;
   return applyRel(pReloc, Result, DiagEngine, pParent.config().options(),
                   pParent);
@@ -713,7 +713,7 @@ Relocator::Result x86_64::relocGOTRelative(Relocation &pReloc,
     return Relocator::OK;
 
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   x86_64GOT *gotEntry = pParent.getTarget().findEntryInGOT(symInfo);
   uint64_t Result = gotEntry->getAddr(DiagEngine) + A - P;
   return applyRel(pReloc, Result, DiagEngine, options, pParent);

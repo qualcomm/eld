@@ -263,7 +263,8 @@ eld::Expected<void> OutputSectDesc::setEpilog(const Epilog &PEpilog) {
   return eld::Expected<void>();
 }
 
-eld::Expected<void> OutputSectDesc::activate(Module &CurModule) {
+eld::Expected<void> OutputSectDesc::activate(Module &CurModule,
+                                             LinkerConfig &Config) {
   // Assignment in an output section
   OutputSectCmds Assignments;
   const LinkerScript &Script = CurModule.getLinkerScript();
@@ -294,10 +295,11 @@ eld::Expected<void> OutputSectDesc::activate(Module &CurModule) {
       break;
     case ScriptCommand::INPUT_SECT_DESC:
     case ScriptCommand::OUTPUT_SECT_DATA: {
-      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule));
+      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule, Config));
 
       for (auto &Assignment : Assignments) {
-        ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Assignment->activateOnce(CurModule));
+        ELDEXP_RETURN_DIAGENTRY_IF_ERROR(
+            Assignment->activateOnce(CurModule, Config));
       }
       Assignments.clear();
       break;

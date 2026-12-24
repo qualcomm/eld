@@ -11,6 +11,7 @@
 #include <memory>
 
 namespace eld {
+class LinkerConfig;
 class Module;
 
 /// ELFDynObjParser parses dynamic object files.
@@ -20,7 +21,7 @@ class Module;
 /// process.
 class ELFDynObjParser {
 public:
-  ELFDynObjParser(Module &);
+  ELFDynObjParser(LinkerConfig &Config, Module &);
 
   ~ELFDynObjParser();
 
@@ -35,6 +36,7 @@ public:
 private:
   eld::Expected<bool> readSectionHeaders(ELFReaderBase &ELFReader);
   eld::Expected<bool> readSymbols(ELFReaderBase &ELFReader);
+  LinkerConfig &m_Config;
   Module &m_Module;
 };
 

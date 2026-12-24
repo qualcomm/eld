@@ -154,7 +154,7 @@ public:
     TPREL_GLOBAL
   };
 
-  GNULDBackend(Module &pModule, TargetInfo *pInfo);
+  GNULDBackend(LinkerConfig &Config, Module &pModule, TargetInfo *pInfo);
 
   virtual ~GNULDBackend();
 
@@ -1184,6 +1184,7 @@ private:
 #endif
 
 protected:
+  LinkerConfig &m_Config;
   Module &m_Module;
 
   // Standard output sections (.shstrtab, .symtab, .strtab, .symtab_shndxr)

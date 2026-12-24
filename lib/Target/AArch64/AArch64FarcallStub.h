@@ -45,10 +45,11 @@ public:
                      size_t align);
 
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
-              DiagnosticEngine *) override;
+              const LinkerConfig &Config) override;
 
   bool isRelocInRange(const Relocation *pReloc, int64_t targetAddr,
-                      int64_t &Offset, Module &M) const override;
+                      int64_t &Offset, Module &M,
+                      const LinkerConfig &Config) const override;
 
   bool shouldUsePLTAddrForRangeCheck() const override { return true; }
 

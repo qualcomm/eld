@@ -34,17 +34,20 @@
 #include <tuple>
 
 using namespace eld;
-RISCVTableJumpFragment::RISCVTableJumpFragment(RISCVLDBackend &B, ELFSection *O)
+RISCVTableJumpFragment::RISCVTableJumpFragment(RISCVLDBackend &B,
+                                               const LinkerConfig &Config,
+                                               ELFSection *O)
     : TargetFragment(TargetFragment::Kind::TargetSpecific, O, nullptr,
                      /*Align=*/64, /*Size=*/0),
-      Backend(B) {}
+      Backend(B), ThisConfig(Config) {}
 
 size_t RISCVTableJumpFragment::size() const { return ThisSize; }
 
-eld::Expected<void> RISCVTableJumpFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> RISCVTableJumpFragment::emit(MemoryRegion &Mr, Module &M,
+                                                 const LinkerConfig &) {
   if (size() == 0)
     return {};
-  uint8_t *Buf = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Buf = Mr.begin() + getOffset(ThisConfig.getDiagEngine());
   memset(Buf, 0, size());
   writeTo(Buf);
   return {};
@@ -57,10 +60,12 @@ addEntry(llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry> &M,
   E.Saved += Saved;
 }
 
-static int64_t getCallDisplace(RISCVLDBackend &Backend, const Relocation &R) {
+static int64_t getCallDisplace(RISCVLDBackend &Backend,
+                               const LinkerConfig &Config,
+                               const Relocation &R) {
   int64_t S = static_cast<int64_t>(Backend.getSymbolValuePLT(R));
   int64_t A = static_cast<int64_t>(R.addend());
-  int64_t P = static_cast<int64_t>(R.place(Backend.getModule()));
+  int64_t P = static_cast<int64_t>(R.place(Backend.getModule(), Config));
   return S + A - P;
 }
 
@@ -80,8 +85,7 @@ static unsigned getCallTableCandidateCount(
 void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
   assert(Sec.isCode() && "table jump scan expects a code section");
 
-  const bool UseXqccmt =
-      Backend.config().options().getRISCVRelaxTbljalToXqccmt();
+  const bool UseXqccmt = ThisConfig.options().getRISCVRelaxTbljalToXqccmt();
   HasXqccmt |= UseXqccmt;
 
   auto RelocRange = Sec.getRelocations();
@@ -99,10 +103,10 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
       continue;
 
     if (R->type() == eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT &&
-        (!Backend.config().options().getRISCVRelax() ||
-         !Backend.config().targets().is32Bits() ||
-         !Backend.config().options().getRISCVRelaxXqci() ||
-         !Backend.config().options().getRISCVRelaxToC() ||
+        (!ThisConfig.options().getRISCVRelax() ||
+         !ThisConfig.targets().is32Bits() ||
+         !ThisConfig.options().getRISCVRelaxXqci() ||
+         !ThisConfig.options().getRISCVRelaxToC() ||
          !llvm::isUInt<32>(Backend.getSymbolValuePLT(*R) + R->addend())))
       continue;
 
@@ -132,12 +136,11 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
     if (Rd != 0 && Rd != 1 && !(UseXqccmt && Rd == 5))
       continue;
 
-    const int64_t Displace = getCallDisplace(Backend, *R);
+    const int64_t Displace = getCallDisplace(Backend, ThisConfig, *R);
 
     // Skip the jal/j which can be potentially relaxed to c.jal/c.j.
-    if (Backend.config().options().getRISCVRelaxToC() &&
-        llvm::isInt<12>(Displace)) {
-      if ((Rd == 0) || (Rd == 1 && Backend.config().targets().is32Bits()))
+    if (ThisConfig.options().getRISCVRelaxToC() && llvm::isInt<12>(Displace)) {
+      if ((Rd == 0) || (Rd == 1 && ThisConfig.targets().is32Bits()))
         continue;
     }
 
@@ -146,10 +149,9 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
       // For qc.e.j/qc.e.jal, tbljal saves 4 bytes (6->2). If the instruction
       // can already relax to JAL, the incremental saving is only 2 bytes
       // (4->2), matching the profitability model used for CALL/JAL.
-      const bool CanRelaxToJAL =
-          Backend.config().targets().is32Bits() &&
-          Backend.config().options().getRISCVRelaxXqci() &&
-          llvm::isInt<21>(Displace);
+      const bool CanRelaxToJAL = ThisConfig.targets().is32Bits() &&
+                                 ThisConfig.options().getRISCVRelaxXqci() &&
+                                 llvm::isInt<21>(Displace);
       Saved = CanRelaxToJAL ? 2 : 4;
     } else {
       // If the jal/j can be relaxed to a 32-bit instruction, the saving
@@ -167,12 +169,11 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
 }
 
 static void selectEntries(
-    RISCVLDBackend &Backend,
+    RISCVLDBackend &Backend, int WordSize,
     llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry> &Candidates,
     uint32_t MaxSize) {
   llvm::SmallVector<std::pair<const ResolveInfo *, RISCVTableJumpEntry>, 0>
       Entries;
-  const int WordSize = Backend.config().targets().is32Bits() ? 4 : 8;
   for (const auto &KV : Candidates)
     if (KV.second.Saved > WordSize)
       Entries.push_back(KV);
@@ -199,7 +200,7 @@ static void selectEntries(
 }
 
 static void selectCallEntries(
-    RISCVLDBackend &Backend,
+    RISCVLDBackend &Backend, int WordSize,
     llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry> &CMJALTCandidates,
     llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry>
         &QCCMJALTTCandidates,
@@ -210,7 +211,6 @@ static void selectCallEntries(
     bool UseT0 = false;
   };
 
-  const int WordSize = Backend.config().targets().is32Bits() ? 4 : 8;
   llvm::SmallVector<CallEntry, 0> Entries;
   auto AddCandidate = [&](const auto &KV, bool UseT0) {
     if (KV.second.Saved > WordSize)
@@ -254,11 +254,11 @@ static void selectCallEntries(
 }
 
 void RISCVTableJumpFragment::finalizeContents() {
-  selectEntries(Backend, CMJTCandidates, MaxCMJTEntrySize);
-  selectCallEntries(Backend, CMJALTCandidates, QCCMJALTTCandidates,
+  const int WordSize = ThisConfig.targets().is32Bits() ? 4 : 8;
+  selectEntries(Backend, WordSize, CMJTCandidates, MaxCMJTEntrySize);
+  selectCallEntries(Backend, WordSize, CMJALTCandidates, QCCMJALTTCandidates,
                     MaxCMJALTEntrySize);
 
-  const int WordSize = Backend.config().targets().is32Bits() ? 4 : 8;
   const unsigned CallEntryCount =
       getCallTableCandidateCount(CMJALTCandidates, QCCMJALTTCandidates);
 
@@ -357,7 +357,7 @@ void RISCVTableJumpFragment::dump(llvm::raw_ostream &OS) {
 }
 
 static void
-writeEntries(RISCVLDBackend &Backend, uint8_t *Buf,
+writeEntries(RISCVLDBackend &Backend, int WordSize, uint8_t *Buf,
              const llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry>
                  &Candidates) {
   llvm::SmallVector<std::pair<const ResolveInfo *, RISCVTableJumpEntry>, 0>
@@ -368,30 +368,28 @@ writeEntries(RISCVLDBackend &Backend, uint8_t *Buf,
 
   for (auto &KV : Entries) {
     uint64_t VA = getTableJumpTargetVA(Backend, KV.first);
-    if (Backend.config().targets().is32Bits())
+    if (WordSize == 4)
       llvm::support::endian::write32le(Buf, static_cast<uint32_t>(VA));
     else
       llvm::support::endian::write64le(Buf, VA);
-    Buf += Backend.config().targets().is32Bits() ? 4 : 8;
+    Buf += WordSize;
   }
 }
 
 static void
-writeCallEntries(RISCVLDBackend &Backend, uint8_t *Buf,
+writeCallEntries(RISCVLDBackend &Backend, int WordSize, uint8_t *Buf,
                  unsigned StartCallEntryIdx,
                  const llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry>
                      &CMJALTCandidates,
                  const llvm::DenseMap<const ResolveInfo *, RISCVTableJumpEntry>
                      &QCCMJALTTCandidates) {
-  const int WordSize = Backend.config().targets().is32Bits() ? 4 : 8;
-
   auto WriteOne = [&](const ResolveInfo *Sym, const RISCVTableJumpEntry &Entry,
                       bool SetEntryBit0) {
     uint64_t VA = getTableJumpTargetVA(Backend, Sym);
     if (SetEntryBit0)
       VA |= 1;
     uint8_t *EntryBuf = Buf + (StartCallEntryIdx + Entry.Index) * WordSize;
-    if (Backend.config().targets().is32Bits())
+    if (WordSize == 4)
       llvm::support::endian::write32le(EntryBuf, static_cast<uint32_t>(VA));
     else
       llvm::support::endian::write64le(EntryBuf, VA);
@@ -406,9 +404,10 @@ writeCallEntries(RISCVLDBackend &Backend, uint8_t *Buf,
 }
 
 void RISCVTableJumpFragment::writeTo(uint8_t *Buf) {
+  const int WordSize = ThisConfig.targets().is32Bits() ? 4 : 8;
   if (!CMJTCandidates.empty())
-    writeEntries(Backend, Buf, CMJTCandidates);
+    writeEntries(Backend, WordSize, Buf, CMJTCandidates);
   if (!CMJALTCandidates.empty() || !QCCMJALTTCandidates.empty())
-    writeCallEntries(Backend, Buf, StartCMJALTEntryIdx, CMJALTCandidates,
-                     QCCMJALTTCandidates);
+    writeCallEntries(Backend, WordSize, Buf, StartCMJALTEntryIdx,
+                     CMJALTCandidates, QCCMJALTTCandidates);
 }

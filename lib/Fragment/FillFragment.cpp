@@ -27,8 +27,9 @@ FillFragment::FillFragment(Module &M, uint64_t PValue, size_t PSize,
 
 size_t FillFragment::size() const { return ThisSize; }
 
-eld::Expected<void> FillFragment::emit(MemoryRegion &Mr, Module &M) {
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+eld::Expected<void> FillFragment::emit(MemoryRegion &Mr, Module &M,
+                                       const LinkerConfig &Config) {
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   uint64_t PaddingValue = *M.getFragmentPaddingValue(this);
   uint32_t ValueSize = Fragment::getPaddingValueSize(PaddingValue);
   if (!ValueSize)

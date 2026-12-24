@@ -96,7 +96,7 @@ public:
   void recordInputActions() const override;
 
 protected:
-  explicit ELFReader(Module &module, InputFile &inputFile,
+  explicit ELFReader(LinkerConfig &Config, Module &module, InputFile &inputFile,
                      plugin::DiagnosticEntry &diagEntry);
 
   // Check if the file contains executable sections for
@@ -105,9 +105,8 @@ protected:
 
   /// Creates and returns an instance of llvm::object::ELFFile<ELFT> for the
   /// inputFile.
-  static std::optional<llvm::object::ELFFile<ELFT>>
-  createLLVMELFFile(LinkerConfig &config, const InputFile &inputFile,
-                    plugin::DiagnosticEntry &diagEntry);
+  std::optional<llvm::object::ELFFile<ELFT>>
+  createLLVMELFFile(plugin::DiagnosticEntry &diagEntry) const;
 
   /// Return first section of type 'type' in the array 'sections'.
   const Elf_Shdr *findSection(llvm::ArrayRef<Elf_Shdr> sections, uint32_t type);

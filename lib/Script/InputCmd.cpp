@@ -55,7 +55,8 @@ void InputCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << ")\n";
 }
 
-eld::Expected<void> InputCmd::activate(Module &CurModule) {
+eld::Expected<void> InputCmd::activate(Module &CurModule,
+                                       LinkerConfig &Config) {
   // Prefer ScriptCommand context (handles included scripts).
   InputFile *parentScriptFile = &ThisScriptFile.getLinkerScriptFile();
 

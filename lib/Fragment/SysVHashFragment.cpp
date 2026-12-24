@@ -40,7 +40,8 @@ template <class ELFT> size_t SysVHashFragment<ELFT>::size() const {
 }
 
 template <class ELFT>
-eld::Expected<void> SysVHashFragment<ELFT>::emit(MemoryRegion &mr, Module &M) {
+eld::Expected<void> SysVHashFragment<ELFT>::emit(MemoryRegion &mr, Module &M,
+                                                 const LinkerConfig &Config) {
   unsigned NumSymbols = DynamicSymbols.size();
   typedef typename ELFT::Word Elf_Word;
   auto *P = reinterpret_cast<Elf_Word *>(mr.begin());

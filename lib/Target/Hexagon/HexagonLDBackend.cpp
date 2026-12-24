@@ -58,11 +58,12 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // HexagonLDBackend
 //===----------------------------------------------------------------------===//
-HexagonLDBackend::HexagonLDBackend(eld::Module &pModule, HexagonInfo *pInfo)
-    : GNULDBackend(pModule, pInfo), m_pRelocator(nullptr), m_psdata(nullptr),
-      m_pscommon_1(nullptr), m_pscommon_2(nullptr), m_pscommon_4(nullptr),
-      m_pscommon_8(nullptr), m_pstart(nullptr), m_pguard(nullptr),
-      m_psdabase(nullptr), AttributeSection(nullptr),
+HexagonLDBackend::HexagonLDBackend(LinkerConfig &Config, eld::Module &pModule,
+                                   HexagonInfo *pInfo)
+    : GNULDBackend(Config, pModule, pInfo), m_pRelocator(nullptr),
+      m_psdata(nullptr), m_pscommon_1(nullptr), m_pscommon_2(nullptr),
+      m_pscommon_4(nullptr), m_pscommon_8(nullptr), m_pstart(nullptr),
+      m_pguard(nullptr), m_psdabase(nullptr), AttributeSection(nullptr),
       AttributeFragment(nullptr), m_pTLSBASE(nullptr), m_pTDATAEND(nullptr),
       m_pTLSEND(nullptr), m_scommon_1_hash(0), m_scommon_2_hash(0),
       m_scommon_4_hash(0), m_scommon_8_hash(0), m_common_hash(0),
@@ -296,8 +297,8 @@ void HexagonLDBackend::initTargetSymbols() {
               FragmentRef::null(), ResolveInfo::Hidden);
   if (m_pGOTSymbol)
     m_pGOTSymbol->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
   SymbolName = "___end";
   m_pEndOfImage = m_Module.getNamePool().findSymbol(SymbolName);
@@ -312,8 +313,8 @@ void HexagonLDBackend::initTargetSymbols() {
                 FragmentRef::null());
   if (m_pEndOfImage)
     m_pEndOfImage->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
   // If linker script, lets not add this symbol.
   if (m_Module.getScript().linkerScriptHasSectionsCommand()) {
@@ -332,8 +333,8 @@ void HexagonLDBackend::initTargetSymbols() {
               FragmentRef::null(), ResolveInfo::Hidden);
   if (m_psdabase)
     m_psdabase->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
 
   SymbolName = "__sbss_start";
@@ -347,8 +348,8 @@ void HexagonLDBackend::initTargetSymbols() {
               FragmentRef::null(), ResolveInfo::Hidden);
   if (sbssStart)
     sbssStart->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
   SymbolName = "__sbss_end";
   LDSymbol *sbssEnd =
@@ -361,8 +362,8 @@ void HexagonLDBackend::initTargetSymbols() {
               FragmentRef::null(), ResolveInfo::Hidden);
   if (sbssEnd)
     sbssEnd->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
 
   // OSABI for linux and standalone is Sys V - UNIX. Need to see triple
@@ -379,8 +380,8 @@ void HexagonLDBackend::initTargetSymbols() {
                 FragmentRef::null(), ResolveInfo::Hidden);
     if (m_pTLSBASE)
       m_pTLSBASE->setShouldIgnore(false);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
+    if (config().options().isSymbolTracingRequested() &&
+        config().options().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
     SymbolName = "_TLS_DATA_END_";
     m_pTDATAEND =
@@ -393,8 +394,8 @@ void HexagonLDBackend::initTargetSymbols() {
                 FragmentRef::null(), ResolveInfo::Hidden);
     if (m_pTDATAEND)
       m_pTDATAEND->setShouldIgnore(false);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
+    if (config().options().isSymbolTracingRequested() &&
+        config().options().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
 
     SymbolName = "_TLS_END_";
@@ -408,8 +409,8 @@ void HexagonLDBackend::initTargetSymbols() {
                 FragmentRef::null(), ResolveInfo::Hidden);
     if (m_pTLSEND)
       m_pTLSEND->setShouldIgnore(false);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
+    if (config().options().isSymbolTracingRequested() &&
+        config().options().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
   }
 
@@ -425,8 +426,8 @@ void HexagonLDBackend::initTargetSymbols() {
           FragmentRef::null());
   if (m_pMSGBase)
     m_pMSGBase->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
+  if (config().options().isSymbolTracingRequested() &&
+      config().options().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
 }
 
@@ -472,7 +473,7 @@ void HexagonLDBackend::mayBeRelax(int, bool &pFinished) {
       }
     }
     eld::RegisterTimer T(Out->name(), "Trampoline Time",
-                         m_Module.getConfig().options().printTimingStats());
+                         config().options().printTimingStats());
     for (auto &F : Frags) {
       for (auto &reloc : F->getOwningSection()->getRelocations()) {
         switch (reloc->type()) {
@@ -493,7 +494,7 @@ void HexagonLDBackend::mayBeRelax(int, bool &pFinished) {
           std::pair<BranchIsland *, bool> branchIsland =
               getStubFactory()->create(*relocation, // relocation
                                        *m_Module.getIRBuilder(),
-                                       *getBRIslandFactory(), *this);
+                                       *getBRIslandFactory(), *this, config());
           if (branchIsland.first && !branchIsland.second) {
             switch (config().options().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:
@@ -677,7 +678,7 @@ bool HexagonLDBackend::allocateCommonSymbols() {
 
   eld::RegisterTimer T("Allocate Common Symbols",
                        "Hexagon Allocate Common Symbols",
-                       m_Module.getConfig().options().printTimingStats());
+                       config().options().printTimingStats());
 
   for (auto &common_sym : m_Module.getCommonSymbols()) {
     LDSymbol *com_sym = common_sym->outSymbol();
@@ -967,13 +968,13 @@ HexagonTLSStub *HexagonLDBackend::createTLSStub(HexagonTLSStub::StubType T) {
     return S;
   switch (T) {
   case HexagonTLSStub::GD:
-    S = HexagonGDStub::Create(m_Module, m_TLSStubs[stubName]);
+    S = HexagonGDStub::Create(m_Module, config(), m_TLSStubs[stubName]);
     break;
   case HexagonTLSStub::GDtoIE:
-    S = HexagonGDIEStub::Create(m_Module, m_TLSStubs[stubName]);
+    S = HexagonGDIEStub::Create(m_Module, config(), m_TLSStubs[stubName]);
     break;
   case HexagonTLSStub::LDtoLE:
-    S = HexagonLDLEStub::Create(m_Module, m_TLSStubs[stubName]);
+    S = HexagonLDLEStub::Create(m_Module, config(), m_TLSStubs[stubName]);
     break;
   }
   recordTLSStub(stubName, S);
@@ -1004,7 +1005,7 @@ bool HexagonLDBackend::readSection(InputFile &pInput, ELFSection *S) {
     if (S->getType() == llvm::ELF::SHT_HEXAGON_ATTRIBUTES) {
       if (!AttributeSection)
         createAttributeSection();
-      AttributeFragment->update(*S, *getModule().getConfig().getDiagEngine(),
+      AttributeFragment->update(*S, *config().getDiagEngine(),
                                 *llvm::dyn_cast<ObjectFile>(&pInput),
                                 getModule().getLayoutInfo());
       return true;
@@ -1030,12 +1031,13 @@ bool HexagonLDBackend::addSymbols() {
 //===----------------------------------------------------------------------===//
 /// createHexagonLDBackend - the help function to create corresponding
 /// HexagonLDBackend
-GNULDBackend *createHexagonLDBackend(eld::Module &pModule) {
-  if (pModule.getConfig().targets().triple().isOSLinux())
-    return make<HexagonLDBackend>(pModule,
-                                  make<HexagonLinuxInfo>(pModule.getConfig()));
-  return make<HexagonLDBackend>(
-      pModule, make<HexagonStandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createHexagonLDBackend(LinkerConfig &Config,
+                                     eld::Module &pModule) {
+  if (Config.targets().triple().isOSLinux())
+    return make<HexagonLDBackend>(Config, pModule,
+                                  make<HexagonLinuxInfo>(Config));
+  return make<HexagonLDBackend>(Config, pModule,
+                                make<HexagonStandaloneInfo>(Config));
 }
 
 std::string HexagonLDBackend::computeInternalCommonSectionName(

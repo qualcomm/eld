@@ -28,7 +28,8 @@ void ExternCmd::dump(llvm::raw_ostream &Outs) const {
          << "\n";
 }
 
-eld::Expected<void> ExternCmd::activate(Module &CurModule) {
+eld::Expected<void> ExternCmd::activate(Module &CurModule,
+                                        LinkerConfig &Config) {
   InputFile *I =
       CurModule.getInternalInput(Module::InternalInputType::ExternList);
   auto *IRBuilder = CurModule.getIRBuilder();
@@ -42,8 +43,7 @@ eld::Expected<void> ExternCmd::activate(Module &CurModule) {
             /*CurFragmentRef=*/FragmentRef::null(),
             ResolveInfo::Visibility::Default,
             /*postLTOPhase=*/false, /*IsBitcode=*/false);
-    CurModule.getConfig().options().getUndefSymList().emplace_back(
-        eld::make<StrToken>(Name));
+    Config.options().getUndefSymList().emplace_back(eld::make<StrToken>(Name));
     ScriptSymbol *ScriptSym = llvm::dyn_cast_or_null<ScriptSymbol>(E);
     if (ScriptSym) {
       eld::Expected<void> Result = ScriptSym->activate();

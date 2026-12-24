@@ -109,9 +109,9 @@ int64_t LayoutInfo::calculateSymbolValue(LDSymbol *Symbol, Module &M) {
                   !Frag->getOwningSection()->isIgnore() &&
                   !Frag->getOwningSection()->isDiscard())) {
     if (Section->isAlloc())
-      SymbolValue = Section->addr() + FragRef->getOutputOffset(M);
+      SymbolValue = Section->addr() + FragRef->getOutputOffset(M, ThisConfig);
     else
-      SymbolValue = FragRef->getOutputOffset(M);
+      SymbolValue = FragRef->getOutputOffset(M, ThisConfig);
   } else
     SymbolValue = Symbol->resolveInfo()->outSymbol()->value();
   return SymbolValue;
@@ -546,7 +546,7 @@ void LayoutInfo::buildMergedMaps(Module &M) {
   }
   for (OutputSectionEntry *O : M.getScript().sectionMap().outputSections())
     AddOutputSection(O);
-  bool GlobalMerge = M.getConfig().options().shouldGlobalStringMerge();
+  bool GlobalMerge = ThisConfig.options().shouldGlobalStringMerge();
   auto AddString = [&](OutputSectionEntry *O, MergeableString *S) {
     if (!S->Exclude)
       return;

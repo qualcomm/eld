@@ -66,7 +66,8 @@ AArch64FarcallStub::~AArch64FarcallStub() {}
 
 bool AArch64FarcallStub::isRelocInRange(const Relocation *pReloc,
                                         int64_t targetAddr, int64_t &Offset,
-                                        Module &Module) const {
+                                        Module &Module,
+                                        const LinkerConfig &Config) const {
   int nbits = 0;
   Offset = 0;
   switch (pReloc->type()) {
@@ -84,7 +85,7 @@ bool AArch64FarcallStub::isRelocInRange(const Relocation *pReloc,
       !(pReloc->symInfo()->reserved() & Relocator::ReservePLT))
     return true;
 
-  Offset = targetAddr - pReloc->place(Module) + pReloc->addend();
+  Offset = targetAddr - pReloc->place(Module, Config) + pReloc->addend();
 
   // The branch range is really +/- 128MB. But the 2 bits are not encoded, if
   // you see the actual application site. The value here needs to be shifted to
@@ -105,7 +106,7 @@ const uint8_t *AArch64FarcallStub::getContent() const {
 size_t AArch64FarcallStub::alignment() const { return 8u; }
 
 Stub *AArch64FarcallStub::clone(InputFile *, Relocation *, eld::IRBuilder *,
-                                DiagnosticEngine *) {
+                                const LinkerConfig &Config) {
   return make<AArch64FarcallStub>(m_pData, ThisSize, fixups().begin(),
                                   fixups().end(), Alignment);
 }

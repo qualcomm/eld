@@ -34,7 +34,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::INPUT;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   StringList &ThisStringList;

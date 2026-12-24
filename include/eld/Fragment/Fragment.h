@@ -121,7 +121,8 @@ public:
 
   virtual size_t alignment() const { return Alignment; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) = 0;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) = 0;
 
   uint32_t getNewOffset(uint32_t Offset) const;
 

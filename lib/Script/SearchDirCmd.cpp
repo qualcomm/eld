@@ -29,7 +29,8 @@ void SearchDirCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "SEARCH_DIR(\"" << MPath << "\");\n";
 }
 
-eld::Expected<void> SearchDirCmd::activate(Module &CurModule) {
-  CurModule.getConfig().directories().insert(MPath);
+eld::Expected<void> SearchDirCmd::activate(Module &CurModule,
+                                           LinkerConfig &Config) {
+  Config.directories().insert(MPath);
   return eld::Expected<void>();
 }

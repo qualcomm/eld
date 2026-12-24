@@ -279,17 +279,17 @@ void Linker::printLayout() {
 bool Linker::emitSymbolResolutionReport() {
   const GeneralOptions &Options = ThisConfig->options();
   return ThisModule->getNamePool().getSRI().emitSymbolResolutionReport(
-      *ThisModule, *Options.getSymbolResolutionReportFile());
+      *ThisModule, *ThisConfig, *Options.getSymbolResolutionReportFile());
 }
 
 bool Linker::activateInputs(std::vector<InputAction *> &Actions) {
   for (auto &Action : Actions) {
     if (!Action->isScript()) {
-      if (!Action->activate(IR->getInputBuilder()))
+      if (!Action->activate(IR->getInputBuilder(), *ThisConfig))
         return false;
       continue;
     }
-    if (!Action->activate(IR->getInputBuilder()))
+    if (!Action->activate(IR->getInputBuilder(), *ThisConfig))
       return false;
     if (!ObjLinker->readAndActivateLinkerScript(
             llvm::dyn_cast<eld::ScriptAction>(Action)->getLinkerScriptFile(),
@@ -530,7 +530,7 @@ bool Linker::resolve() {
   {
     eld::RegisterTimer T("Identical Code Folding", "ICF",
                          ThisConfig->options().printTimingStats());
-    ICF(*ThisModule).run();
+    ICF(*ThisModule, *ThisConfig).run();
   }
 
   recordCommonSymbols();
@@ -839,7 +839,7 @@ bool Linker::initBackend(const eld::Target *PTarget) {
     ThisConfig->raise(Diag::initializing_backend);
   eld::RegisterTimer T("Initialize Backend", "Initialize",
                        ThisConfig->options().printTimingStats());
-  Backend = PTarget->createLDBackend(*ThisModule);
+  Backend = PTarget->createLDBackend(*ThisConfig, *ThisModule);
   LinkerProgress->incrementAndDisplayProgress("Initialize backend");
   bool HasError = false;
   if (nullptr == Backend) {

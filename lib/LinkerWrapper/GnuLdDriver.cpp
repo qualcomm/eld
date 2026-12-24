@@ -64,10 +64,13 @@ using namespace eld;
 OPT_GnuLdOptTable::OPT_GnuLdOptTable() : OptTable(optionTables()) {}
 
 GnuLdDriver::GnuLdDriver(LinkerConfig &C, DriverFlavor F)
-    : Config(C), DiagEngine(C.getDiagEngine()), m_Script(DiagEngine),
+    : Config(C), DiagEngine(C.getDiagEngine()), m_Script(Config),
       m_DriverFlavor(F) {}
 
-GnuLdDriver::~GnuLdDriver() {}
+GnuLdDriver::~GnuLdDriver() {
+  if (SignalDriver == this)
+    SignalDriver = nullptr;
+}
 
 GnuLdDriver *GnuLdDriver::Create(LinkerConfig &C, uint8_t Machine,
                                  bool is64bit) {
@@ -1449,15 +1452,14 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
     case T::T: {
       Config.options().getScriptList().push_back(arg->getValue());
       actions.push_back(eld::make<eld::ScriptAction>(
-          arg->getValue(), eld::ScriptFile::LDScript, Config,
-          Config.getPrinter()));
+          arg->getValue(), eld::ScriptFile::LDScript, Config.getPrinter()));
       ++input_num;
     } break;
 
     case T::R: {
       Config.options().getScriptList().push_back(arg->getValue());
-      actions.push_back(eld::make<eld::JustSymbolsAction>(
-          arg->getValue(), Config, Config.getPrinter()));
+      actions.push_back(eld::make<eld::JustSymbolsAction>(arg->getValue(),
+                                                          Config.getPrinter()));
       ++input_num;
     } break;
 
@@ -1737,8 +1739,13 @@ bool writeDump(const std::string outputFile, llvm::StringRef contents) {
 /// write output files for --reproduce and report any errors
 /// Also used as signal handler callback
 void GnuLdDriver::writeReproduceTar(void *cookie) {
+  if (!SignalDriver)
+    return;
+  GnuLdDriver &Driver = *SignalDriver;
+  LinkerConfig &Config = Driver.Config;
+  eld::Module *ThisModule = Driver.ThisModule;
   eld::OutputTarWriter *outputTar = ThisModule->getOutputTarWriter();
-  DiagnosticEngine *DiagEngine = ThisModule->getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   bool mappingfile = outputTar->createMappingFile();
   if (!mappingfile)
     DiagEngine->raise(Diag::unable_to_add_ini_hash_entry);
@@ -1746,13 +1753,11 @@ void GnuLdDriver::writeReproduceTar(void *cookie) {
   if (!versionfile)
     DiagEngine->raise(Diag::unable_to_add_version_file)
         << outputTar->getVersionFileName() << outputTar->getTarFileName();
-  bool out = outputTar->writeOutput(
-      ThisModule->getConfig().options().showProgressBar());
+  bool out = outputTar->writeOutput(Config.options().showProgressBar());
   if (!out)
     DiagEngine->raise(Diag::unable_to_write_reproduce_tarball);
-  if (ThisModule->getConfig().options().getDumpMappings())
-    writeDump(ThisModule->getConfig().options().getMappingDumpFile(),
-              outputTar->getMappings());
+  if (Config.options().getDumpMappings())
+    writeDump(Config.options().getMappingDumpFile(), outputTar->getMappings());
 }
 
 template <class T>
@@ -2122,7 +2127,12 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
 }
 
 void GnuLdDriver::defaultSignalHandler(void *cookie) {
-  DiagnosticEngine *DiagEngine = ThisModule->getConfig().getDiagEngine();
+  if (!SignalDriver)
+    return;
+  GnuLdDriver &Driver = *SignalDriver;
+  LinkerConfig &Config = Driver.Config;
+  eld::Module *ThisModule = Driver.ThisModule;
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   bool DiagEngineUsable = true;
   /// If the signal is delivered to the thread that was already
   /// emitting the diagnostic, abort the diagnostic-in-flight.
@@ -2163,7 +2173,7 @@ void GnuLdDriver::defaultSignalHandler(void *cookie) {
   }
 
   std::string commandLine = "";
-  for (auto arg : ThisModule->getConfig().options().args()) {
+  for (auto arg : Config.options().args()) {
     if (arg) {
       commandLine.append(std::string(arg));
       commandLine.append(" ");
@@ -2225,7 +2235,7 @@ void GnuLdDriver::defaultSignalHandler(void *cookie) {
                  << " contact support\n";
 }
 
-eld::Module *GnuLdDriver::ThisModule = nullptr;
+GnuLdDriver *GnuLdDriver::SignalDriver = nullptr;
 
 template <class T>
 bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
@@ -2262,6 +2272,7 @@ bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
       Config.options().getArchiveMemberReportFile())
     layoutInfo = eld::make<eld::LayoutInfo>(Config);
   ThisModule = eld::make<eld::Module>(m_Script, Config, layoutInfo);
+  SignalDriver = this;
 
   // Handle Map Style and set default MapStyle
   llvm::ArrayRef<std::string> MapStyles = Config.options().mapStyle();

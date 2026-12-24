@@ -24,8 +24,9 @@ void GOT::setSymInfo(ResolveInfo *PSymInfo) { ThisSymInfo = PSymInfo; }
 
 size_t GOT::size() const { return ThisSize; }
 
-eld::Expected<void> GOT::emit(MemoryRegion &Mr, Module &M) {
-  std::memcpy(Mr.begin() + getOffset(M.getConfig().getDiagEngine()),
+eld::Expected<void> GOT::emit(MemoryRegion &Mr, Module &M,
+                              const LinkerConfig &Config) {
+  std::memcpy(Mr.begin() + getOffset(Config.getDiagEngine()),
               getContent().data(), size());
   return {};
 }

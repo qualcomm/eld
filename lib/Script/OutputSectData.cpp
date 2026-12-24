@@ -109,7 +109,8 @@ std::size_t OutputSectData::getDataSize() const {
   }
 }
 
-eld::Expected<void> OutputSectData::activate(Module &Module) {
+eld::Expected<void> OutputSectData::activate(Module &Module,
+                                             LinkerConfig &Config) {
   if (ExpressionToEvaluate)
     ExpressionToEvaluate->setContext(getContext());
   std::pair<SectionMap::mapping, bool> Mapping =
@@ -213,7 +214,8 @@ LinkerVersionOutputData::LinkerVersionOutputData(uint32_t ID,
     : InputSectDesc(ScriptCommand::Kind::OUTPUT_SECT_DATA, ID, Policy, Spec,
                     OutSectDesc) {}
 
-eld::Expected<void> LinkerVersionOutputData::activate(Module &Module) {
+eld::Expected<void> LinkerVersionOutputData::activate(Module &Module,
+                                                      LinkerConfig &Config) {
   std::pair<SectionMap::mapping, bool> Mapping =
       Module.getScript().sectionMap().insert(*this, OutputSectionDescription);
   ASSERT(Mapping.second,

@@ -27,7 +27,8 @@ using namespace eld;
 using namespace llvm;
 
 /// constructor
-SymDefReader::SymDefReader(Module &Module) : ObjectReader(), m_Module(Module) {}
+SymDefReader::SymDefReader(LinkerConfig &Config, Module &Module)
+    : ObjectReader(), m_Config(Config), m_Module(Module) {}
 
 SymDefReader::~SymDefReader() {}
 
@@ -41,9 +42,9 @@ bool SymDefReader::readSymbols(InputFile &pFile, bool isPostLTOPhase) {
     ResolveInfo::Type resolverType = std::get<1>(symDef);
     std::string symName = std::get<2>(symDef);
     if (m_Module.getPrinter()->traceSymDef())
-      m_Module.getConfig().raise(Diag::note_read_from_symdef_file)
+      m_Config.raise(Diag::note_read_from_symdef_file)
           << symName << pFile.getInput()->decoratedPath();
-    if (m_Module.getConfig().isSymDefStyleProvide())
+    if (m_Config.isSymDefStyleProvide())
       m_Module.getBackend().addSymDefProvideSymbol(symName, resolverType,
                                                    symVal, &pFile);
     else {
@@ -57,7 +58,7 @@ bool SymDefReader::readSymbols(InputFile &pFile, bool isPostLTOPhase) {
           false,  // isPostLTOPhase
           false); // isBitCode
       if (m_Module.getPrinter()->traceSymDef())
-        m_Module.getConfig().raise(Diag::note_resolving_from_symdef_file)
+        m_Config.raise(Diag::note_resolving_from_symdef_file)
             << symName << pFile.getInput()->decoratedPath();
     }
   }
@@ -72,7 +73,7 @@ bool SymDefReader::readHeader(InputFile &pFile, bool isPostLTOPhase) {
 void SymDefReader::getSymDefStyle(llvm::StringRef line) {
   std::pair<StringRef, StringRef> lineAndRest = line.split('-');
   lineAndRest = lineAndRest.second.split('>');
-  m_Module.getConfig().setSymDefStyle(lineAndRest.first);
+  m_Config.setSymDefStyle(lineAndRest.first);
 }
 
 void SymDefReader::processComment(llvm::StringRef line) {

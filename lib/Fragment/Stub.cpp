@@ -44,9 +44,9 @@ void Stub::addFixup(const Fixup &PFixup) {
 
 size_t Stub::size() const { return ThisSize; }
 
-eld::Expected<void> Stub::emit(MemoryRegion &Mr, Module &M) {
-  memcpy(Mr.begin() + getOffset(M.getConfig().getDiagEngine()), getContent(),
-         size());
+eld::Expected<void> Stub::emit(MemoryRegion &Mr, Module &M,
+                               const LinkerConfig &Config) {
+  memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent(), size());
   return {};
 }
 

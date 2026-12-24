@@ -52,8 +52,6 @@ public:
 
   Module &getModule() { return ThisModule; }
 
-  LinkerConfig &getConfig() { return ThisConfig; }
-
   void requestGarbageCollection();
 
   bool shouldRunGarbageCollection() const { return IsGarbageCollected; }

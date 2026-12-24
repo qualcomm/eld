@@ -176,7 +176,8 @@ void Assignment::dumpMap(llvm::raw_ostream &Ostream, bool Color,
     Ostream.resetColor();
 }
 
-eld::Expected<void> Assignment::activate(Module &CurModule) {
+eld::Expected<void> Assignment::activate(Module &CurModule,
+                                         LinkerConfig &Config) {
   LinkerScript &Script = CurModule.getScript();
 
   ExpressionToEvaluate->setContext(getContext());
@@ -212,10 +213,11 @@ void Assignment::getSymbols(std::vector<ResolveInfo *> &Symbols) const {
   ExpressionToEvaluate->getSymbols(Symbols);
 }
 
-bool Assignment::assign(Module &CurModule, const ELFSection *Section) {
+bool Assignment::assign(Module &CurModule, const LinkerConfig &Config,
+                        const ELFSection *Section) {
 
   if (Section && !Section->isAlloc() && isDot()) {
-    CurModule.getConfig().raise(Diag::error_dot_lhs_in_non_alloc)
+    Config.raise(Diag::error_dot_lhs_in_non_alloc)
         << std::string(Section->name())
         << ELFSection::getELFPermissionsStr(Section->getFlags());
     return false;
@@ -227,7 +229,7 @@ bool Assignment::assign(Module &CurModule, const ELFSection *Section) {
     return false;
   ExpressionValue = *Result;
 
-  if (!checkLinkerScript(CurModule))
+  if (!checkLinkerScript(CurModule, Config))
     return false;
 
   LDSymbol *Sym = CurModule.getNamePool().findSymbol(Name);
@@ -245,9 +247,9 @@ bool Assignment::assign(Module &CurModule, const ELFSection *Section) {
   return true;
 }
 
-bool Assignment::checkLinkerScript(Module &CurModule) {
-  const bool ShowLinkerScriptWarnings =
-      CurModule.getConfig().showLinkerScriptWarnings();
+bool Assignment::checkLinkerScript(Module &CurModule,
+                                   const LinkerConfig &Config) {
+  const bool ShowLinkerScriptWarnings = Config.showLinkerScriptWarnings();
   if (!ShowLinkerScriptWarnings)
     return true;
   std::vector<ResolveInfo *> Symbols;
@@ -256,8 +258,7 @@ bool Assignment::checkLinkerScript(Module &CurModule) {
     if (Sym->outSymbol()->scriptDefined() &&
         !CurModule.isVisitedAssignment(std::string(Sym->name()))) {
       CurModule.addVisitedAssignment(Name);
-      CurModule.getConfig().raise(Diag::linker_script_var_used_before_define)
-          << Sym->name();
+      Config.raise(Diag::linker_script_var_used_before_define) << Sym->name();
       return false;
     }
   }

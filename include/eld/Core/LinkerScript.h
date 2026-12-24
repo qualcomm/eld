@@ -97,15 +97,14 @@ public:
   };
 
 public:
-  LinkerScript(DiagnosticEngine *);
+  explicit LinkerScript(LinkerConfig &Config);
 
   ~LinkerScript();
 
   const PhdrSpecList &phdrList() const { return PhdrList; }
   PhdrSpecList &phdrList() { return PhdrList; }
 
-  void createSectionMap(LinkerScript &L, const LinkerConfig &Config,
-                        LayoutInfo *LayoutInfo);
+  void createSectionMap(LayoutInfo *LayoutInfo);
 
   SectionMap &sectionMap() const { return *OutputSectionMap; }
 
@@ -440,6 +439,7 @@ private:
   std::vector<ScriptCommand *> UserLinkerScriptCommands;
   llvm::SmallVector<OverlayDesc *, 4> OverlayDescs;
   std::vector<SymbolContainer *> ThisSymbolContainers;
+  LinkerConfig &ThisConfig;
   DiagnosticEngine *Diag = nullptr;
   // Support MEMORY commmand
   MemoryCmd *memoryCmd = nullptr;

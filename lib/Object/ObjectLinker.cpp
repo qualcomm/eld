@@ -221,7 +221,7 @@ bool ObjectLinker::parseLinkerScript(InputFile *input) {
                                     input->getContents());
 
   ScriptFile *scriptFile =
-      make<ScriptFile>(ScriptFile::LDScript, *ThisModule, *LSFile,
+      make<ScriptFile>(ScriptFile::LDScript, ThisConfig, *ThisModule, *LSFile,
                        ThisModule->getIRBuilder()->getInputBuilder());
 
   LSFile->setParsed();
@@ -388,7 +388,7 @@ bool ObjectLinker::parseVersionScript() {
         layoutInfo->recordVersionScript(List);
       // Read the dynamic List file
       ScriptFile VersionScriptReader(
-          ScriptFile::VersionScript, *ThisModule,
+          ScriptFile::VersionScript, ThisConfig, *ThisModule,
           *(llvm::dyn_cast<eld::LinkerScriptFile>(VersionScriptInputFile)),
           ThisModule->getIRBuilder()->getInputBuilder());
       bool SuccessFullInParse =
@@ -485,7 +485,7 @@ bool ObjectLinker::registerVersionScriptNodes(const VersionScript *VS,
 
 void ObjectLinker::assignVersionNodesToSymbols() {
   eld::RegisterTimer T("Assign Version Nodes to Symbols", "Version Scripts",
-                       ThisModule->getConfig().options().printTimingStats());
+                       ThisConfig.options().printTimingStats());
   auto &NP = ThisModule->getNamePool();
   auto &VersionNodes = ThisModule->getVersionScriptNodes();
 
@@ -1648,7 +1648,7 @@ bool ObjectLinker::parseListFile(std::string Filename, uint32_t Type) {
             : llvm::StringRef());
   // Read the dynamic List file
   ScriptFile SymbolListReader(
-      (ScriptFile::Kind)Type, *ThisModule,
+      (ScriptFile::Kind)Type, ThisConfig, *ThisModule,
       *(llvm::dyn_cast<eld::LinkerScriptFile>(SymbolListInputFile)),
       ThisModule->getIRBuilder()->getInputBuilder());
   bool ParseSuccess =
@@ -2500,7 +2500,8 @@ void ObjectLinker::finalizeSymbolValue(ResolveInfo *I) const {
     // set the virtual address of the symbol. If the output file is
     // relocatable object file, the section's virtual address becomes zero.
     // And the symbol's value become section relative offset.
-    uint64_t Value = I->outSymbol()->fragRef()->getOutputOffset(*ThisModule);
+    uint64_t Value =
+        I->outSymbol()->fragRef()->getOutputOffset(*ThisModule, ThisConfig);
     assert(nullptr != I->outSymbol()->fragRef()->frag());
     // For sections that are zero in size, there is no output section. Just
     // rely on the owning section name for now.
@@ -2567,7 +2568,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
       SymInfo = ThisModule->getSectionSymbol(Relocation->outputSection());
       // Get symbol offset from the relocation itself.
       if (!ThisConfig.options().emitGNUCompatRelocs()) {
-        R->setAddend(Relocation->symOffset(*ThisModule));
+        R->setAddend(Relocation->symOffset(*ThisModule, ThisConfig));
       }
     }
 
@@ -2592,7 +2593,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
       if (Section->isRelocationSection())
         continue;
       for (auto &Relocation : Section->getRelocations()) {
-        Relocation->apply(*getTargetBackend().getRelocator());
+        Relocation->apply(*getTargetBackend().getRelocator(), ThisConfig);
       }
     }
 
@@ -2655,7 +2656,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
         if (ProcessReloc(Relocation)) {
           if (EmitRelocs)
             EmitOneReloc(Relocation);
-          Relocation->apply(*getTargetBackend().getRelocator());
+          Relocation->apply(*getTargetBackend().getRelocator(), ThisConfig);
         }
       } // for all relocations
     } // for all relocation section
@@ -2702,13 +2703,13 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
        ++Out) {
     for (auto *BI : (*Out)->branchIslands()) {
       for (auto *Reloc : BI->getRelocations())
-        Reloc->apply(*getTargetBackend().getRelocator());
+        Reloc->apply(*getTargetBackend().getRelocator(), ThisConfig);
     }
   }
 
   // apply linker created relocations
   for (auto *R : getTargetBackend().getInternalRelocs()) {
-    R->apply(*getTargetBackend().getRelocator());
+    R->apply(*getTargetBackend().getRelocator(), ThisConfig);
   }
 
   // apply relocations
@@ -2881,7 +2882,8 @@ void ObjectLinker::writeRelocationData(Relocation &PReloc, uint64_t Data,
   if (!PReloc.targetRef()->getOutputELFSection()->hasOffset())
     return;
 
-  FragmentRef::Offset Off = PReloc.targetRef()->getOutputOffset(*ThisModule);
+  FragmentRef::Offset Off =
+      PReloc.targetRef()->getOutputOffset(*ThisModule, ThisConfig);
   if (Off == (FragmentRef::Offset)-1)
     return;
 
@@ -4442,27 +4444,27 @@ void ObjectLinker::collectEntrySections() const {
 }
 
 ArchiveParser *ObjectLinker::createArchiveParser() {
-  return make<eld::ArchiveParser>(*ThisModule);
+  return make<eld::ArchiveParser>(ThisConfig, *ThisModule);
 }
 
 ELFExecObjParser *ObjectLinker::createELFExecObjParser() {
-  return make<eld::ELFExecObjParser>(*ThisModule);
+  return make<eld::ELFExecObjParser>(ThisConfig, *ThisModule);
 }
 
 BitcodeReader *ObjectLinker::createBitcodeReader() {
-  return make<eld::BitcodeReader>(*ThisModule);
+  return make<eld::BitcodeReader>(ThisConfig, *ThisModule);
 }
 
 SymDefReader *ObjectLinker::createSymDefReader() {
-  return make<eld::SymDefReader>(*ThisModule);
+  return make<eld::SymDefReader>(ThisConfig, *ThisModule);
 }
 
 ELFDynObjParser *ObjectLinker::createDynObjReader() {
-  return make<eld::ELFDynObjParser>(*ThisModule);
+  return make<eld::ELFDynObjParser>(ThisConfig, *ThisModule);
 }
 
 ELFRelocObjParser *ObjectLinker::createRelocObjParser() {
-  return make<eld::ELFRelocObjParser>(*ThisModule);
+  return make<eld::ELFRelocObjParser>(ThisConfig, *ThisModule);
 }
 
 BinaryFileParser *ObjectLinker::createBinaryFileParser() {
@@ -4470,7 +4472,7 @@ BinaryFileParser *ObjectLinker::createBinaryFileParser() {
 }
 
 ELFObjectWriter *ObjectLinker::createWriter() {
-  return make<eld::ELFObjectWriter>(*ThisModule);
+  return make<eld::ELFObjectWriter>(ThisConfig, *ThisModule);
 }
 
 bool ObjectLinker::initializeTarget(InputFile *I) {

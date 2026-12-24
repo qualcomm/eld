@@ -78,7 +78,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
 
     {
       eld::RegisterTimer T("Evaluate Script Assignments", "Establish Layout",
-                           m_Module.getConfig().options().printTimingStats());
+                           config().options().printTimingStats());
       evaluateBeforeSectionsAssignments(/*evaluateAsserts=*/false);
     }
   };

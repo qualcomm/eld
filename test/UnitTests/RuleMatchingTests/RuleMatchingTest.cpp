@@ -252,7 +252,7 @@ protected:
     Config->targets().setTriple("x86_64-unknown-linux-gnu");
     Config->targets().setBitClass(64);
     Config->targets().setEndian(TargetOptions::Little);
-    Script = std::make_unique<LinkerScript>(Diag.get());
+    Script = std::make_unique<LinkerScript>(*Config);
     Mod = std::make_unique<Module>(*Script, *Config, nullptr);
     Builder = std::make_unique<InputBuilder>(*Config);
     ASSERT_TRUE(Mod->createInternalInputs());
@@ -308,8 +308,8 @@ protected:
     ScriptInput->setMemArea(make<MemoryArea>(
         llvm::MemoryBuffer::getMemBufferCopy(Text, "rules.t")));
     auto *InputFile = make<LinkerScriptFile>(ScriptInput, Diag.get());
-    auto *File =
-        make<ScriptFile>(ScriptFile::LDScript, *Mod, *InputFile, *Builder);
+    auto *File = make<ScriptFile>(ScriptFile::LDScript, *Config, *Mod,
+                                  *InputFile, *Builder);
     eld::v2::ScriptParser Parser(*Config, *File);
     Parser.readLinkerScript();
     EXPECT_EQ(Config->getPrinter()->getNumErrors(), 0u) << Text;

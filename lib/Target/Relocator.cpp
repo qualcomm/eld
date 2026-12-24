@@ -169,7 +169,7 @@ void Relocator::partialScanRelocation(Relocation &pReloc,
 
     // 1. update the relocation target offset
     assert(input_sym->hasFragRef());
-    uint64_t offset = input_sym->fragRef()->getOutputOffset(m_Module);
+    uint64_t offset = input_sym->fragRef()->getOutputOffset(m_Module, config());
     pReloc.target() += offset;
 
     // 2. get output section symbol
@@ -525,7 +525,7 @@ bool Relocator::doDeMangle() const {
 Relocation::Address Relocator::getSymValue(const Relocation *R) {
   if (R->symInfo() && R->symInfo()->isThreadLocal())
     return getTarget().finalizeTLSSymbol(R->symInfo()->outSymbol());
-  return R->symValue(m_Module);
+  return R->symValue(m_Module, config());
 }
 
 std::optional<uint64_t> Relocator::getFirstTLSSegmentVirtualAddr() const {
@@ -553,7 +553,8 @@ Relocator::Result eld::checkSignedRange(Relocation &Rel, Relocator &R,
   if (Value == llvm::SignExtend64(Value, Bits))
     return Relocator::OK;
 
-  Rel.issueSignedOverflow(R, Value, llvm::minIntN(Bits), llvm::maxIntN(Bits));
+  Rel.issueSignedOverflow(R, R.config(), Value, llvm::minIntN(Bits),
+                          llvm::maxIntN(Bits));
   return Relocator::Overflow;
 }
 
@@ -564,6 +565,6 @@ Relocator::Result eld::reportUnsignedOverflow(Relocation &Rel, Relocator &R,
   if (Bits == 64 || Value >> Bits == 0)
     return Relocator::OK;
 
-  Rel.issueUnsignedOverflow(R, Value, 0, llvm::maxUIntN(Bits));
+  Rel.issueUnsignedOverflow(R, R.config(), Value, 0, llvm::maxUIntN(Bits));
   return Relocator::Overflow;
 }

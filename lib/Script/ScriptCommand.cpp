@@ -36,10 +36,11 @@ void ScriptCommand::dumpMap(llvm::raw_ostream &Ostream, bool Color,
     Ostream.resetColor();
 }
 
-eld::Expected<void> ScriptCommand::activateOnce(Module &M) {
+eld::Expected<void> ScriptCommand::activateOnce(Module &M,
+                                                LinkerConfig &Config) {
   if (Activated)
     return eld::Expected<void>();
-  eld::Expected<void> E = activate(M);
+  eld::Expected<void> E = activate(M, Config);
   if (!E)
     return E;
   Activated = true;

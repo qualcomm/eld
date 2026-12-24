@@ -46,8 +46,9 @@ public:
 
 class CommonLDBackend : public eld::GNULDBackend {
 public:
-  CommonLDBackend(eld::Module &module, eld::TargetInfo *info)
-      : GNULDBackend(module, info) {}
+  CommonLDBackend(eld::LinkerConfig &Config, eld::Module &module,
+                  eld::TargetInfo *info)
+      : GNULDBackend(Config, module, info) {}
 
   bool finalizeTargetSymbols() override { return false; }
   eld::Relocator *getRelocator() const override { return nullptr; }
@@ -85,11 +86,11 @@ public:
     std::unique_ptr<eld::DiagnosticInfos> diagInfo =
         std::make_unique<eld::DiagnosticInfos>(*m_Config);
     m_DiagEngine.setInfoMap(std::move(diagInfo));
-    m_LinkerScript = eld::make<eld::LinkerScript>(&m_DiagEngine);
+    m_LinkerScript = eld::make<eld::LinkerScript>(*m_Config);
     m_Module = eld::make<eld::Module>(*m_LinkerScript, *m_Config,
                                       /*layoutInfo=*/nullptr);
     targetInfo = eld::make<CommonTargetInfo>(*m_Config);
-    m_Backend = eld::make<CommonLDBackend>(*m_Module, targetInfo);
+    m_Backend = eld::make<CommonLDBackend>(*m_Config, *m_Module, targetInfo);
     m_Builder = eld::make<eld::IRBuilder>(*m_Module, *m_Config);
   }
 
@@ -105,7 +106,7 @@ public:
   eld::ScriptFile CreateScriptFile(const std::string &filename) {
     eld::LinkerScriptFile *IF = CreateLinkerScriptFile(filename);
     assert(IF && "IF must not be null!!");
-    return eld::ScriptFile(eld::ScriptFile::LDScript, *m_Module, *IF,
+    return eld::ScriptFile(eld::ScriptFile::LDScript, *m_Config, *m_Module, *IF,
                            m_Builder->getInputBuilder());
   }
 

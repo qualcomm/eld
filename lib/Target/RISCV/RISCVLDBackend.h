@@ -32,7 +32,7 @@ class RISCVRelaxationStats;
 ///
 class RISCVLDBackend : public GNULDBackend {
 public:
-  RISCVLDBackend(Module &pModule, RISCVInfo *pInfo);
+  RISCVLDBackend(LinkerConfig &Config, Module &pModule, RISCVInfo *pInfo);
 
   ~RISCVLDBackend();
 

@@ -29,9 +29,10 @@ void PhdrsCmd::dump(llvm::raw_ostream &Outs) const {
 
 void PhdrsCmd::pushBack(ScriptCommand *Cmd) { MPhdrs.push_back(Cmd); }
 
-eld::Expected<void> PhdrsCmd::activate(Module &CurModule) {
+eld::Expected<void> PhdrsCmd::activate(Module &CurModule,
+                                       LinkerConfig &Config) {
   for (auto &Elem : MPhdrs) {
-    eld::Expected<void> E = Elem->activateOnce(CurModule);
+    eld::Expected<void> E = Elem->activateOnce(CurModule, Config);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
   }
   return eld::Expected<void>();

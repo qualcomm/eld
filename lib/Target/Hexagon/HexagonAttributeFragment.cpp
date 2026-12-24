@@ -31,9 +31,10 @@ bool HexagonAttributeFragment::classof(const Fragment *F) {
 
 size_t HexagonAttributeFragment::size() const { return Size; }
 
-eld::Expected<void> HexagonAttributeFragment::emit(MemoryRegion &R, Module &M) {
+eld::Expected<void> HexagonAttributeFragment::emit(MemoryRegion &R, Module &M,
+                                                   const LinkerConfig &Config) {
   const uint64_t Size = size();
-  uint8_t *Buf = R.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Buf = R.begin() + getOffset(Config.getDiagEngine());
   uint8_t *End = Buf + Size;
 
   *Buf = llvm::ELFAttrs::Format_Version;

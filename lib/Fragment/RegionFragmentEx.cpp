@@ -30,8 +30,9 @@ bool RegionFragmentEx::replaceInstruction(uint32_t Offset, Relocation *Reloc,
 
 size_t RegionFragmentEx::size() const { return Size - Plan.totalShift(); }
 
-eld::Expected<void> RegionFragmentEx::emit(MemoryRegion &Mr, Module &M) {
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+eld::Expected<void> RegionFragmentEx::emit(MemoryRegion &Mr, Module &M,
+                                           const LinkerConfig &Config) {
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   memcpy(Out, getRegion().begin(), Size);
   return {};
 }

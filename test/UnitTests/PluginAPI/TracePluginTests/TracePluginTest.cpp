@@ -21,7 +21,7 @@ protected:
   void SetUp() override {
     DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
     Config = make<LinkerConfig>(DiagEngine);
-    Script = make<LinkerScript>(DiagEngine);
+    Script = make<LinkerScript>(*Config);
     Mod = make<Module>(*Script, *Config, /*layoutInfo=*/nullptr);
   }
 
@@ -36,8 +36,8 @@ protected:
     auto *P = make<eld::Plugin>(plugin::PluginBase::Type::OutputSectionIterator,
                                 /*Name=*/PluginName, /*R=*/PluginName,
                                 /*O=*/"", /*Stats=*/false,
-                                /*DefaultPlugin=*/false, *Mod);
-    auto *LW = make<plugin::LinkerWrapper>(P, *Mod);
+                                /*DefaultPlugin=*/false, *Mod, *Config);
+    auto *LW = make<plugin::LinkerWrapper>(P, *Mod, *Config);
     if (LWOut)
       *LWOut = LW;
     return P;

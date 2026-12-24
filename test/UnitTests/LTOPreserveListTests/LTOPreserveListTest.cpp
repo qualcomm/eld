@@ -26,7 +26,7 @@ LTOPreserveListTest::LTOPreserveListTest()
   m_pDiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
   m_pResolver = make<StaticResolver>();
   m_pConfig = make<LinkerConfig>(m_pDiagEngine, "hexagon-unknown-elf");
-  LinkerScript script(m_pConfig->getDiagEngine());
+  LinkerScript script(*m_pConfig);
 }
 
 // Destructor can do clean-up work that doesn't throw exceptions here.

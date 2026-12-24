@@ -394,8 +394,6 @@ public:
 
   PluginOpsMapT &getPluginOps() { return PluginOps; }
 
-  LinkerConfig &getConfig() const { return ThisConfig; }
-
   FragmentInfoMapT &getFragmentInfoMap() { return FragmentInfoMap; }
 
   SectionInfoMapT &getSectionInfoMap() { return SectionInfoMap; }

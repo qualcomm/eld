@@ -53,8 +53,9 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // AArch64LDBackend
 //===----------------------------------------------------------------------===//
-AArch64LDBackend::AArch64LDBackend(eld::Module &pModule, TargetInfo *pInfo)
-    : GNULDBackend(pModule, pInfo), m_pErrata843419Factory(nullptr),
+AArch64LDBackend::AArch64LDBackend(LinkerConfig &Config, eld::Module &pModule,
+                                   TargetInfo *pInfo)
+    : GNULDBackend(Config, pModule, pInfo), m_pErrata843419Factory(nullptr),
       m_pAArch64ErrataIslandFactory(nullptr), m_pRelocator(nullptr),
       m_ptdata(nullptr), m_ptbss(nullptr) {}
 
@@ -65,7 +66,7 @@ bool AArch64LDBackend::initBRIslandFactory() {
     m_pBRIslandFactory = make<BranchIslandFactory>(false, config());
   }
   if (nullptr == m_pAArch64ErrataIslandFactory)
-    m_pAArch64ErrataIslandFactory = make<AArch64ErrataIslandFactory>();
+    m_pAArch64ErrataIslandFactory = make<AArch64ErrataIslandFactory>(config());
 
   return true;
 }
@@ -103,8 +104,8 @@ void AArch64LDBackend::initTargetSymbols() {
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Hidden);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
+    if (config().options().isSymbolTracingRequested() &&
+        config().options().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
     if (m_pGOTSymbol)
       m_pGOTSymbol->setShouldIgnore(false);
@@ -306,7 +307,7 @@ void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
           std::pair<BranchIsland *, bool> branchIsland =
               getStubFactory()->create(*relocation, // relocation
                                        *m_Module.getIRBuilder(),
-                                       *getBRIslandFactory(), *this);
+                                       *getBRIslandFactory(), *this, config());
           if (branchIsland.first && !branchIsland.second) {
             switch (config().options().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:
@@ -908,12 +909,11 @@ namespace eld {
 //  createAArch64LDBackend - the help function to create corresponding
 //  AArch64LDBackend
 //===----------------------------------------------------------------------===//
-GNULDBackend *createAArch64LDBackend(Module &pModule) {
-  if (pModule.getConfig().targets().triple().isOSLinux())
-    return make<AArch64LDBackend>(
-        pModule, make<AArch64LinuxInfo>(pModule.getConfig()));
-  return make<AArch64LDBackend>(pModule,
-                                       make<AArch64Info>(pModule.getConfig()));
+GNULDBackend *createAArch64LDBackend(LinkerConfig &Config, Module &pModule) {
+  if (Config.targets().triple().isOSLinux())
+    return make<AArch64LDBackend>(Config, pModule,
+                                  make<AArch64LinuxInfo>(Config));
+  return make<AArch64LDBackend>(Config, pModule, make<AArch64Info>(Config));
 }
 
 uint64_t AArch64LDBackend::StaticTCBSize = 0x10;

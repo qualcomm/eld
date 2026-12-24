@@ -62,7 +62,7 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
   LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expArchiveReader);
   std::unique_ptr<llvm::object::Archive> archiveReader =
       std::move(*expArchiveReader);
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   if (archiveReader->isEmpty()) {
     config.raise(Diag::note_empty_archive)
         << archiveFile->getInput()->decoratedPath();
@@ -213,7 +213,7 @@ ArchiveParser::readSymbolTable(const llvm::object::Archive &archiveReader,
 eld::Expected<bool>
 ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
   // Target sniffing and member warnings must not depend on COMMON resolution.
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   for (Input *input : archive->getAllMembers()) {
     if (m_Module.isBackendInitialized()) {
       if (!config.showArchiveFileWarnings())
@@ -392,7 +392,7 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForELFMember(
 eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
     const llvm::object::IRObjectFile &IRObj, uint64_t memberOffset,
     ArchiveSymbolInfoTable &symbolInfoTable) const {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
 
   for (const llvm::object::BasicSymbolRef &sym : IRObj.symbols()) {
     // FIXME: Should we use auto for LLVM APIs?
@@ -432,7 +432,7 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
 eld::Expected<bool>
 ArchiveParser::addMembers(llvm::object::Archive &archiveReader,
                           ArchiveFile *archive) const {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   llvm::Error err = llvm::Error::success();
   for (const llvm::object::Archive::Child &member :
        archiveReader.children(err, /*SkipInternal=*/true)) {
@@ -551,8 +551,8 @@ ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
   // If there is no wrap option specified we default to the behavior (or
   // If there is no wrap option set for this symbol, lets use the default
   // behavior
-  if (m_Module.getConfig().options().renameMap().empty() ||
-      !m_Module.getConfig().options().renameMap().count(SymName))
+  if (m_Config.options().renameMap().empty() ||
+      !m_Config.options().renameMap().count(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If there is a wrap option specified for that symbol, we only pull from
@@ -581,7 +581,7 @@ ArchiveParser::createMemberReader(const ArchiveMemberInput &member) const {
   llvm::LLVMContext &context = *llvm::unwrap(llvm::getGlobalContextForCAPI());
   llvm::Expected<std::unique_ptr<llvm::object::Binary>> expBinaryObj =
       llvm::object::createBinary(member.getMemoryBufferRef(), &context);
-  DiagnosticEngine &diagEngine = *m_Module.getConfig().getDiagEngine();
+  DiagnosticEngine &diagEngine = *m_Config.getDiagEngine();
 
   if (expBinaryObj)
     return std::move(expBinaryObj.get());
@@ -606,7 +606,7 @@ eld::Expected<MemoryArea *>
 ArchiveParser::getMemberData(const ArchiveFile &archiveFile,
                              llvm::object::Archive &archiveReader,
                              const llvm::object::Archive::Child &member) const {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   llvm::Expected<llvm::StringRef> expMemName = member.getName();
   LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemName);
   llvm::StringRef memName = expMemName.get();
@@ -648,7 +648,7 @@ ArchiveParser::getMemberData(const ArchiveFile &archiveFile,
 }
 
 void ArchiveParser::warnRepeatedMembers(const ArchiveFile &archiveFile) const {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   std::unordered_map<uint64_t, size_t> memDataHashToMemIdxMap;
   const std::vector<Input *> &archiveMembers = archiveFile.getAllMembers();
   std::vector<uint64_t> archiveMemberHashes(archiveMembers.size(), 0);

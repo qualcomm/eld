@@ -45,7 +45,8 @@ public:
 
   size_t size() const override;
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   void copyData(void *PDest, uint32_t PNBytes, uint64_t POffset) const;
 

@@ -227,8 +227,7 @@ LDSymbol *IRBuilder::addSymbolFromObject(
       return InputSym;
     }
 
-    if (RecordInSRI &&
-        ThisModule.getConfig().options().shouldEmitSymbolResolutionReport())
+    if (RecordInSRI && ThisConfig.options().shouldEmitSymbolResolutionReport())
       NP.getSRI().recordSymbolInfo(InputSym, SymInfo);
 
     bool S = NP.insertNonLocalSymbol(InputSymbolResolveInfo, *InputSym,
@@ -400,8 +399,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
     SymInfoCopy.setDefaultVersion(RI.isDefaultVersion());
 #endif
-    if (RecordInSRI &&
-        ThisModule.getConfig().options().shouldEmitSymbolResolutionReport())
+    if (RecordInSRI && ThisConfig.options().shouldEmitSymbolResolutionReport())
       ThisModule.getNamePool().getSRI().recordSymbolInfo(InputSym, SymInfoCopy);
 
     Resolver::Result ResolvedResult = {nullptr, false, false};
@@ -638,7 +636,7 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
     OutputSym->setValue(Value, false);
   }
 
-  if (ThisModule.getConfig().options().shouldEmitSymbolResolutionReport()) {
+  if (ThisConfig.options().shouldEmitSymbolResolutionReport()) {
     SymbolResolutionInfo &SRI = ThisModule.getNamePool().getSRI();
     SRI.recordSymbolInfo(OutputSym,
                          SymbolInfo{Saver.save(SymbolName), Input, Size,

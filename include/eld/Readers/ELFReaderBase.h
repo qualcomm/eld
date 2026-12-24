@@ -12,6 +12,7 @@
 
 namespace eld {
 class InputFile;
+class LinkerConfig;
 class Module;
 
 /// ELFReaderBase provides low-level functions to parse/process input ELF
@@ -27,7 +28,8 @@ class Module;
 /// eld::Expected.
 class ELFReaderBase {
 public:
-  explicit ELFReaderBase(Module &module, InputFile &inputFile);
+  explicit ELFReaderBase(LinkerConfig &Config, Module &module,
+                         InputFile &inputFile);
 
   // defaulted copy-constructor.
   ELFReaderBase(const ELFReaderBase &other) = default;
@@ -97,7 +99,7 @@ public:
   /// dynamic input library and a little-endian 32-bits architecture, then the
   /// reader class would be DynamicELFReader<llvm::object::ELF32LE>.
   static eld::Expected<std::unique_ptr<ELFReaderBase>>
-  Create(Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
 
   /// Sets the correct origin for post LTO common symbols.
   virtual void setPostLTOCommonSymbolsOrigin() const;
@@ -142,9 +144,10 @@ protected:
   /// Creates and returns an instance of a reader class.
   template <class ELFT>
   static eld::Expected<std::unique_ptr<ELFReaderBase>>
-  createImpl(Module &module, InputFile &inputFile);
+  createImpl(LinkerConfig &Config, Module &module, InputFile &inputFile);
 
 protected:
+  LinkerConfig &m_Config;
   Module &m_Module;
   InputFile &m_InputFile;
 };

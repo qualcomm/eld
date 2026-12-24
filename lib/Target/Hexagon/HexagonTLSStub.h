@@ -68,7 +68,8 @@ public:
     return HexagonTLSStub::stubName(HexagonTLSStub::GD).str();
   }
 
-  static HexagonTLSStub *Create(Module &pModule, ELFSection *O);
+  static HexagonTLSStub *Create(Module &pModule, const LinkerConfig &Config,
+                                ELFSection *O);
 };
 
 class HexagonGDIEStub : public HexagonTLSStub {
@@ -87,7 +88,8 @@ public:
     return hexagon_tls_gd_ie;
   }
 
-  static HexagonTLSStub *Create(Module &pModule, ELFSection *O);
+  static HexagonTLSStub *Create(Module &pModule, const LinkerConfig &Config,
+                                ELFSection *O);
 };
 
 class HexagonLDLEStub : public HexagonTLSStub {
@@ -106,7 +108,8 @@ public:
     return hexagon_tls_ld_le;
   }
 
-  static HexagonTLSStub *Create(Module &pModule, ELFSection *O);
+  static HexagonTLSStub *Create(Module &pModule, const LinkerConfig &Config,
+                                ELFSection *O);
 };
 
 } // namespace eld

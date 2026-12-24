@@ -61,7 +61,8 @@ public:
 
   static bool classof(const GOT *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   void setValueType(ValueType V) { ThisValueType = V; }
 

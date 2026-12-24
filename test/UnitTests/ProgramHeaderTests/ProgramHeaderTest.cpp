@@ -46,7 +46,8 @@ public:
 
 class FakeBackend final : public GNULDBackend {
 public:
-  FakeBackend(Module &M, TargetInfo *Info) : GNULDBackend(M, Info) {}
+  FakeBackend(LinkerConfig &Config, Module &M, TargetInfo *Info)
+      : GNULDBackend(Config, M, Info) {}
 
   bool finalizeTargetSymbols() override { return true; }
   Relocator *getRelocator() const override { return nullptr; }
@@ -81,12 +82,12 @@ static Harness createHarness() {
   H.Config->targets().setBitClass(64);
   H.Config->targets().setEndian(TargetOptions::Little);
   H.Config->setOutputKind(LinkerConfig::OutputKind::Executable);
-  H.Script = make<LinkerScript>(H.Diag);
+  H.Script = make<LinkerScript>(*H.Config);
   H.Mod = make<Module>(*H.Script, *H.Config, /*layoutInfo=*/nullptr);
   H.L = make<Linker>(*H.Mod, *H.Config);
   EXPECT_TRUE(H.Mod->createInternalInputs());
   H.Info = make<FakeTargetInfo>(*H.Config);
-  H.Backend = make<FakeBackend>(*H.Mod, H.Info);
+  H.Backend = make<FakeBackend>(*H.Config, *H.Mod, H.Info);
   return H;
 }
 
@@ -124,18 +125,20 @@ static uint64_t alignTo(uint64_t Value, uint64_t Align) {
   return ((Value + Align - 1) / Align) * Align;
 }
 
-static void setOutputSectionLMA(Module &M, ELFSection &Sec, uint64_t LMA) {
+static void setOutputSectionLMA(Module &M, LinkerConfig &Config,
+                                ELFSection &Sec, uint64_t LMA) {
   auto *OS = Sec.getOutputSection();
   ASSERT_NE(OS, nullptr);
-  auto *Expr = make<Integer>(M, Sec.name().str(), LMA);
+  auto *Expr = make<Integer>(M, Config, Sec.name().str(), LMA);
   Expr->setContext((Sec.name() + " LMA").str());
   OS->prolog().setLMA(Expr);
 }
 
-static void setOutputSectionVMA(Module &M, ELFSection &Sec, uint64_t Addr) {
+static void setOutputSectionVMA(Module &M, LinkerConfig &Config,
+                                ELFSection &Sec, uint64_t Addr) {
   auto *OS = Sec.getOutputSection();
   ASSERT_NE(OS, nullptr);
-  auto *Expr = make<Integer>(M, (Sec.name() + ".vma").str(), Addr);
+  auto *Expr = make<Integer>(M, Config, (Sec.name() + ".vma").str(), Addr);
   Expr->setContext((Sec.name() + " VMA").str());
   OS->prolog().OutputSectionVMA = Expr;
 }
@@ -148,32 +151,31 @@ static MemoryCmd *ensureMemoryCmd(LinkerScript &Script) {
   return Cmd;
 }
 
-static ScriptMemoryRegion *createMemoryRegion(Module &M, llvm::StringRef Name,
-                                              llvm::StringRef Attrs,
-                                              uint64_t Origin,
-                                              uint64_t Length) {
+static ScriptMemoryRegion *
+createMemoryRegion(Module &M, LinkerConfig &Config, llvm::StringRef Name,
+                   llvm::StringRef Attrs, uint64_t Origin, uint64_t Length) {
   MemoryCmd *Cmd = ensureMemoryCmd(M.getScript());
   auto *NameTok = make<StrToken>(Name.str());
   const StrToken *AttrTok =
       Attrs.empty() ? nullptr : make<StrToken>(Attrs.str());
-  auto *OriginExpr = make<Integer>(M, (Name + ".origin").str(), Origin);
+  auto *OriginExpr = make<Integer>(M, Config, (Name + ".origin").str(), Origin);
   OriginExpr->setContext((Name + " ORIGIN").str());
-  auto *LengthExpr = make<Integer>(M, (Name + ".length").str(), Length);
+  auto *LengthExpr = make<Integer>(M, Config, (Name + ".length").str(), Length);
   LengthExpr->setContext((Name + " LENGTH").str());
   auto *Desc =
       make<MemoryDesc>(MemorySpec(NameTok, AttrTok, OriginExpr, LengthExpr));
   static Input *MemInput = nullptr;
   static InputFile *MemFile = nullptr;
   if (!MemInput) {
-    MemInput = make<Input>("memory-region-test", M.getConfig().getDiagEngine());
+    MemInput = make<Input>("memory-region-test", Config.getDiagEngine());
     MemInput->setResolvedPath("memory-region-test");
     MemFile = InputFile::create(MemInput, InputFile::GNULinkerScriptKind,
-                                M.getConfig().getDiagEngine());
+                                Config.getDiagEngine());
   }
   Desc->setInputFileInContext(MemFile);
   Desc->setLineNumberInContext(1);
   Cmd->pushBack(Desc);
-  auto Activate = Desc->activate(M);
+  auto Activate = Desc->activate(M, Config);
   EXPECT_TRUE(Activate.has_value());
   auto Region =
       M.getScript().getMemoryRegion(Name, (Name + " region lookup").str());
@@ -498,7 +500,7 @@ TEST(CreateProgramHeaders, EmptySectionWithLMAHasNoEffectOnFollowingLoad) {
       *H.Mod, ".empty.text", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Size=*/0,
       /*Align=*/16);
-  setOutputSectionLMA(*H.Mod, *EmptyText, 0x20000);
+  setOutputSectionLMA(*H.Mod, *H.Config, *EmptyText, 0x20000);
 
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
@@ -520,9 +522,9 @@ TEST(CreateProgramHeaders, MemoryRegionsWithDifferentDescriptorsSplitLoads) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x10000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x10000, 0x2000);
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x20000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x20000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -533,8 +535,8 @@ TEST(CreateProgramHeaders, MemoryRegionsWithDifferentDescriptorsSplitLoads) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x40,
       /*Align=*/16);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x20000);
   assignRegion(*Text, *Rom, "ROM");
   assignRegion(*Data, *Ram, "RAM");
 
@@ -562,16 +564,16 @@ TEST(CreateProgramHeaders, MemoryRegionWithDistinctLMAControlsPhysicalAddr) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Flash =
-      createMemoryRegion(*H.Mod, "FLASH", "rx", 0x4000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "FLASH", "rx", 0x4000, 0x1000);
   ScriptMemoryRegion *Sram =
-      createMemoryRegion(*H.Mod, "SRAM", "rw", 0x8000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "SRAM", "rw", 0x8000, 0x1000);
 
   ELFSection *InitData =
       addOutputSection(*H.Mod, ".initdata", llvm::ELF::SHT_PROGBITS,
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
                        /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *InitData, 0x4000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *InitData, 0x4000);
   assignRegion(*InitData, *Flash, "FLASH");
   assignLMARegion(*InitData, *Sram, "SRAM");
 
@@ -586,7 +588,7 @@ TEST(CreateProgramHeaders, MemoryRegionSequentialPlacementRespectsAlignment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x12000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x12000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -597,7 +599,7 @@ TEST(CreateProgramHeaders, MemoryRegionSequentialPlacementRespectsAlignment) {
                        llvm::ELF::SHF_ALLOC, /*Size=*/0x18,
                        /*Align=*/0x40);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x12000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x12000);
   assignRegion(*Text, *Rom, "ROM");
   assignRegion(*Rodata, *Rom, "ROM");
 
@@ -621,16 +623,16 @@ TEST(CreateProgramHeaders, MemoryRegionExplicitLMAExpressionOverridesRegion) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x3000, 0x4000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x3000, 0x4000);
 
   ELFSection *Data = addOutputSection(
       *H.Mod, ".data", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x40,
       /*Align=*/0x20);
 
-  setOutputSectionVMA(*H.Mod, *Data, 0x3000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x3000);
   assignRegion(*Data, *Ram, "RAM");
-  setOutputSectionLMA(*H.Mod, *Data, 0xA000);
+  setOutputSectionLMA(*H.Mod, *H.Config, *Data, 0xA000);
 
   EXPECT_TRUE(H.Backend->relax());
 
@@ -645,7 +647,7 @@ TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
   H.Config->options().setAlignSegments(false);
 
   ScriptMemoryRegion *Mem =
-      createMemoryRegion(*H.Mod, "MEM", "rwx", 0x10000, 0x10000);
+      createMemoryRegion(*H.Mod, *H.Config, "MEM", "rwx", 0x10000, 0x10000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -656,8 +658,8 @@ TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x11000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x11000);
   assignRegion(*Text, *Mem, "MEM");
   assignRegion(*Data, *Mem, "MEM");
 
@@ -682,11 +684,11 @@ TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
   H.Config->options().setAlignSegments(false);
 
   ScriptMemoryRegion *Vma =
-      createMemoryRegion(*H.Mod, "VMA", "rw", 0x20000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "VMA", "rw", 0x20000, 0x2000);
   ScriptMemoryRegion *Lma1 =
-      createMemoryRegion(*H.Mod, "LMA1", "rw", 0x8000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "LMA1", "rw", 0x8000, 0x2000);
   ScriptMemoryRegion *Lma2 =
-      createMemoryRegion(*H.Mod, "LMA2", "rw", 0x9000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "LMA2", "rw", 0x9000, 0x2000);
 
   ELFSection *Data1 = addOutputSection(
       *H.Mod, ".data1", llvm::ELF::SHT_PROGBITS,
@@ -697,8 +699,8 @@ TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/1);
 
-  setOutputSectionVMA(*H.Mod, *Data1, 0x20000);
-  setOutputSectionVMA(*H.Mod, *Data2, 0x20020);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data1, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data2, 0x20020);
   assignRegion(*Data1, *Vma, "VMA");
   assignRegion(*Data2, *Vma, "VMA");
   assignLMARegion(*Data1, *Lma1, "LMA1");
@@ -724,9 +726,9 @@ TEST(CreateProgramHeaders, MemoryRegionSharedLMARegionUsesSequentialPhysAddrs) {
   H.Config->options().setAlignSegments(false);
 
   ScriptMemoryRegion *Vma =
-      createMemoryRegion(*H.Mod, "VMA", "rw", 0x30000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "VMA", "rw", 0x30000, 0x2000);
   ScriptMemoryRegion *Flash =
-      createMemoryRegion(*H.Mod, "FLASH", "rw", 0xA000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "FLASH", "rw", 0xA000, 0x2000);
 
   ELFSection *Data1 = addOutputSection(
       *H.Mod, ".data1", llvm::ELF::SHT_PROGBITS,
@@ -737,8 +739,8 @@ TEST(CreateProgramHeaders, MemoryRegionSharedLMARegionUsesSequentialPhysAddrs) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x10,
       /*Align=*/1);
 
-  setOutputSectionVMA(*H.Mod, *Data1, 0x30000);
-  setOutputSectionVMA(*H.Mod, *Data2, 0x30010);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data1, 0x30000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data2, 0x30010);
   assignRegion(*Data1, *Vma, "VMA");
   assignRegion(*Data2, *Vma, "VMA");
   assignLMARegion(*Data1, *Flash, "FLASH");
@@ -756,7 +758,7 @@ TEST(CreateProgramHeaders, MemoryRegionMixProgBitsAndBssStillSplitsAfterBss) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x20000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x20000, 0x2000);
 
   ELFSection *Data1 = addOutputSection(
       *H.Mod, ".data1", llvm::ELF::SHT_PROGBITS,
@@ -771,9 +773,9 @@ TEST(CreateProgramHeaders, MemoryRegionMixProgBitsAndBssStillSplitsAfterBss) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x10,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Data1, 0x20000);
-  setOutputSectionVMA(*H.Mod, *Bss1, 0x20010);
-  setOutputSectionVMA(*H.Mod, *Data2, 0x20020);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data1, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss1, 0x20010);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data2, 0x20020);
   assignRegion(*Data1, *Ram, "RAM");
   assignRegion(*Bss1, *Ram, "RAM");
   assignRegion(*Data2, *Ram, "RAM");
@@ -802,7 +804,7 @@ TEST(CreateProgramHeaders, MemoryRegionOnlyBssProducesAtMostOneLoadSegment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x30000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x30000, 0x2000);
 
   ELFSection *Bss1 =
       addOutputSection(*H.Mod, ".bss1", llvm::ELF::SHT_NOBITS,
@@ -813,8 +815,8 @@ TEST(CreateProgramHeaders, MemoryRegionOnlyBssProducesAtMostOneLoadSegment) {
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
                        /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Bss1, 0x30000);
-  setOutputSectionVMA(*H.Mod, *Bss2, 0x30040);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss1, 0x30000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss2, 0x30040);
   assignRegion(*Bss1, *Ram, "RAM");
   assignRegion(*Bss2, *Ram, "RAM");
 
@@ -836,7 +838,7 @@ TEST(CreateProgramHeaders, MemoryRegionNonAllocInMiddleNotInLoadSegment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x40000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x40000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -851,8 +853,8 @@ TEST(CreateProgramHeaders, MemoryRegionNonAllocInMiddleNotInLoadSegment) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x40000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x41000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x40000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x41000);
   assignRegion(*Text, *Rom, "ROM");
   assignRegion(*Data, *Rom, "ROM");
 
@@ -873,7 +875,7 @@ TEST(CreateProgramHeaders, MemoryRegionDiscardSectionNotInLoadSegment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x50000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x50000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -887,8 +889,8 @@ TEST(CreateProgramHeaders, MemoryRegionDiscardSectionNotInLoadSegment) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x50000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x50100);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x50000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x50100);
   assignRegion(*Text, *Ram, "RAM");
   assignRegion(*Data, *Ram, "RAM");
   assignRegion(*Discard, *Ram, "RAM");
@@ -908,9 +910,9 @@ TEST(CreateProgramHeaders,
   Harness H = createHarness();
 
   ScriptMemoryRegion *Vma =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x60000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x60000, 0x2000);
   ScriptMemoryRegion *Lma =
-      createMemoryRegion(*H.Mod, "FLASH", "rx", 0x1000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "FLASH", "rx", 0x1000, 0x2000);
 
   ELFSection *Empty = addOutputSection(
       *H.Mod, ".empty", llvm::ELF::SHT_PROGBITS,
@@ -921,8 +923,8 @@ TEST(CreateProgramHeaders,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Empty, 0x60000);
-  setOutputSectionVMA(*H.Mod, *Text, 0x61000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Empty, 0x60000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x61000);
   assignRegion(*Empty, *Vma, "ROM");
   assignRegion(*Text, *Vma, "ROM");
   assignLMARegion(*Empty, *Lma, "FLASH");
@@ -941,7 +943,7 @@ TEST(CreateProgramHeaders, MemoryRegionWithInterpLoadsProgramHeaders) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x10000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x10000, 0x2000);
 
   ELFSection *Interp = addOutputSection(
       *H.Mod, ".interp", llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC,
@@ -951,8 +953,8 @@ TEST(CreateProgramHeaders, MemoryRegionWithInterpLoadsProgramHeaders) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Interp, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Text, 0x10100);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Interp, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x10100);
   assignRegion(*Interp, *Rom, "ROM");
   assignRegion(*Text, *Rom, "ROM");
 
@@ -1129,8 +1131,8 @@ TEST(CreateProgramHeaders, EmptyTbssDoesNotIncreasePTTLSMemorySize) {
       /*Size=*/0, /*Align=*/4);
   Tbss->setWantedInOutput(true);
 
-  setOutputSectionVMA(*H.Mod, *Tdata, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Tbss, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0x20000);
 
   EXPECT_TRUE(H.Backend->relax());
 
@@ -1154,8 +1156,8 @@ TEST(CreateProgramHeaders, EmptyLeadingTbssDoesNotMoveTLSStart) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
       /*Size=*/4, /*Align=*/4);
 
-  setOutputSectionVMA(*H.Mod, *Tbss, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Tdata, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x20000);
 
   EXPECT_TRUE(H.Backend->relax());
 
@@ -1305,7 +1307,7 @@ TEST(CreateProgramHeaders, TlsSectionsRespectMemoryRegions) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Tls =
-      createMemoryRegion(*H.Mod, "TLSRAM", "rw", 0x7000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "TLSRAM", "rw", 0x7000, 0x1000);
 
   ELFSection *Tdata = addOutputSection(
       *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
@@ -1316,8 +1318,8 @@ TEST(CreateProgramHeaders, TlsSectionsRespectMemoryRegions) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
       /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Tdata, 0x7000);
-  setOutputSectionVMA(*H.Mod, *Tbss, 0x7020);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x7000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0x7020);
   assignRegion(*Tdata, *Tls, "TLSRAM");
   assignRegion(*Tbss, *Tls, "TLSRAM");
 
@@ -1345,14 +1347,14 @@ TEST(CreateProgramHeaders, OnlyTdataInMemoryRegionCreatesPTTLS) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Tls =
-      createMemoryRegion(*H.Mod, "TLSRAM", "rw", 0x9000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "TLSRAM", "rw", 0x9000, 0x1000);
 
   ELFSection *Tdata = addOutputSection(
       *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
       /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Tdata, 0x9000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x9000);
   assignRegion(*Tdata, *Tls, "TLSRAM");
 
   EXPECT_TRUE(H.Backend->relax());
@@ -1368,14 +1370,14 @@ TEST(CreateProgramHeaders, OnlyTbssInMemoryRegionCreatesPTTLS) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Tls =
-      createMemoryRegion(*H.Mod, "TLSRAM", "rw", 0xA000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "TLSRAM", "rw", 0xA000, 0x1000);
 
   ELFSection *Tbss = addOutputSection(
       *H.Mod, ".tbss", llvm::ELF::SHT_NOBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
       /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Tbss, 0xA000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0xA000);
   assignRegion(*Tbss, *Tls, "TLSRAM");
 
   EXPECT_TRUE(H.Backend->relax());
@@ -1391,7 +1393,7 @@ TEST(CreateProgramHeaders, AlignWithInputKeepsPhysicalDelta) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x8000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x8000, 0x2000);
 
   ELFSection *Data = addOutputSection(
       *H.Mod, ".data", llvm::ELF::SHT_PROGBITS,
@@ -1402,8 +1404,8 @@ TEST(CreateProgramHeaders, AlignWithInputKeepsPhysicalDelta) {
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
                        /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Data, 0x8000);
-  setOutputSectionVMA(*H.Mod, *Bss, 0x8040);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x8000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss, 0x8040);
   assignRegion(*Data, *Ram, "RAM");
   assignRegion(*Bss, *Ram, "RAM");
   Bss->getOutputSection()->prolog().setAlignWithInput();

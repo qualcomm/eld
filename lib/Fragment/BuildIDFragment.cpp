@@ -88,10 +88,11 @@ size_t BuildIDFragment::getHashSize() const {
 
 void BuildIDFragment::dump(llvm::raw_ostream &OS) {}
 
-eld::Expected<void> BuildIDFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> BuildIDFragment::emit(MemoryRegion &Mr, Module &M,
+                                          const LinkerConfig &Config) {
   if (BuildIdKind == BuildIDKind::NONE)
     return eld::Expected<void>();
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   llvm::support::endian::write32le(Out, 4);                 // Name size
   llvm::support::endian::write32le(Out + 4, getHashSize()); // Content size
   llvm::support::endian::write32le(Out + 8, llvm::ELF::NT_GNU_BUILD_ID); // Type

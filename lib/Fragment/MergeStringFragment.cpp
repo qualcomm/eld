@@ -20,9 +20,10 @@ MergeStringFragment::MergeStringFragment(ELFSection *O)
 
 MergeableString &MergeStringFragment::mergeStrings(MergeableString *S,
                                                    OutputSectionEntry *O,
-                                                   Module &Module) {
+                                                   Module &Module,
+                                                   const LinkerConfig &Config) {
   bool GlobalMerge =
-      Module.getConfig().options().shouldGlobalStringMerge() && !S->isAlloc();
+      Config.options().shouldGlobalStringMerge() && !S->isAlloc();
   MergeableString *MergedString =
       GlobalMerge ? Module.getMergedNonAllocString(S) : O->getMergedString(S);
   GlobalMerge ? Module.addNonAllocString(S) : O->addString(S);
@@ -75,12 +76,13 @@ const MergeableString *MergeStringFragment::findString(uint64_t Offset) const {
           })[-1];
 }
 
-eld::Expected<void> MergeStringFragment::emit(MemoryRegion &Region, Module &M) {
+eld::Expected<void> MergeStringFragment::emit(MemoryRegion &Region, Module &M,
+                                              const LinkerConfig &Config) {
   uint64_t Size = size();
   if (!Size)
     return {};
   [[maybe_unused]] uint64_t Emitted = 0;
-  uint8_t *Buf = Region.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Buf = Region.begin() + getOffset(Config.getDiagEngine());
   for (const MergeableString &S : Strings) {
     if (S.Exclude)
       continue;

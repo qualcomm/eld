@@ -14,12 +14,13 @@
 namespace eld {
 
 class InputFile;
+class LinkerConfig;
 class Module;
 
 class SymDefReader : public ObjectReader {
 
 public:
-  SymDefReader(Module &);
+  SymDefReader(LinkerConfig &Config, Module &);
   ~SymDefReader();
 
   /* read symdef header*/
@@ -35,6 +36,7 @@ private:
   readSymDefs(InputFile &pFile);
 
 private:
+  LinkerConfig &m_Config;
   Module &m_Module;
 };
 

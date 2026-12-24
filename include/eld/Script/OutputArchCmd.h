@@ -29,7 +29,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::OUTPUT_ARCH;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   std::string OutputArch;

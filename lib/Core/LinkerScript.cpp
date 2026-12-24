@@ -37,11 +37,12 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // LinkerScript
 //===----------------------------------------------------------------------===//
-LinkerScript::LinkerScript(DiagnosticEngine *DiagEngine)
+LinkerScript::LinkerScript(LinkerConfig &Config)
     : HasPhdrsSpecified(false), HasPtphdr(false), HasSizeOfHeader(false),
       HasFileHeader(false), HasProgramHeader(false), HasError(false),
       HasSectionsCmd(false), HasExternCmd(false), NumWildCardPatterns(0),
-      HashingEnabled(false), RuleCount(0), Diag(DiagEngine) {}
+      HashingEnabled(false), RuleCount(0), ThisConfig(Config),
+      Diag(Config.getDiagEngine()) {}
 
 LinkerScript::~LinkerScript() {}
 
@@ -81,8 +82,7 @@ void LinkerScript::unloadPlugins(Module *Module) {
       continue;
     // Run the cleanup function
     H.second->cleanup();
-    Plugin::unload(H.first, H.second->getLibraryHandle(), Module,
-                   H.second->isTraced());
+    H.second->unload(H.first);
     if (Module->getPrinter()->isVerbose())
       Diag->raise(Diag::unloaded_plugin) << H.first;
   }
@@ -97,11 +97,8 @@ void LinkerScript::printPluginTimers(llvm::raw_ostream &OS) {
   }
 }
 
-// FIXME: This member function does not need a reference argument
-// to the same class object.
-void LinkerScript::createSectionMap(LinkerScript &L, const LinkerConfig &Config,
-                                    LayoutInfo *LayoutInfo) {
-  OutputSectionMap = make<SectionMap>(L, Config, LayoutInfo);
+void LinkerScript::createSectionMap(LayoutInfo *LayoutInfo) {
+  OutputSectionMap = make<SectionMap>(*this, ThisConfig, LayoutInfo);
 }
 
 void LinkerScript::insertPhdrSpec(const PhdrSpec &PhdrsSpec) {
@@ -113,7 +110,7 @@ Plugin *LinkerScript::addPlugin(plugin::PluginBase::Type T, std::string Name,
                                 std::string PluginOpts, bool Stats,
                                 bool IsDefaultPlugin, Module &Module) {
   Plugin *P = make<Plugin>(T, Name, PluginRegisterType, PluginOpts, Stats,
-                           IsDefaultPlugin, Module);
+                           IsDefaultPlugin, Module, ThisConfig);
   addPlugin(P, Module);
   return P;
 }
@@ -326,7 +323,7 @@ eld::Expected<void> LinkerScript::addChunkOp(plugin::LinkerWrapper *W,
                                              eld::Fragment *F,
                                              std::string Annotation) {
   AddChunkPluginOp *Op = eld::make<AddChunkPluginOp>(W, R, F, Annotation);
-  LinkerConfig &Config = M->getConfig();
+  LinkerConfig &Config = ThisConfig;
   const auto &UnbalancedAdds =
       W->getPlugin()->getUnbalancedFragmentMoves().UnbalancedAdds;
   auto FragUnbalancedAdds = UnbalancedAdds.find(F);
@@ -370,7 +367,7 @@ eld::Expected<void> LinkerScript::removeChunkOp(plugin::LinkerWrapper *W,
   bool Removed = R->getSection()->removeFragment(F);
   R->setDirty();
 
-  LinkerConfig &Config = M->getConfig();
+  LinkerConfig &Config = ThisConfig;
 
   if (Removed)
     W->getPlugin()->recordFragmentRemove(R, F);
@@ -571,7 +568,6 @@ llvm::StringRef LinkerScript::saveString(std::string S) {
 
 bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   LayoutInfo *layoutInfo = M.getLayoutInfo();
-  LinkerConfig &Config = M.getConfig();
 
   ASSERT(!P.getID(), "Plugin " + P.getPluginName() + " is already loaded!");
 
@@ -582,7 +578,7 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
 
   MPluginInfo.insert(std::make_pair(P.getPluginType(), &P));
 
-  std::string ResolvedPath = P.resolvePath(Config);
+  std::string ResolvedPath = P.resolvePath();
   if (ResolvedPath.empty())
     return false;
   if (M.getOutputTarWriter() && llvm::sys::fs::exists(ResolvedPath))
@@ -591,7 +587,7 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   void *Handle = nullptr;
   auto &PAL = M.getPluginActivityLog();
   if (I == MLibraryToPluginMap.end()) {
-    Handle = Plugin::loadPlugin(ResolvedPath, &M, P.isTraced());
+    Handle = P.loadPlugin(ResolvedPath);
     MLibraryToPluginMap.insert(std::make_pair(ResolvedPath, &P));
   } else {
     Handle = I->second->getLibraryHandle();
@@ -612,7 +608,8 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   if (M.isBackendInitialized())
     P.createRelocationVector(M.getBackend().getRelocator()->getNumRelocs());
 
-  plugin::LinkerWrapper *LW = eld::make<plugin::LinkerWrapper>(&P, M);
+  plugin::LinkerWrapper *LW =
+      eld::make<plugin::LinkerWrapper>(&P, M, ThisConfig);
   P.getLinkerPlugin()->setLinkerWrapper(LW);
   P.setID(MPluginMap.size() + 1);
   recordPlugin(LW, &P);

@@ -40,8 +40,8 @@ void StubFactory::registerStub(Stub *PStub) { Stubs.emplace_back(PStub); }
 std::pair<BranchIsland *, bool>
 StubFactory::create(Relocation &PReloc, eld::IRBuilder &PBuilder,
                     BranchIslandFactory &PBrIslandFactory,
-                    GNULDBackend &PBackend) {
-  DiagnosticEngine *DiagEngine = PBackend.config().getDiagEngine();
+                    GNULDBackend &PBackend, const LinkerConfig &Config) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   // If the target has not registered a stub to check relocations
   // against, we cannot create a stub.
   if (Stubs.empty()) {
@@ -53,7 +53,8 @@ StubFactory::create(Relocation &PReloc, eld::IRBuilder &PBuilder,
 
   LDSymbol *Symbol = PReloc.symInfo()->outSymbol();
   if (Symbol->hasFragRef()) {
-    uint64_t Value = Symbol->fragRef()->getOutputOffset(PBuilder.getModule());
+    uint64_t Value =
+        Symbol->fragRef()->getOutputOffset(PBuilder.getModule(), Config);
     uint64_t Addr = Symbol->fragRef()->getOutputELFSection()->addr();
     TargetSymbolValue = Addr + Value;
   } else
@@ -69,16 +70,16 @@ StubFactory::create(Relocation &PReloc, eld::IRBuilder &PBuilder,
     TargetSymbolValue = PBackend.getPLTAddr(PReloc.symInfo());
 
   int64_t Offset = 0;
-  if (!Stub->isNeeded(&PReloc, TargetSymbolValue, PBuilder.getModule()) &&
+  if (!Stub->isNeeded(&PReloc, TargetSymbolValue, PBuilder.getModule(),
+                      Config) &&
       Stub->isRelocInRange(&PReloc, TargetSymbolValue, Offset,
-                           PBuilder.getModule()))
+                           PBuilder.getModule(), Config))
     return std::make_pair(nullptr, false);
 
   std::pair<BranchIsland *, bool> BranchIsland =
       PBrIslandFactory.createBranchIsland(PReloc, Stub, PBuilder,
                                           PBackend.getRelocator());
 
-  const LinkerConfig &Config = PBuilder.getModule().getConfig();
   if (BranchIsland.first) {
     if (PBuilder.getModule().getPrinter()->traceTrampolines()) {
       std::lock_guard<std::mutex> Guard(Mutex);
@@ -98,7 +99,7 @@ StubFactory::create(Relocation &PReloc, eld::IRBuilder &PBuilder,
           << PReloc.getSymbolName(BranchIsland.first->symInfo(),
                                   Config.options().shouldDemangle());
       DiagEngine->raise(Diag::destination_stub) << llvm::utohexstr(
-          PReloc.place(PBuilder.getModule()), /*LowerCase*/ true);
+          PReloc.place(PBuilder.getModule(), Config), /*LowerCase*/ true);
     }
     PReloc.setSymInfo(BranchIsland.first->symInfo());
     return BranchIsland;

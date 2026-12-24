@@ -26,9 +26,9 @@ class LinkerConfig;
 class ScriptAction : public InputFileAction {
 public:
   ScriptAction(const std::string &PFileName, ScriptFile::Kind PKind,
-               const LinkerConfig &PConfig, DiagnosticPrinter *Printer);
+               DiagnosticPrinter *Printer);
 
-  bool activate(InputBuilder &) override;
+  bool activate(InputBuilder &, const LinkerConfig &) override;
 
   const std::string &filename() const { return FileNamePatternName; }
 
@@ -45,7 +45,6 @@ public:
 private:
   std::string FileNamePatternName;
   ScriptFile::Kind ScriptFileKind;
-  const LinkerConfig &ThisConfig;
 };
 } // namespace eld
 

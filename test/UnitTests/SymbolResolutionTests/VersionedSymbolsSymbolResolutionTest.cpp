@@ -42,7 +42,8 @@ public:
 
 class FakeBackend final : public GNULDBackend {
 public:
-  FakeBackend(Module &M, TargetInfo *Info) : GNULDBackend(M, Info) {}
+  FakeBackend(LinkerConfig &Config, Module &M, TargetInfo *Info)
+      : GNULDBackend(Config, M, Info) {}
 
   bool finalizeTargetSymbols() override { return true; }
   Relocator *getRelocator() const override { return nullptr; }
@@ -59,8 +60,8 @@ public:
   std::size_t GOTEntriesCount() const override { return 0; }
 };
 
-GNULDBackend *createFakeBackend(Module &M) {
-  return make<FakeBackend>(M, make<FakeTargetInfo>(M.getConfig()));
+GNULDBackend *createFakeBackend(LinkerConfig &Config, Module &M) {
+  return make<FakeBackend>(Config, M, make<FakeTargetInfo>(Config));
 }
 
 class VersionedSymbolsSymbolResolutionTest : public SymbolResolutionTest {

@@ -33,7 +33,7 @@ class HexagonInfo;
 ///
 class HexagonLDBackend : public GNULDBackend {
 public:
-  HexagonLDBackend(Module &pModule, HexagonInfo *pInfo);
+  HexagonLDBackend(LinkerConfig &Config, Module &pModule, HexagonInfo *pInfo);
 
   uint32_t machine() const;
 

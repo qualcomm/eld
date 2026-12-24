@@ -28,7 +28,8 @@ void MemoryDesc::dump(llvm::raw_ostream &Outs) const {
   Outs << "\n";
 }
 
-eld::Expected<void> MemoryDesc::activate(Module &CurModule) {
+eld::Expected<void> MemoryDesc::activate(Module &CurModule,
+                                         LinkerConfig &Config) {
   if (InputSpec.getMemoryDescriptor().empty())
     return std::make_unique<plugin::DiagnosticEntry>(
         plugin::DiagnosticEntry(Diag::error_memory_region_empty, {}));

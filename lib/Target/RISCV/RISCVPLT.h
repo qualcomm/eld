@@ -25,7 +25,8 @@ public:
     return llvm::ArrayRef<uint8_t>();
   }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override = 0;
+  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                                   const LinkerConfig &Config) override = 0;
 
   virtual ~RISCVPLT() {}
 
@@ -54,7 +55,8 @@ public:
 
   virtual ~RISCVPLT0() {}
 
-  eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                           const LinkerConfig &Config) override;
 
 private:
   RISCVLDBackend &m_Backend;
@@ -68,7 +70,8 @@ public:
 
   virtual ~RISCVPLTN() {}
 
-  eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                           const LinkerConfig &Config) override;
 };
 
 } // namespace eld

@@ -44,7 +44,7 @@ public:
   enum VENEER_TYPE { VENEER_ABS, VENEER_PIC, VENEER_MOV, VENEER_THUMB1 };
 
 public:
-  ARMGNULDBackend(Module &pModule, TargetInfo *pInfo);
+  ARMGNULDBackend(LinkerConfig &Config, Module &pModule, TargetInfo *pInfo);
   ~ARMGNULDBackend();
 
 public:

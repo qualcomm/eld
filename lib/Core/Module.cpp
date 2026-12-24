@@ -65,7 +65,7 @@ Module::Module(LinkerScript &CurScript, LinkerConfig &Config,
   initThreading();
   if (Config.options().isLTOCacheEnabled())
     UserLinkerScript.setHashingEnabled();
-  UserLinkerScript.createSectionMap(CurScript, Config, LayoutInfo);
+  UserLinkerScript.createSectionMap(LayoutInfo);
   Printer = ThisConfig.getPrinter();
   if (ThisConfig.shouldCreateReproduceTar())
     createOutputTarWriter();
@@ -783,13 +783,15 @@ bool Module::createLayoutPrintersForMapStyle(llvm::StringRef MapStyle) {
   if (MapStyle.empty() || MapStyle.equals_insensitive("llvm") ||
       MapStyle.equals_insensitive("gnu") ||
       MapStyle.equals_insensitive("txt")) {
-    TextMapPrinter = eld::make<eld::TextLayoutPrinter>(ThisLayoutInfo);
+    TextMapPrinter =
+        eld::make<eld::TextLayoutPrinter>(ThisConfig, ThisLayoutInfo);
     return checkAndRaiseLayoutPrinterDiagEntry(TextMapPrinter->init());
   }
   // YAML
   if (MapStyle.equals_insensitive("yaml") ||
       MapStyle.equals_insensitive("compressed")) {
-    YamlMapPrinter = eld::make<eld::YamlLayoutPrinter>(ThisLayoutInfo);
+    YamlMapPrinter =
+        eld::make<eld::YamlLayoutPrinter>(ThisConfig, ThisLayoutInfo);
     return checkAndRaiseLayoutPrinterDiagEntry(YamlMapPrinter->init());
   }
   return true;

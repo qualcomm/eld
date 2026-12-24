@@ -27,7 +27,8 @@ public:
   ELFDynamic &getDynamic() const { return m_Dynamic; }
 
   size_t size() const override;
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 
 private:
   ELFDynamic &m_Dynamic;

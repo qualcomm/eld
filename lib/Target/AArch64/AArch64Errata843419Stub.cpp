@@ -55,7 +55,8 @@ AArch64Errata843419Stub::AArch64Errata843419Stub(const uint32_t *pData,
 
 bool AArch64Errata843419Stub::isRelocInRange(const Relocation *reloc,
                                              int64_t fragAddr, int64_t &Offset,
-                                             Module &Module) const {
+                                             Module &Module,
+                                             const LinkerConfig &Config) const {
   int nbits = 26;
   Offset = fragAddr;
   if (FITS_IN_NBITS(fragAddr, nbits))
@@ -74,7 +75,8 @@ size_t AArch64Errata843419Stub::alignment() const { return 8u; }
 const std::string &AArch64Errata843419Stub::name() const { return m_Name; }
 
 Stub *AArch64Errata843419Stub::clone(InputFile *, Relocation *R,
-                                     eld::IRBuilder *, DiagnosticEngine *) {
+                                     eld::IRBuilder *,
+                                     const LinkerConfig &Config) {
   return make<AArch64Errata843419Stub>(m_pData, m_Size, fixups().begin(),
                                        fixups().end(), Alignment);
 }

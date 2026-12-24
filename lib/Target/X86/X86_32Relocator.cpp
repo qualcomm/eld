@@ -56,15 +56,15 @@ Relocator::Result applyRelocationValue(Relocation &pReloc, uint64_t Value,
   case x86_32::RangeCheck::SignedOrUnsigned:
     if (!llvm::isIntN(Bits, SignedValue) &&
         !llvm::isUIntN(Bits, static_cast<uint64_t>(SignedValue))) {
-      pReloc.issueSignedOverflow(Parent, SignedValue, llvm::minIntN(Bits),
-                                 llvm::maxUIntN(Bits));
+      pReloc.issueSignedOverflow(Parent, Parent.config(), SignedValue,
+                                 llvm::minIntN(Bits), llvm::maxUIntN(Bits));
       return Relocator::Overflow;
     }
     break;
   case x86_32::RangeCheck::Signed:
     if (!llvm::isIntN(Bits, SignedValue)) {
-      pReloc.issueSignedOverflow(Parent, SignedValue, llvm::minIntN(Bits),
-                                 llvm::maxIntN(Bits));
+      pReloc.issueSignedOverflow(Parent, Parent.config(), SignedValue,
+                                 llvm::minIntN(Bits), llvm::maxIntN(Bits));
       return Relocator::Overflow;
     }
     break;
@@ -73,8 +73,8 @@ Relocator::Result applyRelocationValue(Relocation &pReloc, uint64_t Value,
     // the wraparound that occurs in 16-bit real-mode code, before truncating
     // the value to the 16-bit field.
     if (!llvm::isIntN(17, SignedValue)) {
-      pReloc.issueSignedOverflow(Parent, SignedValue, llvm::minIntN(17),
-                                 llvm::maxIntN(17));
+      pReloc.issueSignedOverflow(Parent, Parent.config(), SignedValue,
+                                 llvm::minIntN(17), llvm::maxIntN(17));
       return Relocator::Overflow;
     }
     break;
@@ -169,7 +169,8 @@ Relocator::Result none(Relocation &, X86_32Relocator &) {
 
 // R_386_8, R_386_16, R_386_32: S + A.
 Relocator::Result relocAbs(Relocation &pReloc, X86_32Relocator &pParent) {
-  Relocator::Address Symbol = pReloc.symValue(pParent.module());
+  Relocator::Address Symbol =
+      pReloc.symValue(pParent.module(), pParent.config());
   const Relocator::DWord Addend = getImplicitAddend(pReloc);
   ResolveInfo *SymInfo = pReloc.symInfo();
 
@@ -183,16 +184,19 @@ Relocator::Result relocAbs(Relocation &pReloc, X86_32Relocator &pParent) {
 
 // R_386_PC8, R_386_PC16, R_386_PC32: S + A - P.
 Relocator::Result relocPCRel(Relocation &pReloc, X86_32Relocator &pParent) {
-  const Relocator::Address Symbol = pReloc.symValue(pParent.module());
+  const Relocator::Address Symbol =
+      pReloc.symValue(pParent.module(), pParent.config());
   const Relocator::DWord Addend = getImplicitAddend(pReloc);
-  const Relocator::Address Place = pReloc.place(pParent.module());
+  const Relocator::Address Place =
+      pReloc.place(pParent.module(), pParent.config());
 
   return applyRelocationValue(pReloc, Symbol + Addend - Place, pParent);
 }
 
 // R_386_GOTOFF: S + A - GOT.
 Relocator::Result relocGOTOFF(Relocation &pReloc, X86_32Relocator &pParent) {
-  const Relocator::Address Symbol = pReloc.symValue(pParent.module());
+  const Relocator::Address Symbol =
+      pReloc.symValue(pParent.module(), pParent.config());
   const Relocator::DWord Addend = getImplicitAddend(pReloc);
   const Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
 
@@ -202,7 +206,8 @@ Relocator::Result relocGOTOFF(Relocation &pReloc, X86_32Relocator &pParent) {
 // R_386_GOTPC: GOT + A - P.
 Relocator::Result relocGOTPC(Relocation &pReloc, X86_32Relocator &pParent) {
   const Relocator::DWord Addend = getImplicitAddend(pReloc);
-  const Relocator::Address Place = pReloc.place(pParent.module());
+  const Relocator::Address Place =
+      pReloc.place(pParent.module(), pParent.config());
   const Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
 
   return applyRelocationValue(pReloc, GOT + Addend - Place, pParent);

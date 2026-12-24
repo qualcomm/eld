@@ -209,11 +209,12 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
   }
 }
 
-eld::Expected<void> EXIDXFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> EXIDXFragment::emit(MemoryRegion &Mr, Module &M,
+                                        const LinkerConfig &Config) {
   if (Pieces.empty())
     return {};
 
-  DiagnosticEngine *Diag = M.getConfig().getDiagEngine();
+  DiagnosticEngine *Diag = Config.getDiagEngine();
   llvm::StringRef Region = getRegion();
   uint32_t BaseOffset = getOffset(Diag);
   uint32_t OutOffset = 0;
@@ -233,10 +234,11 @@ eld::Expected<void> EXIDXFragment::emit(MemoryRegion &Mr, Module &M) {
 
 // EXIDXSentinelFragment
 
-eld::Expected<void> EXIDXSentinelFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> EXIDXSentinelFragment::emit(MemoryRegion &Mr, Module &M,
+                                                const LinkerConfig &Config) {
   if (!Active)
     return {};
-  DiagnosticEngine *Diag = M.getConfig().getDiagEngine();
+  DiagnosticEngine *Diag = Config.getDiagEngine();
   uint8_t *Buf = Mr.begin() + getOffset(Diag);
   uint64_t SentinelAddr = getAddr(Diag);
   // PREL31: (target - place) masked to 31 bits.

@@ -30,9 +30,10 @@ size_t AArch64NoteGNUPropertyFragment::size() const {
   return 0x20;
 }
 
-eld::Expected<void> AArch64NoteGNUPropertyFragment::emit(MemoryRegion &mr,
-                                                         Module &M) {
-  uint8_t *Buf = mr.begin() + getOffset(M.getConfig().getDiagEngine());
+eld::Expected<void>
+AArch64NoteGNUPropertyFragment::emit(MemoryRegion &mr, Module &M,
+                                     const LinkerConfig &Config) {
+  uint8_t *Buf = mr.begin() + getOffset(Config.getDiagEngine());
   uint32_t featureAndType = llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_AND;
   llvm::support::endian::write32le(Buf, 4);
   llvm::support::endian::write32le(Buf, 4);      // Name size

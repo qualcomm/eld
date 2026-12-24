@@ -20,11 +20,12 @@
 
 using namespace eld;
 
-ELFRelocObjParser::ELFRelocObjParser(Module &module) : m_Module(module) {}
+ELFRelocObjParser::ELFRelocObjParser(LinkerConfig &Config, Module &module)
+    : m_Config(Config), m_Module(module) {}
 
 eld::Expected<uint16_t> ELFRelocObjParser::getMachine(InputFile &inputFile) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Module, inputFile);
+      ELFReaderBase::Create(m_Config, m_Module, inputFile);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
   return ELFReader->getMachine();
@@ -33,7 +34,7 @@ eld::Expected<uint16_t> ELFRelocObjParser::getMachine(InputFile &inputFile) {
 eld::Expected<bool> ELFRelocObjParser::parseFile(InputFile &inputFile,
                                                  bool &ELFOverriddenWithBC) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Module, inputFile);
+      ELFReaderBase::Create(m_Config, m_Module, inputFile);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
 
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
@@ -68,7 +69,7 @@ eld::Expected<bool> ELFRelocObjParser::parseFile(InputFile &inputFile,
   if (!expReadSections.value())
     return false;
   {
-    LinkerConfig &config = m_Module.getConfig();
+    LinkerConfig &config = m_Config;
     eld::RegisterTimer T("Read symbols from object files", "Symbol Resolution",
                          config.options().printTimingStats());
     eld::Expected<bool> expReadSymbols = ELFReader->readSymbols();
@@ -93,7 +94,7 @@ ELFRelocObjParser::readSectionHeaders(ELFReaderBase &ELFReader) {
 }
 
 eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   eld::RegisterTimer T("Read Sections", "Link Summary",
                        config.options().printTimingStats());
   InputFile *inputFile = ELFReader.getInputFile();
@@ -234,7 +235,7 @@ ELFRelocObjParser::readLinkOnceSection(ELFReaderBase &ELFReader,
   bool isPostLTOPhase = m_Module.isPostLTOPhase();
   InputFile *inputFile = ELFReader.getInputFile();
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
 
   Module::GroupSignatureMap &signatures = m_Module.signatureMap();
   bool exist = true;
@@ -336,7 +337,7 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
     }
   }
 
-  bool PartialLinking = m_Module.getConfig().isLinkPartial();
+  bool PartialLinking = m_Config.isLinkPartial();
   LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
 
   eld::Expected<std::vector<uint32_t>> expIndices =
@@ -375,7 +376,7 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
 
 eld::Expected<bool>
 ELFRelocObjParser::readDebugSection(ELFReaderBase &ELFReader, ELFSection *S) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   GNULDBackend &backend = m_Module.getBackend();
   InputFile *inputFile = ELFReader.getInputFile();
 
@@ -397,7 +398,7 @@ ELFRelocObjParser::readDebugSection(ELFReaderBase &ELFReader, ELFSection *S) {
 
 eld::Expected<bool>
 ELFRelocObjParser::readTimingSection(ELFReaderBase &ELFReader, ELFSection *S) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   InputFile *inputFile = ELFReader.getInputFile();
   ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(inputFile);
 
@@ -427,7 +428,7 @@ ELFRelocObjParser::readTimingSection(ELFReaderBase &ELFReader, ELFSection *S) {
 
 eld::Expected<bool>
 ELFRelocObjParser::readDiscardSection(ELFReaderBase &ELFReader, ELFSection *S) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   GNULDBackend &backend = m_Module.getBackend();
   InputFile *inputFile = ELFReader.getInputFile();
 
@@ -446,7 +447,7 @@ ELFRelocObjParser::readDiscardSection(ELFReaderBase &ELFReader, ELFSection *S) {
 }
 
 eld::Expected<bool> ELFRelocObjParser::readGroups(ELFReaderBase &ELFReader) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = m_Config;
   InputFile *inputFile = ELFReader.getInputFile();
 
   if (!config.isLinkPartial())
@@ -466,7 +467,7 @@ eld::Expected<bool> ELFRelocObjParser::readGroups(ELFReaderBase &ELFReader) {
 
 eld::Expected<bool> ELFRelocObjParser::readRelocations(InputFile &inputFile) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Module, inputFile);
+      ELFReaderBase::Create(m_Config, m_Module, inputFile);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
 
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());

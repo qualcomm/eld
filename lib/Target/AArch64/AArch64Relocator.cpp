@@ -31,7 +31,7 @@ static Relocator::Result emitSignedOrUnsignedRangeOverflow(Relocation &Rel,
                                                            unsigned Bits) {
   int64_t Min = llvm::minIntN(Bits);
   int64_t Max = llvm::maxUIntN(Bits);
-  Rel.issueSignedOverflow(R, Value, Min, Max);
+  Rel.issueSignedOverflow(R, R.config(), Value, Min, Max);
   return Relocator::Overflow;
 }
 
@@ -551,7 +551,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
 void AArch64Relocator::partialScanRelocation(Relocation &pReloc,
                                              const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module);
+  pReloc.updateAddend(m_Module, config());
 
   // if we meet a section symbol
   if (pReloc.symInfo()->type() == ResolveInfo::Section) {
@@ -760,7 +760,7 @@ Relocator::Result rel(Relocation &pReloc, AArch64Relocator &pParent) {
   // similar to how we have handled getSymValue, and geSymInfo.
   // take relocation as an argument.
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
 
   if (llvm::ELF::R_AARCH64_PREL64 != pReloc.type())
     A += pReloc.target() & get_mask(pParent.getSize(pReloc.type()));
@@ -818,7 +818,7 @@ Relocator::Result adr_prel_pg_hi21(Relocation &pReloc,
         pParent.config().getDiagEngine());
   }
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord X =
       helper_get_page_address(S + A) - helper_get_page_address(P);
 
@@ -843,7 +843,7 @@ Relocator::Result adr_prel_lo21(Relocation &pReloc, AArch64Relocator &pParent) {
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
   }
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
 
   Relocator::DWord X = S + A - P;
 
@@ -866,7 +866,7 @@ Relocator::Result ld_prel_lo19(Relocation &pReloc, AArch64Relocator &pParent) {
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
   }
   Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module());
+  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
 
   Relocator::DWord X = S + A - P;
 
@@ -904,7 +904,7 @@ Relocator::Result call(Relocation &pReloc, AArch64Relocator &pParent) {
 
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
 
   // S depends on PLT exists or not
   if (pReloc.symInfo()->reserved() & Relocator::ReservePLT)
@@ -948,7 +948,7 @@ Relocator::Result condbr(Relocation &pReloc, AArch64Relocator &pParent) {
 
   Relocator::Address S = pParent.getSymValue(&pReloc);
   Relocator::DWord A = pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
 
   // S depends on PLT exists or not
   if (pReloc.symInfo()->reserved() & Relocator::ReservePLT)
@@ -998,7 +998,7 @@ Relocator::Result adr_got_page(Relocation &pReloc, AArch64Relocator &pParent) {
                 ->getAddr(DiagEngine);
   }
   Relocator::DWord A = pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord X =
       helper_get_page_address(GOT_S + A) - helper_get_page_address(P);
 
@@ -1182,7 +1182,7 @@ Relocator::Result tls_gottprel_page(Relocation &pReloc,
 
   Relocator::Address GOT_S =
       pParent.getTarget().findEntryInGOT(pReloc.symInfo())->getAddr(DiagEngine);
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord GX =
       helper_get_page_address(GOT_S + A) - helper_get_page_address(P);
 
@@ -1263,7 +1263,7 @@ Relocator::Result tls_tlsdesc_page(Relocation &pReloc,
   Relocator::Address GOT_S = pParent.getTarget()
                                  .findEntryInGOT(pReloc.symInfo())
                                  ->getAddr(pParent.config().getDiagEngine());
-  Relocator::Address P = pReloc.place(pParent.module());
+  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
   Relocator::DWord GX =
       helper_get_page_address(GOT_S + A) - helper_get_page_address(P);
 

@@ -23,7 +23,7 @@ class Module;
  */
 class AArch64ErrataIslandFactory {
 public:
-  AArch64ErrataIslandFactory();
+  AArch64ErrataIslandFactory(const LinkerConfig &Config);
 
   ~AArch64ErrataIslandFactory();
 
@@ -32,6 +32,7 @@ public:
                                           Stub *stub, eld::IRBuilder &pBuilder);
 
 private:
+  const LinkerConfig &Config;
   int64_t numAArch64ErrataIsland;
 };
 

@@ -67,13 +67,14 @@ size_t MergeDataFragment::size() const {
   return Size;
 }
 
-eld::Expected<void> MergeDataFragment::emit(MemoryRegion &Region, Module &M) {
+eld::Expected<void> MergeDataFragment::emit(MemoryRegion &Region, Module &M,
+                                            const LinkerConfig &Config) {
   uint64_t Size = size();
   if (!Size)
     return {};
 
   [[maybe_unused]] uint64_t Emitted = 0;
-  uint8_t *Buf = Region.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Buf = Region.begin() + getOffset(Config.getDiagEngine());
   for (const MergeableConstant &C : Constants) {
     if (C.Exclude)
       continue;

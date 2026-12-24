@@ -23,9 +23,10 @@ void PLT::setSymInfo(ResolveInfo *PSymInfo) { ThisSymInfo = PSymInfo; }
 
 size_t PLT::size() const { return ThisSize; }
 
-eld::Expected<void> PLT::emit(MemoryRegion &Mr, Module &M) {
-  memcpy(Mr.begin() + getOffset(M.getConfig().getDiagEngine()),
-         getContent().data(), size());
+eld::Expected<void> PLT::emit(MemoryRegion &Mr, Module &M,
+                              const LinkerConfig &Config) {
+  memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent().data(),
+         size());
   return {};
 }
 

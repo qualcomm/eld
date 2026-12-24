@@ -59,24 +59,23 @@ using namespace eld;
 // as a const reference, as then there would be no
 // risk of nullptr dereference when accessing
 // m_LayoutInfo.
-TextLayoutPrinter::TextLayoutPrinter(LayoutInfo *layoutInfo)
-    : LayoutFile(nullptr), ThisLayoutInfo(layoutInfo) {}
+TextLayoutPrinter::TextLayoutPrinter(LinkerConfig &Config,
+                                     LayoutInfo *layoutInfo)
+    : LayoutFile(nullptr), ThisConfig(Config), ThisLayoutInfo(layoutInfo) {}
 
 eld::Expected<void> TextLayoutPrinter::init() {
-  if (ThisLayoutInfo->getConfig().options().printMap())
+  if (ThisConfig.options().printMap())
     return {};
   std::string SuffixExtension = "";
-  if (!ThisLayoutInfo->getConfig().options().isDefaultMapStyleText())
+  if (!ThisConfig.options().isDefaultMapStyleText())
     SuffixExtension = ".txt";
   std::error_code Error;
   // Check if a map file was provided in Linker arguments and open it for
   // writing.
-  if (!ThisLayoutInfo->getConfig().options().layoutFile().empty()) {
-    std::string LayoutFileName =
-        ThisLayoutInfo->getConfig().options().layoutFile();
+  if (!ThisConfig.options().layoutFile().empty()) {
+    std::string LayoutFileName = ThisConfig.options().layoutFile();
     if (!SuffixExtension.empty())
-      LayoutFileName = ThisLayoutInfo->getConfig().options().layoutFile() +
-                       SuffixExtension;
+      LayoutFileName = ThisConfig.options().layoutFile() + SuffixExtension;
     LayoutFile = std::make_unique<llvm::raw_fd_ostream>(LayoutFileName, Error,
                                                         llvm::sys::fs::OF_None);
     Buffer = std::make_unique<llvm::raw_string_ostream>(Storage);
@@ -86,8 +85,7 @@ eld::Expected<void> TextLayoutPrinter::init() {
       return std::make_unique<plugin::DiagnosticEntry>(
           plugin::FatalDiagnosticEntry(
               Diag::fatal_unwritable_output,
-              {ThisLayoutInfo->getConfig().options().layoutFile(),
-               Error.message()}));
+              {ThisConfig.options().layoutFile(), Error.message()}));
     }
   }
   return {};
@@ -670,14 +668,14 @@ void TextLayoutPrinter::printMergeString(MergeableString *S, Module &M) const {
         S->Fragment->getOwningSection()->getOutputSection()->getSection();
     assert(OutputSection && "Merged string must have an output section");
     outputStream() << "\t# ";
-    outputStream() << MergedSection->getDecoratedName(M.getConfig().options())
+    outputStream() << MergedSection->getDecoratedName(ThisConfig.options())
                    << "\t0x";
     outputStream().write_hex(Merged->InputOffset);
     outputStream() << "\t"
                    << getDecoratedPath(
                           MergedSection->getInputFile()->getInput());
     outputStream() << " (merged into "
-                   << OutputSection->getDecoratedName(M.getConfig().options())
+                   << OutputSection->getDecoratedName(ThisConfig.options())
                    << " at 0x";
     outputStream().write_hex(S->OutputOffset + (OutputSection->isAlloc()
                                                     ? OutputSection->addr()
@@ -698,7 +696,7 @@ void TextLayoutPrinter::printMergeConstant(MergeableConstant *C,
     assert(Merged->Exclude);
     outputStream() << "	# ";
     ELFSection *S = Merged->Fragment->getOwningSection();
-    outputStream() << S->getDecoratedName(M.getConfig().options()) << "	0x";
+    outputStream() << S->getDecoratedName(ThisConfig.options()) << "	0x";
     outputStream().write_hex(Merged->InputOffset);
     outputStream() << "	" << getDecoratedPath(S->getInputFile()->getInput());
     outputStream() << "\n";
@@ -720,7 +718,7 @@ void TextLayoutPrinter::printFragInfo(Fragment *Frag, LayoutFragmentInfo *Info,
 
   bool GC = Frag->getOwningSection()->isIgnore();
   uint32_t Alignment = Frag->alignment();
-  const GeneralOptions &Options = ThisLayoutInfo->getConfig().options();
+  const GeneralOptions &Options = ThisConfig.options();
   auto PrintOneFragOrString =
       [&, this](uint32_t Size, std::optional<uint64_t> AddressOrOffset) {
         if (GC && !Onlylayout)
@@ -831,7 +829,7 @@ void TextLayoutPrinter::printOnlyLayoutFrag(eld::Module &CurModule,
                                             bool UseColor) {
   if (!Frag->size())
     return;
-  DiagnosticEngine *DiagEngine = CurModule.getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
   if (Frag->paddingSize() > 0) {
     std::optional<uint64_t> PaddingValue =
         CurModule.getFragmentPaddingValue(Frag);
@@ -894,7 +892,7 @@ void TextLayoutPrinter::printFrag(eld::Module &CurModule, ELFSection *Section,
     return;
   }
 
-  DiagnosticEngine *DiagEngine = CurModule.getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
 
   if (Frag->paddingSize() > 0) {
     std::optional<uint64_t> PaddingValue =
@@ -1017,7 +1015,7 @@ std::string
 TextLayoutPrinter::showDecoratedSymbolName(eld::Module &CurModule,
                                            const ResolveInfo *R) const {
   return CurModule.getNamePool().getDecoratedName(
-      R, ThisLayoutInfo->getConfig().options().shouldDemangle());
+      R, ThisConfig.options().shouldDemangle());
 }
 
 // If common symbols are present, write them in Map file
@@ -1135,7 +1133,7 @@ void TextLayoutPrinter::printScriptIncludes(bool UseColor) {
     for (uint32_t I = 0; I < Script.Depth; ++I)
       Indent += "\t";
     std::string LinkerScriptName = Script.Include;
-    if (ThisLayoutInfo->getConfig().options().hasMappingFile())
+    if (ThisConfig.options().hasMappingFile())
       LinkerScriptName = ThisLayoutInfo->getPath(LinkerScriptName) + "(" +
                          LinkerScriptName + ")";
     if (!Script.Found)
@@ -1168,7 +1166,7 @@ void TextLayoutPrinter::printVersionScripts(bool UseColor) {
     outputStream() << "\nVersion scripts used\n";
   for (auto &Script : ThisLayoutInfo->versionScripts()) {
     std::string VersionScriptName = Script;
-    if (ThisLayoutInfo->getConfig().options().hasMappingFile())
+    if (ThisConfig.options().hasMappingFile())
       VersionScriptName = ThisLayoutInfo->getPath(VersionScriptName) + "(" +
                           VersionScriptName + ")";
     outputStream() << VersionScriptName;
@@ -1206,7 +1204,7 @@ void TextLayoutPrinter::printBuildStatistics(Module &CurModule, bool UseColor) {
       }
     }
   }
-  if (ThisLayoutInfo->getConfig().options().getInsertTimingStats()) {
+  if (ThisConfig.options().getInsertTimingStats()) {
     printLinkerInsertedTimingStats(CurModule);
   }
   outputStream() << "\n";
@@ -1226,10 +1224,9 @@ void TextLayoutPrinter::printInputActions(bool UseColor) {
 
 std::string TextLayoutPrinter::commandLineWithMappings() {
   std::string Original = "";
-  for (const auto *Arg : ThisLayoutInfo->getConfig().options().args())
+  for (const auto *Arg : ThisConfig.options().args())
     if (Arg) {
-      Original.append(
-          ThisLayoutInfo->getConfig().getFileFromHash(std::string(Arg)));
+      Original.append(ThisConfig.getFileFromHash(std::string(Arg)));
       Original.append(" ");
     }
   return Original;
@@ -1244,12 +1241,12 @@ void TextLayoutPrinter::printArchAndVersion(bool UseColor, Module const &M) {
                  << "\n";
   outputStream() << "# Linker: " << getELDRevision() << "\n";
   outputStream() << "# LLVM: " << getLLVMRevision() << "\n";
-  this->ThisLayoutInfo->getConfig().printOptions(outputStream(), M, UseColor);
+  ThisConfig.printOptions(outputStream(), M, UseColor);
 
   // Print the command line in the Map file.
   std::string CommandLine;
   std::string Separator = "";
-  for (const auto *Arg : ThisLayoutInfo->getConfig().options().args()) {
+  for (const auto *Arg : ThisConfig.options().args()) {
     CommandLine.append(Separator);
     Separator = " ";
     if (Arg)
@@ -1257,7 +1254,7 @@ void TextLayoutPrinter::printArchAndVersion(bool UseColor, Module const &M) {
   }
   outputStream() << "# CommandLine : " << CommandLine;
   outputStream() << "\n";
-  if (ThisLayoutInfo->getConfig().options().hasMappingFile()) {
+  if (ThisConfig.options().hasMappingFile()) {
     outputStream() << "# Original CommandLine : " << commandLineWithMappings();
     outputStream() << "\n";
   }
@@ -1349,8 +1346,8 @@ void TextLayoutPrinter::printAssignment(const Assignment &A, Module &M,
 void TextLayoutPrinter::printMapFile(eld::Module &Module) {
   ThisLayoutInfo->buildMergedMaps(Module);
   GNULDBackend &Backend = Module.getBackend();
-  bool UseColor = Backend.config().options().color() &&
-                  Backend.config().options().colorMap();
+  bool UseColor =
+      ThisConfig.options().color() && ThisConfig.options().colorMap();
   LinkerScript const &Script = Module.getScript();
 
   printArchAndVersion(UseColor, Module);
@@ -1408,8 +1405,8 @@ void TextLayoutPrinter::printLayout(eld::Module &Module) {
   // Get start and end points from section map to iterate over each section.
   LinkerScript const &Script = Module.getScript();
   GNULDBackend &Backend = Module.getBackend();
-  bool UseColor = Backend.config().options().color() &&
-                  Backend.config().options().colorMap();
+  bool UseColor =
+      ThisConfig.options().color() && ThisConfig.options().colorMap();
 
   bool LinkerScriptHasSectionsCommand =
       Module.getScript().linkerScriptHasSectionsCommand();
