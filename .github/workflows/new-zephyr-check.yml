@@ -1,6 +1,12 @@
-name: Native Zephyr RTOS Tests with PR ELD
+name: Native Zephyr RTOS Tests with ELD
 
 on:
+  workflow_dispatch:
+    inputs:
+      zephyr_sha:
+        description: Full Zephyr RTOS commit SHA, or empty to use the weekly pin
+        required: false
+        type: string
   workflow_call:
     inputs:
       pr_number:
@@ -28,11 +34,12 @@ jobs:
   resolve-zephyr-revision:
     if: |
       github.repository == 'qualcomm/eld' && github.ref == 'refs/heads/main' &&
-      github.workflow_ref == 'qualcomm/eld/.github/workflows/pr-comment-router.yml@refs/heads/main' &&
-      (github.event_name == 'issue_comment' || github.event_name == 'workflow_dispatch')
-    runs-on:
-      group: zephyr-pr
-      labels: [self-hosted, Linux, X64]
+      ((github.event_name == 'workflow_dispatch' &&
+        github.workflow_ref == 'qualcomm/eld/.github/workflows/new-zephyr-check.yml@refs/heads/main') ||
+       ((github.event_name == 'issue_comment' || github.event_name == 'workflow_dispatch') &&
+        github.workflow_ref == 'qualcomm/eld/.github/workflows/pr-comment-router.yml@refs/heads/main' &&
+        inputs.toolset_run_id != '' && inputs.toolset_artifact != ''))
+    runs-on: [self-hosted, Linux, X64]
     permissions: {}
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
@@ -76,10 +83,12 @@ jobs:
   zephyr:
     name: Zephyr (${{ matrix.board }})
     needs: resolve-zephyr-revision
-    runs-on:
-      group: zephyr-pr
-      labels: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 180
+    env:
+      ZEPHYR_WORKSPACE_BASE: /local/mnt/workspace/zephyr-check
+      ZEPHYR_TOOLCHAIN_CACHE: /local/mnt/workspace/zephyr-check/toolchains
+      QEMU_BIN_PATH: /opt/qemu/bin
     strategy:
       fail-fast: false
       matrix:
@@ -101,7 +110,13 @@ jobs:
         run: |
           for tool in cmake dtc git gperf ninja python3 tar wget xz; do
             if ! command -v "$tool" >/dev/null; then
-              echo "::error::Missing Zephyr host tool '$tool' on the zephyr-pr runner"
+              echo "::error::Missing Zephyr host tool '$tool' on the self-hosted runner"
+              exit 1
+            fi
+          done
+          for arch in arm aarch64 riscv32 riscv64 x86_64; do
+            if [[ ! -x "$QEMU_BIN_PATH/qemu-system-$arch" ]]; then
+              echo "::error::Missing executable $QEMU_BIN_PATH/qemu-system-$arch on the self-hosted runner"
               exit 1
             fi
           done
@@ -110,8 +125,26 @@ jobs:
         id: scratch
         shell: bash
         run: |
-          scratch=$(mktemp -d "$RUNNER_TEMP/eld-zephyr.XXXXXXXX")
+          mkdir -p -- "$ZEPHYR_WORKSPACE_BASE"
+          scratch=$(mktemp -d "$ZEPHYR_WORKSPACE_BASE/eld-zephyr.XXXXXXXX")
           printf 'path=%s\n' "$scratch" >> "$GITHUB_OUTPUT"
+
+      - name: Populate missing toolchain cache
+        if: inputs.toolset_run_id == ''
+        shell: bash
+        env:
+          SCRATCH: ${{ steps.scratch.outputs.path }}
+          ZEPHYR_SHA: ${{ needs.resolve-zephyr-revision.outputs.sha }}
+        run: |
+          if [[ ! -d "$ZEPHYR_TOOLCHAIN_CACHE" ]]; then
+            umask 077
+            python3 .github/workflows/scripts/ReproduceZephyr.py \
+              --zephyr-sha "$ZEPHYR_SHA" \
+              --phase toolchains \
+              --setup-dir "$SCRATCH/setup" \
+              --run-root "$SCRATCH/runs" \
+              --toolchain-cache "$ZEPHYR_TOOLCHAIN_CACHE"
+          fi
 
       - name: Download the main nightly toolset
         uses: ./.github/workflows/DownloadWorkflowArtifact
@@ -121,6 +154,7 @@ jobs:
           path: ${{ steps.scratch.outputs.path }}/toolset
 
       - name: Download the PR ELD toolset
+        if: inputs.toolset_run_id != ''
         uses: ./.github/workflows/DownloadWorkflowArtifact
         with:
           run-id: ${{ inputs.toolset_run_id }}
@@ -134,24 +168,32 @@ jobs:
           ZEPHYR_SHA: ${{ needs.resolve-zephyr-revision.outputs.sha }}
           BOARD: ${{ matrix.board }}
           TOOLCHAIN: ${{ matrix.toolchain }}
+          PR_TOOLSET_RUN_ID: ${{ inputs.toolset_run_id }}
         run: |
           umask 077
+          if [[ -n "$PR_TOOLSET_RUN_ID" ]]; then
+            setup_dir="$SCRATCH/setup"
+            extra_args=(--pr-toolset "$SCRATCH/toolset/install-pr-toolset.tar.xz"
+                        --read-only-toolchain-cache "$ZEPHYR_TOOLCHAIN_CACHE")
+          else
+            setup_dir="$ZEPHYR_WORKSPACE_BASE/setups"
+            extra_args=(--pr --toolchain-cache "$ZEPHYR_TOOLCHAIN_CACHE" --keep-only-current-setup)
+          fi
           python3 .github/workflows/scripts/ReproduceZephyr.py \
             --zephyr-sha "$ZEPHYR_SHA" \
             --board "$BOARD" \
             --toolchain "$TOOLCHAIN" \
-            --setup-dir "$SCRATCH/setup" \
-            --sdk-dir "$SCRATCH/sdk" \
+            --setup-dir "$setup_dir" \
             --run-root "$SCRATCH/runs" \
             --nightly-toolset "$SCRATCH/toolset/install-eld-toolchain-main.tar.xz" \
-            --pr-toolset "$SCRATCH/toolset/install-pr-toolset.tar.xz" \
+            "${extra_args[@]}" \
             --phase all 2>&1 | tee "$SCRATCH/console.log"
 
       - name: Upload Zephyr logs
         if: ${{ always() && steps.scratch.outputs.path != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: new-zephyr-check-pr-${{ inputs.pr_number }}-${{ matrix.board }}-${{ github.run_attempt }}
+          name: new-zephyr-check-${{ inputs.pr_number && format('pr-{0}', inputs.pr_number) || 'manual' }}-${{ matrix.board }}-${{ github.run_attempt }}
           path: |
             ${{ steps.scratch.outputs.path }}/console.log
             ${{ steps.scratch.outputs.path }}/runs/*/repro.log
@@ -168,6 +210,6 @@ jobs:
           SCRATCH: ${{ steps.scratch.outputs.path }}
         run: |
           case "$SCRATCH" in
-            "$RUNNER_TEMP"/eld-zephyr.*) rm -rf -- "$SCRATCH" ;;
+            "$ZEPHYR_WORKSPACE_BASE"/eld-zephyr.????????) rm -rf -- "$SCRATCH" ;;
             *) echo 'Refusing to remove an unexpected directory' >&2; exit 1 ;;
           esac
