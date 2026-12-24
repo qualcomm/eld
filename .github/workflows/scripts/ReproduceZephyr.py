@@ -56,7 +56,7 @@ def parse_args():
     parser.add_argument("--nightly-toolset", metavar="FILE", type=Path,
                         help="use the nightly CI .tar.xz payload instead of ld.eld on PATH")
     parser.add_argument("--pr-toolset", metavar="FILE", type=Path,
-                        help="use the CI PR .tar.xz and PR scope (overlays a nightly toolset if supplied)")
+                        help="overlay the CI PR .tar.xz on the nightly toolset and use PR scope")
     parser.add_argument("--cpullvm", metavar="PATH", type=Path,
                         help="use a local CPULLVM directory or release .tar.xz instead of downloading it")
     parser.add_argument("--toolchain", choices=("cpullvm", "sdk-clang", "sdk-gcc"),
@@ -100,8 +100,10 @@ def parse_args():
     args.board = args.board or "qemu_x86_64"
     if args.phase == "toolchains" and not args.toolchain_cache:
         parser.error("--phase toolchains requires --toolchain-cache")
+    if args.pr_toolset and not args.nightly_toolset:
+        parser.error("--pr-toolset requires --nightly-toolset")
     args.toolchain = args.toolchain or ("sdk-gcc" if args.board == "qemu_x86_64" else "cpullvm")
-    if (args.nightly_toolset or args.pr_toolset) and (args.linker != "eld" or args.linker_path):
+    if args.nightly_toolset and (args.linker != "eld" or args.linker_path):
         parser.error("CI toolset archives select ELD and cannot be combined with a linker override")
     if args.linker == "gnu" and not args.linker_path and args.toolchain != "sdk-gcc":
         parser.error("--linker gnu requires --linker-path with Clang")
@@ -347,10 +349,9 @@ class Reproducer:
                 self.note("Using the SDK GCC toolchain's GNU linker")
                 return
             linker = self.args.linker_path
-        elif self.args.nightly_toolset or self.args.pr_toolset:
+        elif self.args.nightly_toolset:
             self.note("=== Install ELD toolset ===")
-            if self.args.nightly_toolset:
-                self.unpack(self.args.nightly_toolset, self.inst)
+            self.unpack(self.args.nightly_toolset, self.inst)
             if self.args.pr_toolset:
                 self.unpack(self.args.pr_toolset, self.inst)
             linker = self.eld
@@ -378,7 +379,7 @@ class Reproducer:
         if self.args.linker != "eld":
             return
         linker = self.cpullvm / "bin/ld.eld"
-        if not (self.args.nightly_toolset or self.args.pr_toolset):
+        if not self.args.nightly_toolset:
             replace_symlink(linker, self.eld)
             return
         linker.unlink(missing_ok=True)
@@ -529,10 +530,10 @@ def prepare_paths(args, lifetime):
         args.linker_path = args.linker_path.expanduser().resolve()
         if not args.linker_path.is_file() or not os.access(args.linker_path, os.X_OK):
             raise ValueError(f"linker is not an executable file: {args.linker_path}")
-    elif args.linker == "eld" and not (args.nightly_toolset or args.pr_toolset) and args.phase != "toolchains":
+    elif args.linker == "eld" and not args.nightly_toolset and args.phase != "toolchains":
         linker = shutil.which("ld.eld")
         if not linker:
-            raise ValueError("ld.eld not found on PATH (or use --nightly-toolset or --pr-toolset)")
+            raise ValueError("ld.eld not found on PATH (or use --nightly-toolset)")
         args.eld_on_path = Path(linker).resolve()
     tools = ["git", "cmake", "ninja", "tar"]
     if args.phase == "toolchains":

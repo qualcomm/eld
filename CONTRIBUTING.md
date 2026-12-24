@@ -121,8 +121,7 @@ warms its own cache. PR runs reuse a populated cache only when it is mounted
 read-only at that path; otherwise they download into their private scratch
 directory. Do not expose the writable cache or its backing storage to PR jobs.
 
-The router uses the exact pull request head SHA when running a check. The
-native check uses only the PR toolset for these runs. If a
+The router uses the exact pull request head SHA when running a check. If a
 matching ELD toolset artifact already exists, it is reused; otherwise the CI
 workflow builds the toolset first. Push a new commit to the pull request and
 request the check again to test the new SHA.
@@ -184,9 +183,8 @@ To compare linkers without changing compilers, use `--linker gnu --linker-path
 
 To reproduce with the exact CI linker instead of the one on `PATH`, take the
 `.tar.xz` payload from the artifact named in **Fetch nightly toolset** and pass
-it with `--nightly-toolset`. For a PR run, pass the PR artifact's `.tar.xz`
-with `--pr-toolset` instead. To reproduce the original hosted workflow's
-overlay, pass both archives.
+it with `--nightly-toolset`. For a PR run, also pass the `.tar.xz` payload from
+**Overlay PR ELD toolset** with `--pr-toolset`.
 
 The printed workspace contains `repro.log`, `run_output.log` (boot output),
 and `twister-out/` (Twister results and per-test logs), as applicable.
