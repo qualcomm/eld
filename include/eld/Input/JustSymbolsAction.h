@@ -11,12 +11,10 @@
 
 namespace eld {
 
-class LinkerConfig;
-
 /// JustSymbolsAction
 class JustSymbolsAction : public InputFileAction {
 public:
-  JustSymbolsAction(const std::string &FileName, const LinkerConfig &Config,
+  JustSymbolsAction(const std::string &FileName,
                     DiagnosticPrinter *DiagPrinter);
 
   bool activate(InputBuilder &, const LinkerConfig &) override;
@@ -24,9 +22,6 @@ public:
   static bool classof(const InputAction *I) {
     return I->getInputActionKind() == InputAction::InputActionKind::JustSymbols;
   }
-
-private:
-  const LinkerConfig &Config;
 };
 } // namespace eld
 

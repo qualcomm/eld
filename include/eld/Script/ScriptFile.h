@@ -332,6 +332,8 @@ public:
 
 private:
   void setCommandContext(ScriptCommand *Cmd);
+  bool searchIncludeFile(llvm::StringRef Name, llvm::StringRef FileName,
+                         bool UseChroot) const;
 
   /// Returns true if the command should be activated during early activation.
   static bool shouldEarlyActivate(const ScriptCommand *Cmd);

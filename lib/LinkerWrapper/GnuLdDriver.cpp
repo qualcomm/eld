@@ -1452,15 +1452,14 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
     case T::T: {
       Config.options().getScriptList().push_back(arg->getValue());
       actions.push_back(eld::make<eld::ScriptAction>(
-          arg->getValue(), eld::ScriptFile::LDScript, Config,
-          Config.getPrinter()));
+          arg->getValue(), eld::ScriptFile::LDScript, Config.getPrinter()));
       ++input_num;
     } break;
 
     case T::R: {
       Config.options().getScriptList().push_back(arg->getValue());
-      actions.push_back(eld::make<eld::JustSymbolsAction>(
-          arg->getValue(), Config, Config.getPrinter()));
+      actions.push_back(eld::make<eld::JustSymbolsAction>(arg->getValue(),
+                                                          Config.getPrinter()));
       ++input_num;
     } break;
 

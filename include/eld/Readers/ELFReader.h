@@ -105,9 +105,8 @@ protected:
 
   /// Creates and returns an instance of llvm::object::ELFFile<ELFT> for the
   /// inputFile.
-  static std::optional<llvm::object::ELFFile<ELFT>>
-  createLLVMELFFile(LinkerConfig &config, const InputFile &inputFile,
-                    plugin::DiagnosticEntry &diagEntry);
+  std::optional<llvm::object::ELFFile<ELFT>>
+  createLLVMELFFile(plugin::DiagnosticEntry &diagEntry) const;
 
   /// Return first section of type 'type' in the array 'sections'.
   const Elf_Shdr *findSection(llvm::ArrayRef<Elf_Shdr> sections, uint32_t type);

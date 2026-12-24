@@ -65,7 +65,7 @@ Module::Module(LinkerScript &CurScript, LinkerConfig &Config,
   initThreading();
   if (Config.options().isLTOCacheEnabled())
     UserLinkerScript.setHashingEnabled();
-  UserLinkerScript.createSectionMap(CurScript, Config, LayoutInfo);
+  UserLinkerScript.createSectionMap(LayoutInfo);
   Printer = ThisConfig.getPrinter();
   if (ThisConfig.shouldCreateReproduceTar())
     createOutputTarWriter();

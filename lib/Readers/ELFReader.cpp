@@ -36,17 +36,17 @@ ELFReader<ELFT>::ELFReader(LinkerConfig &Config, Module &module,
                            InputFile &inputFile,
                            plugin::DiagnosticEntry &diagEntry)
     : ELFReaderBase(Config, module, inputFile),
-      m_LLVMELFFile(createLLVMELFFile(Config, inputFile, diagEntry)) {}
+      m_LLVMELFFile(createLLVMELFFile(diagEntry)) {}
 
 template <class ELFT>
 std::optional<llvm::object::ELFFile<ELFT>>
-ELFReader<ELFT>::createLLVMELFFile(LinkerConfig &config, const InputFile &input,
-                                   plugin::DiagnosticEntry &diagEntry) {
+ELFReader<ELFT>::createLLVMELFFile(plugin::DiagnosticEntry &diagEntry) const {
   llvm::Expected<llvm::object::ELFFile<ELFT>> exp =
       llvm::object::ELFFile<ELFT>::create(
-          input.getInput()->getMemoryBufferRef().getBuffer());
+          this->m_InputFile.getInput()->getMemoryBufferRef().getBuffer());
   if (!exp) {
-    diagEntry = config.getDiagEngine()->convertToDiagEntry(exp.takeError());
+    diagEntry =
+        this->m_Config.getDiagEngine()->convertToDiagEntry(exp.takeError());
     return {};
   }
   return exp.get();

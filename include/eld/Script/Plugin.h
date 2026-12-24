@@ -72,7 +72,7 @@ public:
   void setLibraryHandle(void *Handle) { PluginLibraryHandle = Handle; }
 
   // -------------- Search Plugin --------------------------------
-  std::string resolvePath(const LinkerConfig &Config);
+  std::string resolvePath();
 
   void setResolvedPath(std::string ResolvedPath) {
     PluginLibraryName = ResolvedPath;
@@ -100,11 +100,9 @@ public:
   bool registerPlugin(void *Handle);
 
   // -------------- Load/Unload/Reset Plugin ------------------------
-  static void *loadPlugin(std::string Name, const LinkerConfig &Config,
-                          bool IsTraced);
+  void *loadPlugin(std::string Name);
 
-  static bool unload(std::string Name, void *LibraryHandle,
-                     const LinkerConfig &Config, bool IsTraced);
+  bool unload(std::string Name);
 
   void reset();
 

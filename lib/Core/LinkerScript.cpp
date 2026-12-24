@@ -82,8 +82,7 @@ void LinkerScript::unloadPlugins(Module *Module) {
       continue;
     // Run the cleanup function
     H.second->cleanup();
-    Plugin::unload(H.first, H.second->getLibraryHandle(), ThisConfig,
-                   H.second->isTraced());
+    H.second->unload(H.first);
     if (Module->getPrinter()->isVerbose())
       Diag->raise(Diag::unloaded_plugin) << H.first;
   }
@@ -98,11 +97,8 @@ void LinkerScript::printPluginTimers(llvm::raw_ostream &OS) {
   }
 }
 
-// FIXME: This member function does not need a reference argument
-// to the same class object.
-void LinkerScript::createSectionMap(LinkerScript &L, const LinkerConfig &Config,
-                                    LayoutInfo *LayoutInfo) {
-  OutputSectionMap = make<SectionMap>(L, Config, LayoutInfo);
+void LinkerScript::createSectionMap(LayoutInfo *LayoutInfo) {
+  OutputSectionMap = make<SectionMap>(*this, ThisConfig, LayoutInfo);
 }
 
 void LinkerScript::insertPhdrSpec(const PhdrSpec &PhdrsSpec) {
@@ -572,7 +568,6 @@ llvm::StringRef LinkerScript::saveString(std::string S) {
 
 bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   LayoutInfo *layoutInfo = M.getLayoutInfo();
-  LinkerConfig &Config = ThisConfig;
 
   ASSERT(!P.getID(), "Plugin " + P.getPluginName() + " is already loaded!");
 
@@ -583,7 +578,7 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
 
   MPluginInfo.insert(std::make_pair(P.getPluginType(), &P));
 
-  std::string ResolvedPath = P.resolvePath(Config);
+  std::string ResolvedPath = P.resolvePath();
   if (ResolvedPath.empty())
     return false;
   if (M.getOutputTarWriter() && llvm::sys::fs::exists(ResolvedPath))
@@ -592,7 +587,7 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   void *Handle = nullptr;
   auto &PAL = M.getPluginActivityLog();
   if (I == MLibraryToPluginMap.end()) {
-    Handle = Plugin::loadPlugin(ResolvedPath, ThisConfig, P.isTraced());
+    Handle = P.loadPlugin(ResolvedPath);
     MLibraryToPluginMap.insert(std::make_pair(ResolvedPath, &P));
   } else {
     Handle = I->second->getLibraryHandle();

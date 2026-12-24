@@ -104,8 +104,7 @@ public:
   const PhdrSpecList &phdrList() const { return PhdrList; }
   PhdrSpecList &phdrList() { return PhdrList; }
 
-  void createSectionMap(LinkerScript &L, const LinkerConfig &Config,
-                        LayoutInfo *LayoutInfo);
+  void createSectionMap(LayoutInfo *LayoutInfo);
 
   SectionMap &sectionMap() const { return *OutputSectionMap; }
 

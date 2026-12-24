@@ -52,7 +52,7 @@ bool Plugin::isTraced() const {
   return ThisConfig.options().tracePlugin(getPluginType());
 }
 
-std::string Plugin::resolvePath(const LinkerConfig &PConfig) {
+std::string Plugin::resolvePath() {
   // Library already loaded!
   if (PluginLibraryHandle)
     return PluginLibraryName;
@@ -60,14 +60,14 @@ std::string Plugin::resolvePath(const LinkerConfig &PConfig) {
   if (!PluginLibraryName.empty())
     return PluginLibraryName;
 
-  if (PConfig.hasMappingForFile(Name)) {
-    PluginLibraryName = PConfig.getHashFromFile(Name);
+  if (ThisConfig.hasMappingForFile(Name)) {
+    PluginLibraryName = ThisConfig.getHashFromFile(Name);
     return PluginLibraryName;
   }
 
   std::string PluginLibraryName = DynamicLibrary::getLibraryName(Name);
 
-  auto &PSearchDirs = PConfig.directories();
+  auto &PSearchDirs = ThisConfig.directories();
 
   // Find the library in the list of directories specified in the search path.
   const sys::fs::Path *NS =
@@ -88,17 +88,16 @@ std::string Plugin::resolvePath(const LinkerConfig &PConfig) {
   return PluginLibraryName;
 }
 
-void *Plugin::loadPlugin(std::string LibraryName, const LinkerConfig &Config,
-                         bool IsTraced) {
+void *Plugin::loadPlugin(std::string LibraryName) {
   void *LibraryHandle = DynamicLibrary::Load(LibraryName);
-  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
+  DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
   if (!LibraryHandle) {
     DiagEngine->raise(Diag::unable_to_load_library)
         << LibraryName << DynamicLibrary::GetLastError();
     return nullptr;
   }
 
-  if (IsTraced)
+  if (isTraced())
     DiagEngine->raise(Diag::loaded_library) << LibraryName;
 
   return LibraryHandle;
@@ -270,13 +269,12 @@ bool Plugin::cleanup() {
   return true;
 }
 
-bool Plugin::unload(std::string LibraryName, void *Handle,
-                    const LinkerConfig &Config, bool IsTraced) {
-  if (Handle) {
-    DynamicLibrary::Unload(Handle);
+bool Plugin::unload(std::string LibraryName) {
+  if (PluginLibraryHandle) {
+    DynamicLibrary::Unload(PluginLibraryHandle);
 
-    if (IsTraced)
-      Config.raise(Diag::unloaded_library) << LibraryName;
+    if (isTraced())
+      ThisConfig.raise(Diag::unloaded_library) << LibraryName;
   }
 
   return true;

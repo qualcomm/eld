@@ -219,19 +219,15 @@ void ScriptFile::addInputToTar(const std::string &Filename,
                                                           ResolvedPath);
 }
 
-namespace {
-
-inline bool searchIncludeFile(llvm::StringRef Name, llvm::StringRef FileName,
-                              DiagnosticEngine *DiagEngine,
-                              const LinkerConfig &Config, bool UseChroot) {
-  bool Found = UseChroot ? Config.existsInChroot(FileName)
+bool ScriptFile::searchIncludeFile(llvm::StringRef Name,
+                                   llvm::StringRef FileName,
+                                   bool UseChroot) const {
+  bool Found = UseChroot ? ThisConfig.existsInChroot(FileName)
                          : llvm::sys::fs::exists(FileName);
-  DiagEngine->raise(Diag::verbose_trying_script_include_file)
+  ThisConfig.raise(Diag::verbose_trying_script_include_file)
       << FileName << Name << (Found ? "found" : "not found");
   return Found;
 }
-
-} // namespace
 
 InputToken *ScriptFile::findResolvedFilename(InputToken *input) {
   // Namespecs are resolved later by Input::resolvePath.
@@ -276,8 +272,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
     return ResolvedFilePath;
   }
 
-  if (searchIncludeFile(Filename, Filename, ThisConfig.getDiagEngine(), Config,
-                        /*UseChroot=*/true)) {
+  if (searchIncludeFile(Filename, Filename, /*UseChroot=*/true)) {
     std::string ResolvedFilePath = Config.applyChroot(Filename);
     addInputToTar(Filename, ResolvedFilePath);
     return ResolvedFilePath;
@@ -287,8 +282,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
     std::string Path = Dir->name();
     Path += "/";
     Path += Filename;
-    if (searchIncludeFile(Filename, Path, ThisConfig.getDiagEngine(), Config,
-                          /*UseChroot=*/false)) {
+    if (searchIncludeFile(Filename, Path, /*UseChroot=*/false)) {
       addInputToTar(Filename, Path);
       return Path;
     }
