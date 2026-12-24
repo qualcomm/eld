@@ -147,6 +147,7 @@ jobs:
           fi
 
       - name: Download the main nightly toolset
+        if: inputs.toolset_run_id == ''
         uses: ./.github/workflows/DownloadWorkflowArtifact
         with:
           workflow-id: nightly.yml
@@ -177,7 +178,8 @@ jobs:
                         --read-only-toolchain-cache "$ZEPHYR_TOOLCHAIN_CACHE")
           else
             setup_dir="$ZEPHYR_WORKSPACE_BASE/setups"
-            extra_args=(--pr --toolchain-cache "$ZEPHYR_TOOLCHAIN_CACHE" --keep-only-current-setup)
+            extra_args=(--nightly-toolset "$SCRATCH/toolset/install-eld-toolchain-main.tar.xz"
+                        --pr --toolchain-cache "$ZEPHYR_TOOLCHAIN_CACHE" --keep-only-current-setup)
           fi
           python3 .github/workflows/scripts/ReproduceZephyr.py \
             --zephyr-sha "$ZEPHYR_SHA" \
@@ -185,7 +187,6 @@ jobs:
             --toolchain "$TOOLCHAIN" \
             --setup-dir "$setup_dir" \
             --run-root "$SCRATCH/runs" \
-            --nightly-toolset "$SCRATCH/toolset/install-eld-toolchain-main.tar.xz" \
             "${extra_args[@]}" \
             --phase all 2>&1 | tee "$SCRATCH/console.log"
 
@@ -201,7 +202,7 @@ jobs:
             ${{ steps.scratch.outputs.path }}/runs/*/twister-out*/twister.json
             ${{ steps.scratch.outputs.path }}/runs/*/twister-out*/**/*.log
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 1
 
       - name: Remove job workspace
         if: ${{ always() && steps.scratch.outputs.path != '' }}
