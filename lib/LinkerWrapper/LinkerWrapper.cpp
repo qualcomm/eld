@@ -431,6 +431,14 @@ bool LinkerWrapper::isLTOEnabled() const {
   return m_Module.getConfig().options().hasLTO() || hasLTOInputs();
 }
 
+eld::Expected<void>
+LinkerWrapper::setLTOLinkerScripts(bool Enabled, const std::string &Option) {
+  CHECK_LINK_STATE(*this, "Initializing");
+  m_Module.getConfig().options().setLTOLinkerScripts(Enabled);
+  m_Module.getConfig().addCommandLine(Option, true);
+  return {};
+}
+
 bool LinkerWrapper::hasLTOInputs() const {
   return m_Module.needLTOToBeInvoked();
 }
@@ -1151,6 +1159,13 @@ LinkerWrapper::getEnv(const std::string &envVar) const {
 eld::Expected<void> LinkerWrapper::registerCommandLineOption(
     const std::string &opt, bool hasValue,
     const CommandLineOptionHandlerType &optionHandler) {
+  return registerCommandLineOption(opt, hasValue, optionHandler, "");
+}
+
+eld::Expected<void> LinkerWrapper::registerCommandLineOption(
+    const std::string &opt, bool hasValue,
+    const CommandLineOptionHandlerType &optionHandler,
+    const std::string &helpText) {
   CHECK_LINK_STATE(*this, "Initializing");
   if (!(opt.size() >= 2 && opt[0] == '-' && opt[1] == '-'))
     return std::make_unique<DiagnosticEntry>(Diag::error_plugin_opt_prefix,
@@ -1158,7 +1173,7 @@ eld::Expected<void> LinkerWrapper::registerCommandLineOption(
   if (opt.size() == 2)
     return std::make_unique<DiagnosticEntry>(Diag::error_plugin_opt_empty,
                                              std::vector<std::string>{opt});
-  m_Plugin->registerCommandLineOption(opt, hasValue, optionHandler);
+  m_Plugin->registerCommandLineOption(opt, hasValue, optionHandler, helpText);
   return {};
 }
 

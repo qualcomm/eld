@@ -130,7 +130,8 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
       return false;
 
     // The registered type identifies the LTO hooks even when the library is
-    // renamed or replaced. Only use the autoloaded plugin when enabled.
+    // renamed or replaced. Only activate the default plugin as the LTO handler
+    // when LTO linker scripts are enabled.
     for (auto &P : PM.getUniversalPlugins()) {
       if (P->getPluginType() == "AdvancedLTO" &&
           (!P->isDefaultPlugin() ||

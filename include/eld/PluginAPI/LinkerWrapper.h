@@ -120,6 +120,11 @@ public:
   /// refactoring.
   void RequestGarbageCollection();
 
+  /// Sets whether LTO follows linker-script section mappings. This is intended
+  /// for a plugin's command-line option handler during initialization.
+  eld::Expected<void> setLTOLinkerScripts(bool Enabled,
+                                          const std::string &Option);
+
   /// Returns a vector of Uses of symbols defined in chunk C.
   /// \param C Chunk containing the symbol definition.
   /// \return vector of Uses that are referred from the Chunk C.
@@ -848,6 +853,12 @@ public:
   eld::Expected<void>
   registerCommandLineOption(const std::string &opt, bool hasValue,
                             const CommandLineOptionHandlerType &optionHandler);
+
+  /// Registers an option with help text shown by the linker's --help output.
+  eld::Expected<void>
+  registerCommandLineOption(const std::string &opt, bool hasValue,
+                            const CommandLineOptionHandlerType &optionHandler,
+                            const std::string &helpText);
 
   /// Enables VisitSymbol hook. VisitSymbol hook is disabled by default.
   eld::Expected<void> enableVisitSymbol();

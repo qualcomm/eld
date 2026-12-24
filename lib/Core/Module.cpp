@@ -429,9 +429,6 @@ bool Module::readPluginConfig() {
     if (!ThisConfig.getDiagEngine()->diagnose())
       return false;
     for (auto &Cfg : DefaultPlugins) {
-      if (!ThisConfig.options().hasLTOLinkerScripts() &&
-          llvm::sys::path::filename(Cfg.native()) == "AdvancedLTO.yaml")
-        continue;
       if (!readOnePluginConfig(Cfg.native(), /*IsDefaultConfig=*/true))
         return false;
     }

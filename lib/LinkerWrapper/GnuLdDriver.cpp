@@ -694,15 +694,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   Config.addCommandLine(Table->getOptionName(T::fat_lto_objects),
                         fatLTOObjects);
 
-  // --{no-,}lto-linker-scripts. Parse this before default plugin
-  // configuration is read so the linker can decide whether to load
-  // AdvancedLTO from the default plugin directory.
-  bool ltoLinkerScripts =
-      Args.hasFlag(T::lto_linker_scripts, T::no_lto_linker_scripts, false);
-  Config.options().setLTOLinkerScripts(ltoLinkerScripts);
-  Config.addCommandLine(Table->getOptionName(T::lto_linker_scripts),
-                        ltoLinkerScripts);
-
   // --save-temps
   Config.options().setSaveTemps(Args.hasArg(T::save_temps));
 
@@ -2465,7 +2456,10 @@ int GnuLdDriver::printHelp(llvm::ArrayRef<const char *> Args, const char *Title,
           outs() << "  " << Option.Option;
           if (Option.HasValue)
             outs() << "=<value>";
-          outs() << "  " << Plugin->getPluginName() << "\n";
+          outs() << "  " << Plugin->getPluginName();
+          if (!Option.HelpText.empty())
+            outs() << ": " << Option.HelpText;
+          outs() << "\n";
         }
       }
     }

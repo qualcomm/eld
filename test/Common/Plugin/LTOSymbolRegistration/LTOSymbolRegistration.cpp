@@ -13,6 +13,7 @@
 #include <climits>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,7 +24,27 @@ class AdvancedLTO : public LinkerPlugin {
 public:
   AdvancedLTO() : LinkerPlugin("AdvancedLTO") {}
 
-  void Init(const std::string &Options) override { Mode = Options; }
+  void Init(const std::string &Options) override {
+    Mode = Options;
+
+    auto EnableLTOLinkerScripts = [this](const std::string &Option,
+                                         const std::optional<std::string> &) {
+      auto Exp = getLinker()->setLTOLinkerScripts(true, Option);
+      ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), Exp);
+    };
+    auto DisableLTOLinkerScripts = [this](const std::string &Option,
+                                          const std::optional<std::string> &) {
+      auto Exp = getLinker()->setLTOLinkerScripts(false, Option);
+      ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), Exp);
+    };
+
+    auto ExpEnable = getLinker()->registerCommandLineOption(
+        "--lto-linker-scripts", /*hasValue=*/false, EnableLTOLinkerScripts);
+    ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), ExpEnable);
+    auto ExpDisable = getLinker()->registerCommandLineOption(
+        "--no-lto-linker-scripts", /*hasValue=*/false, DisableLTOLinkerScripts);
+    ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), ExpDisable);
+  }
 
   void VisitInput(InputFile IF) override {
     if (Mode != "before-read" || !IF.isBitcode())
