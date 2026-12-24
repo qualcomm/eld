@@ -67,6 +67,8 @@ def parse_args():
     parser.add_argument("--setup-dir", metavar="DIR", type=Path,
                         default=Path(f"/tmp/zephyr-repro-{os.getuid()}"),
                         help="store SHA-keyed setups under DIR (default: %(default)s)")
+    parser.add_argument("--run-root", metavar="DIR", type=Path,
+                        help="create the run workspace under DIR instead of the cached setup")
     parser.add_argument("--sdk-dir", metavar="DIR", type=Path,
                         help="share versioned Zephyr SDK installs across SHAs")
     parser.add_argument("--scenario", metavar="NAME", action="append", default=[],
@@ -477,7 +479,8 @@ def prepare_paths(args):
         args.sdk_dir = args.sdk_dir.expanduser().resolve()
         args.sdk_dir.mkdir(parents=True, exist_ok=True)
     setup = args.setup_dir.resolve() / args.sha
-    runs = setup / "runs"
+    setup.mkdir(parents=True, exist_ok=True)
+    runs = args.run_root.expanduser().resolve() if args.run_root else setup / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     return setup, Path(tempfile.mkdtemp(prefix=f"{args.board}.", dir=runs))
 

@@ -68,18 +68,34 @@ following checks by commenting the command on the pull request:
 | `check-picolibc` | Picolibc with ELD |
 | `check-reviter` | Reverse iterator build and tests |
 | `check-zephyr` | Zephyr with ELD |
+| `new-zephyr-check` | Opt-in Zephyr check using the native reproducer |
 | `check-tsan` | Thread sanitizer |
 | `check-asan-ubsan` | Address and undefined behavior sanitizers |
 | `check-msan` | Memory with origins sanitizer |
 | `check-windows` | Windows CI |
 | `check-macos` | macOS CI |
-| `check-all-workflows` | All available checks |
+| `check-all-workflows` | All standard checks |
 
 Requests are accepted from users with GitHub `COLLABORATOR`, `MEMBER`, or
 `OWNER` association. The command must be the complete comment, with no
 additional text. Multiple checks can be requested together by separating
 commands with spaces, for example `check-busybox check-macos`. Use
-`check-all-workflows` by itself to request every check.
+`check-all-workflows` by itself to request every standard check, including
+`check-zephyr`. Request `new-zephyr-check` explicitly while it is being tested.
+
+By default, `new-zephyr-check` uses the weekly Zephyr RTOS revision. To test
+an exact commit, comment `new-zephyr-check --zephyr-sha <40-character-sha>`
+or set `zephyr_sha` when manually dispatching the PR comment router with
+`new-zephyr-check`. This does not change the ELD PR SHA being tested.
+
+`new-zephyr-check` requires the `zephyr-pr` self-hosted runner group. Restrict
+the group to `.github/workflows/new-zephyr-check.yml` on `main` and use isolated,
+single-job Linux x64 VMs that are discarded after each job. PR-built linkers
+execute on these runners: do not give them sudo, access to internal services,
+or shared writable caches. Preinstall the host dependencies in the VM image;
+on Ubuntu 24.04, install `build-essential`, `cmake`, `curl`,
+`device-tree-compiler`, `git`, `gperf`, `jq`, `libglib2.0-0t64`,
+`libpixman-1-0`, `ninja-build`, `python3-venv`, `wget`, and `xz-utils`.
 
 The router uses the exact pull request head SHA when running a check. If a
 matching ELD toolset artifact already exists, it is reused; otherwise the CI

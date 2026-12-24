@@ -4,8 +4,6 @@ run-name: "CI PR #${{ github.event.pull_request.number }} @${{ github.event.pull
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-    # Run the lightweight workflow lint job for workflow-only changes without
-    # running the Ubuntu build.
     paths:
       - '**'
       - '!**/configure_external_llvm.sh'
@@ -19,6 +17,8 @@ on:
       - '!.licenseignore'
       - '!etc/**/*.sh'
       - '!utils/relocation-testing-framework/**'
+      - '!.github/workflows/**'
+      - '.github/workflows/ci.yml'
 
 jobs:
   changes:
