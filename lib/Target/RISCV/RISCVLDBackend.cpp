@@ -2593,19 +2593,6 @@ RISCVPLT *RISCVLDBackend::findEntryInPLT(ResolveInfo *I) const {
   return Entry->second;
 }
 
-void RISCVLDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
-}
-
-void RISCVLDBackend::applyTargetDynamicEntries() {
-  uint32_t relaCount = 0;
-  for (auto &it : getRelaDyn()->getRelocations()) {
-    if ((*it).type() == llvm::ELF::R_RISCV_RELATIVE)
-      relaCount++;
-  }
-  m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
-}
-
 std::optional<bool>
 RISCVLDBackend::shouldProcessSectionForGC(const ELFSection &pSec) const {
   if (pSec.getType() == llvm::ELF::SHT_RISCV_ATTRIBUTES)

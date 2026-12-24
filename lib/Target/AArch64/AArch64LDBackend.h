@@ -63,9 +63,6 @@ public:
   /// doPreLayout - Backend can do any needed modification before layout
   void doPreLayout() override;
 
-  void reserveTargetDynamicEntries() override;
-  void applyTargetDynamicEntries() override;
-
   /// getTargetSectionOrder - compute the layout order of AArch64 target
   /// sections
   unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const override;
