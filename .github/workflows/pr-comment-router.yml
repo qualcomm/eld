@@ -18,6 +18,10 @@ on:
         description: "Space-separated test workflows to run"
         required: true
         type: string
+      zephyr_sha:
+        description: "Optional full Zephyr RTOS commit SHA for new-zephyr-check"
+        required: false
+        type: string
       request_id:
         description: "Optional request ID used to correlate an external workflow dispatch"
         required: false
@@ -41,6 +45,7 @@ jobs:
     outputs:
       pr_number: ${{ steps.request.outputs.pr_number }}
       pr_sha: ${{ steps.request.outputs.pr_sha }}
+      zephyr_sha: ${{ steps.request.outputs.zephyr_sha }}
       request_id: ${{ steps.request.outputs.request_id }}
       artifact_name: ${{ steps.request.outputs.artifact_name }}
       artifact_run_id: ${{ steps.artifact.outputs.artifact_run_id }}
@@ -57,6 +62,7 @@ jobs:
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
           INPUT_PR_SHA: ${{ inputs.pr_sha }}
           INPUT_COMMAND: ${{ inputs.command }}
+          INPUT_ZEPHYR_SHA: ${{ inputs.zephyr_sha }}
           INPUT_REQUEST_ID: ${{ inputs.request_id }}
         with:
           github-token: ${{ github.token }}
@@ -75,6 +81,7 @@ jobs:
               'check-picolibc',
               'check-reviter',
               'check-zephyr',
+              'new-zephyr-check',
               'check-tsan',
               'check-asan-ubsan',
               'check-windows',
@@ -82,8 +89,13 @@ jobs:
               'check-msan',
               'check-all-workflows',
             ]);
+            const tokens = command.split(/\s+/).filter(Boolean);
+            const shaOption = isWorkflowDispatch ? -1 : tokens.indexOf('--zephyr-sha');
+            const hasShaOption = shaOption !== -1;
+            const zephyrSha = (hasShaOption ? tokens.splice(shaOption, 2)[1] ?? '' :
+              process.env.INPUT_ZEPHYR_SHA ?? '').trim().toLowerCase();
             // Deduplicate tokens so a repeated command cannot create duplicate jobs or statuses.
-            const requestedCommands = [...new Set(command.split(/\s+/).filter(Boolean))];
+            const requestedCommands = [...new Set(tokens)];
             const runAll = requestedCommands.includes('check-all-workflows');
             let reason;
             if (!requestedCommands.length) {
@@ -96,6 +108,10 @@ jobs:
               reason = 'The request contains text that is not a supported check command. Use only check commands, separated by spaces.';
             } else if (runAll && requestedCommands.length !== 1) {
               reason = '<code>check-all-workflows</code> must be the only command in the request.';
+            } else if ((hasShaOption || zephyrSha) && !requestedCommands.includes('new-zephyr-check')) {
+              reason = 'A Zephyr commit override requires <code>new-zephyr-check</code>.';
+            } else if ((hasShaOption || zephyrSha) && !/^[0-9a-f]{40}$/.test(zephyrSha)) {
+              reason = 'Use a full 40-character Zephyr commit SHA.';
             }
             if (reason) {
               // Ignore ordinary discussion and reject malformed requests before creating PR statuses or comments.
@@ -141,6 +157,7 @@ jobs:
               ['check-picolibc', { job: 'picolibc_test', name: 'Picolibc', context: 'PR Picolibc', usesToolset: true }],
               ['check-reviter', { job: 'reviter_test', name: 'Reverse iterators', context: 'PR Reverse iterators', usesToolset: false }],
               ['check-zephyr', { job: 'zephyr_test', name: 'Zephyr', context: 'PR Zephyr', usesToolset: true }],
+              ['new-zephyr-check', { job: 'new_zephyr_test', name: 'Zephyr reproducer', context: 'PR Zephyr reproducer', usesToolset: true, optIn: true }],
               ['check-tsan', { job: 'thread_sanitizer_test', name: 'Thread sanitizer', context: 'PR Thread Sanitizer', usesToolset: false }],
               ['check-asan-ubsan', { job: 'asan_ubsan_test', name: 'Address and undefined behavior sanitizer', context: 'PR Address and Undefined Behavior Sanitizer', usesToolset: false }],
               ['check-windows', { job: 'windows_test', name: 'Windows CI', context: 'PR Windows CI', usesToolset: false }],
@@ -150,11 +167,12 @@ jobs:
             // Filter the registry to keep a stable check order, regardless of request token order.
             const requestedSet = new Set(requestedCommands);
             const selectedChecks = [...checkDefinitions]
-              .filter(([checkCommand]) => runAll || requestedSet.has(checkCommand))
+              .filter(([checkCommand, check]) => requestedSet.has(checkCommand) || (runAll && !check.optIn))
               .map(([, check]) => check);
             const requiresToolset = selectedChecks.some(check => check.usesToolset);
             core.setOutput('pr_number', String(prNumber));
             core.setOutput('pr_sha', pullRequest.head.sha);
+            core.setOutput('zephyr_sha', zephyrSha);
             core.setOutput('request_id', requestId);
             core.setOutput('artifact_name', artifactName);
             core.setOutput('command', runAll ? 'check-all-workflows' : requestedCommands.join(' '));
@@ -408,6 +426,25 @@ jobs:
       contents: write
       actions: write
 
+  new_zephyr_test:
+    needs: [validate, build]
+    if: |
+      always() &&
+      !cancelled() &&
+      needs.validate.result == 'success' &&
+      needs.validate.outputs.pr_sha != '' &&
+      contains(fromJSON(needs.validate.outputs.selected_checks).*.job, 'new_zephyr_test') &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    uses: ./.github/workflows/new-zephyr-check.yml
+    with:
+      pr_number: ${{ needs.validate.outputs.pr_number }}
+      zephyr_sha: ${{ needs.validate.outputs.zephyr_sha }}
+      toolset_run_id: ${{ needs.build.outputs.artifact_run_id || needs.validate.outputs.artifact_run_id }}
+      toolset_artifact: ${{ needs.build.outputs.artifact_name || needs.validate.outputs.artifact_name }}
+    permissions:
+      actions: read
+      contents: read
+
   thread_sanitizer_test:
     needs: validate
     if: |
@@ -512,7 +549,7 @@ jobs:
 
   report_checks:
     # Keep these direct dependencies in sync with the job IDs in validate's check definitions.
-    needs: [validate, build, llvm_test, relocation_test, linux_test, busybox_test, picolibc_test, reviter_test, zephyr_test, thread_sanitizer_test, asan_ubsan_test, memory_sanitizer_test, windows_test, macos_test]
+    needs: [validate, build, llvm_test, relocation_test, linux_test, busybox_test, picolibc_test, reviter_test, zephyr_test, new_zephyr_test, thread_sanitizer_test, asan_ubsan_test, memory_sanitizer_test, windows_test, macos_test]
     if: |
       always() &&
       !cancelled() &&
