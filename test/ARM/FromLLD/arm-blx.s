@@ -89,21 +89,13 @@ callee_arm_high:
 #CHECK:    10014: fa000039      blx     0x10100 <callee_high>   @ imm = #0xe4
 #CHECK:    10018: fb000038      blx     0x10102 <callee_high2>  @ imm = #0xe2
 #CHECK:    1001c: fb000037      blx     0x10102 <callee_high2>  @ imm = #0xde
-#CHECK:    10020: eb000005      bl      0x1003c <__blx_far_A2T_veneer@island-1> @ imm = #0x14
-#CHECK:    10024: eb000007      bl      0x10048 <__blx_far2_A2T_veneer@island-2> @ imm = #0x1c
+#CHECK:    10020: fa7fffff      blx     0x2010024
+#CHECK:    10024: fa7fffff      blx     0x2010028
 #CHECK:    10028: ebffc034      bl      0x100 <callee_arm_low>  @ imm = #-0xff30
 #CHECK:    1002c: ebffc033      bl      0x100 <callee_arm_low>  @ imm = #-0xff34
 #CHECK:    10030: eb000072      bl      0x10200 <callee_arm_high> @ imm = #0x1c8
 #CHECK:    10034: eb000071      bl      0x10200 <callee_arm_high> @ imm = #0x1c4
 #CHECK:    10038: e12fff1e      bx      lr
-#CHECK: 0001003c <__blx_far_A2T_veneer@island-1>:
-#CHECK:    1003c: e59fc000      ldr     r12, [pc]               @ 0x10044 <__blx_far_A2T_veneer@island-1+0x8>
-#CHECK:    10040: e12fff1c      bx      r12
-#CHECK:    10044:       25 00 01 02     .word   0x02010025
-#CHECK: 00010048 <__blx_far2_A2T_veneer@island-2>:
-#CHECK:    10048: e59fc000      ldr     r12, [pc]               @ 0x10050 <__blx_far2_A2T_veneer@island-2+0x8>
-#CHECK:    1004c: e12fff1c      bx      r12
-#CHECK:    10050:       29 00 01 02     .word   0x02010029
 #CHECK: Disassembly of section .callee3:
 #CHECK: 00010100 <callee_high>:
 #CHECK:    10100: 4770          bx      lr

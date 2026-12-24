@@ -92,6 +92,11 @@ bool THMToARMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
   if (pReloc->type() == llvm::ELF::R_ARM_THM_JUMP24) {
     return true;
   }
+  // When BL is rewritten to BLX, bit 1 of the target comes from the place
+  // (BLX uses Align(PC, 4)). Model that here, where the target is the ARM
+  // function itself and not a veneer.
+  if (m_Target->canRewriteToBLX())
+    pTargetValue = (pTargetValue & ~3LL) | (pReloc->place(Module) & 2);
   // Other relocation needs stub only if it cannot reach
   // the target (a code rewrite is not enough)
   return !isRelocInRange(pReloc, pTargetValue, Offset, Module);
@@ -100,15 +105,12 @@ bool THMToARMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
 bool THMToARMStub::isRelocInRange(const class Relocation *pReloc,
                                   int64_t pTargetValue, int64_t &Offset,
                                   Module &Module) const {
-  int addend = pReloc->addend() + 4;
-  Offset = pTargetValue + addend - pReloc->place(Module);
   switch (pReloc->type()) {
   case llvm::ELF::R_ARM_THM_JUMP24:
-  case llvm::ELF::R_ARM_THM_CALL: {
-    if (m_Target->isJ1J2BranchEncoding())
-      return llvm::isInt<THM2_MAX_BRANCH_BITS>(Offset);
-    return llvm::isInt<THM_MAX_BRANCH_BITS>(Offset);
-  }
+  case llvm::ELF::R_ARM_THM_CALL:
+    Offset = (pTargetValue & ~1LL) + getARMBranchAddend(*pReloc) -
+             pReloc->place(Module);
+    return llvm::isIntN(m_Target->getThumbBranchBits(pReloc->type()), Offset);
   default:
     break;
   }

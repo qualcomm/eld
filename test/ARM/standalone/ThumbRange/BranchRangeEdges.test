@@ -1,0 +1,183 @@
+## Check veneer creation at the edges of the Thumb-1 bl (-0x400000..0x3ffffe)
+## and ARM bl (-0x2000000..0x1fffffc) ranges. The immediate is relative to the
+## instruction address plus 4 (Thumb) or plus 8 (ARM). Also check that the
+## implicit addend is decoded from the instruction, and that a bl rewritten to
+## blx uses Align(PC, 4).
+RUN: split-file %s %t
+RUN: %llvm-mc -filetype=obj -triple=armv5te-none-eabi %t/t.s -o %t/t.o
+RUN: %link %linkopts -march=arm -static -T %t/t.ld %t/t.o -o %t/t.out
+RUN: %objdump -d %t/t.out | %filecheck %s
+
+## b.w (R_ARM_THM_JUMP24) is Thumb-2 only and has a 25-bit range even when the
+## input has no .ARM.attributes.
+RUN: %llvm-mc -filetype=obj -triple=thumbv7-none-eabi %t/jump24.s -o %t/jump24.o
+RUN: %link %linkopts -march=arm -static --no-trampolines -T %t/jump24.ld \
+RUN:   %t/jump24.o -o %t/jump24.out
+RUN: %objdump -d --triple=thumbv7 %t/jump24.out | %filecheck %s --check-prefix=JUMP24
+
+## Without veneers, a Thumb-1 bl just past the 23-bit range must be an error,
+## not a bl encoded with Thumb-2 J1/J2 bits.
+RUN: %llvm-mc -filetype=obj -triple=armv5te-none-eabi %t/thumb1.s -o %t/thumb1.o
+RUN: %not %link %linkopts -march=arm -static --no-trampolines -T %t/thumb1.ld \
+RUN:   %t/thumb1.o -o %t/thumb1.out 2>&1 | %filecheck %s --check-prefix=THUMB1
+
+CHECK-LABEL: <thm_bwd_ok>:
+CHECK-NEXT:    bl {{.*}} <thm_target>
+CHECK-LABEL: <thm_bwd_far>:
+CHECK-NEXT:    bl {{.*}} <__thm_target2_T2T_veneer
+CHECK-LABEL: <thm_fwd_ok>:
+CHECK-NEXT:    bl {{.*}} <thm_target3>
+CHECK-LABEL: <arm_bwd_ok>:
+CHECK-NEXT:    bl {{.*}} <arm_target>
+CHECK-LABEL: <arm_bwd_far>:
+CHECK-NEXT:    bl {{.*}} <__arm_target2_A2A_veneer
+CHECK-LABEL: <blx_far>:
+CHECK-NEXT:    bl {{.*}} <__arm_target3_T2A_veneer
+CHECK-LABEL: <thm_addend_ok>:
+CHECK-NEXT:    bl {{.*}} <thm_target4+0x4>
+
+JUMP24-LABEL: <_start>:
+JUMP24-NEXT:    b.w {{.*}} <far>
+
+THUMB1: relocation R_ARM_THM_CALL out of range: -4194305 is not in [-4194304, 4194303]
+
+#--- t.s
+  .syntax unified
+  ## Tag_CPU_arch = v5TE: bl can be rewritten to blx, and there is no J1/J2.
+  .eabi_attribute 6, 4
+
+  .thumb
+  .section .thm_target, "ax", %progbits
+  .thumb_func
+thm_target:
+  bx lr
+  .thumb_func
+thm_target2:
+  bx lr
+
+  .section .thm_bwd_ok, "ax", %progbits
+  .thumb_func
+thm_bwd_ok:
+  bl thm_target
+
+  .section .thm_bwd_far, "ax", %progbits
+  .thumb_func
+thm_bwd_far:
+  bl thm_target2
+
+  .section .thm_fwd_ok, "ax", %progbits
+  .thumb_func
+thm_fwd_ok:
+  bl thm_target3
+
+  .section .thm_target3, "ax", %progbits
+  .thumb_func
+thm_target3:
+  bx lr
+
+  .section .arm_target, "ax", %progbits
+  .arm
+arm_target:
+  bx lr
+arm_target2:
+  bx lr
+
+  .section .arm_bwd_ok, "ax", %progbits
+arm_bwd_ok:
+  bl arm_target
+
+  .section .arm_bwd_far, "ax", %progbits
+arm_bwd_far:
+  bl arm_target2
+
+  .section .blx_caller, "ax", %progbits
+  .thumb
+  .thumb_func
+blx_far:
+  bl arm_target3
+
+  .section .arm_target3, "ax", %progbits
+  .arm
+  .type arm_target3, %function
+arm_target3:
+  bx lr
+
+  .section .thm_target4, "ax", %progbits
+  .thumb
+  .thumb_func
+thm_target4:
+  nop
+  nop
+  bx lr
+
+  .section .thm_addend_ok, "ax", %progbits
+  .thumb_func
+thm_addend_ok:
+  bl thm_target4+4
+
+#--- t.ld
+SECTIONS {
+  .thm_target  0x10000   : { *(.thm_target) }
+  /* 0x10000 - (0x40fffc + 4) = -0x400000 */
+  .thm_bwd_ok  0x40fffc  : { *(.thm_bwd_ok) }
+  /* 0x10002 - (0x410000 + 4) = -0x400002 */
+  .thm_bwd_far 0x410000  : { *(.thm_bwd_far) }
+  /* 0x900002 - (0x500000 + 4) = 0x3ffffe */
+  .thm_fwd_ok  0x500000  : { *(.thm_fwd_ok) }
+  .thm_target3 0x900002  : { *(.thm_target3) }
+  .arm_target  0x1000000 : { *(.arm_target) }
+  /* 0x1000000 - (0x2fffff8 + 8) = -0x2000000 */
+  .arm_bwd_ok  0x2fffff8 : { *(.arm_bwd_ok) }
+  /* 0x1000004 - (0x3000000 + 8) = -0x2000004 */
+  .arm_bwd_far 0x3000000 : { *(.arm_bwd_far) }
+  /* blx: 0x4400004 - Align(0x4000002 + 4, 4) = 0x400000 */
+  .blx_caller  0x4000002 : { *(.blx_caller) }
+  .arm_target3 0x4400004 : { *(.arm_target3) }
+  .thm_target4 0x5000000 : { *(.thm_target4) }
+  /* 0x5000004 - 0x5400000 + (-4) = -0x400000 */
+  .thm_addend_ok 0x5400000 : { *(.thm_addend_ok) }
+}
+
+#--- jump24.s
+  .syntax unified
+  .thumb
+  .section .caller, "ax", %progbits
+  .thumb_func
+  .globl _start
+_start:
+  b.w far
+
+  .section .callee, "ax", %progbits
+  .thumb_func
+far:
+  bx lr
+
+#--- jump24.ld
+SECTIONS {
+  /* 0x810000 - (0x10000 + 4) = 0x7ffffc */
+  .caller 0x10000  : { *(.caller) }
+  .callee 0x810000 : { *(.callee) }
+}
+
+#--- thumb1.s
+  .syntax unified
+  ## Tag_CPU_arch = v5TE: no J1/J2.
+  .eabi_attribute 6, 4
+  .thumb
+  .section .callee, "ax", %progbits
+  .thumb_func
+callee:
+  bx lr
+
+  .section .caller, "ax", %progbits
+  .thumb_func
+  .globl _start
+_start:
+  bl callee
+
+#--- thumb1.ld
+SECTIONS {
+  .callee 0x10000  : { *(.callee) }
+  /* 0x10000 - (0x40fffe + 4) = -0x400002 */
+  .caller 0x40fffe : { *(.caller) }
+}
