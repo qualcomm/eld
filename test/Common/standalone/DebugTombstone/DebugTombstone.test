@@ -1,4 +1,4 @@
-UNSUPPORTED: hexagon, x86
+UNSUPPORTED: hexagon
 #---DebugTombstone.test------------------------- Executable ----------------#
 #BEGIN_COMMENT
 # Discarded addresses in legacy range lists must not create an early (0,0)
