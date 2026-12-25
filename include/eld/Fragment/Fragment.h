@@ -66,7 +66,7 @@ public:
 public:
   Fragment();
 
-  Fragment(Type PKind, ELFSection *CurOwningSection = nullptr,
+  Fragment(Type FragmentKind, ELFSection *Section = nullptr,
            uint32_t Align = 1);
 
   virtual ~Fragment();
@@ -82,7 +82,7 @@ public:
   uint32_t getOffset(DiagnosticEngine * = nullptr) const;
 
   /// offset will be adjusted automatically by alignment
-  virtual void setOffset(uint32_t POffset);
+  virtual void setOffset(uint32_t Offset);
 
   static constexpr uint32_t getPaddingValueSize(uint64_t PaddingValue) {
     return (PaddingValue > 0xFFFFFFFF
@@ -94,10 +94,10 @@ public:
 
   static bool classof(const Fragment *O) { return true; }
 
-  // size() gets called on the sentinel node too.
-  virtual size_t size() const { return 0; }
+  // getSize() gets called on the sentinel node too.
+  virtual size_t getSize() const { return 0; }
 
-  virtual bool isZeroSizedFrag() const { return !size(); }
+  virtual bool isZeroSizedFrag() const { return !getSize(); }
 
   void setFragmentKind(Type T) { Kind = T; }
 
@@ -109,9 +109,9 @@ public:
   Fragment *getNextNode();
   using SiblingFragmentRange =
       llvm::iterator_range<llvm::SmallVectorImpl<Fragment *>::iterator>;
-  SiblingFragmentRange siblingFragments();
+  SiblingFragmentRange getSiblingFragments();
 
-  size_t paddingSize() const;
+  size_t getPaddingSize() const;
 
   void setAlignment(size_t Align) {
     if (Align == 0)
@@ -119,9 +119,10 @@ public:
     Alignment = Align;
   }
 
-  virtual size_t alignment() const { return Alignment; }
+  virtual size_t getAlignment() const { return Alignment; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) = 0;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) = 0;
 
   uint32_t getNewOffset(uint32_t Offset) const;
 
@@ -134,7 +135,7 @@ public:
   bool isMergeStr() const;
   bool isMergeData() const;
 
-  bool isNull() const { return Kind == Null; }
+  bool isNull() const { return getKind() == Null; }
 
   bool originatesFromPlugin(const Module &Module) const;
 
@@ -148,12 +149,12 @@ private:
   Fragment &operator=(const Fragment &); // DO NOT IMPLEMENT
 
 private:
-  uint32_t UnalignedOffset;
+  uint32_t UnalignedOffset = ~uint32_t(0);
 
 protected:
-  Type Kind;
-  ELFSection *OwningSection;
-  size_t Alignment;
+  Type Kind = static_cast<Type>(~0);
+  ELFSection *OwningSection = nullptr;
+  size_t Alignment = 1;
 };
 
 } // namespace eld

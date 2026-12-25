@@ -89,29 +89,31 @@ ARMAttributeFragment::ARMAttributeFragment(ELFSection *O)
     : TargetFragment(TargetFragment::Kind::Attributes, O, nullptr,
                      O->getAddrAlign(), 0) {}
 
-ARMAttributeFragment::~ARMAttributeFragment() {}
+ARMAttributeFragment::~ARMAttributeFragment() = default;
 
 const std::string ARMAttributeFragment::name() const {
   return "Fragment for ARM Attributes";
 }
 
-size_t ARMAttributeFragment::size() const {
+size_t ARMAttributeFragment::getSize() const {
   return ARMAttributeContents.size();
 }
 
-eld::Expected<void> ARMAttributeFragment::emit(MemoryRegion &mr, Module &M) {
-  if (!size())
+eld::Expected<void> ARMAttributeFragment::emit(MemoryRegion &mr, Module &M,
+                                               const LinkerConfig &Config) {
+  if (!getSize())
     return {};
-  uint8_t *out = mr.begin() + getOffset(M.getConfig().getDiagEngine());
-  memcpy(out, ARMAttributeContents.begin(), size());
+  uint8_t *out = mr.begin() + getOffset(Config.getDiagEngine());
+  memcpy(out, ARMAttributeContents.begin(), getSize());
   return {};
 }
 
 void ARMAttributeFragment::dump(llvm::raw_ostream &OS) {}
 
 void ARMAttributeFragment::updateSupportedARMFeatures(
-    const llvm::ARMAttributeParser &Parser, eld::Module &M, ObjectFile *Obj) {
-  DiagnosticEngine *DiagEngine = M.getConfig().getDiagEngine();
+    const llvm::ARMAttributeParser &Parser, eld::Module &M, ObjectFile *Obj,
+    const LinkerConfig &Config) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::optional<unsigned> attr =
       Parser.getAttributeValue(llvm::ARMBuildAttrs::CPU_arch);
   if (!attr.has_value())
@@ -182,7 +184,7 @@ bool ARMAttributeFragment::updateARMVFPArgs(
     // as a clash.
     return true;
 
-  bool WarnMismatch = Config.options().warnMismatch();
+  bool WarnMismatch = Config.getOptions().getWarnMismatch();
   unsigned vfpArgs = attr.value();
   ARMVFPArgKind arg = ARMVFPArgKind::Default;
   switch (vfpArgs) {
@@ -255,7 +257,7 @@ bool ARMAttributeFragment::updatePCS(const llvm::ARMAttributeParser &attributes,
     DiagEngine->raise(Diag::err_mismatch_r9_use)
         << R9Str(*OutputAttributes.armR9Args) << R9Str(r9args)
         << f->getInput()->decoratedPath();
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().getWarnMismatch())
       return false;
   }
   return true;
@@ -283,7 +285,7 @@ bool ARMAttributeFragment::updatePCSRO(
     Config.raise(Diag::err_mismatch_r9_use)
         << PCS_ROStr(*OutputAttributes.ABI_PCS_RO_data)
         << PCS_ROStr(ABI_PCS_RO_data_val) << f->getInput()->decoratedPath();
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().getWarnMismatch())
       return false;
   }
   return true;
@@ -312,7 +314,7 @@ bool ARMAttributeFragment::updatePCSRW(
     DiagEngine->raise(Diag::err_mismatch_r9_use)
         << PCS_RWStr(*OutputAttributes.ABI_PCS_RW_data)
         << PCS_RWStr(ABI_PCS_RW_data_val) << f->getInput()->decoratedPath();
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().getWarnMismatch())
       return false;
   }
   return true;
@@ -341,7 +343,7 @@ bool ARMAttributeFragment::updateEnumSize(
     DiagEngine->raise(Diag::warn_mismatch_enum_size)
         << f->getInput()->decoratedPath() << enumSize
         << *OutputAttributes.armEnumSize;
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().getWarnMismatch())
       return false;
   }
   return true;
@@ -393,7 +395,7 @@ bool ARMAttributeFragment::updateAttributes(llvm::StringRef Contents,
     retval = false;
     return retval;
   }
-  updateSupportedARMFeatures(Parser, M, Obj);
+  updateSupportedARMFeatures(Parser, M, Obj, Config);
   if (!updateARMVFPArgs(Parser, M, Obj, Config))
     retval = false;
   if (!updatePCS(Parser, M, Obj, Config))

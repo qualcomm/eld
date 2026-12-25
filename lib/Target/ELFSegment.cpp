@@ -20,36 +20,37 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // ELFSegment
 //===----------------------------------------------------------------------===//
-ELFSegment::ELFSegment(uint32_t pType, uint32_t pFlag, Expression *E,
+ELFSegment::ELFSegment(uint32_t Type, uint32_t Flags, Expression *Address,
                        const PhdrSpec *Spec)
-    : m_Type(pType), m_Flag(pFlag), m_Offset(0x0), m_Vaddr(0x0), m_Paddr(0x0),
-      m_Filesz(0x0), m_Memsz(0x0), m_Align(0x0), m_MaxSectionAlign(0x0),
-      m_Ordinal(0x0), m_AtAddress(0), m_Spec(Spec) {
-  if (E)
-    setFixedLMA(E);
+    : Type(Type), Flag(Flags), Spec(Spec) {
+  if (Address)
+    setFixedLMA(Address);
 }
 
-bool ELFSegment::isLoadSegment() const { return type() == llvm::ELF::PT_LOAD; }
-
-ELFSegment::iterator ELFSegment::insert(ELFSegment::iterator pPos,
-                                        OutputSectionEntry *oSection) {
-  return m_SectionList.insert(pPos, oSection);
+bool ELFSegment::isLoadSegment() const {
+  return getType() == llvm::ELF::PT_LOAD;
 }
 
-void ELFSegment::append(OutputSectionEntry *oSection) {
-  ELFSection *pSection = oSection->getSection();
-  assert(nullptr != pSection);
-  if (pSection->getAddrAlign() > m_MaxSectionAlign)
-    m_MaxSectionAlign = pSection->getAddrAlign();
-  m_SectionList.push_back(oSection);
+ELFSegment::iterator ELFSegment::insert(ELFSegment::iterator position,
+                                        OutputSectionEntry *outputSection) {
+  return OutputSections.insert(position, outputSection);
+}
+
+void ELFSegment::append(OutputSectionEntry *outputSection) {
+  ELFSection *section = outputSection->getSection();
+  assert(nullptr != section);
+  if (section->getAddrAlign() > MaxSectionAlign)
+    MaxSectionAlign = section->getAddrAlign();
+  OutputSections.push_back(outputSection);
   if (isLoadSegment())
-    oSection->setLoadSegment(this);
+    outputSection->setLoadSegment(this);
 }
 
 void ELFSegment::sortSections() {
-  std::stable_sort(m_SectionList.begin(), m_SectionList.end(),
+  std::stable_sort(OutputSections.begin(), OutputSections.end(),
                    [](OutputSectionEntry *a, OutputSectionEntry *b) {
-                     return a->getSection()->addr() < b->getSection()->addr();
+                     return a->getSection()->getAddr() <
+                            b->getSection()->getAddr();
                    });
 }
 

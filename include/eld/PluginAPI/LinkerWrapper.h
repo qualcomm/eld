@@ -49,6 +49,7 @@ class Timer;
 namespace eld {
 class DiagnosticEngine;
 class INIWriter;
+class LinkerConfig;
 class Module;
 class Section;
 class Plugin;
@@ -110,7 +111,7 @@ public:
       const std::string &, const std::optional<std::string> &)>;
 
   /// Construct LinkerWrapper object.
-  explicit LinkerWrapper(eld::Plugin *, eld::Module &);
+  explicit LinkerWrapper(eld::Plugin *, eld::Module &, eld::LinkerConfig &);
 
   /// Tell the linker that garbage collection should run. This method must be
   /// called early, at least no later than when symbols are created, for example
@@ -967,6 +968,7 @@ private:
   eld::Plugin *m_Plugin;
 
   eld::DiagnosticEngine *m_DiagEngine;
+  eld::LinkerConfig &m_Config;
   friend class LayoutWrapper;
 };
 } // namespace plugin

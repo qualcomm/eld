@@ -20,10 +20,10 @@ using namespace eld;
 std::vector<Target *> eld::TargetRegistry::TargetList;
 
 void TargetRegistry::RegisterTarget(Target &Target, llvm::StringRef Name,
-                                    uint16_t Machine, bool is64bit) {
+                                    uint16_t Machine, bool Is64Bit) {
   Target.Name = Name;
   Target.Machine = Machine;
-  Target.Is64bit = is64bit;
+  Target.Is64bit = Is64Bit;
   TargetList.push_back(&Target);
 }
 
@@ -31,9 +31,9 @@ const Target *TargetRegistry::lookupTarget(llvm::StringRef ArchName,
                                            llvm::Triple &Triple,
                                            std::string &Error) {
   const Target *Result = nullptr;
-  for (auto &target : targets()) {
-    if (ArchName == target->name()) {
-      Result = target;
+  for (const Target *Candidate : getTargets()) {
+    if (ArchName == Candidate->getName()) {
+      Result = Candidate;
       break;
     }
   }
@@ -51,10 +51,10 @@ const Target *TargetRegistry::lookupTarget(llvm::StringRef ArchName,
   return Result;
 }
 
-Target *TargetRegistry::findTarget(uint16_t Machine, bool is64bit) {
-  for (auto &target : targets()) {
-    if ((target->Machine == Machine) && (target->Is64bit == is64bit))
-      return target;
+Target *TargetRegistry::findTarget(uint16_t Machine, bool Is64Bit) {
+  for (Target *Candidate : getTargets()) {
+    if (Candidate->Machine == Machine && Candidate->Is64bit == Is64Bit)
+      return Candidate;
   }
   return nullptr;
 }

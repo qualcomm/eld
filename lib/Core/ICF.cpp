@@ -48,13 +48,14 @@ void collectSymbolDefinition(SectionSymbolDefinitions &Definitions,
                              const llvm::DenseSet<ELFSection *> &Candidates,
                              LDSymbol *InputSymbol) {
   if (!InputSymbol || InputSymbol->shouldIgnore() ||
-      !InputSymbol->resolveInfo())
+      !InputSymbol->getResolveInfo())
     return;
-  LDSymbol *Symbol = InputSymbol->resolveInfo()->outSymbol();
+  LDSymbol *Symbol = InputSymbol->getResolveInfo()->getOutputSymbol();
   if (!Symbol || Symbol->shouldIgnore() || !Symbol->hasFragRefSection())
     return;
-  FragmentRef *Ref = Symbol->fragRef();
-  auto *Section = llvm::dyn_cast<ELFSection>(Ref->frag()->getOwningSection());
+  FragmentRef *Ref = Symbol->getFragRef();
+  auto *Section =
+      llvm::dyn_cast<ELFSection>(Ref->getFragment()->getOwningSection());
   if (Section && Candidates.contains(Section))
     Definitions[Section].push_back(Ref);
 }
@@ -91,7 +92,7 @@ void retargetSymbols(SectionSymbolDefinitions &Definitions, ELFSection &Folded,
 
 // Discover and fold each equivalence class in input order.
 void ICF::run() {
-  if (!ThisConfig.options().icfEnabled())
+  if (!ThisConfig.getOptions().icfEnabled())
     return;
 
   // Plugins can replace symbol contents after ICF and folding could make a
@@ -136,8 +137,8 @@ void ICF::run() {
       Fragment *FoldedFragment = Folded->getFrontFragment();
       uint32_t Alignment = std::max(
           std::max(Canonical->getAddrAlign(), Folded->getAddrAlign()),
-          static_cast<uint32_t>(std::max(CanonicalFragment->alignment(),
-                                         FoldedFragment->alignment())));
+          static_cast<uint32_t>(std::max(CanonicalFragment->getAlignment(),
+                                         FoldedFragment->getAlignment())));
       // Layout uses the fragment alignment, so preserve the folded section's
       // stronger requirement on the canonical fragment for retargeted symbols.
       Canonical->setAddrAlign(Alignment);
@@ -145,14 +146,15 @@ void ICF::run() {
       Folded->setFolded();
       Folded->setKind(LinkerSectionKind::Discard);
       Canonical->addSectionAnnotation(
-          "ICF folded " + Folded->originalInput()->getInput()->decoratedPath() +
-          ":" + Folded->getDecoratedName(ThisConfig.options()));
-      if (ThisConfig.options().printICFSections())
+          "ICF folded " +
+          Folded->getOriginalInput()->getInput()->decoratedPath() + ":" +
+          Folded->getDecoratedName(ThisConfig.getOptions()));
+      if (ThisConfig.getOptions().getPrintICFSections())
         ThisConfig.raise(Diag::trace_icf_section)
-            << Folded->originalInput()->getInput()->decoratedPath()
-            << Folded->getDecoratedName(ThisConfig.options())
-            << Canonical->originalInput()->getInput()->decoratedPath()
-            << Canonical->getDecoratedName(ThisConfig.options());
+            << Folded->getOriginalInput()->getInput()->decoratedPath()
+            << Folded->getDecoratedName(ThisConfig.getOptions())
+            << Canonical->getOriginalInput()->getInput()->decoratedPath()
+            << Canonical->getDecoratedName(ThisConfig.getOptions());
     }
   }
 }

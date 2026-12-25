@@ -28,15 +28,13 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // Fragment
 //===----------------------------------------------------------------------===//
-Fragment::Fragment()
-    : UnalignedOffset(~uint32_t(0)), Kind((Type)~0), OwningSection(nullptr),
-      Alignment(1) {}
+Fragment::Fragment() = default;
 
-Fragment::Fragment(Type PKind, ELFSection *CurSection, uint32_t Align)
-    : UnalignedOffset(~uint32_t(0)), Kind(PKind), OwningSection(CurSection),
+Fragment::Fragment(Type FragmentKind, ELFSection *Section, uint32_t Align)
+    : Kind(FragmentKind), OwningSection(Section),
       Alignment((Align == 0) ? 1 : Align) {}
 
-Fragment::~Fragment() {}
+Fragment::~Fragment() = default;
 
 uint32_t Fragment::getOffset(DiagnosticEngine *DiagEngine) const {
   if (DiagEngine && !hasOffset()) {
@@ -44,31 +42,29 @@ uint32_t Fragment::getOffset(DiagnosticEngine *DiagEngine) const {
     std::string RuleStr;
     if (I) {
       llvm::raw_string_ostream S(RuleStr);
-      if ((reinterpret_cast<RuleContainer *>(I))->desc())
-        (reinterpret_cast<RuleContainer *>(I))
-            ->desc()
-            ->dumpMap(S, false, false);
+      if (const auto *Desc = I->getInputDesc())
+        Desc->dumpMap(S, false, false);
     }
     if (getOwningSection()->isDiscard()) {
       DiagEngine->raise(Diag::offset_not_assigned)
-          << getOwningSection()->name() << "Discarded"
+          << getOwningSection()->getName() << "Discarded"
           << getOwningSection()->getInputFile()->getInput()->decoratedPath();
     } else if (!I)
       DiagEngine->raise(Diag::offset_not_assigned)
-          << getOwningSection()->name() << getOutputELFSection()->name()
+          << getOwningSection()->getName() << getOutputELFSection()->getName()
           << getOwningSection()->getInputFile()->getInput()->decoratedPath();
     else
       DiagEngine->raise(Diag::offset_not_assigned_with_rule)
-          << getOwningSection()->name()
+          << getOwningSection()->getName()
           << getOwningSection()->getInputFile()->getInput()->decoratedPath()
-          << RuleStr << getOutputELFSection()->name();
+          << RuleStr << getOutputELFSection()->getName();
   }
-  return UnalignedOffset + paddingSize();
+  return UnalignedOffset + getPaddingSize();
 }
 
 bool Fragment::hasOffset() const { return (UnalignedOffset != ~uint32_t(0)); }
 
-Fragment::SiblingFragmentRange Fragment::siblingFragments() {
+Fragment::SiblingFragmentRange Fragment::getSiblingFragments() {
   return getOwningSection()
       ->getMatchedLinkerScriptRule()
       ->getSection()
@@ -76,7 +72,7 @@ Fragment::SiblingFragmentRange Fragment::siblingFragments() {
 }
 
 Fragment *Fragment::getPrevNode() {
-  auto Fragments = siblingFragments();
+  auto Fragments = getSiblingFragments();
   auto *Begin = Fragments.begin();
   auto *Iter = std::find(Begin, Fragments.end(), this);
   assert(Iter != Fragments.end());
@@ -87,7 +83,7 @@ Fragment *Fragment::getPrevNode() {
 }
 
 Fragment *Fragment::getNextNode() {
-  auto Fragments = siblingFragments();
+  auto Fragments = getSiblingFragments();
   auto *End = Fragments.end();
   auto *Iter = std::find(Fragments.begin(), End, this);
   assert(Iter != Fragments.end());
@@ -97,7 +93,7 @@ Fragment *Fragment::getNextNode() {
   return *Iter;
 }
 
-size_t Fragment::paddingSize() const {
+size_t Fragment::getPaddingSize() const {
   if (!hasOffset())
     return 0;
   // FIXME: Will a fragment ever not have an owning section / output section?
@@ -105,17 +101,17 @@ size_t Fragment::paddingSize() const {
   // fragment' so that we can write codes in a uniform way without having too
   // many if-checks.
   ELFSection *OutSect = (OwningSection ? getOutputELFSection() : nullptr);
-  size_t OutSectAddr = (OutSect ? OutSect->addr() : 0);
+  size_t OutSectAddr = (OutSect ? OutSect->getAddr() : 0);
   return llvm::offsetToAlignment(UnalignedOffset + OutSectAddr,
                                  llvm::Align(Alignment));
 }
 
-void Fragment::setOffset(uint32_t POffset) {
+void Fragment::setOffset(uint32_t Offset) {
   if (isNull())
     return;
-  UnalignedOffset = POffset;
+  UnalignedOffset = Offset;
   if (OwningSection) {
-    OwningSection->setOffsetAndAddr(UnalignedOffset + paddingSize());
+    OwningSection->setOffsetAndAddr(UnalignedOffset + getPaddingSize());
     // Dont count inputs that dont have allocatable sections
     if (OwningSection->isAlloc() && OwningSection->getInputFile() &&
         !OwningSection->getInputFile()->isUsed())
@@ -123,8 +119,8 @@ void Fragment::setOffset(uint32_t POffset) {
   }
 }
 
-uint32_t Fragment::getNewOffset(uint32_t POffset) const {
-  return (POffset + llvm::offsetToAlignment(POffset, llvm::Align(Alignment)));
+uint32_t Fragment::getNewOffset(uint32_t Offset) const {
+  return Offset + llvm::offsetToAlignment(Offset, llvm::Align(Alignment));
 }
 
 ELFSection *Fragment::getOutputELFSection() const {
@@ -133,7 +129,7 @@ ELFSection *Fragment::getOutputELFSection() const {
 
 // Pass DiagEngine here.
 uint64_t Fragment::getAddr(DiagnosticEngine *DiagEngine) const {
-  return getOutputELFSection()->addr() + getOffset(DiagEngine);
+  return getOutputELFSection()->getAddr() + getOffset(DiagEngine);
 }
 
 bool Fragment::isMergeStr() const {
@@ -151,7 +147,7 @@ std::string Fragment::str(const GeneralOptions &Options) const {
   ELFSection *S = getOwningSection();
   if (!S)
     return "";
-  InputFile *IF = S->originalInput();
+  InputFile *IF = S->getOriginalInput();
   ASSERT(IF, "Input section must have an InputFile!");
   return IF->getInput()->decoratedPath() + "(" + S->getDecoratedName(Options) + ")";
 }

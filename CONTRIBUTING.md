@@ -91,6 +91,66 @@ the manual dispatch inputs. Provide the pull request number, its current head
 SHA, and one or more commands above separated by spaces. Use
 `check-all-workflows` by itself.
 
+### Reproducing a Zephyr failure locally
+
+1. In the failing board job, copy the full SHA printed by **Record Zephyr commit**.
+   Check out the ELD revision used by the job so the script uses the same quarantine list.
+1. On an x86_64 Linux host with Zephyr's build prerequisites, put the `ld.eld`
+   you want to test on `PATH`. To rerun the failing PR scenario listed in
+   `twister.json`:
+
+   ```bash
+   .github/workflows/scripts/ReproduceZephyr.py --board qemu_riscv64 --zephyr-sha "$ZEPHYR_SHA" \
+     --pr --scenario "$SCENARIO"
+   ```
+
+Run `.github/workflows/scripts/ReproduceZephyr.py --help` for all options.
+
+Omit `--scenario` to run the whole board, or use `--phase hello` for a
+`hello_world` build or boot failure. Omit `--pr` for the nightly test scope.
+Use `--phase quarantine` to reproduce an advisory quarantine failure and
+`--phase setup` to prepare the workspace without building or running tests.
+Pass `--quarantine-list /path/to/quarantine.yml` to replace the repository's
+list for both regular Twister runs and quarantine verification.
+The script runs natively, so host tool versions can differ from CI.
+
+Setup is reused by Zephyr SHA under `/tmp/zephyr-repro-$UID` by default. Pass
+`--setup-dir /path/to/cache` to keep it on another filesystem. Each invocation
+gets its own build and log directory without refetching the Zephyr checkout,
+modules, or toolchain downloads already set up for that board's toolchain.
+
+Pass `--sdk-dir /path/to/zephyr-sdks` to share the Zephyr SDK across checkouts.
+The script uses each checkout's `SDK_VERSION` and installs into
+`/path/to/zephyr-sdks/zephyr-sdk-<version>` on first use. Pass the same
+`--sdk-dir` on later runs to reuse the SDK and install only missing components.
+The script downloads the SDK archive directly from the official release and
+verifies its SHA-256 checksum, without using the GitHub API or requiring a token.
+
+Use `--cpullvm /path/to/cpullvm` (or pass the downloaded release `.tar.xz`)
+to skip downloading CPULLVM. The script stages a run-local copy so installing
+`ld.eld` won't change your original toolchain. To use only Zephyr SDK compiler
+components, omit `--cpullvm` and choose `--toolchain sdk-clang` (SDK 1.0 or
+newer) or `--toolchain sdk-gcc` (the default for `qemu_x86_64`). Both modes
+reuse the SDK at `--sdk-dir`, install a compiler component if missing, and
+link with ELD by default. SDK and CPULLVM runtimes can differ, so a test need
+not fail the same way under both toolchains.
+
+To compare linkers without changing compilers, use `--linker gnu --linker-path
+/path/to/target-ld` or `--linker eld --linker-path /path/to/ld.eld`. With
+`--toolchain sdk-gcc`, `--linker gnu` alone uses the SDK's bundled GNU linker.
+
+To reproduce with the exact CI linker instead of the one on `PATH`, take the
+`.tar.xz` payload from the artifact named in **Fetch nightly toolset** and pass
+it with `--nightly-toolset`. For a PR run, also pass the `.tar.xz` payload from
+**Overlay PR ELD toolset** with `--pr-toolset`.
+
+The printed workspace contains `repro.log`, `run_output.log` (boot output),
+and `twister-out/` (Twister results and per-test logs), as applicable.
+To debug a failing link, source `<workspace>/repro-env.sh`, run
+`ninja -C <failing-build-dir> -v`, and add `-v` to the failing compiler-driver
+command to see how it invokes `ld.eld`. Replay that linker invocation under
+`gdb --args` from the same build directory.
+
 ## Pull request approvals
 
 When requested PR comment-router checks complete successfully, the router

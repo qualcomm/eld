@@ -24,6 +24,7 @@
 #include "eld/Script/SymbolContainer.h"
 #include "eld/Support/Memory.h"
 #include "eld/Target/Relocator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MD5.h"
@@ -37,11 +38,8 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // LinkerScript
 //===----------------------------------------------------------------------===//
-LinkerScript::LinkerScript(DiagnosticEngine *DiagEngine)
-    : HasPhdrsSpecified(false), HasPtphdr(false), HasSizeOfHeader(false),
-      HasFileHeader(false), HasProgramHeader(false), HasError(false),
-      HasSectionsCmd(false), HasExternCmd(false), NumWildCardPatterns(0),
-      HashingEnabled(false), RuleCount(0), Diag(DiagEngine) {}
+LinkerScript::LinkerScript(LinkerConfig &Config)
+    : ThisConfig(Config), Diag(Config.getDiagEngine()) {}
 
 LinkerScript::~LinkerScript() {}
 
@@ -49,8 +47,8 @@ ELFSection *LinkerScript::getNextAllocatedOutputSectionForScriptEval() const {
   if (!CurrentOutputSectionForScriptEval || !OutputSectionMap)
     return nullptr;
 
-  auto &Map = sectionMap();
-  auto Sections = Map.outputSections();
+  auto &Map = getSectionMap();
+  auto Sections = Map.getOutputSections();
   auto It = std::find_if(
       Sections.begin(), Sections.end(), [&](OutputSectionEntry *Out) {
         return Out && Out->getSection() == CurrentOutputSectionForScriptEval;
@@ -76,13 +74,12 @@ ELFSection *LinkerScript::getNextAllocatedOutputSectionForScriptEval() const {
 
 void LinkerScript::unloadPlugins(Module *Module) {
   // Unload the plugins.
-  for (auto &H : MLibraryToPluginMap) {
+  for (auto &H : PluginsByLibrary) {
     if (!H.second)
       continue;
     // Run the cleanup function
     H.second->cleanup();
-    Plugin::unload(H.first, H.second->getLibraryHandle(), Module,
-                   H.second->isTraced());
+    H.second->unload(H.first);
     if (Module->getPrinter()->isVerbose())
       Diag->raise(Diag::unloaded_plugin) << H.first;
   }
@@ -97,11 +94,8 @@ void LinkerScript::printPluginTimers(llvm::raw_ostream &OS) {
   }
 }
 
-// FIXME: This member function does not need a reference argument
-// to the same class object.
-void LinkerScript::createSectionMap(LinkerScript &L, const LinkerConfig &Config,
-                                    LayoutInfo *LayoutInfo) {
-  OutputSectionMap = make<SectionMap>(L, Config, LayoutInfo);
+void LinkerScript::createSectionMap(LayoutInfo *LayoutInfo) {
+  OutputSectionMap = make<SectionMap>(*this, ThisConfig, LayoutInfo);
 }
 
 void LinkerScript::insertPhdrSpec(const PhdrSpec &PhdrsSpec) {
@@ -113,13 +107,13 @@ Plugin *LinkerScript::addPlugin(plugin::PluginBase::Type T, std::string Name,
                                 std::string PluginOpts, bool Stats,
                                 bool IsDefaultPlugin, Module &Module) {
   Plugin *P = make<Plugin>(T, Name, PluginRegisterType, PluginOpts, Stats,
-                           IsDefaultPlugin, Module);
+                           IsDefaultPlugin, Module, ThisConfig);
   addPlugin(P, Module);
   return P;
 }
 
 void LinkerScript::addPlugin(Plugin *P, Module &Module) {
-  MPlugins.push_back(P);
+  ScriptPlugins.push_back(P);
   if (Module.getPrinter()->isVerbose())
     Diag->raise(Diag::added_plugin) << P->getName();
 }
@@ -127,7 +121,7 @@ void LinkerScript::addPlugin(Plugin *P, Module &Module) {
 LinkerScript::PluginVectorT
 LinkerScript::getPluginForType(plugin::PluginBase::Type T) const {
   std::vector<Plugin *> PluginsForType;
-  for (auto &P : MPlugins) {
+  for (auto &P : ScriptPlugins) {
     if (P->getType() == T)
       PluginsForType.push_back(P);
   }
@@ -141,7 +135,7 @@ void LinkerScript::addPluginToTar(std::string Filename,
 }
 
 bool LinkerScript::loadNonUniversalPlugins(Module &M) {
-  for (auto &P : MPlugins) {
+  for (auto &P : ScriptPlugins) {
     ASSERT(P, "P must not be a nullptr");
     if (P->getType() == plugin::PluginBase::LinkerPlugin)
       continue;
@@ -158,14 +152,14 @@ bool LinkerScript::loadUniversalPlugins(Module &M) {
            P->getPluginType() == "AdvancedLTO";
   };
   // An explicitly configured LTO plugin replaces the autoloaded one.
-  if (llvm::any_of(MPlugins, [&](const Plugin *P) {
+  if (llvm::any_of(ScriptPlugins, [&](const Plugin *P) {
         return IsLTOPlugin(P) && !P->isDefaultPlugin();
       }))
-    llvm::erase_if(MPlugins, [&](const Plugin *P) {
+    llvm::erase_if(ScriptPlugins, [&](const Plugin *P) {
       return IsLTOPlugin(P) && P->isDefaultPlugin();
     });
 
-  for (auto &P : MPlugins) {
+  for (auto &P : ScriptPlugins) {
     ASSERT(P, "P must not be a nullptr");
     if (P->getType() != plugin::PluginBase::LinkerPlugin)
       continue;
@@ -232,7 +226,7 @@ void LinkerScript::addSectionOverride(plugin::LinkerWrapper *W, eld::Module *M,
   OverrideSectionMatch[W].push_back(Op);
   if (M->getPrinter()->isVerbose())
     Diag->raise(Diag::added_section_override)
-        << W->getPlugin()->getPluginName() << O << S->name() << Annotation;
+        << W->getPlugin()->getPluginName() << O << S->getName() << Annotation;
   LayoutInfo *layoutInfo = M->getLayoutInfo();
   if (!layoutInfo)
     return;
@@ -338,7 +332,7 @@ eld::Expected<void> LinkerScript::addChunkOp(plugin::LinkerWrapper *W,
                                              eld::Fragment *F,
                                              std::string Annotation) {
   AddChunkPluginOp *Op = eld::make<AddChunkPluginOp>(W, R, F, Annotation);
-  LinkerConfig &Config = M->getConfig();
+  LinkerConfig &Config = ThisConfig;
   const auto &UnbalancedAdds =
       W->getPlugin()->getUnbalancedFragmentMoves().UnbalancedAdds;
   auto FragUnbalancedAdds = UnbalancedAdds.find(F);
@@ -346,7 +340,7 @@ eld::Expected<void> LinkerScript::addChunkOp(plugin::LinkerWrapper *W,
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::err_multiple_chunk_add,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(Config.options()),
+            F->getOwningSection()->getDecoratedName(Config.getOptions()),
             R->getAsString(), FragUnbalancedAdds->second->getAsString()});
   }
 
@@ -368,7 +362,7 @@ eld::Expected<void> LinkerScript::addChunkOp(plugin::LinkerWrapper *W,
   // FIXME: This verbose diagnostic is not printed if layoutInfo is null!
   if (M->getPrinter()->isVerbose())
     Diag->raise(Diag::added_chunk_op)
-        << R->getSection()->getOutputSection()->name() << Annotation;
+        << R->getSection()->getOutputSection()->getName() << Annotation;
   return {};
 }
 
@@ -382,7 +376,7 @@ eld::Expected<void> LinkerScript::removeChunkOp(plugin::LinkerWrapper *W,
   bool Removed = R->getSection()->removeFragment(F);
   R->setDirty();
 
-  LinkerConfig &Config = M->getConfig();
+  LinkerConfig &Config = ThisConfig;
 
   if (Removed)
     W->getPlugin()->recordFragmentRemove(R, F);
@@ -390,9 +384,9 @@ eld::Expected<void> LinkerScript::removeChunkOp(plugin::LinkerWrapper *W,
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::error_chunk_not_found,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(Config.options()),
+            F->getOwningSection()->getDecoratedName(Config.getOptions()),
             R->getAsString(),
-            F->getOutputELFSection()->getDecoratedName(Config.options())});
+            F->getOutputELFSection()->getDecoratedName(Config.getOptions())});
 
   if (auto &PluginActLog = M->getPluginActivityLog())
     PluginActLog->addPluginOperation(*Op);
@@ -403,7 +397,7 @@ eld::Expected<void> LinkerScript::removeChunkOp(plugin::LinkerWrapper *W,
   // FIXME: This verbose diagnostic is not printed if layoutInfo is null!
   if (M->getPrinter()->isVerbose())
     Diag->raise(Diag::removed_chunk_op)
-        << R->getSection()->name() << Annotation;
+        << R->getSection()->getName() << Annotation;
   return {};
 }
 
@@ -502,23 +496,23 @@ llvm::Timer *LinkerScript::getTimer(llvm::StringRef Name,
 
 plugin::LinkerPluginConfig *
 LinkerScript::getLinkerPluginConfig(plugin::LinkerWrapper *LW) {
-  auto Plugin = MPluginMap.find(LW);
-  if (Plugin == MPluginMap.end())
+  auto Plugin = PluginsByWrapper.find(LW);
+  if (Plugin == PluginsByWrapper.end())
     return nullptr;
   return Plugin->second->getLinkerPluginConfig();
 }
 
 Plugin *LinkerScript::getPlugin(plugin::LinkerWrapper *LW) {
-  auto Plugin = MPluginMap.find(LW);
-  if (Plugin == MPluginMap.end())
+  auto Plugin = PluginsByWrapper.find(LW);
+  if (Plugin == PluginsByWrapper.end())
     return nullptr;
   return Plugin->second;
 }
 
 bool LinkerScript::registerReloc(plugin::LinkerWrapper *LW, uint32_t RelocType,
                                  std::string Name) {
-  auto Plugin = MPluginMap.find(LW);
-  if (Plugin == MPluginMap.end())
+  auto Plugin = PluginsByWrapper.find(LW);
+  if (Plugin == PluginsByWrapper.end())
     return false;
   Plugin->second->registerRelocType(RelocType, Name);
   return true;
@@ -542,8 +536,8 @@ void LinkerScript::addScriptCommand(ScriptCommand *PCommand) {
 eld::Expected<eld::ScriptMemoryRegion *>
 LinkerScript::getMemoryRegion(llvm::StringRef DescName,
                               const std::string Context) const {
-  auto R = MMemoryRegionMap.find(DescName);
-  if (R == MMemoryRegionMap.end())
+  auto R = MemoryRegionsByName.find(DescName);
+  if (R == MemoryRegionsByName.end())
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::error_region_not_found, {std::string(DescName), Context}));
   return R->second;
@@ -551,8 +545,8 @@ LinkerScript::getMemoryRegion(llvm::StringRef DescName,
 
 eld::Expected<eld::ScriptMemoryRegion *>
 LinkerScript::getMemoryRegion(llvm::StringRef DescName) const {
-  auto R = MMemoryRegionMap.find(DescName);
-  if (R == MMemoryRegionMap.end())
+  auto R = MemoryRegionsByName.find(DescName);
+  if (R == MemoryRegionsByName.end())
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::error_exp_mem_region_not_found, {std::string(DescName)}));
   return R->second;
@@ -561,8 +555,8 @@ LinkerScript::getMemoryRegion(llvm::StringRef DescName) const {
 eld::Expected<eld::ScriptMemoryRegion *>
 LinkerScript::getMemoryRegionForRegionAlias(llvm::StringRef DescName,
                                             const std::string Context) const {
-  auto R = MMemoryRegionMap.find(DescName);
-  if (R == MMemoryRegionMap.end())
+  auto R = MemoryRegionsByName.find(DescName);
+  if (R == MemoryRegionsByName.end())
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::error_region_not_found, {std::string(DescName), Context}));
   return R->second;
@@ -583,28 +577,27 @@ llvm::StringRef LinkerScript::saveString(std::string S) {
 
 bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   LayoutInfo *layoutInfo = M.getLayoutInfo();
-  LinkerConfig &Config = M.getConfig();
 
   ASSERT(!P.getID(), "Plugin " + P.getPluginName() + " is already loaded!");
 
-  if (MPluginInfo.find(P.getPluginType()) != MPluginInfo.end()) {
+  if (PluginInfoByName.find(P.getPluginType()) != PluginInfoByName.end()) {
     Diag->raise(Diag::error_plugin_name_not_unique) << P.getPluginType();
     return false;
   }
 
-  MPluginInfo.insert(std::make_pair(P.getPluginType(), &P));
+  PluginInfoByName.insert(std::make_pair(P.getPluginType(), &P));
 
-  std::string ResolvedPath = P.resolvePath(Config);
+  std::string ResolvedPath = P.resolvePath();
   if (ResolvedPath.empty())
     return false;
   if (M.getOutputTarWriter() && llvm::sys::fs::exists(ResolvedPath))
     addPluginToTar(P.getName(), ResolvedPath, M.getOutputTarWriter());
-  auto I = MLibraryToPluginMap.find(ResolvedPath);
+  auto I = PluginsByLibrary.find(ResolvedPath);
   void *Handle = nullptr;
   auto &PAL = M.getPluginActivityLog();
-  if (I == MLibraryToPluginMap.end()) {
-    Handle = Plugin::loadPlugin(ResolvedPath, &M, P.isTraced());
-    MLibraryToPluginMap.insert(std::make_pair(ResolvedPath, &P));
+  if (I == PluginsByLibrary.end()) {
+    Handle = P.loadPlugin(ResolvedPath);
+    PluginsByLibrary.insert(std::make_pair(ResolvedPath, &P));
   } else {
     Handle = I->second->getLibraryHandle();
     if (PAL)
@@ -615,7 +608,7 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   P.setLibraryHandle(Handle);
   P.setFunctions();
   // Call RegisterAll function of the library if not already called.
-  if (I == MLibraryToPluginMap.end())
+  if (I == PluginsByLibrary.end())
     if (!P.registerAll())
       return false;
   if (!P.registerPlugin(Handle))
@@ -624,9 +617,10 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
   if (M.isBackendInitialized())
     P.createRelocationVector(M.getBackend().getRelocator()->getNumRelocs());
 
-  plugin::LinkerWrapper *LW = eld::make<plugin::LinkerWrapper>(&P, M);
+  plugin::LinkerWrapper *LW =
+      eld::make<plugin::LinkerWrapper>(&P, M, ThisConfig);
   P.getLinkerPlugin()->setLinkerWrapper(LW);
-  P.setID(MPluginMap.size() + 1);
+  P.setID(PluginsByWrapper.size() + 1);
   recordPlugin(LW, &P);
   if (layoutInfo)
     layoutInfo->recordPlugin();
@@ -644,7 +638,7 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
 void LinkerScript::initializePluginConfig(Module &M) {
   if (!M.isBackendInitialized())
     return;
-  for (auto &P : MPlugins) {
+  for (auto &P : ScriptPlugins) {
     P->createRelocationVector(M.getBackend().getRelocator()->getNumRelocs());
     if (M.getPrinter()->isVerbose())
       Diag->raise(Diag::verbose_loaded_plugin_config) << P->getName();

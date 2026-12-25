@@ -46,7 +46,7 @@ TemplateLinkDriver *TemplateLinkDriver::Create(eld::LinkerConfig &C,
 TemplateLinkDriver::TemplateLinkDriver(eld::LinkerConfig &C,
                                        std::string InferredArch)
     : GnuLdDriver(C, DriverFlavor::Template) {
-  Config.targets().setArch(InferredArch);
+  Config.getTargetOptions().setArch(InferredArch);
 }
 
 TemplateLinkDriver *TemplateLinkDriver::Create(eld::LinkerConfig &C,
@@ -56,7 +56,7 @@ TemplateLinkDriver *TemplateLinkDriver::Create(eld::LinkerConfig &C,
 
 TemplateLinkDriver::TemplateLinkDriver(eld::LinkerConfig &C, bool is64bit)
     : GnuLdDriver(C, DriverFlavor::Template) {
-  Config.targets().setArch("template");
+  Config.getTargetOptions().setArch("template");
 }
 
 std::optional<int>
@@ -84,7 +84,7 @@ TemplateLinkDriver::parseOptions(ArrayRef<const char *> Args,
     return LINK_SUCCESS;
   }
 
-  Config.options().setUnknownOptions(
+  Config.getOptions().setUnknownOptions(
       ArgList.getAllArgValues(OPT_TemplateLinkOptTable::UNKNOWN));
 
   return {};
@@ -103,7 +103,7 @@ int TemplateLinkDriver::link(llvm::ArrayRef<const char *> Args,
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags_without_output_name)
         << llvm::join(ELDFlagsArgs, " ");
-  Config.options().setArgs(allArgs);
+  Config.getOptions().setArgs(allArgs);
 
   //===--------------------------------------------------------------------===//
   // Special functions.
@@ -113,7 +113,7 @@ int TemplateLinkDriver::link(llvm::ArrayRef<const char *> Args,
       llvm::sys::fs::getMainExecutable(allArgs[0], &StaticSymbol);
   SmallString<128> lpath(lfile);
   llvm::sys::path::remove_filename(lpath);
-  Config.options().setLinkerPath(std::string(lpath));
+  Config.getOptions().setLinkerPath(std::string(lpath));
 
   //===--------------------------------------------------------------------===//
   // Begin Link preprocessing
@@ -124,7 +124,7 @@ int TemplateLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   // Save parsed options so they can be accessed later as needed. Right now it's
   // only used for LTO options, but can be expanded to track unused aguments.
-  auto &ArgList = Config.options().setParsedArgs(std::move(ArgListLocal));
+  auto &ArgList = Config.getOptions().setParsedArgs(std::move(ArgListLocal));
   if (!processTargetOptions<OPT_TemplateLinkOptTable>(ArgList))
     return LINK_FAIL;
   if (!processOptions<OPT_TemplateLinkOptTable>(ArgList))
@@ -132,7 +132,8 @@ int TemplateLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags)
-        << Config.options().outputFileName() << llvm::join(ELDFlagsArgs, " ");
+        << Config.getOptions().outputFileName()
+        << llvm::join(ELDFlagsArgs, " ");
 
   if (!checkOptions<OPT_TemplateLinkOptTable>(ArgList))
     return LINK_FAIL;
@@ -170,10 +171,10 @@ bool TemplateLinkDriver::createInputActions(
 template <class T>
 bool TemplateLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   bool result = GnuLdDriver::processTargetOptions<T>(Args);
-  std::string emulation = Config.options().getEmulation().str();
+  std::string emulation = Config.getOptions().getEmulation().str();
   // If a specific emulation was requested, apply it now.
   if (!emulation.empty()) {
-    llvm::Triple TheTriple = Config.targets().triple();
+    llvm::Triple TheTriple = Config.getTargetOptions().getTriple();
     Triple EmulationTriple =
         ParseEmulation(emulation, TheTriple, Config.getDiagEngine());
     if (EmulationTriple.getArch() != Triple::UnknownArch) {
@@ -185,7 +186,7 @@ bool TemplateLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
       TheTriple.setOS(EmulationTriple.getOS());
     if (EmulationTriple.getEnvironment() != Triple::UnknownEnvironment)
       TheTriple.setEnvironment(EmulationTriple.getEnvironment());
-    Config.targets().setTriple(TheTriple);
+    Config.getTargetOptions().setTriple(TheTriple);
   }
   return result;
 }

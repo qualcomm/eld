@@ -80,8 +80,8 @@ public:
   typedef CommandQueue::reference reference;
 
 public:
-  ScriptFile(Kind PKind, Module &CurModule, LinkerScriptFile &PInput,
-             InputBuilder &PBuilder);
+  ScriptFile(Kind PKind, LinkerConfig &Config, Module &CurModule,
+             LinkerScriptFile &PInput, InputBuilder &PBuilder);
 
   ~ScriptFile();
 
@@ -106,8 +106,8 @@ public:
 
   bool isExternListFile() const { return ScriptFileKind == ExternList; }
 
-  const std::string &name() const { return Name; }
-  std::string &name() { return Name; }
+  const std::string &getName() const { return Name; }
+  std::string &getName() { return Name; }
 
   void dump(llvm::raw_ostream &Outs) const;
   eld::Expected<void> activate(Module &CurModule);
@@ -172,9 +172,9 @@ public:
 
   void setAsNeeded(bool PEnable = true);
 
-  bool asNeeded() const { return LinkerScriptHasAsNeeded; }
+  bool getAsNeeded() const { return LinkerScriptHasAsNeeded; }
 
-  Module &module() { return ThisModule; }
+  Module &getModule() { return ThisModule; }
 
   /* StringList */
   StringList *createStringList();
@@ -216,7 +216,7 @@ public:
   LinkerScriptFile &getLinkerScriptFile() { return ThisLinkerScriptFile; }
 
   /* Identify the first output section inside the first linker script */
-  bool firstLinkerScriptWithOutputSection() const {
+  bool getFirstLinkerScriptWithOutputSection() const {
     return IsFirstLinkerScriptWithSectionCommand;
   }
 
@@ -332,6 +332,8 @@ public:
 
 private:
   void setCommandContext(ScriptCommand *Cmd);
+  bool searchIncludeFile(llvm::StringRef Name, llvm::StringRef FileName,
+                         bool UseChroot) const;
 
   /// Returns true if the command should be activated during early activation.
   static bool shouldEarlyActivate(const ScriptCommand *Cmd);
@@ -340,20 +342,21 @@ private:
   eld::Expected<void> earlyActivate(Module &CurModule, ScriptCommand *Cmd);
 
   Kind ScriptFileKind;
+  LinkerConfig &ThisConfig;
   Module &ThisModule;
   LinkerScriptFile &ThisLinkerScriptFile;
   std::string Name;
   CommandQueue LinkerScriptCommandQueue;
-  bool LinkerScriptHasSectionsCommand;
-  bool ScriptStateInSectionsCommmand;
-  bool ScriptStateInsideOutputSection;
-  StringList *ScriptFileStringList;
+  bool LinkerScriptHasSectionsCommand = false;
+  bool ScriptStateInSectionsCommmand = false;
+  bool ScriptStateInsideOutputSection = false;
+  StringList *ScriptFileStringList = nullptr;
   ExternCmd *ScriptFileExternCommand = nullptr;
   ExcludeFiles *MPExcludeFiles;
-  SectionsCmd *LinkerScriptSectionsCommand;
-  PhdrsCmd *LinkerScriptPHDRSCommand;
-  OutputSectDesc *OutputSectionDescription;
-  bool LinkerScriptHasAsNeeded;
+  SectionsCmd *LinkerScriptSectionsCommand = nullptr;
+  PhdrsCmd *LinkerScriptPHDRSCommand = nullptr;
+  OutputSectDesc *OutputSectionDescription = nullptr;
+  bool LinkerScriptHasAsNeeded = false;
   bool ScriptStateInPHDRSCommand;
   static bool IsFirstLinkerScriptWithSectionCommand;
   std::unordered_map<std::string, eld::WildcardPattern *>

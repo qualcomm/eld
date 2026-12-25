@@ -61,13 +61,13 @@ struct LayoutFragmentInfo {
     return ThisSection->getDecoratedName(Options);
   }
 
-  std::string name() const { return ThisSection->name().str(); }
+  std::string getName() const { return ThisSection->getName().str(); }
 
-  std::string getRealName() const { return ThisSection->name().str(); }
+  std::string getRealName() const { return ThisSection->getName().str(); }
 
-  uint32_t flag() const { return ThisSection->getFlags(); }
-  uint32_t type() const { return ThisSection->getType(); }
-  const ELFSection *section() const { return ThisSection; }
+  uint32_t getFlags() const { return ThisSection->getFlags(); }
+  uint32_t getType() const { return ThisSection->getType(); }
+  const ELFSection *getSection() const { return ThisSection; }
   std::vector<LDSymbol *> Symbols;
 };
 
@@ -204,7 +204,7 @@ public:
 
   // -------------------End Typedefs ---------------------------------
 
-  LayoutInfo(LinkerConfig &PConfig);
+  LayoutInfo(LinkerConfig &Config);
 
   bool showStrings() const { return LayoutDetail & ShowStrings; }
 
@@ -263,7 +263,7 @@ public:
   std::string getPath(const Input *Inp) const {
     if (showAbsolutePath())
       return Inp->getResolvedPath().getFullPath();
-    return Inp->getResolvedPath().native();
+    return Inp->getResolvedPath().getNativePath();
   }
 
   std::string getFileTypeStringIfBitcode(InputFile *F) {
@@ -364,7 +364,7 @@ public:
     LDSymbol *Sym = std::get<3>(Itr);
     std::string SymName;
     if (Sym)
-      SymName = Sym->name();
+      SymName = Sym->getNameData();
     else
       SymName = getWholeArchiveString();
     if (ref == nullptr) {
@@ -394,8 +394,6 @@ public:
 
   PluginOpsMapT &getPluginOps() { return PluginOps; }
 
-  LinkerConfig &getConfig() const { return ThisConfig; }
-
   FragmentInfoMapT &getFragmentInfoMap() { return FragmentInfoMap; }
 
   SectionInfoMapT &getSectionInfoMap() { return SectionInfoMap; }
@@ -406,31 +404,31 @@ public:
 
   ResolveInfoVectorT getCommonsGarbageCollected(Module &Module);
 
-  FeatureRange features() {
+  FeatureRange getFeatureRange() {
     return llvm::make_range(Features.begin(), Features.end());
   }
   std::vector<std::string> &getFeatures() { return Features; }
 
   Stats &getLinkStats() { return LinkStats; }
 
-  ArchiveRecordRange archiveRecords() {
+  ArchiveRecordRange getArchiveRecordRange() {
     return llvm::make_range(ArchiveRecords.begin(), ArchiveRecords.end());
   }
   std::vector<ArchiveReferenceRecordT> &getArchiveRecords() {
     return ArchiveRecords;
   }
 
-  LinkerScriptRange linkerScripts() {
+  LinkerScriptRange getLinkerScriptRange() {
     return llvm::make_range(LinkerScripts.begin(), LinkerScripts.end());
   }
   ScriptVectorT &getLinkerScripts() { return LinkerScripts; }
 
-  VersionScriptRange versionScripts() {
+  VersionScriptRange getVersionScriptRange() {
     return llvm::make_range(VersionScripts.begin(), VersionScripts.end());
   }
   std::vector<std::string> &getVersionScripts() { return VersionScripts; }
 
-  InputActionRange inputActions() {
+  InputActionRange getInputActionRange() {
     return llvm::make_range(InputActions.begin(), InputActions.end());
   }
   InputSequenceVectorT &getInputActions() { return InputActions; }
@@ -441,7 +439,8 @@ public:
 
   void addMergedStrings(MergeableString *From, MergeableString *To) {
     assert(From != To);
-    if (To->Fragment->getOutputELFSection()->name().starts_with(".debug_str") &&
+    if (To->Fragment->getOutputELFSection()->getName().starts_with(
+            ".debug_str") &&
         !showDebugStrings())
       return;
     MergedStrings[From].push_back(To);

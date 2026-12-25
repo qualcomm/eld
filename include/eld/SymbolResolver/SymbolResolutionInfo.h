@@ -23,7 +23,7 @@ class Plugin;
 /// Stores information required for reporting symbol resolution.
 class SymbolResolutionInfo {
 public:
-  SymbolResolutionInfo() {}
+  SymbolResolutionInfo() = default;
   using SymbolInfoMapType = llvm::MapVector<const LDSymbol *, SymbolInfo>;
 
   /// Returns the (decorated) section name for a defined symbol, or an empty
@@ -35,19 +35,17 @@ public:
 
   /// Returns the plugin that provided the symbol, or nullptr for
   /// non-plugin symbols.
-  const Plugin *getSymbolPlugin(const LDSymbol *Sym) const {
-    auto Iter = SymbolToPluginMap.find(Sym);
-    if (Iter != SymbolToPluginMap.end())
-      return Iter->second;
-    return nullptr;
+  const Plugin *getSymbolPlugin(const LDSymbol *Symbol) const {
+    auto Iter = SymbolToPluginMap.find(Symbol);
+    return Iter == SymbolToPluginMap.end() ? nullptr : Iter->second;
   }
 
   /// Creates a map of bitcode symbols to the corresponding LTO-object symbols.
   /// \note This function must only be called once.
   void setupLTOObjectSymbolInfo();
 
-  std::optional<SymbolInfo> getSymbolInfo(const LDSymbol *Sym) {
-    auto *Iter = SymbolInfoMap.find(Sym);
+  std::optional<SymbolInfo> getSymbolInfo(const LDSymbol *Symbol) const {
+    auto Iter = SymbolInfoMap.find(Symbol);
     if (Iter != SymbolInfoMap.end())
       return Iter->second;
     return {};
@@ -55,7 +53,8 @@ public:
 
   void recordSymbolInfo(const LDSymbol *Sym, SymbolInfo SymInfo);
 
-  const LDSymbol *getCorrespondingLTOObjectSymIfAny(const LDSymbol *S) const;
+  const LDSymbol *
+  getCorrespondingLTOObjectSymIfAny(const LDSymbol *BitcodeSymbol) const;
 
   void recordPluginSymbol(const LDSymbol *Sym, const Plugin *Plugin) {
     SymbolToPluginMap[Sym] = Plugin;
@@ -63,7 +62,8 @@ public:
 
   /// Emits the symbol resolution report as standalone JSON to \p Filename.
   /// Returns false (and raises a diagnostic) if the file cannot be written.
-  bool emitSymbolResolutionReport(Module &CurModule, llvm::StringRef Filename);
+  bool emitSymbolResolutionReport(Module &CurModule, const LinkerConfig &Config,
+                                  llvm::StringRef Filename);
 
 private:
   /// Builds the JSON object describing a single symbol.
@@ -74,7 +74,7 @@ private:
 
   SymbolInfoMapType SymbolInfoMap;
   std::unordered_map<const LDSymbol *, const LDSymbol *>
-      BitcodeSymToLtoObjectSymMap;
+      LTOObjectSymbolsByBitcodeSymbol;
   std::unordered_map<const LDSymbol *, const Plugin *> SymbolToPluginMap;
 };
 

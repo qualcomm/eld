@@ -16,43 +16,43 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // PhdrDesc
 //===----------------------------------------------------------------------===//
-PhdrDesc::PhdrDesc(const PhdrSpec &PSpec)
-    : ScriptCommand(ScriptCommand::PHDR_DESC), InputSpec(PSpec) {}
-
-
+PhdrDesc::PhdrDesc(const PhdrSpec &Spec)
+    : ScriptCommand(ScriptCommand::PHDR_DESC), HeaderSpec(Spec) {}
 
 void PhdrDesc::dump(llvm::raw_ostream &Outs) const {
-  Outs << InputSpec.name();
-  Outs << " " << eld::ELFSegment::TypeToELFTypeStr(InputSpec.type()).str();
-  if (InputSpec.hasFileHdr())
+  const PhdrSpec &Spec = getPhdrSpec();
+  Outs << Spec.getName();
+  Outs << " " << eld::ELFSegment::TypeToELFTypeStr(Spec.getType()).str();
+  if (Spec.hasFileHdr())
     Outs << " "
          << "FILEHDR";
-  if (InputSpec.hasPhdr())
+  if (Spec.hasPhdr())
     Outs << " "
          << "PHDRS";
-  if (InputSpec.atAddress()) {
+  if (Spec.getAtAddress()) {
     Outs << " "
          << "AT(";
-    InputSpec.atAddress()->dump(Outs);
+    Spec.getAtAddress()->dump(Outs);
     Outs << ")";
   }
-  if (InputSpec.flags()) {
+  if (Spec.getFlags()) {
     Outs << " "
          << "FLAGS(";
-    InputSpec.flags()->dump(Outs);
+    Spec.getFlags()->dump(Outs);
     Outs << ")";
   }
   Outs << ";";
   Outs << "\n";
 }
 
-eld::Expected<void> PhdrDesc::activate(Module &CurModule) {
-  if (InputSpec.flags())
-    InputSpec.flags()->setContext(getContext());
-  if (InputSpec.atAddress())
-    InputSpec.atAddress()->setContext(getContext());
-  CurModule.getScript().insertPhdrSpec(this->spec());
-  if (InputSpec.type() == llvm::ELF::PT_PHDR)
+eld::Expected<void> PhdrDesc::activate(Module &CurModule, LinkerConfig &) {
+  const PhdrSpec &Spec = getPhdrSpec();
+  if (Spec.getFlags())
+    Spec.getFlags()->setContext(getContext());
+  if (Spec.getAtAddress())
+    Spec.getAtAddress()->setContext(getContext());
+  CurModule.getScript().insertPhdrSpec(Spec);
+  if (Spec.getType() == llvm::ELF::PT_PHDR)
     CurModule.getScript().sethasPTPHDR();
   return eld::Expected<void>();
 }

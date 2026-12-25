@@ -12,25 +12,26 @@
 
 using namespace eld;
 
-PLT::PLT(PLTType T, GOT *G, ELFSection *O, ResolveInfo *R, uint32_t Align,
-         uint32_t Size)
-    : Fragment(Fragment::Plt, O, Align), ThisGot(G), ThisSymInfo(R),
-      ThisSize(Size), ThisPltType(T) {}
+PLT::PLT(PLTType Type, GOT *Got, ELFSection *Section, ResolveInfo *Info,
+         uint32_t Align, uint32_t Size)
+    : Fragment(Fragment::Plt, Section, Align), GotEntry(Got), EntrySymbol(Info),
+      EntrySize(Size), EntryType(Type) {}
 
-PLT::~PLT() {}
+PLT::~PLT() = default;
 
-void PLT::setSymInfo(ResolveInfo *PSymInfo) { ThisSymInfo = PSymInfo; }
+void PLT::setSymInfo(ResolveInfo *Info) { EntrySymbol = Info; }
 
-size_t PLT::size() const { return ThisSize; }
+size_t PLT::getSize() const { return EntrySize; }
 
-eld::Expected<void> PLT::emit(MemoryRegion &Mr, Module &M) {
-  memcpy(Mr.begin() + getOffset(M.getConfig().getDiagEngine()),
-         getContent().data(), size());
+eld::Expected<void> PLT::emit(MemoryRegion &Mr, Module &M,
+                              const LinkerConfig &Config) {
+  memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent().data(),
+         getSize());
   return {};
 }
 
 const std::string PLT::name() const {
-  if (!ThisSymInfo)
-    return "";
-  return (llvm::Twine("PLT entry for ") + ThisSymInfo->name()).str();
+  if (const ResolveInfo *Info = getSymInfo())
+    return (llvm::Twine("PLT entry for ") + Info->getNameData()).str();
+  return {};
 }

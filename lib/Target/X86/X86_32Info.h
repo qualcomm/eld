@@ -16,11 +16,11 @@ namespace eld {
 
 class X86_32Info : public TargetInfo {
 public:
-  explicit X86_32Info(LinkerConfig &pConfig) : TargetInfo(pConfig) {}
+  explicit X86_32Info(LinkerConfig &Config) : TargetInfo(Config) {}
 
   uint32_t machine() const override { return llvm::ELF::EM_386; }
   std::string getMachineStr() const override { return "i386"; }
-  uint64_t flags() const override { return 0; }
+  uint64_t getELFFlags() const override { return 0; }
 };
 
 } // namespace eld

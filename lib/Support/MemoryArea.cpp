@@ -17,67 +17,69 @@ using namespace eld;
 //===--------------------------------------------------------------------===//
 // MemoryArea
 //===--------------------------------------------------------------------===//
-MemoryArea::MemoryArea(llvm::StringRef Filename) : m_FileName(Filename) {}
+MemoryArea::MemoryArea(llvm::StringRef InputFileName)
+    : FileName(InputFileName) {}
 
 bool MemoryArea::Init(DiagnosticEngine *DiagEngine,
                       const ReproduceTarReader *TarReader) {
   if (TarReader) {
-    auto BufferOrErr = TarReader->findFile(m_FileName);
+    auto BufferOrErr = TarReader->findFile(FileName);
     if (BufferOrErr) {
       // The returned buffer retains the tar entry identifier while viewing
       // bytes owned by the replay tar.
-      MB = std::move(*BufferOrErr);
+      Buffer = std::move(*BufferOrErr);
       return true;
     }
   }
 
-  auto MBOrErr = llvm::MemoryBuffer::getFile(m_FileName);
-  if (auto EC = MBOrErr.getError()) {
+  auto BufferOrErr = llvm::MemoryBuffer::getFile(FileName);
+  if (auto EC = BufferOrErr.getError()) {
     DiagEngine->raise(Diag::fatal_cannot_read_input_err)
-        << m_FileName << EC.message();
+        << FileName << EC.message();
     return false;
   }
-  MB = std::move(*MBOrErr);
+  Buffer = std::move(*BufferOrErr);
   return true;
 }
 
-MemoryArea::MemoryArea(std::unique_ptr<llvm::MemoryBuffer> Buf) {
-  MB = std::move(Buf);
+MemoryArea::MemoryArea(std::unique_ptr<llvm::MemoryBuffer> InputBuffer)
+    : Buffer(std::move(InputBuffer)) {}
+
+MemoryArea::MemoryArea(llvm::MemoryBufferRef BufferRef)
+    : Buffer(llvm::MemoryBuffer::getMemBuffer(
+          BufferRef, /*RequiresNullTerminator=*/false)) {}
+
+MemoryArea *MemoryArea::CreateCopy(llvm::StringRef Contents) {
+  std::unique_ptr<llvm::MemoryBuffer> Buffer =
+      llvm::MemoryBuffer::getMemBufferCopy(Contents);
+  return make<MemoryArea>(std::move(Buffer));
 }
 
-MemoryArea::MemoryArea(llvm::MemoryBufferRef BufRef) {
-  MB = llvm::MemoryBuffer::getMemBuffer(BufRef,
-                                        /*RequiresNullTerminator=*/false);
-}
-
-MemoryArea *MemoryArea::CreateCopy(llvm::StringRef Buf) {
-  std::unique_ptr<llvm::MemoryBuffer> MB =
-      llvm::MemoryBuffer::getMemBufferCopy(Buf);
-  return make<MemoryArea>(std::move(MB));
-}
-
-MemoryArea *MemoryArea::CreateRef(llvm::StringRef Buf, std::string BufferName,
+MemoryArea *MemoryArea::CreateRef(llvm::StringRef Contents,
+                                  std::string BufferName,
                                   bool IsNullTerminated) {
-  std::unique_ptr<llvm::MemoryBuffer> MB =
-      llvm::MemoryBuffer::getMemBuffer(Buf, BufferName, IsNullTerminated);
-  return make<MemoryArea>(std::move(MB));
+  std::unique_ptr<llvm::MemoryBuffer> Buffer =
+      llvm::MemoryBuffer::getMemBuffer(Contents, BufferName, IsNullTerminated);
+  return make<MemoryArea>(std::move(Buffer));
 }
 
 std::unique_ptr<MemoryArea>
 MemoryArea::CreateUniqueRef(const std::string &FileName, const uint8_t *Data,
                             size_t Length, bool IsNullTerminated) {
-  std::unique_ptr<llvm::MemoryBuffer> MB = llvm::MemoryBuffer::getMemBuffer(
+  std::unique_ptr<llvm::MemoryBuffer> Buffer = llvm::MemoryBuffer::getMemBuffer(
       llvm::StringRef(reinterpret_cast<const char *>(Data), Length), FileName,
       IsNullTerminated);
-  return std::make_unique<MemoryArea>(std::move(MB));
+  return std::make_unique<MemoryArea>(std::move(Buffer));
 }
 
-llvm::StringRef MemoryArea::request(size_t Offset, size_t Length) {
-  return llvm::StringRef(MB->getBuffer().data() + Offset, Length);
+llvm::StringRef MemoryArea::request(size_t offset, size_t length) {
+  return llvm::StringRef(getContents().data() + offset, length);
 }
 
-size_t MemoryArea::size() const { return (MB ? MB->getBufferSize() : 0); }
+size_t MemoryArea::size() const {
+  return (Buffer ? Buffer->getBufferSize() : 0);
+}
 
 llvm::StringRef MemoryArea::getName() const {
-  return MB->getBufferIdentifier();
+  return Buffer->getBufferIdentifier();
 }

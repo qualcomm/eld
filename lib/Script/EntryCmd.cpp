@@ -20,10 +20,8 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // EntryCmd
 //===----------------------------------------------------------------------===//
-EntryCmd::EntryCmd(const std::string &PEntry)
-    : ScriptCommand(ScriptCommand::ENTRY), EntrySymbol(PEntry) {}
-
-
+EntryCmd::EntryCmd(const std::string &EntrySymbol)
+    : ScriptCommand(ScriptCommand::ENTRY), EntrySymbol(EntrySymbol) {}
 
 void EntryCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "ENTRY(" << EntrySymbol << ")";
@@ -31,8 +29,8 @@ void EntryCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "\n";
 }
 
-eld::Expected<void> EntryCmd::activate(Module &CurModule) {
-  if ((!EntrySymbol.empty()) && (!(CurModule.getConfig().options().hasEntry())))
-    CurModule.getConfig().options().setEntry(EntrySymbol);
+eld::Expected<void> EntryCmd::activate(Module &, LinkerConfig &Config) {
+  if (!EntrySymbol.empty() && !Config.getOptions().hasEntry())
+    Config.getOptions().setEntry(EntrySymbol);
   return eld::Expected<void>();
 }

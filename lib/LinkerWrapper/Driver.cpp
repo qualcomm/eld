@@ -160,7 +160,7 @@ int Driver::main(int Argc, const char **Argv) {
 
 Driver::Driver(DriverFlavor F)
     : DiagEngine(new eld::DiagnosticEngine(shouldColorize())),
-      Config(DiagEngine), m_DriverFlavor(F) {
+      Config(DiagEngine), SelectedFlavor(F) {
   std::unique_ptr<eld::DiagnosticInfos> DiagInfo =
       std::make_unique<eld::DiagnosticInfos>(Config);
   DiagEngine->setInfoMap(std::move(DiagInfo));
@@ -169,10 +169,10 @@ Driver::Driver(DriverFlavor F)
 Driver::~Driver() { delete DiagEngine; }
 
 GnuLdDriver *Driver::getLinkerDriver() {
-  if (!m_SupportedTargets.size())
+  if (!SupportedTargets.size())
     InitTarget();
   GnuLdDriver *LinkDriver = nullptr;
-  switch (m_DriverFlavor) {
+  switch (SelectedFlavor) {
   case DriverFlavor::Hexagon:
   case DriverFlavor::ARM_AArch64:
   case DriverFlavor::RISCV32_RISCV64:
@@ -180,14 +180,14 @@ GnuLdDriver *Driver::getLinkerDriver() {
   case DriverFlavor::Unknown:
   case DriverFlavor::x86_64:
   case DriverFlavor::x86_32: {
-    LinkDriver = GnuLdDriver::Create(Config, m_DriverFlavor,
+    LinkDriver = GnuLdDriver::Create(Config, SelectedFlavor,
                                      InferredArchFromProgramName);
     break;
   }
   case DriverFlavor::Invalid:
     return nullptr;
   }
-  LinkDriver->setSupportedTargets(m_SupportedTargets);
+  LinkDriver->setSupportedTargets(SupportedTargets);
   return LinkDriver;
 }
 
@@ -207,8 +207,8 @@ void Driver::InitTarget() {
   eld::InitializeAllTargets();
   eld::InitializeAllEmulations();
 
-  for (auto &target : eld::TargetRegistry::targets())
-    m_SupportedTargets.push_back(std::string(target->name()));
+  for (auto &target : eld::TargetRegistry::getTargets())
+    SupportedTargets.push_back(std::string(target->getName()));
 }
 
 DriverFlavor Driver::getDriverFlavorFromTarget(llvm::StringRef Target) const {
@@ -252,7 +252,7 @@ bool Driver::setDriverFlavorAndInferredArchFromLinkCommand(
     return false;
   }
   auto DriverFlavorAndInferredArch = ExpDriverFlavorAndInferredArch.value();
-  m_DriverFlavor = DriverFlavorAndInferredArch.first;
+  SelectedFlavor = DriverFlavorAndInferredArch.first;
   InferredArchFromProgramName = DriverFlavorAndInferredArch.second;
   return true;
 }

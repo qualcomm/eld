@@ -44,15 +44,13 @@ public:
   enum SymbolResolvePolicy { Unresolve, Resolve };
 
 public:
-  IRBuilder(Module &CurModule, LinkerConfig &Config);
+  IRBuilder(Module &Mod, LinkerConfig &LinkConfig);
 
   ~IRBuilder();
 
-  InputBuilder &getInputBuilder() { return ThisInputBuilder; }
+  InputBuilder &getInputBuilder() { return LinkInputBuilder; }
 
-  Module &getModule() { return ThisModule; }
-
-  LinkerConfig &getConfig() { return ThisConfig; }
+  Module &getModule() { return LinkModule; }
 
   void requestGarbageCollection();
 
@@ -82,18 +80,18 @@ public:
 
   static Relocation *addRelocation(const Relocator *CurRelocator,
                                    ELFSection *CurSection,
-                                   Relocation::Type Type, LDSymbol &PSym,
-                                   uint32_t POffset,
+                                   Relocation::Type Type, LDSymbol &Symbol,
+                                   uint32_t Offset,
                                    Relocation::Address CurAddend = 0);
 
   static Relocation *addRelocation(const Relocator *CurRelocator,
                                    Fragment &CurFrag, Relocation::Type Type,
-                                   LDSymbol &PSym, uint32_t POffset,
+                                   LDSymbol &Symbol, uint32_t Offset,
                                    Relocation::Address CurAddend = 0);
 
   Relocation *createRelocation(const Relocator *CurRelocator, Fragment &CurFrag,
-                               Relocation::Type Type, LDSymbol &PSym,
-                               uint32_t POffset, Relocation::Address CurAddend);
+                               Relocation::Type Type, LDSymbol &Symbol,
+                               uint32_t Offset, Relocation::Address CurAddend);
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   /// Normalize versioned symbol aliases.
@@ -124,7 +122,7 @@ private:
                                 uint32_t SymIdx);
 
 public:
-  void addToCref(InputFile &Input, Resolver::Result PResult);
+  void addToCref(InputFile &Input, Resolver::Result Resolution);
 
   Fragment *findMergeStr(uint64_t Hash) const;
 
@@ -132,10 +130,10 @@ public:
                                     FragmentRef *FragRef, size_t Size);
 
 private:
-  Module &ThisModule;
-  LinkerConfig &ThisConfig;
+  Module &LinkModule;
+  LinkerConfig &Config;
   bool IsGarbageCollected;
-  InputBuilder ThisInputBuilder;
+  InputBuilder LinkInputBuilder;
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   // 0th element -> Canonical version symbol, 1st element -> Non-canonical

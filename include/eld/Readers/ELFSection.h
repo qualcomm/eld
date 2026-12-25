@@ -199,7 +199,7 @@ public:
   /// FIXME: We change the offset for input sections so this will not return the
   /// right content throughout the link.
   llvm::StringRef getContents() const {
-    return m_InputFile->getSlice(Offset, size());
+    return getInputFile()->getSlice(Offset, getSize());
   }
 
   ELFSection *getLink() const {
@@ -213,20 +213,20 @@ public:
   bool hasFragments() const { return !Fragments.empty(); }
 
   /// offset - An integer specifying the offset of this section in the file.
-  ///   Before layouting, output's ELFSection::offset() should return zero.
-  uint64_t offset() const { return Offset; }
+  ///   Before layouting, output's ELFSection::getOffset() should return zero.
+  uint64_t getOffset() const { return Offset; }
 
   void setNoOffset() { Offset = (uint64_t)~0; }
 
   /// addr - An integer specifying the virtual address of this section in the
   /// virtual image.
-  uint64_t addr() const { return hasVMA() ? Addr : 0; }
+  uint64_t getAddr() const { return hasVMA() ? Addr : 0; }
 
   bool hasVMA() const { return Addr != InvalidAddr; }
 
-  uint64_t pAddr() const;
+  uint64_t getPAddr() const;
 
-  void setOffsetAndAddr(uint64_t Off);
+  void setOffsetAndAddr(uint64_t SectionOffset);
 
   void setOffset(uint64_t Off) { Offset = Off; }
 
@@ -238,7 +238,7 @@ public:
 
   void setWantedInOutput(bool IsWanted = true) { WantedInOutput = IsWanted; }
 
-  bool wantedInOutput() const {
+  bool isWantedInOutput() const {
     return !isDiscard() && !isIgnore() && WantedInOutput;
   }
 
@@ -270,7 +270,9 @@ public:
   }
 
   ELFSection *getOutputELFSection() const {
-    return m_OutputSection ? m_OutputSection->getSection() : nullptr;
+    if (auto *OutputSection = getOutputSection())
+      return OutputSection->getSection();
+    return nullptr;
   }
 
   void setFolded() { IsFolded = true; }
@@ -337,7 +339,7 @@ public:
   void addFragmentAndUpdateSize(Fragment *F);
 
   bool hasRelocData() const { return (!Relocations.empty()); }
-  size_t fragmentCount() const { return Fragments.size(); }
+  size_t getFragmentCount() const { return Fragments.size(); }
   Fragment *getFrontFragment() { return Fragments.front(); }
   Fragment *getBackFragment() { return Fragments.back(); }
 
@@ -360,7 +362,7 @@ public:
     Relocations.push_back(R);
     if (!R->targetSection())
       return;
-    if (!R->targetSection()->size())
+    if (!R->targetSection()->getSize())
       R->targetSection()->setWanted(true);
   }
 
@@ -378,8 +380,8 @@ public:
   std::string getLocation(uint64_t Offset, const GeneralOptions &Options) const;
 
   uint64_t getSectionHash() const override {
-    return llvm::hash_combine(m_Name, Flags,
-                              originalInput()->getInput()->decoratedPath());
+    return llvm::hash_combine(SectionName, Flags,
+                              getOriginalInput()->getInput()->decoratedPath());
   }
 
   void setExcludedFromGC() { ShouldExcludeFromGC = true; }

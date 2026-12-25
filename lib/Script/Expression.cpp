@@ -24,13 +24,13 @@
 using namespace eld;
 
 Expression::Expression(std::string Name, Type Type, Module &Module,
-                       uint64_t Value)
-    : Name(Name), ThisType(Type), ThisModule(Module), MResult(std::nullopt),
+                       LinkerConfig &Config, uint64_t Value)
+    : Name(Name), ThisType(Type), ThisConfig(Config), ThisModule(Module),
       EvaluatedValue(Value) {}
 
 void Expression::setContext(const std::string &Context) {
   ASSERT(!Context.empty(), "Empty context for expression");
-  MContext = Context;
+  DiagnosticContext = Context;
 }
 
 uint64_t Expression::result() const {
@@ -39,7 +39,7 @@ uint64_t Expression::result() const {
 
 uint64_t Expression::resultOrZero() const {
   if (hasResult())
-    return MResult.value();
+    return CommittedResult.value();
   return 0;
 }
 
@@ -65,22 +65,22 @@ eld::Expected<uint64_t> Expression::evaluateAndReturnError() {
   // calling setContext(). A good place for this is ScriptCommand::activate().
   // This is unfortunate, but hopefully context for expressions will be set
   // during parsing.
-  ASSERT(!MContext.empty(), "Context not set for expression");
+  ASSERT(!DiagnosticContext.empty(), "Context not set for expression");
   auto Result = eval();
   if (!Result)
-    return addContextToDiagEntry(std::move(Result.error()), MContext);
+    return addContextToDiagEntry(std::move(Result.error()), DiagnosticContext);
   commit();
   return Result;
 }
 
 std::optional<uint64_t> Expression::evaluateAndRaiseError() {
-  ASSERT(!MContext.empty(), "Context not set for expression");
+  ASSERT(!DiagnosticContext.empty(), "Context not set for expression");
   auto Result = eval();
   if (!Result) {
     // Even if evaluation fails, set the result (to zero) as
     // we don't expect the caller to exit due to this error.
-    ThisModule.getConfig().raiseDiagEntry(
-        addContextToDiagEntry(std::move(Result.error()), MContext));
+    ThisConfig.raiseDiagEntry(
+        addContextToDiagEntry(std::move(Result.error()), DiagnosticContext));
     commit();
     return {};
   }
@@ -105,9 +105,8 @@ void Expression::setContextRecursively(const std::string &Context) {
 
 void Expression::recordSegmentStarts() {
   if (auto *Segment = llvm::dyn_cast<SegmentStart>(this)) {
-    ThisModule.getConfig().options().markSegmentStartUsed(
-        Segment->getSegmentString());
-    if (ThisModule.getConfig().options().segmentAddressMap().contains(
+    ThisConfig.getOptions().markSegmentStartUsed(Segment->getSegmentString());
+    if (ThisConfig.getOptions().getSegmentAddressMap().contains(
             Segment->getSegmentString()))
       return;
   }
@@ -133,8 +132,8 @@ void Expression::addRefSymbolsAsUndefSymbolToNP(InputFile *IF, NamePool &NP) {
 
 //===----------------------------------------------------------------------===//
 /// Symbol Operand
-Symbol::Symbol(Module &CurModule, std::string PName)
-    : Expression(PName, Expression::SYMBOL, CurModule), ThisSymbol(nullptr) {}
+Symbol::Symbol(Module &CurModule, LinkerConfig &Config, std::string PName)
+    : Expression(PName, Expression::SYMBOL, CurModule, Config) {}
 
 void Symbol::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   // format output for operand
@@ -155,14 +154,14 @@ eld::Expected<uint64_t> Symbol::evalImpl() {
   if (!ThisSymbol)
     ThisSymbol = ThisModule.getNamePool().findSymbol(Name);
 
-  if (!ThisSymbol || ThisSymbol->resolveInfo()->isUndef() ||
-      ThisSymbol->resolveInfo()->isBitCode())
+  if (!ThisSymbol || ThisSymbol->getResolveInfo()->isUndef() ||
+      ThisSymbol->getResolveInfo()->isBitCode())
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::undefined_symbol_in_linker_script,
         std::vector<std::string>{Name});
 
   if (!SourceAssignment &&
-      ThisSymbol->resolveInfo()->outSymbol()->scriptDefined()) {
+      ThisSymbol->getResolveInfo()->getOutputSymbol()->getScriptDefined()) {
     auto &Backend = ThisModule.getBackend();
     const auto *A = Backend.getLatestAssignment(Name);
     if (!A)
@@ -171,19 +170,20 @@ eld::Expected<uint64_t> Symbol::evalImpl() {
   }
 
   if (ThisSymbol->hasFragRef() && !ThisSymbol->shouldIgnore()) {
-    FragmentRef *FragRef = ThisSymbol->fragRef();
+    FragmentRef *FragRef = ThisSymbol->getFragRef();
     ELFSection *Section = FragRef->getOutputELFSection();
     [[maybe_unused]] bool IsAllocSection = Section ? Section->isAlloc() : false;
 
     ASSERT(IsAllocSection,
            "using a symbol that points to a non allocatable section!");
-    return Section->addr() + FragRef->getOutputOffset(ThisModule);
+    return Section->getAddr() +
+           FragRef->getOutputOffset(ThisModule, ThisConfig);
   }
   if (hasDot())
-    return ThisSymbol->value();
+    return ThisSymbol->getValue();
   if (SourceAssignment)
-    return SourceAssignment->value();
-  return ThisSymbol->value();
+    return SourceAssignment->getValue();
+  return ThisSymbol->getValue();
 }
 
 void Symbol::getSymbols(std::vector<ResolveInfo *> &Symbols) {
@@ -192,14 +192,14 @@ void Symbol::getSymbols(std::vector<ResolveInfo *> &Symbols) {
     return;
   }
   // Dont add DOT symbols.
-  if (R == ThisModule.getDotSymbol()->resolveInfo())
+  if (R == ThisModule.getDotSymbol()->getResolveInfo())
     return;
   Symbols.push_back(R);
 }
 
 void Symbol::getSymbolNames(std::unordered_set<std::string> &SymbolTokens) {
   // Dont add DOT symbols.
-  if (Name == ThisModule.getDotSymbol()->resolveInfo()->name())
+  if (Name == ThisModule.getDotSymbol()->getResolveInfo()->getNameData())
     return;
   SymbolTokens.insert(Name);
 }
@@ -231,7 +231,7 @@ void BinaryOp::commit() {
 void BinaryOp::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   if (ExpressionHasParenthesis)
     Outs << "(";
-  switch (type()) {
+  switch (getType()) {
   case MAX:
     Outs << Name << "(";
     LeftExpression.dump(Outs, WithValues);
@@ -259,12 +259,12 @@ eld::Expected<uint64_t> BinaryOp::evalImpl() {
   if (!Right)
     return Right;
   uint64_t L = Left.value(), R = Right.value();
-  switch (type()) {
+  switch (getType()) {
   case ADD:
-    if (!ThisModule.getScript().phdrsSpecified() &&
+    if (!ThisModule.getScript().getPhdrsSpecified() &&
         RightExpression.isSizeOfHeaders()) {
       if (ThisModule.getDotSymbol() &&
-          ThisModule.getDotSymbol()->value() ==
+          ThisModule.getDotSymbol()->getValue() ==
               getTargetBackend().getImageStartVMA()) {
         getTargetBackend().setNeedEhdr();
         getTargetBackend().setNeedPhdr();
@@ -344,8 +344,8 @@ void BinaryOp::getSymbolNames(std::unordered_set<std::string> &SymbolTokens) {
 
 //===----------------------------------------------------------------------===//
 /// SizeOf
-SizeOf::SizeOf(Module &CurModule, std::string PName)
-    : Expression(PName, Expression::SIZEOF, CurModule), ThisSection(nullptr) {}
+SizeOf::SizeOf(Module &CurModule, LinkerConfig &Config, std::string PName)
+    : Expression(PName, Expression::SIZEOF, CurModule, Config) {}
 void SizeOf::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   Outs << "SIZEOF(" << Name;
   if (WithValues) {
@@ -365,7 +365,7 @@ eld::Expected<uint64_t> SizeOf::evalImpl() {
   if (Name.size() && Name[0] == ':') {
     // If the name is a segment and we don't have PHDR's. SIZEOF on segment will
     // not work.
-    if (!ThisModule.getScript().phdrsSpecified())
+    if (!ThisModule.getScript().getPhdrsSpecified())
       return std::make_unique<plugin::DiagnosticEntry>(
           Diag::size_of_used_without_phdrs);
 
@@ -376,7 +376,7 @@ eld::Expected<uint64_t> SizeOf::evalImpl() {
       getTargetBackend().setupSegmentOffset(Seg);
       getTargetBackend().setupSegment(Seg);
       getTargetBackend().clearSegmentOffset(Seg);
-      return Seg->filesz();
+      return Seg->getFilesz();
     }
 
     return std::make_unique<plugin::DiagnosticEntry>(
@@ -388,7 +388,7 @@ eld::Expected<uint64_t> SizeOf::evalImpl() {
   // empty
   // sections are known only after all the assignments are complete
   if (ThisSection == nullptr)
-    ThisSection = ThisModule.getScript().sectionMap().find(Name);
+    ThisSection = ThisModule.getScript().getSectionMap().find(Name);
   if (ThisSection == nullptr)
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::undefined_symbol_in_linker_script,
@@ -397,7 +397,7 @@ eld::Expected<uint64_t> SizeOf::evalImpl() {
   // NOTE: output sections with no content or those that have been garbaged
   // collected will not be in the Module SectionTable, therefore the size
   // will automatically default to zero (from initialization)
-  return ThisSection->size();
+  return ThisSection->getSize();
 }
 
 void SizeOf::getSymbols(std::vector<ResolveInfo *> &Symbols) {}
@@ -406,13 +406,15 @@ void SizeOf::getSymbolNames(std::unordered_set<std::string> &SymbolTokens) {}
 
 //===----------------------------------------------------------------------===//
 /// SizeOfHeaders
-SizeOfHeaders::SizeOfHeaders(Module &CurModule, ScriptFile *S)
-    : Expression("SIZEOF_HEADERS", Expression::SIZEOF_HEADERS, CurModule) {
+SizeOfHeaders::SizeOfHeaders(Module &CurModule, LinkerConfig &Config,
+                             ScriptFile *S)
+    : Expression("SIZEOF_HEADERS", Expression::SIZEOF_HEADERS, CurModule,
+                 Config) {
   // SIZEOF_HEADERS is an insane command. If its at the beginning of the script,
   // the BFD linker sees that there is an empty hole created before the first
   // section begins and inserts program headers and loads them. ELD tries to be
   // do a simpler implementation of the same.
-  if (!S->firstLinkerScriptWithOutputSection())
+  if (!S->getFirstLinkerScriptWithOutputSection())
     ThisModule.getScript().setSizeOfHeader();
 }
 
@@ -435,7 +437,7 @@ eld::Expected<uint64_t> SizeOfHeaders::evalImpl() {
   for (auto &S : Sections) {
     if (!S)
       continue;
-    Offset = Offset + S->size();
+    Offset = Offset + S->getSize();
   }
   return Offset;
 }
@@ -461,16 +463,15 @@ eld::Expected<uint64_t> Addr::evalImpl() {
   // empty
   // sections are known only after all the assignments are complete
   if (ThisSection == nullptr)
-    ThisSection = ThisModule.getScript().sectionMap().find(Name);
+    ThisSection = ThisModule.getScript().getSectionMap().find(Name);
   if (ThisSection == nullptr)
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::undefined_symbol_in_linker_script,
         std::vector<std::string>{Name});
   if (!ThisSection->hasVMA())
-    ThisModule.getConfig().raise(Diag::warn_forward_reference)
-        << MContext << Name;
+    ThisConfig.raise(Diag::warn_forward_reference) << DiagnosticContext << Name;
   // evaluate sub expression
-  return ThisSection->addr();
+  return ThisSection->getAddr();
 }
 
 void Addr::getSymbols(std::vector<ResolveInfo *> &Symbols) {}
@@ -479,8 +480,8 @@ void Addr::getSymbolNames(std::unordered_set<std::string> &SymbolTokens) {}
 
 //===----------------------------------------------------------------------===//
 /// LoadAddr
-LoadAddr::LoadAddr(Module &Module, std::string Name)
-    : Expression(Name, Expression::LOADADDR, Module), ThisSection(nullptr) {
+LoadAddr::LoadAddr(Module &Module, LinkerConfig &Config, std::string Name)
+    : Expression(Name, Expression::LOADADDR, Module, Config) {
   ForwardReference = !Module.findInOutputSectionDescNameSet(Name);
 }
 
@@ -498,16 +499,16 @@ eld::Expected<uint64_t> LoadAddr::evalImpl() {
   // empty
   // sections are known only after all the assignments are complete
   if (ThisSection == nullptr)
-    ThisSection = ThisModule.getScript().sectionMap().find(Name);
+    ThisSection = ThisModule.getScript().getSectionMap().find(Name);
   if (ThisSection == nullptr)
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::undefined_symbol_in_linker_script,
         std::vector<std::string>{Name});
-  if (ForwardReference && ThisModule.getConfig().showBadDotAssignmentWarnings())
+  if (ForwardReference && ThisConfig.showBadDotAssignmentWarnings())
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::warn_forward_reference, std::vector<std::string>{Name});
   // evaluate sub expression
-  return ThisSection->pAddr();
+  return ThisSection->getPAddr();
 }
 void LoadAddr::getSymbols(std::vector<ResolveInfo *> &Symbols) {}
 
@@ -527,11 +528,11 @@ eld::Expected<uint64_t> OffsetOf::evalImpl() {
   // empty
   // sections are known only after all the assignments are complete
   if (ThisSection == nullptr)
-    ThisSection = ThisModule.getScript().sectionMap().find(Name);
+    ThisSection = ThisModule.getScript().getSectionMap().find(Name);
   assert(ThisSection != nullptr);
   // evaluate sub expression
   if (ThisSection->hasOffset())
-    return ThisSection->offset();
+    return ThisSection->getOffset();
   return 0;
 }
 void OffsetOf::getSymbols(std::vector<ResolveInfo *> &Symbols) {}
@@ -620,10 +621,8 @@ eld::Expected<uint64_t> AlignExpr::evalImpl() {
   uint64_t AlignValue = Align.value();
   if (!AlignValue)
     return Value;
-  if (ThisModule.getConfig().showLinkerScriptWarnings() &&
-      !llvm::isPowerOf2_64(AlignValue))
-    ThisModule.getConfig().raise(
-        Diag::warn_non_power_of_2_value_to_align_builtin)
+  if (ThisConfig.showLinkerScriptWarnings() && !llvm::isPowerOf2_64(AlignValue))
+    ThisConfig.raise(Diag::warn_non_power_of_2_value_to_align_builtin)
         << getContext() << utility::toHex(AlignValue);
   return llvm::alignTo(Value, AlignValue);
 }
@@ -668,7 +667,7 @@ eld::Expected<uint64_t> AlignOf::evalImpl() {
   // empty
   // sections are known only after all the assignments are complete
   if (ThisSection == nullptr)
-    ThisSection = ThisModule.getScript().sectionMap().find(Name);
+    ThisSection = ThisModule.getScript().getSectionMap().find(Name);
   if (!ThisSection) {
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::error_sect_invalid, std::vector<std::string>{Name});
@@ -718,7 +717,7 @@ eld::Expected<uint64_t> UnaryOp::evalImpl() {
   auto Expr = ExpressionToEvaluate.eval();
   if (!Expr)
     return Expr;
-  switch (type()) {
+  switch (getType()) {
   case COM:
     return ~Expr.value();
   case UNARYPLUS:
@@ -749,11 +748,11 @@ void Constant::dump(llvm::raw_ostream &Outs, bool WithValues) const {
 }
 eld::Expected<uint64_t> Constant::evalImpl() {
   // evaluate sub expressions
-  switch (type()) {
+  switch (getType()) {
   case Expression::MAXPAGESIZE:
-    return getTargetBackend().abiPageSize();
+    return getTargetBackend().getABIPageSize();
   case Expression::COMMONPAGESIZE:
-    return getTargetBackend().commonPageSize();
+    return getTargetBackend().getCommonPageSize();
   default:
     // this can't happen because all constants are part of the syntax
     ASSERT(0, "Unexpected constant");
@@ -777,20 +776,18 @@ void SegmentStart::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   Outs << ")";
 }
 eld::Expected<uint64_t> SegmentStart::evalImpl() {
-  if (auto Address = ThisModule.getConfig().options().segmentStart(SegmentName))
+  if (auto Address = ThisConfig.getOptions().segmentStart(SegmentName))
     return *Address;
   return ExpressionToEvaluate.eval();
 }
 void SegmentStart::getSymbols(std::vector<ResolveInfo *> &Symbols) {
-  if (!ThisModule.getConfig().options().segmentAddressMap().contains(
-          SegmentName))
+  if (!ThisConfig.getOptions().getSegmentAddressMap().contains(SegmentName))
     ExpressionToEvaluate.getSymbols(Symbols);
 }
 
 void SegmentStart::getSymbolNames(
     std::unordered_set<std::string> &SymbolTokens) {
-  if (!ThisModule.getConfig().options().segmentAddressMap().contains(
-          SegmentName))
+  if (!ThisConfig.getOptions().getSegmentAddressMap().contains(SegmentName))
     ExpressionToEvaluate.getSymbolNames(SymbolTokens);
 }
 
@@ -807,11 +804,11 @@ void AssertCmd::commit() {
   // script we can just evaluate it without having to worry about asserts
   // causing
   // errors during evaluation
-  if (MResult == 0) {
+  if (CommittedResult == 0) {
     std::string Buf;
     llvm::raw_string_ostream Os(Buf);
     dump(Os);
-    ThisModule.getConfig().raise(Diag::assert_failed) << Buf;
+    ThisConfig.raise(Diag::assert_failed) << Buf;
   }
 }
 void AssertCmd::dump(llvm::raw_ostream &Outs, bool WithValues) const {
@@ -997,7 +994,7 @@ PrintCmd::formatString(llvm::StringRef Fmt,
             Diag::error_printcmd,
             std::vector<std::string>{
                 "%s argument must be a symbol expression"});
-      OS << ArgExpr->name();
+      OS << ArgExpr->getName();
       break;
     }
     default:
@@ -1083,18 +1080,18 @@ void Defined::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   }
 }
 eld::Expected<uint64_t> Defined::evalImpl() {
-  if (MResult)
-    return MResult.value();
+  if (CommittedResult)
+    return CommittedResult.value();
   const LDSymbol *Symbol = ThisModule.getNamePool().findSymbol(Name);
   if (Symbol == nullptr)
     return 0;
 
-  if (Symbol->scriptDefined()) {
-    if (Symbol->scriptValueDefined())
+  if (Symbol->getScriptDefined()) {
+    if (Symbol->getScriptValueDefined())
       return 1;
     return 0;
   }
-  return !Symbol->resolveInfo()->isUndef();
+  return !Symbol->getResolveInfo()->isUndef();
 }
 
 void Defined::getSymbols(std::vector<ResolveInfo *> &Symbols) {}
@@ -1128,7 +1125,7 @@ eld::Expected<uint64_t> DataSegmentAlign::evalImpl() {
   auto CommonPageSize = this->CommonPageSize.eval();
   if (!CommonPageSize)
     return CommonPageSize;
-  uint64_t Dot = ThisModule.getDotSymbol()->value();
+  uint64_t Dot = ThisModule.getDotSymbol()->getValue();
   uint64_t Form1 = 0, Form2 = 0;
 
   uint64_t DotAligned = Dot;
@@ -1280,8 +1277,8 @@ bool Log2Ceil::hasDot() const { return ExpressionToEvaluate.hasDot(); }
 //===----------------------------------------------------------------------===//
 /// QueryMemory support
 QueryMemory::QueryMemory(Expression::Type Type, Module &Module,
-                         const std::string &Name)
-    : Expression(Name, Type, Module) {}
+                         LinkerConfig &Config, const std::string &Name)
+    : Expression(Name, Type, Module, Config) {}
 
 void QueryMemory::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   if (isOrigin())
@@ -1308,8 +1305,8 @@ void QueryMemory::getSymbolNames(
 
 //===----------------------------------------------------------------------===//
 /// NullExpression support
-NullExpression::NullExpression(Module &Module)
-    : Expression("[NULL]", Expression::Type::NULLEXPR, Module) {}
+NullExpression::NullExpression(Module &Module, LinkerConfig &Config)
+    : Expression("[NULL]", Expression::Type::NULLEXPR, Module, Config) {}
 
 void NullExpression::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   Outs << Name;

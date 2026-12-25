@@ -18,13 +18,15 @@
 #include <unordered_map>
 
 namespace eld {
+class LinkerConfig;
 class Module;
 class ArchiveMemberInput;
 class ResolveInfo;
 
 class ArchiveParser final {
 public:
-  explicit ArchiveParser(Module &module) : m_Module(module) {};
+  explicit ArchiveParser(LinkerConfig &Config, Module &LinkModule)
+      : LinkConfig(Config), LinkModule(LinkModule) {}
 
   // clang-format off
   /// Parses the archive file.
@@ -58,7 +60,11 @@ private:
   using ArchiveSymbolInfoTable =
       std::unordered_map<ArchiveSymbol, ArchiveFile::Symbol::SymbolType>;
 
-  Module &m_Module;
+  LinkerConfig &getConfig() const { return LinkConfig; }
+  Module &getModule() const { return LinkModule; }
+
+  LinkerConfig &LinkConfig;
+  Module &LinkModule;
 
   /// Creates an LLVM object for reading an archive member.
   ///

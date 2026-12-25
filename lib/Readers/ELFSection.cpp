@@ -52,7 +52,7 @@ bool ELFSection::isEligibleForICF() const {
 
   // These sections are streams/tables, not independent functions. This also
   // excludes legacy constructor/destructor tables with executable flags.
-  llvm::StringRef SectionName(name());
+  llvm::StringRef SectionName(getName());
   if (SectionName == ".init" || SectionName == ".fini" ||
       SectionName.starts_with(".ctors") || SectionName.starts_with(".dtors") ||
       SectionName.starts_with(".init_array") ||
@@ -61,7 +61,7 @@ bool ELFSection::isEligibleForICF() const {
     return false;
 
   // A single fragment preserves every symbol's section-relative offset.
-  return fragmentCount() == 1 && size() != 0;
+  return getFragmentCount() == 1 && getSize() != 0;
 }
 
 void ELFSection::addFragment(Fragment *F) {
@@ -69,8 +69,8 @@ void ELFSection::addFragment(Fragment *F) {
   if (!F->getOwningSection())
     F->setOwningSection(this);
   // Update Alignment if necessary.
-  if (AddrAlign < F->alignment())
-    AddrAlign = F->alignment();
+  if (AddrAlign < F->getAlignment())
+    AddrAlign = F->getAlignment();
   /// Merge-string sections must consist of a single Fragment.
   if (isMergeStringKind())
     assert(Fragments.empty());
@@ -79,7 +79,7 @@ void ELFSection::addFragment(Fragment *F) {
 
 void ELFSection::addFragmentAndUpdateSize(Fragment *F) {
   addFragment(F);
-  m_Size += F->size();
+  SectionSize += F->getSize();
 }
 
 std::string ELFSection::getELFPermissionsStr(uint32_t permissions) {
@@ -137,7 +137,7 @@ void ELFSection::addSectionAnnotation(const std::string &Annotation) {
 // return N. Otherwise, returns 65536, which is one greater than the
 // lowest priority.
 int ELFSection::getPriority() const {
-  llvm::StringRef S = name();
+  llvm::StringRef S = getName();
   size_t Pos = S.rfind('.');
   if (Pos == llvm::StringRef::npos)
     return 65536;
@@ -158,17 +158,17 @@ Fragment *ELFSection::getFirstFragmentInRule() const {
   if (!OE || !OE->size())
     return nullptr;
   for (auto &In : *OE) {
-    if (In->getSection()->size())
+    if (In->getSection()->getSize())
       return In->getSection()->getFrontFragment();
   }
   return nullptr;
 }
 
-uint64_t ELFSection::pAddr() const {
+uint64_t ELFSection::getPAddr() const {
   OutputSectionEntry *OE = getOutputSection();
   if (!OE)
     return 0;
-  return OE->pAddr();
+  return OE->getPAddr();
 }
 
 void ELFSection::setPaddr(uint64_t A) {
@@ -177,16 +177,16 @@ void ELFSection::setPaddr(uint64_t A) {
   OE->setPaddr(A);
 }
 
-void ELFSection::setOffsetAndAddr(uint64_t Off) {
-  Offset = Off;
-  OutputSectionEntry *OE = getOutputSection();
-  if (!OE)
+void ELFSection::setOffsetAndAddr(uint64_t SectionOffset) {
+  setOffset(SectionOffset);
+  const OutputSectionEntry *OutputEntry = getOutputSection();
+  if (!OutputEntry)
     return;
-  Addr = Offset + OE->getSection()->addr();
+  Addr = SectionOffset + OutputEntry->getSection()->getAddr();
 }
 
 std::string ELFSection::getDecoratedName(const GeneralOptions &options) const {
-  std::string decoratedName = m_Name;
+  std::string decoratedName = SectionName;
   if (!options.shouldShowRMSectNameInDiag())
     return decoratedName;
   std::optional<std::string> RMSectName;
@@ -199,7 +199,7 @@ std::string ELFSection::getDecoratedName(const GeneralOptions &options) const {
 std::optional<std::string> ELFSection::getRMSectName() const {
   std::optional<std::string> RMSectName;
   if (const ObjectFile *objFile =
-          llvm::dyn_cast_or_null<const ObjectFile>(m_InputFile)) {
+          llvm::dyn_cast_or_null<const ObjectFile>(getInputFile())) {
     RMSectName = objFile->getRuleMatchingSectName(getIndex());
   }
   return RMSectName;
@@ -215,9 +215,9 @@ std::string ELFSection::getLocation(uint64_t Offset,
   }
   SectionAndOffset.push_back(')');
 
-  if (InputFile *F = originalInput()) {
+  if (InputFile *F = getOriginalInput()) {
     if (auto *I = F->getInput())
       return I->decoratedPath() + ":(" + SectionAndOffset;
   }
-  return std::string(name()) + ":(" + SectionAndOffset;
+  return std::string(getName()) + ":(" + SectionAndOffset;
 }

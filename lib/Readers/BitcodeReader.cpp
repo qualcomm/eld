@@ -83,35 +83,30 @@ static size_t getSymSize(const llvm::lto::InputFile::Symbol &Sym) {
 /// BitcodeReader
 
 /// constructor
-BitcodeReader::BitcodeReader(Module &Mod) : m_Module(Mod) {
-  m_TraceLTO = m_Module.getConfig().options().traceLTO();
-}
+BitcodeReader::BitcodeReader(LinkerConfig &LinkConfig, Module &Mod)
+    : Config(LinkConfig), LinkModule(Mod) {}
 
-BitcodeReader::~BitcodeReader() {}
+BitcodeReader::~BitcodeReader() = default;
 
-bool BitcodeReader::readInput(InputFile &InputFile,
+bool BitcodeReader::readInput(InputFile &File,
                               plugin::LinkerPlugin *LTOPlugin) {
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
-  if (layoutInfo) {
-    std::string action =
-        "LOAD " + InputFile.getInput()->decoratedPath() + " [Bitcode]";
-    layoutInfo->recordInputActions(LayoutInfo::Load, InputFile.getInput());
-  }
+  if (LayoutInfo *Layout = LinkModule.getLayoutInfo())
+    Layout->recordInputActions(LayoutInfo::Load, File.getInput());
 
-  if (m_Module.getPrinter()->traceFiles())
-    m_Module.getConfig().raise(Diag::trace_file)
-        << InputFile.getInput()->decoratedPath();
+  if (LinkModule.getPrinter()->traceFiles())
+    Config.raise(Diag::trace_file) << File.getInput()->decoratedPath();
 
-  BitcodeFile *BitcodeFile = llvm::dyn_cast<eld::BitcodeFile>(&InputFile);
+  BitcodeFile *BitcodeFile = llvm::dyn_cast<eld::BitcodeFile>(&File);
   assert(BitcodeFile);
 
-  Input *I = InputFile.getInput();
+  Input *I = File.getInput();
 
   /// Get a human-readable descriptor for this file. This is either the
   /// filename or the archive name, offset, and filename (if input is part of
   /// an archive).
-  std::string PathWithArchiveOffset = I->getResolvedPath().native();
-  std::string NameWithArchiveOffset = I->getResolvedPath().filename().native();
+  std::string PathWithArchiveOffset = I->getResolvedPath().getNativePath();
+  std::string NameWithArchiveOffset =
+      I->getResolvedPath().filename().getNativePath();
 
   if (ArchiveMemberInput *AMI = llvm::dyn_cast<eld::ArchiveMemberInput>(I)) {
     // Archive (must include offset because there could be multiple files
@@ -132,7 +127,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   if (!PluginLTOHash && LTOPlugin) {
     auto PluginLTOHashExp = LTOPlugin->OverrideLTOModuleHash(
         plugin::BitcodeFile(*BitcodeFile), PathWithArchiveOffset);
-    if (!m_Module.getConfig().getDiagEngine()->diagnose())
+    if (!Config.getDiagEngine()->diagnose())
       return false;
     if (PluginLTOHashExp)
       PluginLTOHash = *PluginLTOHashExp;
@@ -151,7 +146,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
           .str();
 
   bool IncludeLocalSymbols =
-      LTOPlugin && m_Module.getConfig().options().hasLTOLinkerScripts();
+      LTOPlugin && Config.getOptions().hasLTOLinkerScripts();
   if (!BitcodeFile->createLTOInputFile(ModuleID, IncludeLocalSymbols))
     return false;
 
@@ -165,19 +160,19 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   // TODO: If the comdat table comes from normal LTO, does it only include
   // globals?
   const auto &signatureList = BitcodeFile->getInputFile().getComdatTable();
-  auto &signatureMap = m_Module.signatureMap();
+  auto &signatureMap = LinkModule.getSignatureMap();
   for (int i = 0; i < (int)signatureList.size(); i++) {
     auto signature = Saver.save(signatureList[i].first);
     auto info = signatureMap.find(signature);
     bool GroupRejected =
         info != signatureMap.end() &&
-        (*info).second->getInfo()->resolvedOrigin() != &InputFile;
+        (*info).second->getInfo()->getResolvedOrigin() != &File;
 
     BitcodeFile->addKeptComdat(i, !GroupRejected);
     if (!GroupRejected) {
       // Set this file as the origin of this group and add symbol
       ResolveInfo *info = make<ResolveInfo>(signature);
-      info->setResolvedOrigin(&InputFile);
+      info->setResolvedOrigin(&File);
       signatureMap[signature] =
           make<ObjectReader::GroupSignatureInfo>(info, nullptr);
     }
@@ -187,12 +182,12 @@ bool BitcodeReader::readInput(InputFile &InputFile,
   // to the plugin.
   if (LTOPlugin) {
     LTOPlugin->ReadSymbols(*BitcodeFile->getPluginModule());
-    if (!m_Module.getConfig().getDiagEngine()->diagnose())
+    if (!Config.getDiagEngine()->diagnose())
       return false;
     for (auto [Index, Sym] :
          llvm::enumerate(BitcodeFile->getInputFile().symbols())) {
       if (!Sym.isGlobal() && !BitcodeFile->getResolveInfoForLTOSymbol(Index)) {
-        m_Module.getConfig().raise(Diag::error_unregistered_local_lto_symbol)
+        Config.raise(Diag::error_unregistered_local_lto_symbol)
             << LTOPlugin->GetName() << Sym.getName() << I->decoratedPath();
         return false;
       }
@@ -203,7 +198,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
     for (const auto &Sym : BitcodeFile->getInputFile().symbols()) {
       StringRef symbol = Sym.getName();
       bool keptComdat = BitcodeFile->findIfKeptComdat(Sym.getComdatIndex());
-      LDSymbol *sym = m_Module.addSymbolFromBitCode(
+      LDSymbol *sym = LinkModule.addSymbolFromBitCode(
           *BitcodeFile, symbol.str(), getSymType(Sym),
           keptComdat ? getSymDesc(Sym) : ResolveInfo::Undefined,
           getSymBinding(Sym), getSymSize(Sym), getSymVisibility(Sym), Idx++);
@@ -215,24 +210,24 @@ bool BitcodeReader::readInput(InputFile &InputFile,
 
   // TODO: Assume locals cannot be wrapped so the code that reads locals is
   // moved later.
-  for (auto &wrapper : m_Module.getConfig().options().renameMap()) {
+  for (auto &wrapper : Config.getOptions().getRenameMap()) {
     llvm::StringRef name = wrapper.first();
-    if (!m_Module.hasWrapReference(name) || name.starts_with("__real_"))
+    if (!LinkModule.hasWrapReference(name) || name.starts_with("__real_"))
       continue;
-    LDSymbol *sym = m_Module.getNamePool().findSymbol(name.str());
-    if (sym && !sym->resolveInfo()->isBitCode())
+    LDSymbol *sym = LinkModule.getNamePool().findSymbol(name.str());
+    if (sym && !sym->getResolveInfo()->isBitCode())
       continue;
     std::string wrapName = std::string("__wrap_") + name.str();
-    if (m_Module.getConfig().getPrinter()->traceWrapSymbols())
-      m_Module.getConfig().raise(Diag::insert_wrapper) << wrapName;
+    if (Config.getPrinter()->traceWrapSymbols())
+      Config.raise(Diag::insert_wrapper) << wrapName;
     Resolver::Result result;
-    m_Module.getNamePool().insertSymbol(
-        &InputFile, wrapName, false, eld::ResolveInfo::NoType,
+    LinkModule.getNamePool().insertSymbol(
+        &File, wrapName, false, eld::ResolveInfo::NoType,
         eld::ResolveInfo::Undefined, eld::ResolveInfo::Global, 0, 0,
         eld::ResolveInfo::Default, nullptr, result, false, false, 0,
-        m_Module.getPrinter());
+        LinkModule.getPrinter());
     sym = make<LDSymbol>(result.Info, false);
-    if (result.Overriden || !result.Info->outSymbol())
+    if (result.Overriden || !result.Info->getOutputSymbol())
       result.Info->setOutSymbol(sym);
   }
 

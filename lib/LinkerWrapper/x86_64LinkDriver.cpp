@@ -27,7 +27,7 @@ x86_64LinkDriver *x86_64LinkDriver::Create(eld::LinkerConfig &C,
 x86_64LinkDriver::x86_64LinkDriver(eld::LinkerConfig &C,
                                    std::string InferredArch)
     : GnuLdDriver(C, DriverFlavor::x86_64) {
-  Config.targets().setArch(InferredArch);
+  Config.getTargetOptions().setArch(InferredArch);
 }
 
 x86_64LinkDriver *x86_64LinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
@@ -36,7 +36,7 @@ x86_64LinkDriver *x86_64LinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
 
 x86_64LinkDriver::x86_64LinkDriver(eld::LinkerConfig &C, bool is64bit)
     : GnuLdDriver(C, DriverFlavor::x86_64) {
-  Config.targets().setArch("x86_64");
+  Config.getTargetOptions().setArch("x86_64");
 }
 
 std::optional<int>
@@ -64,7 +64,7 @@ x86_64LinkDriver::parseOptions(ArrayRef<const char *> Args,
     return LINK_SUCCESS;
   }
 
-  Config.options().setUnknownOptions(
+  Config.getOptions().setUnknownOptions(
       ArgList.getAllArgValues(OPT_x86_64LinkOptTable::UNKNOWN));
 
   return {};
@@ -83,7 +83,7 @@ int x86_64LinkDriver::link(llvm::ArrayRef<const char *> Args,
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags_without_output_name)
         << llvm::join(ELDFlagsArgs, " ");
-  Config.options().setArgs(allArgs);
+  Config.getOptions().setArgs(allArgs);
 
   //===--------------------------------------------------------------------===//
   // Special functions.
@@ -93,7 +93,7 @@ int x86_64LinkDriver::link(llvm::ArrayRef<const char *> Args,
       llvm::sys::fs::getMainExecutable(allArgs[0], &StaticSymbol);
   SmallString<128> lpath(lfile);
   llvm::sys::path::remove_filename(lpath);
-  Config.options().setLinkerPath(std::string(lpath));
+  Config.getOptions().setLinkerPath(std::string(lpath));
 
   //===--------------------------------------------------------------------===//
   // Begin Link preprocessing
@@ -104,7 +104,7 @@ int x86_64LinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   // Save parsed options so they can be accessed later as needed. Right now it's
   // only used for LTO options, but can be expanded to track unused aguments.
-  auto &ArgList = Config.options().setParsedArgs(std::move(ArgListLocal));
+  auto &ArgList = Config.getOptions().setParsedArgs(std::move(ArgListLocal));
   if (!processTargetOptions<OPT_x86_64LinkOptTable>(ArgList))
     return LINK_FAIL;
   if (!processOptions<OPT_x86_64LinkOptTable>(ArgList))

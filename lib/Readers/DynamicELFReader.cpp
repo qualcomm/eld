@@ -20,46 +20,48 @@
 
 namespace eld {
 template <class ELFT>
-DynamicELFReader<ELFT>::DynamicELFReader(Module &module, InputFile &inputFile,
+DynamicELFReader<ELFT>::DynamicELFReader(LinkerConfig &Config, Module &module,
+                                         InputFile &inputFile,
                                          plugin::DiagnosticEntry &diagEntry)
-    : ELFReader<ELFT>(module, inputFile, diagEntry) {}
+    : ELFReader<ELFT>(Config, module, inputFile, diagEntry) {}
 
 template <class ELFT>
 eld::Expected<std::unique_ptr<DynamicELFReader<ELFT>>>
-DynamicELFReader<ELFT>::Create(Module &module, InputFile &inputFile) {
+DynamicELFReader<ELFT>::Create(LinkerConfig &Config, Module &module,
+                               InputFile &inputFile) {
   plugin::DiagnosticEntry diagEntry;
   DynamicELFReader<ELFT> reader =
-      DynamicELFReader<ELFT>(module, inputFile, diagEntry);
+      DynamicELFReader<ELFT>(Config, module, inputFile, diagEntry);
   if (diagEntry)
     return std::make_unique<plugin::DiagnosticEntry>(diagEntry);
   return std::make_unique<DynamicELFReader<ELFT>>(reader);
 }
 
 template <class ELFT> void DynamicELFReader<ELFT>::setSymbolsAliasInfo() {
-  ASSERT(this->m_InputFile.isDynamicLibrary(),
+  ASSERT(this->getSourceInput().isDynamicLibrary(),
          "'setSymbolsAliasInfo' must only be called for dynamic libraries!");
   ELFDynObjectFile *EDynObjFile =
-      llvm::cast<ELFDynObjectFile>(&(this->m_InputFile));
+      llvm::cast<ELFDynObjectFile>(&(this->getSourceInput()));
   llvm::DenseMap<uint64_t, std::vector<LDSymbol *>> dynObjAliasSymbolMap;
   llvm::DenseMap<uint64_t, LDSymbol *> dynObjGlobalSymbolMap;
   for (LDSymbol *sym : EDynObjFile->getSymbols()) {
     // Skip symbols that are not defined.
-    if (sym->desc() != ResolveInfo::Define)
+    if (sym->getDesc() != ResolveInfo::Define)
       continue;
     // Skip local symbols and Absolute symbols.
-    if (sym->binding() == ResolveInfo::Local ||
-        sym->binding() == ResolveInfo::Absolute)
+    if (sym->getBinding() == ResolveInfo::Local ||
+        sym->getBinding() == ResolveInfo::Absolute)
       continue;
     // Check if the symbol is an alias symbol of some other symbol.The alias
     // symbols are usually defined as OBJECT|WEAK
     bool mayAlias = false;
-    if ((sym->binding() == ResolveInfo::Weak) &&
-        (sym->type() == ResolveInfo::Object))
+    if ((sym->getBinding() == ResolveInfo::Weak) &&
+        (sym->getType() == ResolveInfo::Object))
       mayAlias = true;
     if (mayAlias)
-      dynObjAliasSymbolMap[sym->value()].push_back(sym);
+      dynObjAliasSymbolMap[sym->getValue()].push_back(sym);
     else
-      dynObjGlobalSymbolMap[sym->value()] = sym;
+      dynObjGlobalSymbolMap[sym->getValue()] = sym;
   }
   ELFReader<ELFT>::processAndReportSymbolAliases(dynObjAliasSymbolMap,
                                                  dynObjGlobalSymbolMap);
@@ -75,27 +77,29 @@ eld::Expected<bool> DynamicELFReader<ELFT>::readSymbols() {
 
 template <class ELFT>
 eld::Expected<bool> DynamicELFReader<ELFT>::readDynamic() {
-  ASSERT(this->m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  ASSERT(this->m_RawSectHdrs, "m_RawSectHdrs must be initialized!");
+  ASSERT(this->LLVMELFFile, "LLVMELFFile must be initialized!");
+  ASSERT(this->RawSectionHeaders, "RawSectionHeaders must be initialized!");
 
   ELFDynObjectFile *dynObjFile =
-      llvm::cast<ELFDynObjectFile>(&(this->m_InputFile));
+      llvm::cast<ELFDynObjectFile>(&(this->getSourceInput()));
   ELFSection *dynamicSect = dynObjFile->getDynamic();
   if (!dynamicSect) {
     return std::make_unique<plugin::DiagnosticEntry>(
         plugin::DiagnosticEntry(Diag::err_cannot_read_section, {".dynamic"}));
   }
   const typename ELFReader<ELFT>::Elf_Shdr &rawDynSectHdr =
-      (*(this->m_RawSectHdrs))[dynamicSect->getIndex()];
+      (*(this->RawSectionHeaders))[dynamicSect->getIndex()];
   llvm::Expected<llvm::StringRef> expDynStrTab =
-      this->m_LLVMELFFile->getLinkAsStrtab(rawDynSectHdr);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expDynStrTab);
+      this->LLVMELFFile->getLinkAsStrtab(rawDynSectHdr);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                    expDynStrTab);
 
   llvm::StringRef dynStrTab = expDynStrTab.get();
 
   llvm::Expected<typename ELFReader<ELFT>::Elf_Dyn_Range> expDynamicEntries =
-      this->m_LLVMELFFile->dynamicEntries();
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expDynamicEntries);
+      this->LLVMELFFile->dynamicEntries();
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                    expDynamicEntries);
 
   bool hasSOName = false;
 
@@ -106,7 +110,7 @@ eld::Expected<bool> DynamicELFReader<ELFT>::readDynamic() {
     case llvm::ELF::DT_SONAME:
       ASSERT(dVal < dynStrTab.size(), "invalid tag value!");
       dynObjFile->setSOName(
-          sys::fs::Path(dynStrTab.data() + dVal).filename().native());
+          sys::fs::Path(dynStrTab.data() + dVal).filename().getNativePath());
       hasSOName = true;
       break;
     case llvm::ELF::DT_NEEDED:
@@ -126,17 +130,18 @@ eld::Expected<bool> DynamicELFReader<ELFT>::readDynamic() {
 
 template <class ELFT>
 eld::Expected<bool> DynamicELFReader<ELFT>::readSectionHeaders() {
-  if (!this->m_RawSectHdrs)
-    LLVMEXP_EXTRACT_AND_CHECK(this->m_RawSectHdrs,
-                              this->m_LLVMELFFile->sections());
-  if (this->m_RawSectHdrs->empty())
+  if (!this->RawSectionHeaders)
+    LLVMEXP_EXTRACT_AND_CHECK(*this->getConfig().getDiagEngine(),
+                              this->RawSectionHeaders,
+                              this->LLVMELFFile->sections());
+  if (this->RawSectionHeaders->empty())
     return true;
 
   /// Create all sections, including the first null section.
   // FIXME: We probably do not need to create section headers objects
   // for sections in shared libraries.
   for (const typename ELFReader<ELFT>::Elf_Shdr &rawSectHdr :
-       this->m_RawSectHdrs.value()) {
+       this->RawSectionHeaders.value()) {
     eld::Expected<ELFSection *> expSection = this->createSection(rawSectHdr);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expSection);
     ELFSection *S = expSection.value();
@@ -151,8 +156,8 @@ eld::Expected<bool> DynamicELFReader<ELFT>::readSectionHeaders() {
   if (!expReadDyn)
     return std::move(expReadDyn);
 
-  auto &PM = this->m_Module.getPluginManager();
-  if (!PM.callVisitSectionsHook(this->m_InputFile))
+  auto &PM = this->getModule().getPluginManager();
+  if (!PM.callVisitSectionsHook(this->getSourceInput()))
     return false;
 
   return true;
@@ -174,7 +179,7 @@ eld::Expected<ELFSection *> DynamicELFReader<ELFT>::createSection(
         {sectionName, std::to_string(rawSectHdr.sh_type)}));
 
   ELFSection *section =
-      this->m_Module.getScript().sectionMap().createELFSection(
+      this->getModule().getScript().getSectionMap().createELFSection(
           sectionName, kind, rawSectHdr.sh_type, rawSectHdr.sh_flags,
           rawSectHdr.sh_entsize);
 
@@ -187,7 +192,7 @@ void DynamicELFReader<ELFT>::setSectionInInputFile(
     ELFSection *S, typename ELFReader<ELFT>::Elf_Shdr RawSectHdr) {
   ELFReader<ELFT>::setSectionInInputFile(S, RawSectHdr);
   ELFDynObjectFile *DynObjFile =
-      llvm::cast<ELFDynObjectFile>(&this->m_InputFile);
+      llvm::cast<ELFDynObjectFile>(&this->getSourceInput());
 
   switch (RawSectHdr.sh_type) {
   case llvm::ELF::SHT_GNU_verdef:
@@ -200,7 +205,7 @@ void DynamicELFReader<ELFT>::setSectionInInputFile(
     DynObjFile->setVerSymSection(S);
     break;
   case llvm::ELF::SHT_STRTAB:
-    if (S->name() == ".dynstr")
+    if (S->getName() == ".dynstr")
       DynObjFile->setDynStrTabSection(S);
   }
 }
@@ -208,7 +213,7 @@ void DynamicELFReader<ELFT>::setSectionInInputFile(
 template <class ELFT>
 eld::Expected<void> DynamicELFReader<ELFT>::readSections() {
   ELFDynObjectFile *DynObjFile =
-      llvm::cast<ELFDynObjectFile>(&this->m_InputFile);
+      llvm::cast<ELFDynObjectFile>(&this->getSourceInput());
   if (DynObjFile->getVerDefSection()) {
     auto expReadVerDef = readVerDefSection();
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadVerDef);
@@ -227,12 +232,12 @@ eld::Expected<void> DynamicELFReader<ELFT>::readSections() {
 template <class ELFT>
 eld::Expected<void> DynamicELFReader<ELFT>::readVerDefSection() {
   ELFDynObjectFile *DynObjFile =
-      llvm::cast<ELFDynObjectFile>(&this->m_InputFile);
+      llvm::cast<ELFDynObjectFile>(&this->getSourceInput());
   const ELFSection *S = DynObjFile->getVerDefSection();
 
-  if (this->m_Module.getPrinter()->traceSymbolVersioning())
-    this->m_Module.getConfig().raise(Diag::trace_reading_symbol_versioning_section)
-        << this->m_InputFile.getInput()->decoratedPath() << S->name();
+  if (this->getModule().getPrinter()->traceSymbolVersioning())
+    this->getConfig().raise(Diag::trace_reading_symbol_versioning_section)
+        << this->getSourceInput().getInput()->decoratedPath() << S->getName();
 
   ASSERT(S->getType() == llvm::ELF::SHT_GNU_verdef,
          "S must be SHT_GNU_verdef section");
@@ -254,12 +259,12 @@ eld::Expected<void> DynamicELFReader<ELFT>::readVerDefSection() {
 template <class ELFT>
 eld::Expected<void> DynamicELFReader<ELFT>::readVerNeedSection() {
   ELFDynObjectFile *DynObjFile =
-      llvm::cast<ELFDynObjectFile>(&this->m_InputFile);
+      llvm::cast<ELFDynObjectFile>(&this->getSourceInput());
   const ELFSection *S = DynObjFile->getVerNeedSection();
 
-  if (this->m_Module.getPrinter()->traceSymbolVersioning())
-    this->m_Module.getConfig().raise(Diag::trace_reading_symbol_versioning_section)
-        << this->m_InputFile.getInput()->decoratedPath() << S->name();
+  if (this->getModule().getPrinter()->traceSymbolVersioning())
+    this->getConfig().raise(Diag::trace_reading_symbol_versioning_section)
+        << this->getSourceInput().getInput()->decoratedPath() << S->getName();
 
   ASSERT(S->getType() == llvm::ELF::SHT_GNU_verneed,
          "S must be SHT_GNU_verneed section");
@@ -289,22 +294,23 @@ eld::Expected<void> DynamicELFReader<ELFT>::readVerNeedSection() {
 template <class ELFT>
 eld::Expected<void> DynamicELFReader<ELFT>::readVerSymSection() {
   ELFDynObjectFile *DynObjFile =
-      llvm::cast<ELFDynObjectFile>(&this->m_InputFile);
+      llvm::cast<ELFDynObjectFile>(&this->getSourceInput());
   const ELFSection *S = DynObjFile->getVerSymSection();
 
-  if (this->m_Module.getPrinter()->traceSymbolVersioning())
-    this->m_Module.getConfig().raise(Diag::trace_reading_symbol_versioning_section)
-        << this->m_InputFile.getInput()->decoratedPath() << S->name();
+  if (this->getModule().getPrinter()->traceSymbolVersioning())
+    this->getConfig().raise(Diag::trace_reading_symbol_versioning_section)
+        << this->getSourceInput().getInput()->decoratedPath() << S->getName();
 
   ASSERT(S->getType() == llvm::ELF::SHT_GNU_versym,
          "S must be SHT_GNU_versym section");
   std::vector<uint16_t> VerSyms;
   typename ELFReader<ELFT>::Elf_Shdr RawSectHdr =
-      this->m_RawSectHdrs.value()[S->getIndex()];
+      this->RawSectionHeaders.value()[S->getIndex()];
   llvm::Expected<llvm::ArrayRef<typename ELFReader<ELFT>::Elf_Versym>>
-      ExpRawVerSym = this->m_LLVMELFFile->template getSectionContentsAsArray<
+      ExpRawVerSym = this->LLVMELFFile->template getSectionContentsAsArray<
           typename ELFReader<ELFT>::Elf_Versym>(RawSectHdr);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(ExpRawVerSym);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                    ExpRawVerSym);
   llvm::ArrayRef<typename ELFReader<ELFT>::Elf_Versym> RawVerSym =
       std::move(ExpRawVerSym.get());
   VerSyms.resize(RawVerSym.size());

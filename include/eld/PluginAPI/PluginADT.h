@@ -84,7 +84,7 @@ struct DLL_A_EXPORT Chunk {
 
   explicit Chunk(eld::Fragment *F) : m_Fragment(F) {}
 
-  Chunk() : m_Fragment(nullptr) {}
+  Chunk() = default;
 
   /// Returns the name of the section that contains the chunk.
   /// If the object is an empty handler, then returns an empty string.
@@ -175,7 +175,7 @@ struct DLL_A_EXPORT Chunk {
 
 protected:
   // Internal Data structure.
-  eld::Fragment *m_Fragment;
+  eld::Fragment *m_Fragment = nullptr;
 };
 
 /// A MergeStringChunk is a Chunk that represents the contents of a SHF_MERGE &
@@ -244,7 +244,7 @@ struct DLL_A_EXPORT LinkerScriptRule final {
 
   enum State : uint8_t { Empty, NoChunk, DuplicateChunk, NotEmpty, Ok };
 
-  LinkerScriptRule() : m_RuleContainer(nullptr) {}
+  LinkerScriptRule() = default;
 
   LinkerScriptRule(eld::RuleContainer *I) : m_RuleContainer(I) {}
 
@@ -330,7 +330,7 @@ struct DLL_A_EXPORT LinkerScriptRule final {
   }
 
 private:
-  eld::RuleContainer *m_RuleContainer;
+  eld::RuleContainer *m_RuleContainer = nullptr;
 };
 /// Segment is a handler for an ELF Segment. A Segment object can be used
 /// to inspect Segment properties and their associated OutputSections.
@@ -834,12 +834,12 @@ protected:
 /// Block represents output sections and their content.
 // TODO:
 struct DLL_A_EXPORT Block final {
-  Block() : Data(nullptr), Size(0), Address(0), Alignment(1) {}
-  const uint8_t *Data; ///< Data passed to the plugin
-  uint32_t Size;       ///< Size of the data in bytes.
-  uint32_t Address;    ///< Address of the data
-  uint32_t Alignment;  ///< Alignment of the data
-  std::string Name;    ///< Name of the block
+  Block() {}
+  const uint8_t *Data = nullptr; ///< Data passed to the plugin
+  uint32_t Size = 0;             ///< Size of the data in bytes.
+  uint32_t Address = 0;          ///< Address of the data
+  uint32_t Alignment = 1;        ///< Alignment of the data
+  std::string Name;              ///< Name of the block
 };
 
 /// Use represents references from a chunk. In ELD terminology, source
@@ -1517,7 +1517,7 @@ public:
   eld::LDSymbol *getInputSymbol() { return Sym; }
 
 private:
-  eld::LDSymbol *Sym;
+  eld::LDSymbol *Sym = nullptr;
   std::string_view SymName;
   std::unique_ptr<eld::SymbolInfo> SymInfo;
 };

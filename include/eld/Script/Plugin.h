@@ -26,8 +26,8 @@ class Module;
 class Plugin {
 public:
   explicit Plugin(plugin::Plugin::Type T, std::string Name, std::string R,
-                  std::string O, bool Stats, bool DefaultPlugin,
-                  Module &Module);
+                  std::string O, bool Stats, bool DefaultPlugin, Module &Module,
+                  LinkerConfig &Config);
 
   ~Plugin();
 
@@ -75,7 +75,7 @@ public:
   void setLibraryHandle(void *Handle) { PluginLibraryHandle = Handle; }
 
   // -------------- Search Plugin --------------------------------
-  std::string resolvePath(const LinkerConfig &Config);
+  std::string resolvePath();
 
   void setResolvedPath(std::string ResolvedPath) {
     PluginLibraryName = ResolvedPath;
@@ -91,7 +91,7 @@ public:
   /// 'Cleanup' -- provided by the plugin library.
   ///
   /// \note This function should only be called after setting
-  /// m_LibraryHandle member.
+  /// library handle.
   bool setFunctions();
 
   /// Call the 'RegisterAll' function if provided by the plugin
@@ -103,10 +103,9 @@ public:
   bool registerPlugin(void *Handle);
 
   // -------------- Load/Unload/Reset Plugin ------------------------
-  static void *loadPlugin(std::string Name, Module *Module, bool IsTraced);
+  void *loadPlugin(std::string Name);
 
-  static bool unload(std::string Name, void *LibraryHandle, Module *Module,
-                     bool IsTraced);
+  bool unload(std::string Name);
 
   void reset();
 
@@ -244,7 +243,7 @@ private:
 
 private:
   plugin::Plugin::Type ThisType;
-  uint32_t CurID;
+  uint32_t CurID = 0;
   std::string Name;
   std::string PluginLibraryName;
   std::string PluginType;

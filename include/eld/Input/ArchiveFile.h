@@ -110,7 +110,7 @@ public:
                            off_t ChildOffset);
 
   /// -------------------------Export/NoExport---------------------------
-  bool noExport() const { return BNoExport; }
+  bool getNoExport() const { return BNoExport; }
 
   void setNoExport(bool NoExport = true) { BNoExport = NoExport; }
 

@@ -22,7 +22,7 @@ class TemplateInfo;
 ///
 class TemplateLDBackend : public GNULDBackend {
 public:
-  TemplateLDBackend(Module &pModule, TemplateInfo *pInfo);
+  TemplateLDBackend(LinkerConfig &Config, Module &pModule, TemplateInfo *pInfo);
 
   ~TemplateLDBackend();
 

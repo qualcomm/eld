@@ -35,6 +35,7 @@ void IncludeCmd::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << FileName;
 }
 
-eld::Expected<void> IncludeCmd::activate(Module &CurModule) {
+eld::Expected<void> IncludeCmd::activate(Module &CurModule,
+                                         LinkerConfig &Config) {
   return eld::Expected<void>();
 }

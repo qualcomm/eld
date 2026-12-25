@@ -36,29 +36,12 @@ class SearchDirs;
 class ReproduceTarReader;
 class LinkerConfig {
 public:
-  enum CodeGenType { Unknown, Object, DynObj, Exec, External, Binary };
-
-  /** \enum CodePosition
-   *  CodePosition indicates the ability of the generated output to be
-   *  loaded at different addresses. If the output can be loaded at different
-   *  addresses, we say the output is position independent. Shared libraries
-   *  and position-independent executable programs (PIE) are in this category.
-   *  ::Independent indicates the output is position independent.
-   *  If a executable program can not be loaded at arbitrary addresses, but it
-   *  can call outside functions, we say the program is dynamic dependent on
-   *  the address to be loaded. ::DynamicDependent indicates the output is not
-   *  only a executable program, but also dynamic dependent. In general,
-   *  executable programs are dynamic dependent.
-   *  If a executable program can not be loaded at different addresses, and
-   *  only call inner functions, then we say the program is static dependent on
-   *  its loaded address. ::StaticDependent is used to indicate this kind of
-   *  output.
-   */
-  enum CodePosition {
-    Independent,      ///< Position Independent
-    DynamicDependent, ///< Can call outside libraries
-    StaticDependent,  ///< Can not call outside libraries
-    Unset             ///< Undetermine code position mode
+  enum class OutputKind {
+    Unknown,
+    Relocatable,
+    SharedLibrary,
+    Executable,
+    Binary,
   };
 
   // FIXME: ARM/RISCV/X86 disable multithreading in ApplyRelocations by
@@ -112,37 +95,51 @@ public:
   LinkerConfig(DiagnosticEngine *);
 
   explicit LinkerConfig(DiagnosticEngine *DiagEngine,
-                        const std::string &PTripleString);
+                        const std::string &TripleName);
 
   ~LinkerConfig();
 
   typedef std::vector<CommandLine *> CommandLineVectorT;
 
-  const GeneralOptions &options() const { return GenOptions; }
-  GeneralOptions &options() { return GenOptions; }
+  const GeneralOptions &getOptions() const { return GenOptions; }
+  GeneralOptions &getOptions() { return GenOptions; }
 
-  const TargetOptions &targets() const { return Targets; }
-  TargetOptions &targets() { return Targets; }
+  const TargetOptions &getTargetOptions() const { return Targets; }
+  TargetOptions &getTargetOptions() { return Targets; }
 
-  CodeGenType codeGenType() const { return CodeGen; }
+  OutputKind getOutputKind() const { return Kind; }
 
-  void setCodeGenType(CodeGenType PType) { CodeGen = PType; }
+  void setOutputKind(OutputKind NewKind) { Kind = NewKind; }
 
-  CodePosition codePosition() const { return CodePos; }
-  void setCodePosition(CodePosition PPosition) { CodePos = PPosition; }
+  bool isSharedLibraryOutput() const {
+    return Kind == OutputKind::SharedLibrary;
+  }
+  bool isSharedLibraryOrPIE() const {
+    return isSharedLibraryOutput() ||
+           (Kind == OutputKind::Executable && GenOptions.isPIE());
+  }
+  bool isNonPIEExecutable() const {
+    return Kind == OutputKind::Executable && !GenOptions.isPIE();
+  }
+  bool isBinaryOutput() const { return Kind == OutputKind::Binary; }
 
-  bool isCodeIndep() const { return (Independent == CodePos); }
-  bool isCodeDynamic() const {
-    return ((CodeGen == DynObj) || (DynamicDependent == CodePos));
+  void setHasDynamicLibraryInputs(bool HasInputs) {
+    HasDynamicLibraryInputs = HasInputs;
+  }
+
+  bool isDynamicLink() const {
+    return isSharedLibraryOrPIE() || HasDynamicLibraryInputs.value_or(false);
   }
 
   bool isBuildingExecutable() const {
-    return (CodeGen == Exec || GenOptions.isPIE());
+    return Kind == OutputKind::Executable || GenOptions.isPIE();
   }
 
-  bool isLinkPartial() const { return CodeGen == LinkerConfig::Object; }
+  bool isLinkPartial() const { return Kind == OutputKind::Relocatable; }
 
-  bool isStaticLink() const { return (StaticDependent == CodePos); }
+  bool isStaticLink() const {
+    return !isSharedLibraryOrPIE() && !HasDynamicLibraryInputs.value_or(true);
+  }
 
   static const char *version();
 
@@ -212,7 +209,7 @@ public:
   }
 
   bool useThreads() const {
-    return GenOptions.threadsEnabled() && GenOptions.numThreads() > 1;
+    return GenOptions.getThreadsEnabled() && GenOptions.getNumThreads() > 1;
   }
 
   void addCommandLine(llvm::StringRef Option, bool Flag);
@@ -269,17 +266,19 @@ public:
   }
 
   /// Raise diagnostics.
-  MsgHandler raise(unsigned int PId) const;
+  MsgHandler raise(unsigned int DiagnosticID) const;
 
   /// Raise diagnostic using a DiagnosticEntry.
   void raiseDiagEntry(std::unique_ptr<plugin::DiagnosticEntry> DiagEntry) const;
 
   /// search directory
-  const SearchDirs &directories() const { return searchDirs; }
+  const SearchDirs &getSearchDirs() const { return SearchDirectories; }
 
-  SearchDirs &directories() { return searchDirs; }
+  SearchDirs &getSearchDirs() { return SearchDirectories; }
 
-  void setSysRoot(std::string SysRoot) { searchDirs.setSysRoot(SysRoot); }
+  void setSysRoot(std::string SysRoot) {
+    SearchDirectories.setSysRoot(SysRoot);
+  }
 
   void setChroot(llvm::StringRef C);
 
@@ -292,8 +291,6 @@ public:
   const sys::fs::Path *
   findPluginConfigFile(llvm::StringRef Type, const std::string &Name,
                        const std::string &PluginName) const;
-
-  const SearchDirs &getSearchDirs() const { return searchDirs; }
 
   /// ---------------------Wall functionality---------------------------
   bool hasShowAllWarnings() const {
@@ -483,15 +480,15 @@ private:
   // -----  General Options  ----- //
   GeneralOptions GenOptions;
   TargetOptions Targets;
-  CodeGenType CodeGen;
-  CodePosition CodePos;
+  OutputKind Kind = OutputKind::Unknown;
+  std::optional<bool> HasDynamicLibraryInputs;
   SymDefStyle SymDefStyleValue = Default;
   std::unordered_map<std::string, std::string> HashToPath;
   std::unordered_map<std::string, std::string> PathToHash;
   bool GlobalThreadingEnabled = false;
   uint32_t EnableThreads = LinkerConfig::EnableThreadsOpt::AllThreads;
   DiagnosticEngine *DiagEngine;
-  SearchDirs searchDirs;
+  SearchDirs SearchDirectories;
   const ReproduceTarReader *ReproduceReader = nullptr;
   WarnOptions WarnOpt;
   std::optional<bool> UseOldStyleTrampolineNames;

@@ -14,11 +14,11 @@ PluginCmd::PluginCmd(plugin::Plugin::Type T, const std::string &Name,
     : ScriptCommand(ScriptCommand::PLUGIN), T(T), Name(Name), R(R), Options(O) {
 }
 
-eld::Expected<void> PluginCmd::activate(Module &CurModule) {
-  auto PrintTimingStats =
-      CurModule.getConfig().options().printTimingStats("Plugin") ||
-      CurModule.getConfig().options().printTimingStats(Name.c_str()) ||
-      CurModule.getConfig().options().allUserPluginStatsRequested();
+eld::Expected<void> PluginCmd::activate(Module &CurModule,
+                                        LinkerConfig &Config) {
+  auto PrintTimingStats = Config.getOptions().printTimingStats("Plugin") ||
+                          Config.getOptions().printTimingStats(Name.c_str()) ||
+                          Config.getOptions().getAllUserPluginStatsRequested();
   plugin =
       CurModule.getScript().addPlugin(T, Name, R, Options, PrintTimingStats,
                                       /*IsDefaultPlugin=*/false, CurModule);

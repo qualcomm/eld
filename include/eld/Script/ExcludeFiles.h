@@ -40,8 +40,10 @@ public:
   bool isFile() { return InputSpec.FileNamePattern != nullptr; }
   bool isFileInArchive() { return isArchive() && isFile(); }
   bool isNonArchiveFile() { return InputSpec.IsNonArchiveFile; }
-  WildcardPattern *archive() { return InputSpec.ArchiveLibraryNamePattern; }
-  WildcardPattern *file() { return InputSpec.FileNamePattern; }
+  WildcardPattern *getArchivePattern() {
+    return InputSpec.ArchiveLibraryNamePattern;
+  }
+  WildcardPattern *getFilePattern() { return InputSpec.FileNamePattern; }
 
   ~ExcludePattern() {}
   Spec InputSpec;
@@ -60,10 +62,10 @@ public:
   ExcludeFiles(const ExcludeFiles &) = default;
 
 public:
-  ExcludePatternRange patterns() {
+  ExcludePatternRange getPatternRange() {
     return llvm::make_range(ExcludeFilesRule.begin(), ExcludeFilesRule.end());
   }
-  ExcludePatternConstRange patterns() const {
+  ExcludePatternConstRange getPatternRange() const {
     return llvm::make_range(ExcludeFilesRule.begin(), ExcludeFilesRule.end());
   }
 

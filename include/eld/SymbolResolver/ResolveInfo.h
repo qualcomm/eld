@@ -106,7 +106,7 @@ public:
   void setDynamic();
 
   /// setSource - set the source of the file
-  /// @param pIsDyn is the source from a dynamic object?
+  /// @param IsSymbolInDynamicLibrary Whether the source is a dynamic object.
   void setSource(bool IsSymbolInDynamicLibrary);
 
   void setType(uint32_t Type);
@@ -134,11 +134,11 @@ public:
     SymbolValue = Value;
   }
 
-  void override(const ResolveInfo &FromSymbol, bool CurOverrideOrigin = true);
+  void override(const ResolveInfo &FromSymbol, bool OverrideOrigin = true);
 
-  void overrideAttributes(const ResolveInfo &PFrom);
+  void overrideAttributes(const ResolveInfo &FromSymbol);
 
-  void overrideVisibility(const ResolveInfo &PFrom);
+  void overrideVisibility(const ResolveInfo &FromSymbol);
 
   /// setExportToDyn - set if the symbol should be exported to .dynsym
   void setExportToDyn();
@@ -147,34 +147,34 @@ public:
   /// The resolve info sets this flag to bitcode.
   void setInBitCode(bool Flag) {
     if (!Flag)
-      ThisBitField &= ~InbitcodeFlag;
+      SymbolBits &= ~InbitcodeFlag;
     else
-      ThisBitField |= InbitcodeFlag;
+      SymbolBits |= InbitcodeFlag;
   }
 
   // Check if this symbol has to be preserved.
   bool shouldPreserve() const {
-    return ((ThisBitField & PreserveMask) == PreserveMask);
+    return ((SymbolBits & PreserveMask) == PreserveMask);
   }
 
   // The resolve info sets this flag to elf.
   void shouldPreserve(bool Preserve) {
     if (Preserve)
-      ThisBitField |= PreserveFlag;
+      SymbolBits |= PreserveFlag;
     else
-      ThisBitField &= ~PreserveFlag;
+      SymbolBits &= ~PreserveFlag;
   }
 
-  void setIFuncDirectRef() { ThisBitField |= IFuncDirectRefFlag; }
+  void setIFuncDirectRef() { SymbolBits |= IFuncDirectRefFlag; }
 
   bool hasIFuncDirectRef() const {
-    return ((ThisBitField & IFuncDirectRefMask) == IFuncDirectRefMask);
+    return ((SymbolBits & IFuncDirectRefMask) == IFuncDirectRefMask);
   }
 
-  void setIFuncNeedsGOT() { ThisBitField |= IFuncNeedsGOTFlag; }
+  void setIFuncNeedsGOT() { SymbolBits |= IFuncNeedsGOTFlag; }
 
   bool hasIFuncNeedsGOT() const {
-    return ((ThisBitField & IFuncNeedsGOTMask) == IFuncNeedsGOTMask);
+    return ((SymbolBits & IFuncNeedsGOTMask) == IFuncNeedsGOTMask);
   }
 
   // -----  observers  ----- //
@@ -200,21 +200,21 @@ public:
 
   bool isDyn() const;
 
-  bool isThreadLocal() const { return (type() == ResolveInfo::ThreadLocal); }
+  bool isThreadLocal() const { return (getType() == ResolveInfo::ThreadLocal); }
 
   bool isBitCode() const {
-    return ((ThisBitField & InBitcodeMask) == InBitcodeMask);
+    return ((SymbolBits & InBitcodeMask) == InBitcodeMask);
   }
 
-  bool isFile() const { return (type() == ResolveInfo::File); }
+  bool isFile() const { return (getType() == ResolveInfo::File); }
 
-  bool isSection() const { return (type() == ResolveInfo::Section); }
+  bool isSection() const { return (getType() == ResolveInfo::Section); }
 
-  bool isFunc() const { return (type() == ResolveInfo::Function); }
+  bool isFunc() const { return (getType() == ResolveInfo::Function); }
 
-  bool isObject() const { return (type() == ResolveInfo::Object); }
+  bool isObject() const { return (getType() == ResolveInfo::Object); }
 
-  bool isNoType() const { return (type() == ResolveInfo::NoType); }
+  bool isNoType() const { return (getType() == ResolveInfo::NoType); }
 
   bool isCommon() const;
 
@@ -224,19 +224,19 @@ public:
 
   bool exportToDyn() const;
 
-  uint32_t type() const;
+  uint32_t getType() const;
 
-  uint32_t desc() const;
+  uint32_t getDesc() const;
 
-  uint32_t binding() const;
+  uint32_t getBinding() const;
 
   uint32_t reserved() const;
 
-  uint8_t other() const { return (uint8_t)visibility(); }
+  uint8_t getOther() const { return (uint8_t)getVisibility(); }
 
   std::string infoAsString() const;
 
-  Visibility visibility() const;
+  Visibility getVisibility() const;
 
   llvm::StringRef getVisibilityString() const;
 
@@ -244,9 +244,9 @@ public:
 
   std::string getContextualLabel() const;
 
-  LDSymbol *outSymbol() { return OutputSymbol; }
+  LDSymbol *getOutputSymbol() { return OutputSymbol; }
 
-  LDSymbol *outSymbol() const { return OutputSymbol; }
+  LDSymbol *getOutputSymbol() const { return OutputSymbol; }
 
   void setOutSymbol(LDSymbol *Sym) { OutputSymbol = Sym; }
 
@@ -254,17 +254,17 @@ public:
 
   void setAlias(ResolveInfo *Alias) { SymbolAlias = Alias; }
 
-  ResolveInfo *alias() const { return SymbolAlias; }
+  ResolveInfo *getAlias() const { return SymbolAlias; }
 
-  SizeType size() const { return SymbolSize; }
+  SizeType getSize() const { return SymbolSize; }
 
-  uint64_t value() const { return SymbolValue; }
+  uint64_t getValue() const { return SymbolValue; }
 
-  const char *name() const { return SymbolName.data(); }
+  const char *getNameData() const { return SymbolName.data(); }
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   llvm::StringRef getNonVersionedName() const {
-    InputFile *origin = resolvedOrigin();
+    InputFile *origin = getResolvedOrigin();
     if (origin && origin->isInternal())
       return SymbolName;
     return parseVersionedName(SymbolName).Base;
@@ -291,13 +291,13 @@ public:
   /// inserted, and OR-preserved across overrideAttributes so a strong
   /// non-default `bar@V1` inheriting the slot from a weak `bar@@V1` keeps the
   /// default-version attribute.
-  bool isDefaultVersion() const { return ThisBitField & IsDefaultVersionMask; }
+  bool isDefaultVersion() const { return SymbolBits & IsDefaultVersionMask; }
 
   void setDefaultVersion(bool On) {
     if (On)
-      ThisBitField |= IsDefaultVersionMask;
+      SymbolBits |= IsDefaultVersionMask;
     else
-      ThisBitField &= ~IsDefaultVersionMask;
+      SymbolBits &= ~IsDefaultVersionMask;
   }
 #endif
 
@@ -307,15 +307,15 @@ public:
   void setName(llvm::StringRef SymName) { SymbolName = SymName; }
 #endif
 
-  unsigned int nameSize() const { return SymbolName.size(); }
+  unsigned int getNameSize() const { return SymbolName.size(); }
 
-  uint32_t info() const { return (ThisBitField & InfoMask); }
+  uint32_t getSymbolInfoBits() const { return (SymbolBits & InfoMask); }
 
-  uint32_t bitfield() const { return ThisBitField; }
+  uint32_t getBitfield() const { return SymbolBits; }
 
   void setResolvedOrigin(InputFile *Input);
 
-  InputFile *resolvedOrigin() const { return SymbolResolvedOrigin; }
+  InputFile *getResolvedOrigin() const { return SymbolResolvedOrigin; }
 
   std::string getDecoratedName(bool DoDemangle) const;
   std::string getDecoratedName(bool DoDemangle, bool IsDefaultVersion) const;
@@ -326,7 +326,7 @@ public:
 
   bool canBePreemptible() const;
 
-  bool isIFunc() const { return type() == ResolveInfo::IndirectFunc; }
+  bool isIFunc() const { return getType() == ResolveInfo::IndirectFunc; }
 
 private:
   static const uint32_t GlobalOffset = 0;
@@ -411,13 +411,13 @@ public:
   ~ResolveInfo();
 
 private:
-  SizeType SymbolSize;
-  uint64_t SymbolValue;
-  LDSymbol *OutputSymbol;
-  uint32_t ThisBitField;
-  llvm::StringRef SymbolName;
-  ResolveInfo *SymbolAlias;
-  InputFile *SymbolResolvedOrigin;
+  SizeType SymbolSize = 0;
+  uint64_t SymbolValue = 0;
+  LDSymbol *OutputSymbol = nullptr;
+  uint32_t SymbolBits = 0;
+  llvm::StringRef SymbolName = "";
+  ResolveInfo *SymbolAlias = nullptr;
+  InputFile *SymbolResolvedOrigin = nullptr;
 };
 
 } // namespace eld

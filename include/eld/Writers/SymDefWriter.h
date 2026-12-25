@@ -32,13 +32,15 @@ public:
 
   llvm::raw_ostream &outputStream() const;
 
-  std::error_code writeSymDef(Module &CurModule);
+  std::error_code writeSymDef(Module &LinkModule);
 
 private:
+  const LinkerConfig &getConfig() const { return Config; }
+
   void addHeader();
 
   LinkerConfig &Config;
-  llvm::raw_fd_ostream *SymDefFile;
+  llvm::raw_fd_ostream *SymDefFile = nullptr;
 };
 
 } // namespace eld

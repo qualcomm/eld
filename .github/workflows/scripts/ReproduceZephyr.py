@@ -1,0 +1,510 @@
+#!/usr/bin/env python3
+# ===----------------------------------------------------------------------===
+# Part of the eld Project, under the BSD License
+# See https://github.com/qualcomm/eld/LICENSE.txt for license information.
+# SPDX-License-Identifier: BSD-3-Clause
+# ===----------------------------------------------------------------------===
+import argparse
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+
+
+SDK_GNU_TARGETS = {
+    "qemu_riscv32": "riscv64-zephyr-elf",
+    "qemu_riscv32_xip": "riscv64-zephyr-elf",
+    "qemu_riscv64": "riscv64-zephyr-elf",
+    "qemu_cortex_m3": "arm-zephyr-eabi",
+    "qemu_cortex_a53": "aarch64-zephyr-elf",
+    "qemu_x86_64": "x86_64-zephyr-elf",
+}
+CPULLVM_VERSION = "23.1.0"
+CPULLVM_ARCHIVE = f"cpullvm-{CPULLVM_VERSION}-Linux-x86_64-Ubuntu24.tar.xz"
+EXCLUDED_PROJECTS = set("""
+manifest hal_adi hal_afbr hal_ambiq hal_atmel hal_bouffalolab hal_espressif
+hal_ethos_u hal_gigadevice hal_infineon hal_intel hal_microchip hal_nordic
+hal_nuvoton hal_nxp hal_openisa hal_quicklogic hal_realtek hal_renesas
+hal_rpi_pico hal_sifli hal_silabs hal_st hal_stm32 hal_tdk hal_telink hal_ti
+hal_wch hal_wurthelektronik hal_xtensa nrf_hw_models
+""".split())
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Reproduce a Zephyr CI board or scenario natively on x86_64 Linux. "
+        "Defaults to ld.eld from PATH unless you supply a CI toolset or select GNU ld.",
+        epilog="Copy ZEPHYR_SHA from 'Record Zephyr commit' in CI. Use the ELD "
+        "checkout from that job for the same quarantine list. Source repro-env.sh "
+        "from the printed workspace when debugging the retained builds.",
+        allow_abbrev=False,
+    )
+    parser.add_argument("--board", choices=tuple(SDK_GNU_TARGETS), required=True,
+                        help="CI board to reproduce")
+    parser.add_argument("--zephyr-sha", dest="sha", metavar="SHA", required=True,
+                        help="full 40-character Zephyr commit SHA")
+    parser.add_argument("--pr", action="store_true", help="use PR test scope (tests/kernel)")
+    parser.add_argument("--nightly-toolset", metavar="FILE", type=Path,
+                        help="use the nightly CI .tar.xz payload instead of ld.eld on PATH")
+    parser.add_argument("--pr-toolset", metavar="FILE", type=Path,
+                        help="overlay the CI PR .tar.xz on the nightly toolset and use PR scope")
+    parser.add_argument("--cpullvm", metavar="PATH", type=Path,
+                        help="use a local CPULLVM directory or release .tar.xz instead of downloading it")
+    parser.add_argument("--toolchain", choices=("cpullvm", "sdk-clang", "sdk-gcc"),
+                        help="compiler to use (default: cpullvm, or sdk-gcc on qemu_x86_64)")
+    parser.add_argument("--linker", choices=("eld", "gnu"), default="eld",
+                        help="linker to use (default: eld)")
+    parser.add_argument("--linker-path", metavar="FILE", type=Path,
+                        help="use this linker executable; required for GNU ld with Clang")
+    parser.add_argument("--scope", metavar="PATH", help="override the Zephyr-relative test root")
+    parser.add_argument("--setup-dir", metavar="DIR", type=Path,
+                        default=Path(f"/tmp/zephyr-repro-{os.getuid()}"),
+                        help="store SHA-keyed setups under DIR (default: %(default)s)")
+    parser.add_argument("--sdk-dir", metavar="DIR", type=Path,
+                        help="share versioned Zephyr SDK installs across SHAs")
+    parser.add_argument("--scenario", metavar="NAME", action="append", default=[],
+                        help="run only this Twister scenario (repeatable)")
+    parser.add_argument("--quarantine-list", metavar="FILE", type=Path,
+                        default=Path(__file__).resolve().parents[2] / "zephyr-quarantine.yml",
+                        help="use FILE instead of the repo's .github/zephyr-quarantine.yml")
+    parser.add_argument("--phase", choices=("all", "hello", "twister", "quarantine", "setup"),
+                        help="choose a phase (default: twister with --scenario, otherwise all)")
+    if len(sys.argv) == 1:
+        parser.print_help()
+        parser.exit()
+    args = parser.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.sha):
+        parser.error("--zephyr-sha must be the full 40-character CI commit SHA")
+    if args.pr_toolset and not args.nightly_toolset:
+        parser.error("--pr-toolset requires --nightly-toolset")
+    args.toolchain = args.toolchain or ("sdk-gcc" if args.board == "qemu_x86_64" else "cpullvm")
+    if args.nightly_toolset and (args.linker != "eld" or args.linker_path):
+        parser.error("CI toolset archives select ELD and cannot be combined with a linker override")
+    if args.linker == "gnu" and not args.linker_path and args.toolchain != "sdk-gcc":
+        parser.error("--linker gnu requires --linker-path with Clang")
+    if args.cpullvm and args.toolchain != "cpullvm":
+        parser.error("--cpullvm can only be used with --toolchain cpullvm")
+    if args.toolchain == "cpullvm" and args.board == "qemu_x86_64":
+        parser.error("qemu_x86_64 requires an SDK toolchain")
+    if args.scenario and args.phase in ("hello", "setup"):
+        parser.error(f"--scenario cannot be used with --phase {args.phase}")
+    args.pr = args.pr or bool(args.pr_toolset)
+    args.scope = args.scope or ("tests/kernel" if args.pr else "tests")
+    args.phase = args.phase or ("twister" if args.scenario else "all")
+    return args
+
+
+def validate_cpullvm(path):
+    if (not os.access(path / "bin/clang", os.X_OK) or (path / "bin").is_symlink()
+            or not (path / "lib").is_dir() or (path / "lib").is_symlink()):
+        raise ValueError(f"expected a CPULLVM release with bin/clang and lib/: {path}")
+
+
+def sdk_has_hosttools(path):
+    qemu = Path("sysroots/x86_64-pokysdk-linux/usr/bin/qemu-system-riscv32")
+    return os.access(path / "hosttools" / qemu, os.X_OK) or os.access(path / qemu, os.X_OK)
+
+
+def sdk_has_gcc(path, target):
+    compiler = Path(target) / "bin" / f"{target}-gcc"
+    return os.access(path / "gnu" / compiler, os.X_OK) or os.access(path / compiler, os.X_OK)
+
+
+def replace_symlink(path, target):
+    path.unlink(missing_ok=True)
+    path.symlink_to(target)
+
+
+class Reproducer:
+    def __init__(self, args, setup, workspace, log):
+        self.args = args
+        self.setup = setup
+        self.workspace = workspace
+        self.log = log
+        self.zephyr = setup / "zephyr"
+        self.venv = setup / ".venv"
+        self.inst = workspace / "inst"
+        self.eld = self.inst / "bin/ld.eld"
+        self.cpullvm = workspace / "cpullvm"
+        self.sdk_gcc_target = SDK_GNU_TARGETS[args.board] if args.toolchain == "sdk-gcc" else None
+        self.variant = "zephyr" if self.sdk_gcc_target else "host/llvm"
+        self.env = dict(os.environ)
+        self.env.pop("ZEPHYR_BASE", None)
+        self.env.pop("GH_TOKEN", None)
+        self.env.pop("GITHUB_TOKEN", None)
+        self.west_env = dict(self.env, PATH=f"{self.venv / 'bin'}:{self.env.get('PATH', '')}")
+
+    def emit(self, data):
+        self.log.write(data)
+        self.log.flush()
+        sys.stdout.buffer.write(data)
+        sys.stdout.buffer.flush()
+
+    def note(self, message):
+        self.emit((message + "\n").encode())
+
+    def run(self, *argv, cwd=None, env=None, capture=False):
+        command = [os.fspath(arg) for arg in argv]
+        with subprocess.Popen(command, cwd=cwd, env=self.env if env is None else env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE if capture else subprocess.STDOUT) as process:
+            if capture:
+                output, errors = process.communicate()
+                if errors:
+                    self.emit(errors)
+            else:
+                output = b""
+                for chunk in iter(lambda: process.stdout.read1(65536), b""):
+                    self.emit(chunk)
+            if process.wait():
+                if capture and output:
+                    self.emit(output)
+                raise subprocess.CalledProcessError(process.returncode, command)
+        return output
+
+    def west(self, *argv, capture=False, env=None):
+        return self.run("west", *argv, cwd=self.zephyr,
+                        env=self.west_env if env is None else env, capture=capture)
+
+    def download_sdk(self, sdk, version):
+        url = f"https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v{version}"
+        asset = f"zephyr-sdk-{version}_linux-x86_64_minimal.tar.xz"
+        with tempfile.TemporaryDirectory(prefix=".sdk-download-", dir=sdk.parent) as directory:
+            staging = Path(directory)
+            for filename in ("sha256.sum", asset):
+                self.run("wget", "--tries=3", "--timeout=60", "-O", staging / filename,
+                         f"{url}/{filename}")
+            entries = (staging / "sha256.sum").read_text().splitlines()
+            expected = [fields[0].lower() for line in entries if len(fields := line.split()) == 2
+                        and fields[1].lstrip("*") == asset]
+            digest = hashlib.sha256()
+            with (staging / asset).open("rb") as archive:
+                for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            if expected != [digest.hexdigest()]:
+                raise ValueError(f"could not verify the official SHA-256 checksum for {asset}")
+            self.run("tar", "-xf", staging / asset, "-C", staging)
+            extracted = staging / sdk.name
+            if (extracted / "sdk_version").read_text().strip() != version:
+                raise ValueError(f"SDK archive version does not match {version}")
+            extracted.rename(sdk)
+
+    def install_sdk(self):
+        version = (self.zephyr / "SDK_VERSION").read_text().strip()
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.+-]*", version):
+            raise ValueError(f"invalid SDK version in {self.zephyr / 'SDK_VERSION'}: {version}")
+        if self.args.toolchain == "sdk-clang" and version.startswith("0."):
+            raise ValueError(f"--toolchain sdk-clang requires Zephyr SDK 1.0 or newer (checkout uses {version})")
+        base = self.args.sdk_dir or self.setup / "toolchains" / (
+            "x86_64" if self.sdk_gcc_target == "x86_64-zephyr-elf" else "hosttools"
+        )
+        base.mkdir(parents=True, exist_ok=True)
+        sdk = base / f"zephyr-sdk-{version}"
+        version_file = sdk / "sdk_version"
+        with sdk.with_name(sdk.name + ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if version_file.is_file():
+                if version_file.read_text().strip() != version:
+                    raise ValueError(f"SDK version does not match its directory: {sdk}")
+                self.note(f"Reusing Zephyr SDK: {sdk}")
+            else:
+                self.note(f"Installing Zephyr SDK from the official release: {sdk}")
+                self.download_sdk(sdk, version)
+            if not sdk_has_hosttools(sdk):
+                self.run(sdk / "setup.sh", "-h", cwd=self.zephyr, env=self.west_env)
+            if not sdk_has_hosttools(sdk):
+                raise ValueError(f"Zephyr SDK host tools are missing from {sdk}")
+            if self.sdk_gcc_target and not sdk_has_gcc(sdk, self.sdk_gcc_target):
+                self.run(sdk / "setup.sh", "-t", self.sdk_gcc_target, cwd=self.zephyr, env=self.west_env)
+                if not sdk_has_gcc(sdk, self.sdk_gcc_target):
+                    raise ValueError(f"Zephyr SDK GCC toolchain {self.sdk_gcc_target} is missing from {sdk}")
+            if self.args.toolchain == "sdk-clang" and not os.access(sdk / "llvm/bin/clang", os.X_OK):
+                self.run(sdk / "setup.sh", "-l", cwd=self.zephyr, env=self.west_env)
+                if not os.access(sdk / "llvm/bin/clang", os.X_OK):
+                    raise ValueError(f"Zephyr SDK Clang is missing from {sdk / 'llvm/bin'}")
+        return sdk
+
+    def prepare_setup(self):
+        with (self.setup / ".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            marker = self.setup / ".west-ready"
+            if marker.is_file():
+                head = self.run("git", "rev-parse", "HEAD", cwd=self.zephyr,
+                                env=self.env, capture=True).decode().strip()
+                if head != self.args.sha or not os.access(self.venv / "bin/west", os.X_OK):
+                    raise ValueError(f"cached setup is incomplete or does not match {self.args.sha}: "
+                                     f"{self.setup}; try a different --setup-dir")
+                self.note(f"Reusing Zephyr setup: {self.setup}")
+            else:
+                self.note(f"=== Set up Zephyr {self.args.sha} ===")
+                self.run("git", "init", "-q", self.zephyr, env=self.env)
+                self.run("git", "fetch", "--depth=1", "https://github.com/zephyrproject-rtos/zephyr.git",
+                         self.args.sha, cwd=self.zephyr, env=self.env)
+                self.run("git", "checkout", "--detach", "FETCH_HEAD", cwd=self.zephyr, env=self.env)
+                self.run(sys.executable, "-m", "venv", self.venv, env=self.env)
+                self.run(self.venv / "bin/python", "-m", "pip", "install", "--no-cache-dir",
+                         "-r", "scripts/requirements.txt", cwd=self.zephyr, env=self.west_env)
+                if not (self.setup / ".west/config").is_file():
+                    self.west("init", "-l", ".")
+                names = self.west("list", "--format", "{name}", capture=True).decode().splitlines()
+                projects = [name for name in names if name and name not in EXCLUDED_PROJECTS]
+                if not projects:
+                    raise ValueError("west list returned no projects to update")
+                self.west("update", "--narrow", "--fetch-opt=--depth=1", *projects)
+                marker.touch()
+            sdk = self.install_sdk()
+            archive = self.setup / CPULLVM_ARCHIVE
+            if self.args.toolchain == "cpullvm" and not self.args.cpullvm and not archive.is_file():
+                partial = archive.with_suffix(".xz.part")
+                self.run("wget", "--tries=3", "--retry-on-http-error=429,500,502,503,504",
+                         "--waitretry=5", "-O", partial,
+                         "https://github.com/qualcomm/cpullvm-toolchain/releases/download/"
+                         f"cpullvm-{CPULLVM_VERSION}/{CPULLVM_ARCHIVE}")
+                partial.replace(archive)
+        return sdk
+
+    def unpack(self, archive, directory):
+        self.run("tar", "-xf", archive, "-C", directory, "--strip-components=1")
+
+    def prepare_linker(self):
+        (self.inst / "bin").mkdir(parents=True)
+        if self.args.linker == "gnu":
+            if self.args.linker_path is None:
+                self.note("Using the SDK GCC toolchain's GNU linker")
+                return
+            linker = self.args.linker_path
+        elif self.args.nightly_toolset:
+            self.note("=== Install ELD toolset ===")
+            self.unpack(self.args.nightly_toolset, self.inst)
+            if self.args.pr_toolset:
+                self.unpack(self.args.pr_toolset, self.inst)
+            linker = self.eld
+        else:
+            linker = self.args.linker_path or self.args.eld_on_path
+            replace_symlink(self.eld, linker)
+            linker = self.eld
+        self.note(f"Using {self.args.linker} linker: {linker.resolve()}")
+        self.run(linker, "--version")
+        if self.sdk_gcc_target:
+            replace_symlink(self.inst / "bin/ld", linker)
+            replace_symlink(self.inst / f"bin/{self.sdk_gcc_target}-ld", linker)
+
+    def stage_cpullvm(self):
+        source = self.args.cpullvm or self.setup / CPULLVM_ARCHIVE
+        if source.is_dir():
+            self.note(f"Using local CPULLVM directory: {source}")
+            self.run("cp", "-a", "--reflink=auto", "--", source, self.cpullvm)
+        else:
+            self.note(f"Using CPULLVM archive: {source}")
+            self.cpullvm.mkdir()
+            self.unpack(source, self.cpullvm)
+        validate_cpullvm(self.cpullvm)
+        if self.args.linker != "eld":
+            return
+        linker = self.cpullvm / "bin/ld.eld"
+        if not self.args.nightly_toolset:
+            replace_symlink(linker, self.eld)
+            return
+        linker.unlink(missing_ok=True)
+        shutil.copy2(self.inst / "bin/ld.eld", linker)
+        lib_dir = self.cpullvm / "lib"
+        libraries = self.inst / "lib"
+        self.run("cp", "--remove-destination", libraries / "libLW.so.6", lib_dir)
+        replace_symlink(lib_dir / "libLW.so", "libLW.so.6")
+        for pattern in ("libc++.so.1*", "libc++abi.so.1*"):
+            matches = sorted(libraries.glob(pattern))
+            if not matches:
+                raise ValueError(f"no {pattern} library found in {libraries}")
+            self.run("cp", "-P", "--remove-destination", *matches, lib_dir)
+
+    def write_environment(self, sdk):
+        path = self.workspace / "repro-env.sh"
+        quote = lambda value: shlex.quote(str(value))
+        llvm_path = sdk / "llvm" if self.args.toolchain == "sdk-clang" else self.cpullvm
+        llvm_env = ("unset LLVM_TOOLCHAIN_PATH\n" if self.sdk_gcc_target
+                    else f"export LLVM_TOOLCHAIN_PATH={quote(llvm_path)}\n")
+        path.write_text(
+            f"export PATH={quote(self.inst / 'bin')}:$PATH\n"
+            f"source {quote(self.venv / 'bin/activate')}\n"
+            f"export ZEPHYR_SDK_INSTALL_DIR={quote(sdk)} ZEPHYR_TOOLCHAIN_VARIANT={quote(self.variant)}\n"
+            f"{llvm_env}"
+            "export CCACHE_DISABLE=1\nunset ZEPHYR_BASE\n"
+            f"source {quote(self.zephyr / 'zephyr-env.sh')}\n"
+        )
+        self.note(f"Debug environment: source {quote(path)}")
+        return path
+
+    def boot_hello(self, build_args):
+        self.note("=== Build and boot hello_world ===")
+        build = self.workspace / "build"
+        self.west("build", "-d", build, "-p", "always", "-b", self.args.board,
+                  "samples/hello_world", "--", *(f"-D{arg}" for arg in build_args),
+                  env=dict(self.west_env, ZEPHYR_TOOLCHAIN_VARIANT=self.variant))
+        with (self.workspace / "run_output.log").open("w+b") as boot_log:
+            with subprocess.Popen(["west", "build", "-d", build, "-t", "run"], cwd=self.zephyr,
+                                  env=self.west_env, stdout=boot_log, stderr=subprocess.STDOUT,
+                                  start_new_session=True) as process:
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.signal_boot(process.pid, signal.SIGTERM)
+                    try:
+                        process.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        pass
+                finally:
+                    self.signal_boot(process.pid, signal.SIGKILL)
+            boot_log.seek(0)
+            output = boot_log.read()
+        self.emit(output)
+        if b"Hello World" not in output:
+            raise ValueError("hello_world did not produce expected output")
+
+    @staticmethod
+    def signal_boot(pid, sig):
+        try:
+            os.killpg(pid, sig)
+        except ProcessLookupError:
+            pass
+
+    def reproduce(self):
+        quarantine = self.workspace / "zephyr-quarantine.yml"
+        shutil.copyfile(self.args.quarantine_list, quarantine)
+        self.prepare_linker()
+        sdk = self.prepare_setup()
+        if self.sdk_gcc_target:
+            build_args = []
+            if self.args.linker == "eld" or self.args.linker_path:
+                build_args = [f"EXTRA_LDFLAGS=-B{self.inst / 'bin'}/",
+                              f"GNULD_LINKER={self.inst / 'bin/ld'}", "GNULD_LINKER_IS_BFD=OFF"]
+            twister_args = build_args
+        else:
+            build_args = ["CONFIG_COMPILER_RT_RTLIB=y"]
+            if self.args.linker == "gnu":
+                build_args.extend(["CONFIG_LLVM_USE_LD=y", f"GNULD_LINKER={self.args.linker_path}",
+                                   "GNULD_LINKER_IS_BFD=OFF",
+                                   f"EXTRA_LDFLAGS=--ld-path={self.args.linker_path}"])
+            else:
+                build_args.append("CONFIG_LLVM_USE_ELD=y")
+                if self.args.linker_path:
+                    build_args.append(f"EXTRA_LDFLAGS=--ld-path={self.eld}")
+            if self.args.toolchain == "cpullvm":
+                self.stage_cpullvm()
+                build_args.append("CONFIG_PICOLIBC_USE_TOOLCHAIN=y")
+            twister_args = [*build_args, "MBEDTLS_FATAL_WARNINGS=OFF"]
+        debug_env = self.write_environment(sdk)
+        if self.args.phase == "setup":
+            return
+        environment = self.run("bash", "-c", 'source "$1" >&2 && env -0', "bash", debug_env,
+                               cwd=self.zephyr, env=self.env, capture=True)
+        self.west_env = dict(os.fsdecode(entry).split("=", 1)
+                             for entry in environment.split(b"\0") if entry)
+        self.west_env.pop("ZEPHYR_TOOLCHAIN_VARIANT", None)
+        twister = ["twister", "-W", "-p", self.args.board, "-T", self.args.scope,
+                   "--quarantine-list", quarantine, "-M", "pass", "--inline-logs", "--timestamps",
+                   "-j", "3", "-v", "--retry-failed", "2", "--retry-interval", "10",
+                   f"-x=ZEPHYR_TOOLCHAIN_VARIANT={self.variant}",
+                   *(f"-x={arg}" for arg in twister_args)]
+        for scenario in self.args.scenario:
+            twister.extend(["-s", scenario])
+        if self.args.scenario:
+            twister.append("--report-filtered")
+        verify = [*twister, "--quarantine-verify", "--outdir",
+                  self.workspace / "twister-out-quarantine-verify"]
+        if self.args.phase == "quarantine":
+            self.west(*verify)
+            return
+        if self.args.phase == "all" and not self.args.pr and not self.args.scenario:
+            self.note("=== Verify quarantine (informational) ===")
+            try:
+                self.west(*verify)
+            except subprocess.CalledProcessError:
+                self.note("Quarantine verification reported a failure; continuing.")
+        if self.args.phase in ("all", "hello"):
+            self.boot_hello(build_args)
+        if self.args.phase in ("all", "twister"):
+            self.note("=== Run Twister ===")
+            self.west(*twister, "--outdir", self.workspace / "twister-out")
+
+
+def prepare_paths(args):
+    args.quarantine_list = args.quarantine_list.expanduser().resolve()
+    if not args.quarantine_list.is_file() or not os.access(args.quarantine_list, os.R_OK):
+        raise ValueError(f"quarantine list not readable: {args.quarantine_list}")
+    for name in ("nightly_toolset", "pr_toolset", "cpullvm"):
+        path = getattr(args, name)
+        if path is None:
+            continue
+        path = path.expanduser().resolve()
+        if name == "cpullvm" and path.is_dir():
+            validate_cpullvm(path)
+        elif not path.is_file() or not os.access(path, os.R_OK):
+            raise ValueError(f"archive for --{name.replace('_', '-')} not readable: {path}")
+        setattr(args, name, path)
+    if args.linker_path:
+        args.linker_path = args.linker_path.expanduser().resolve()
+        if not args.linker_path.is_file() or not os.access(args.linker_path, os.X_OK):
+            raise ValueError(f"linker is not an executable file: {args.linker_path}")
+    elif args.linker == "eld" and not args.nightly_toolset:
+        linker = shutil.which("ld.eld")
+        if not linker:
+            raise ValueError("ld.eld not found on PATH (or use --nightly-toolset)")
+        args.eld_on_path = Path(linker).resolve()
+    tools = ["git", "cmake", "ninja", "tar"]
+    if args.phase != "setup":
+        tools.append("bash")
+    if args.toolchain == "cpullvm":
+        if args.cpullvm is None:
+            tools.append("wget")
+        if args.cpullvm is None or args.cpullvm.is_file():
+            tools.append("xz")
+    for tool in tools:
+        if not shutil.which(tool):
+            raise ValueError(f"{tool} is required")
+    args.setup_dir = args.setup_dir.expanduser()
+    if args.setup_dir.is_symlink():
+        raise ValueError(f"setup directory must not be a symlink: {args.setup_dir}")
+    args.setup_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if args.setup_dir.stat().st_uid != os.getuid():
+        raise ValueError(f"setup directory must be owned by you: {args.setup_dir}")
+    if args.sdk_dir:
+        args.sdk_dir = args.sdk_dir.expanduser().resolve()
+        args.sdk_dir.mkdir(parents=True, exist_ok=True)
+    setup = args.setup_dir.resolve() / args.sha
+    runs = setup / "runs"
+    runs.mkdir(parents=True, exist_ok=True)
+    return setup, Path(tempfile.mkdtemp(prefix=f"{args.board}.", dir=runs))
+
+
+def main():
+    args = parse_args()
+    try:
+        setup, workspace = prepare_paths(args)
+        print(f"Workspace: {workspace} (console log: {workspace / 'repro.log'})", flush=True)
+        with (workspace / "repro.log").open("wb") as log:
+            reproducer = Reproducer(args, setup, workspace, log)
+            try:
+                reproducer.reproduce()
+            except subprocess.CalledProcessError as error:
+                code = error.returncode if error.returncode > 0 else 128 - error.returncode
+                reproducer.note(f"error: exit {code}: {shlex.join(error.cmd)}")
+                return code
+            except (OSError, ValueError) as error:
+                reproducer.note(f"error: {error}")
+                return 1
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

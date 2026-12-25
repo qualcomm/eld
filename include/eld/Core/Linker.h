@@ -79,7 +79,7 @@ public:
   GNULDBackend *getBackend() const { return Backend; }
 
   ObjectLinker *getObjectLinker() const {
-    ASSERT(ObjLinker, "m_pObjLinker must not be null!");
+    ASSERT(ObjLinker, "ObjLinker must not be null!");
     return ObjLinker;
   }
 

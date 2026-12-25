@@ -38,12 +38,13 @@ public:
   ~StubFactory();
 
   /// create - create a stub if needed.
-  std::pair<BranchIsland *, bool> create(Relocation &PReloc,
-                                         eld::IRBuilder &PBuilder,
-                                         BranchIslandFactory &PBrIslandFactory,
-                                         GNULDBackend &PBackend);
+  std::pair<BranchIsland *, bool> create(Relocation &BranchReloc,
+                                         eld::IRBuilder &Builder,
+                                         BranchIslandFactory &IslandFactory,
+                                         GNULDBackend &Backend,
+                                         const LinkerConfig &Config);
 
-  void registerStub(Stub *PStub);
+  void registerStub(Stub *TargetStub);
 
   StubVector &getAllStubs() { return Stubs; }
 

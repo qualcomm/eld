@@ -134,20 +134,20 @@ void ScriptParser::readEntry() {
   expect(")");
   auto *EntryCmd = ThisScriptFile.addEntryPoint(EntrySymbol.str());
   EntryCmd->setLineNumberInContext(PrevTokLine);
-  if (ThisConfig.options().shouldTraceLinkerScript())
+  if (ThisConfig.getOptions().shouldTraceLinkerScript())
     EntryCmd->dump(llvm::outs());
 }
 
 eld::Expression *ScriptParser::readExpr(bool DeferSegmentStarts) {
   if (atEOF()) {
-    Module &Module = ThisScriptFile.module();
+    Module &Module = ThisScriptFile.getModule();
     // We do not return nullptr here because the returned expression is
     // dereferenced at many places. We can add a null-pointer check everywhere,
     // but that would impose issues if we want to extend the parser to continue
     // parsing despite errors (the way we do with --no-inhibit-exec for overall
     // linking). Adding checks everywhere would also violate the parser design
     // to be able to continue parsing even after errors have occurred.
-    return make<NullExpression>(Module);
+    return make<NullExpression>(Module, ThisConfig);
   }
   // Our lexer is context-aware. Set the in-expression bit so that
   // they apply different tokenization rules.
@@ -205,49 +205,58 @@ int ScriptParser::precedence(StringRef Op) {
 
 eld::Expression &ScriptParser::combine(llvm::StringRef Op, eld::Expression &L,
                                        eld::Expression &R) {
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (Op == "+")
-    return *(make<BinaryOp>("+", Expression::ADD, Module, L, R));
+    return *(make<BinaryOp>("+", Expression::ADD, Module, ThisConfig, L, R));
   if (Op == "-")
-    return *(make<BinaryOp>("-", Expression::SUBTRACT, Module, L, R));
+    return *(
+        make<BinaryOp>("-", Expression::SUBTRACT, Module, ThisConfig, L, R));
   if (Op == "*")
-    return *(make<BinaryOp>("*", Expression::MULTIPLY, Module, L, R));
+    return *(
+        make<BinaryOp>("*", Expression::MULTIPLY, Module, ThisConfig, L, R));
   if (Op == "/") {
     // FIXME: It be useful to pass current location for reporting
     // division by zero error!
-    return *(make<BinaryOp>("/", Expression::DIVIDE, Module, L, R));
+    return *(make<BinaryOp>("/", Expression::DIVIDE, Module, ThisConfig, L, R));
   }
   if (Op == "%") {
     // FIXME: It be useful to pass current location for reporting
     // modulo by zero error!
-    return *(make<BinaryOp>("%", Expression::MODULO, Module, L, R));
+    return *(make<BinaryOp>("%", Expression::MODULO, Module, ThisConfig, L, R));
   }
   if (Op == "<<")
-    return *(make<BinaryOp>("<<", Expression::BITWISE_LS, Module, L, R));
+    return *(
+        make<BinaryOp>("<<", Expression::BITWISE_LS, Module, ThisConfig, L, R));
   if (Op == ">>")
-    return *(make<BinaryOp>(">>", Expression::BITWISE_RS, Module, L, R));
+    return *(
+        make<BinaryOp>(">>", Expression::BITWISE_RS, Module, ThisConfig, L, R));
   if (Op == "<")
-    return *(make<BinaryOp>("<", Expression::LT, Module, L, R));
+    return *(make<BinaryOp>("<", Expression::LT, Module, ThisConfig, L, R));
   if (Op == ">")
-    return *(make<BinaryOp>(">", Expression::GT, Module, L, R));
+    return *(make<BinaryOp>(">", Expression::GT, Module, ThisConfig, L, R));
   if (Op == ">=")
-    return *(make<BinaryOp>(">=", Expression::GTE, Module, L, R));
+    return *(make<BinaryOp>(">=", Expression::GTE, Module, ThisConfig, L, R));
   if (Op == "<=")
-    return *(make<BinaryOp>("<=", Expression::LTE, Module, L, R));
+    return *(make<BinaryOp>("<=", Expression::LTE, Module, ThisConfig, L, R));
   if (Op == "==")
-    return *(make<BinaryOp>("==", Expression::EQ, Module, L, R));
+    return *(make<BinaryOp>("==", Expression::EQ, Module, ThisConfig, L, R));
   if (Op == "!=")
-    return *(make<BinaryOp>("!=", Expression::NEQ, Module, L, R));
+    return *(make<BinaryOp>("!=", Expression::NEQ, Module, ThisConfig, L, R));
   if (Op == "||")
-    return *(make<BinaryOp>("||", Expression::LOGICAL_OR, Module, L, R));
+    return *(
+        make<BinaryOp>("||", Expression::LOGICAL_OR, Module, ThisConfig, L, R));
   if (Op == "&&")
-    return *(make<BinaryOp>("&&", Expression::LOGICAL_AND, Module, L, R));
+    return *(make<BinaryOp>("&&", Expression::LOGICAL_AND, Module, ThisConfig,
+                            L, R));
   if (Op == "&")
-    return *(make<BinaryOp>("&", Expression::BITWISE_AND, Module, L, R));
+    return *(
+        make<BinaryOp>("&", Expression::BITWISE_AND, Module, ThisConfig, L, R));
   if (Op == "^")
-    return *(make<BinaryOp>("^", Expression::BITWISE_XOR, Module, L, R));
+    return *(
+        make<BinaryOp>("^", Expression::BITWISE_XOR, Module, ThisConfig, L, R));
   if (Op == "|")
-    return *(make<BinaryOp>("|", Expression::BITWISE_OR, Module, L, R));
+    return *(
+        make<BinaryOp>("|", Expression::BITWISE_OR, Module, ThisConfig, L, R));
   llvm_unreachable("invalid operator");
 }
 
@@ -255,22 +264,22 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
   if (peek() == "(")
     return readParenExpr(true, DeferSegmentStarts);
 
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (consume("~")) {
     Expression *E = readPrimary(DeferSegmentStarts);
-    return make<UnaryOp>("~", Expression::COM, Module, *E);
+    return make<UnaryOp>("~", Expression::COM, Module, ThisConfig, *E);
   }
   if (consume("!")) {
     Expression *E = readPrimary(DeferSegmentStarts);
-    return make<UnaryOp>("!", Expression::UNARYNOT, Module, *E);
+    return make<UnaryOp>("!", Expression::UNARYNOT, Module, ThisConfig, *E);
   }
   if (consume("-")) {
     Expression *E = readPrimary(DeferSegmentStarts);
-    return make<UnaryOp>("-", Expression::UNARYMINUS, Module, *E);
+    return make<UnaryOp>("-", Expression::UNARYMINUS, Module, ThisConfig, *E);
   }
   if (consume("+")) {
     Expression *E = readPrimary(DeferSegmentStarts);
-    return make<UnaryOp>("+", Expression::UNARYPLUS, Module, *E);
+    return make<UnaryOp>("+", Expression::UNARYPLUS, Module, ThisConfig, *E);
   }
 
   StringRef Tok = next();
@@ -280,17 +289,17 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
   // https://sourceware.org/binutils/docs/ld/Builtin-Functions.html.
   if (Tok == "ABSOLUTE") {
     Expression *E = readParenExpr(true, DeferSegmentStarts);
-    return make<Absolute>(Module, *E);
+    return make<Absolute>(Module, ThisConfig, *E);
   }
   if (Tok == "ADDR") {
     StringRef Name = unquote(readParenLiteral());
     if (Name == "NEXT_SECTION") {
       setError(
           "NEXT_SECTION is only supported as an argument to ALIGNOF or SIZEOF");
-      return make<Integer>(Module, "", 0);
+      return make<Integer>(Module, ThisConfig, "", 0);
     }
     // FIXME: Location might be handly for 'undefined section' error.
-    return make<Addr>(Module, Name.str());
+    return make<Addr>(Module, ThisConfig, Name.str());
   }
   if (Tok == "ALIGN") {
     expect("(");
@@ -298,19 +307,20 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
     if (consume(")")) {
       // FIXME: Location given here may be overwritten for outermost ALIGN
       // expressions.
-      return make<AlignExpr>(Module, Location, *E, *make<Symbol>(Module, "."));
+      return make<AlignExpr>(Module, ThisConfig, Location, *E,
+                             *make<Symbol>(Module, ThisConfig, "."));
     }
     expect(",");
     Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
     // FIXME: Location given here may be overwritten for outermost ALIGN
     // expressions.
-    return make<AlignExpr>(Module, Location, *E2, *E);
+    return make<AlignExpr>(Module, ThisConfig, Location, *E2, *E);
   }
   if (Tok == "ALIGNOF") {
     StringRef Name = unquote(readParenLiteral());
     // FIXME: Location might be useful for undefined section related errors.
-    return make<AlignOf>(Module, Name.str());
+    return make<AlignOf>(Module, ThisConfig, Name.str());
   }
   if (Tok == "ASSERT")
     return readAssert(DeferSegmentStarts);
@@ -322,13 +332,13 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
     expect(",");
     Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
-    return make<DataSegmentAlign>(Module, *E1, *E2);
+    return make<DataSegmentAlign>(Module, ThisConfig, *E1, *E2);
   }
   if (Tok == "DATA_SEGMENT_END") {
     expect("(");
     Expression *E = readExpr(DeferSegmentStarts);
     expect(")");
-    return make<DataSegmentEnd>(Module, *E);
+    return make<DataSegmentEnd>(Module, ThisConfig, *E);
   }
   if (Tok == "DATA_SEGMENT_RELRO_END") {
     expect("(");
@@ -336,30 +346,31 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
     expect(",");
     Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
-    return make<DataSegmentRelRoEnd>(Module, *E1, *E2);
+    return make<DataSegmentRelRoEnd>(Module, ThisConfig, *E1, *E2);
   }
   if (Tok == "DEFINED") {
     StringRef Name = unquote(readParenLiteral());
-    return make<Defined>(Module, Name.str());
+    return make<Defined>(Module, ThisConfig, Name.str());
   }
   if (Tok == "LENGTH") {
     StringRef Name = readParenLiteral();
-    return make<QueryMemory>(Expression::LENGTH, Module, Name.str());
+    return make<QueryMemory>(Expression::LENGTH, Module, ThisConfig,
+                             Name.str());
   }
   if (Tok == "LOADADDR") {
     StringRef Name = unquote(readParenLiteral());
     if (Name == "NEXT_SECTION") {
       setError(
           "NEXT_SECTION is only supported as an argument to ALIGNOF or SIZEOF");
-      return make<Integer>(Module, "", 0);
+      return make<Integer>(Module, ThisConfig, "", 0);
     }
-    return make<LoadAddr>(Module, Name.str());
+    return make<LoadAddr>(Module, ThisConfig, Name.str());
   }
   if (Tok == "LOG2CEIL") {
     expect("(");
     Expression *E = readExpr(DeferSegmentStarts);
     expect(")");
-    return make<Log2Ceil>(Module, *E);
+    return make<Log2Ceil>(Module, ThisConfig, *E);
   }
   if (Tok == "MAX" || Tok == "MIN") {
     expect("(");
@@ -368,12 +379,14 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
     Expression *E2 = readExpr(DeferSegmentStarts);
     expect(")");
     if (Tok == "MIN")
-      return make<BinaryOp>("MIN", Expression::MIN, Module, *E1, *E2);
-    return make<BinaryOp>("MAX", Expression::MAX, Module, *E1, *E2);
+      return make<BinaryOp>("MIN", Expression::MIN, Module, ThisConfig, *E1,
+                            *E2);
+    return make<BinaryOp>("MAX", Expression::MAX, Module, ThisConfig, *E1, *E2);
   }
   if (Tok == "ORIGIN") {
     StringRef Name = readParenLiteral();
-    return make<QueryMemory>(Expression::ORIGIN, Module, Name.str());
+    return make<QueryMemory>(Expression::ORIGIN, Module, ThisConfig,
+                             Name.str());
   }
   if (Tok == "SEGMENT_START") {
     expect("(");
@@ -382,19 +395,19 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
     Expression *E = readExpr(DeferSegmentStarts);
     expect(")");
     if (!DeferSegmentStarts)
-      Module.getConfig().options().markSegmentStartUsed(Name);
-    return make<SegmentStart>(Module, Name.str(), *E);
+      ThisConfig.getOptions().markSegmentStartUsed(Name);
+    return make<SegmentStart>(Module, ThisConfig, Name.str(), *E);
   }
   if (Tok == "SIZEOF") {
     StringRef Name = readParenName();
-    return make<SizeOf>(Module, Name.str());
+    return make<SizeOf>(Module, ThisConfig, Name.str());
   }
   if (Tok == "SIZEOF_HEADERS")
-    return make<SizeOfHeaders>(Module, &ThisScriptFile);
+    return make<SizeOfHeaders>(Module, ThisConfig, &ThisScriptFile);
 
   // Tok is a literal number.
   if (std::optional<uint64_t> Val = parseInt(Tok))
-    return make<Integer>(Module, Tok.str(), Val.value());
+    return make<Integer>(Module, ThisConfig, Tok.str(), Val.value());
 
   // Tok is a symbol name.
   if (Tok.starts_with("\""))
@@ -402,11 +415,11 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
   if (Tok == "NEXT_SECTION") {
     setError(
         "NEXT_SECTION is only supported as an argument to ALIGNOF or SIZEOF");
-    return make<Integer>(Module, "", 0);
+    return make<Integer>(Module, ThisConfig, "", 0);
   }
   if (!isValidSymbolName(Tok))
     setError("malformed number: " + Tok);
-  return make<Symbol>(Module, Tok.str());
+  return make<Symbol>(Module, ThisConfig, Tok.str());
 }
 
 Expression *ScriptParser::readParenExpr(bool SetParen,
@@ -431,13 +444,15 @@ StringRef ScriptParser::readParenLiteral() {
 
 Expression *ScriptParser::readConstant() {
   StringRef S = readParenLiteral();
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (S == "COMMONPAGESIZE")
-    return make<Constant>(Module, "COMMONPAGESIZE", Expression::COMMONPAGESIZE);
+    return make<Constant>(Module, ThisConfig, "COMMONPAGESIZE",
+                          Expression::COMMONPAGESIZE);
   if (S == "MAXPAGESIZE")
-    return make<Constant>(Module, "MAXPAGESIZE", Expression::MAXPAGESIZE);
+    return make<Constant>(Module, ThisConfig, "MAXPAGESIZE",
+                          Expression::MAXPAGESIZE);
   setError("unknown constant: " + S);
-  return make<Integer>(Module, "", 0);
+  return make<Integer>(Module, ThisConfig, "", 0);
 }
 
 std::optional<uint64_t> ScriptParser::parseInt(StringRef Tok) const {
@@ -489,38 +504,43 @@ bool ScriptParser::readSymbolAssignment(StringRef Tok,
   bool DeferSegmentStarts = AssignType == Assignment::Type::PROVIDE ||
                             AssignType == Assignment::Type::PROVIDE_HIDDEN;
   Expression *E = readExpr(DeferSegmentStarts);
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   if (Op != "=") {
-    Symbol *S = make<Symbol>(Module, Name.str());
+    Symbol *S = make<Symbol>(Module, ThisConfig, Name.str());
     std::string Loc = getCurrentLocation();
     char SubOp = Op[0];
     switch (SubOp) {
     case '*':
-      E = make<BinaryOp>("*", Expression::MULTIPLY, Module, *S, *E);
+      E = make<BinaryOp>("*", Expression::MULTIPLY, Module, ThisConfig, *S, *E);
       break;
     case '/':
-      E = make<BinaryOp>("/", Expression::DIVIDE, Module, *S, *E);
+      E = make<BinaryOp>("/", Expression::DIVIDE, Module, ThisConfig, *S, *E);
       break;
     case '+':
-      E = make<BinaryOp>("+", Expression::ADD, Module, *S, *E);
+      E = make<BinaryOp>("+", Expression::ADD, Module, ThisConfig, *S, *E);
       break;
     case '-':
-      E = make<BinaryOp>("-", Expression::SUBTRACT, Module, *S, *E);
+      E = make<BinaryOp>("-", Expression::SUBTRACT, Module, ThisConfig, *S, *E);
       break;
     case '<':
-      E = make<BinaryOp>("<<", Expression::BITWISE_LS, Module, *S, *E);
+      E = make<BinaryOp>("<<", Expression::BITWISE_LS, Module, ThisConfig, *S,
+                         *E);
       break;
     case '>':
-      E = make<BinaryOp>(">>", Expression::BITWISE_RS, Module, *S, *E);
+      E = make<BinaryOp>(">>", Expression::BITWISE_RS, Module, ThisConfig, *S,
+                         *E);
       break;
     case '&':
-      E = make<BinaryOp>("&", Expression::BITWISE_AND, Module, *S, *E);
+      E = make<BinaryOp>("&", Expression::BITWISE_AND, Module, ThisConfig, *S,
+                         *E);
       break;
     case '|':
-      E = make<BinaryOp>("|", Expression::BITWISE_OR, Module, *S, *E);
+      E = make<BinaryOp>("|", Expression::BITWISE_OR, Module, ThisConfig, *S,
+                         *E);
       break;
     case '^':
-      E = make<BinaryOp>("^", Expression::BITWISE_XOR, Module, *S, *E);
+      E = make<BinaryOp>("^", Expression::BITWISE_XOR, Module, ThisConfig, *S,
+                         *E);
       break;
     default:
       llvm_unreachable("");
@@ -537,7 +557,7 @@ Expression *ScriptParser::readTernary(Expression *Cond,
   Expression *L = readExpr(DeferSegmentStarts);
   expect(":");
   Expression *R = readExpr(DeferSegmentStarts);
-  return make<Ternary>(ThisScriptFile.module(), *Cond, *L, *R);
+  return make<Ternary>(ThisScriptFile.getModule(), ThisConfig, *Cond, *L, *R);
 }
 
 void ScriptParser::readProvideHidden(StringRef Tok) {
@@ -675,10 +695,10 @@ void ScriptParser::readOverlayMemberOutputSectionDescription(
       setError("overlay member output sections do not support output section "
                "epilogue");
     }
-    bool WasInOverlayMemberEpilogue = MInOverlayMemberEpilogue;
-    MInOverlayMemberEpilogue = true;
+    bool WasInOverlayMemberEpilogue = InOverlayMemberEpilogue;
+    InOverlayMemberEpilogue = true;
     (void)readOutputSectDescEpilogue();
-    MInOverlayMemberEpilogue = WasInOverlayMemberEpilogue;
+    InOverlayMemberEpilogue = WasInOverlayMemberEpilogue;
   }
 
   OutputSectDesc::Epilog Epilogue;
@@ -692,8 +712,8 @@ Expression *ScriptParser::readAssert(bool DeferSegmentStarts) {
   expect(",");
   StringRef Msg = unquote(next());
   expect(")");
-  Expression *AssertCmd =
-      make<eld::AssertCmd>(ThisScriptFile.module(), Msg.str(), *E);
+  Expression *AssertCmd = make<eld::AssertCmd>(ThisScriptFile.getModule(),
+                                               ThisConfig, Msg.str(), *E);
   ThisScriptFile.addAssignment("ASSERT", AssertCmd, Assignment::ASSERT);
   return AssertCmd;
 }
@@ -713,8 +733,9 @@ Expression *ScriptParser::readPrint() {
   }
 
   expect(")");
-  Expression *PrintCmd = make<eld::PrintCmd>(
-      ThisScriptFile.module(), std::move(Format), std::move(Args));
+  Expression *PrintCmd =
+      make<eld::PrintCmd>(ThisScriptFile.getModule(), ThisConfig,
+                          std::move(Format), std::move(Args));
   ThisScriptFile.addAssignment("PRINT", PrintCmd, Assignment::PRINT);
   return PrintCmd;
 }
@@ -755,11 +776,11 @@ void ScriptParser::readAsNeeded() {
 void ScriptParser::addFile(StringRef Name) {
   StrToken *InputStrTok = nullptr;
   if (Name.consume_front("-l"))
-    InputStrTok = ThisScriptFile.createNameSpecToken(Name.str(),
-                                                     ThisScriptFile.asNeeded());
+    InputStrTok = ThisScriptFile.createNameSpecToken(
+        Name.str(), ThisScriptFile.getAsNeeded());
   else {
-    InputStrTok =
-        ThisScriptFile.createFileToken(Name.str(), ThisScriptFile.asNeeded());
+    InputStrTok = ThisScriptFile.createFileToken(Name.str(),
+                                                 ThisScriptFile.getAsNeeded());
   }
   ThisScriptFile.getCurrentStringList()->pushBack(InputStrTok);
 }
@@ -877,8 +898,8 @@ InputSectDesc::Spec ScriptParser::readInputSectionDescSpec(StringRef Tok) {
     ThisScriptFile.createStringList();
     while (peek() != ")" && !atEOF()) {
       WildcardPattern *SectPat = readWildcardPattern();
-      if (!isValidSectionPattern(SectPat->name()))
-        setError("Invalid section pattern: " + SectPat->name());
+      if (!isValidSectionPattern(SectPat->getName()))
+        setError("Invalid section pattern: " + SectPat->getName());
       ThisScriptFile.getCurrentStringList()->pushBack(SectPat);
     }
     expect(")");
@@ -1048,7 +1069,7 @@ std::optional<uint32_t> ScriptParser::readPhdrType(llvm::StringRef Tok) const {
 }
 
 OutputSectDesc::Epilog ScriptParser::readOutputSectDescEpilogue() {
-  MInOutputSectEpilogue = true;
+  InOutputSectionEpilogue = true;
   OutputSectDesc::Epilog Epilogue;
 
   if (consume(">")) {
@@ -1093,7 +1114,7 @@ OutputSectDesc::Epilog ScriptParser::readOutputSectDescEpilogue() {
     }
     llvm::StringRef Anchor = unquote(next());
     if (Placement != OutputSectDesc::Epilog::InsertPlacement::None) {
-      if (MInOverlayMemberEpilogue) {
+      if (InOverlayMemberEpilogue) {
         setWarn("INSERT is not supported inside OVERLAY member blocks");
       }
       Epilogue.setInsert(Placement, ThisScriptFile.createParserStr(Anchor));
@@ -1101,7 +1122,7 @@ OutputSectDesc::Epilog ScriptParser::readOutputSectDescEpilogue() {
   }
   // Consume optional comma following output section command.
   consume(",");
-  MInOutputSectEpilogue = false;
+  InOutputSectionEpilogue = false;
   return Epilogue;
 }
 
@@ -1460,7 +1481,7 @@ PluginCmd *ScriptParser::readOutputSectionPluginDirective() {
 void ScriptParser::readFill() {
   expect("(");
   Expression *E = readExpr();
-  Fill *Fill = make<eld::Fill>(ThisScriptFile.module(), *E);
+  Fill *Fill = make<eld::Fill>(ThisScriptFile.getModule(), ThisConfig, *E);
   ThisScriptFile.addAssignment("FILL", Fill, Assignment::FILL);
   expect(")");
 }
@@ -1485,13 +1506,13 @@ bool ScriptParser::readInclude(llvm::StringRef Tok) {
   // Apply --remap-inputs to the INCLUDE filename before searching.
   std::string RemappedFileName = FileName.str();
   if (auto Replacement =
-          ThisConfig.options().findRemapInput(RemappedFileName)) {
+          ThisConfig.getOptions().findRemapInput(RemappedFileName)) {
     if (ThisConfig.getPrinter()->isVerbose())
       ThisConfig.raise(Diag::verbose_remap_input)
           << RemappedFileName << *Replacement;
     RemappedFileName = std::move(*Replacement);
   }
-  LayoutInfo *layoutInfo = ThisScriptFile.module().getLayoutInfo();
+  LayoutInfo *layoutInfo = ThisScriptFile.getModule().getLayoutInfo();
   bool Result = true;
   llvm::StringRef RemappedFrom;
   std::string ResolvedFileName = ThisScriptFile.findIncludeFile(
@@ -1505,7 +1526,7 @@ bool ScriptParser::readInclude(llvm::StringRef Tok) {
   if (!Result) {
     // Preserve the existing failure-path hash contribution. There is no
     // parser buffer to hash when a required include cannot be resolved.
-    ThisScriptFile.module().getScript().addToHash(ResolvedFileName);
+    ThisScriptFile.getModule().getScript().addToHash(ResolvedFileName);
     return true;
   }
   Input *Input = make<eld::Input>(ResolvedFileName, ThisConfig.getDiagEngine(),
@@ -1522,8 +1543,8 @@ bool ScriptParser::readInclude(llvm::StringRef Tok) {
   Input->setInputFile(IF);
   // Hash the same contents that are used to parse the include. In mapping
   // or replay mode, reopening ResolvedFileName may read a different file.
-  ThisScriptFile.module().getScript().addToHash(ResolvedFileName,
-                                                IF->getContents());
+  ThisScriptFile.getModule().getScript().addToHash(ResolvedFileName,
+                                                   IF->getContents());
   ThisScriptFile.setContext(IF);
   llvm::MemoryBufferRef MemRef = Input->getMemoryBufferRef();
 
@@ -1721,17 +1742,17 @@ StrToken *ScriptParser::readName(llvm::StringRef Name) {
 
 WildcardPattern *ScriptParser::createAndRegisterWildcardPattern(
     StrToken *S, WildcardPattern::SortPolicy P, ExcludeFiles *E) {
-  WildcardPattern *WP = ThisScriptFile.findWildcardPattern(S->name());
+  WildcardPattern *WP = ThisScriptFile.findWildcardPattern(S->getName());
   if (!WP)
     WP = WildcardPattern::create(S, P, E);
   if (!WP) {
-    setError("Invalid glob pattern: " + S->name());
+    setError("Invalid glob pattern: " + S->getName());
     // The error has been emitted. Returning a non-null pattern helps
     // the link to continue (parsing, no-inhibit-exec, ...) without
     // adding extensive if-checks.
     WP = make<WildcardPattern>("<<InvalidWildcardPattern>>", P, E);
   }
-  Module &Module = ThisScriptFile.module();
+  Module &Module = ThisScriptFile.getModule();
   Module.getScript().registerWildCardPattern(WP);
   return WP;
 }
@@ -1743,7 +1764,7 @@ WildcardPattern *ScriptParser::createAndRegisterWildcardPattern(
 }
 
 ExcludePattern *ScriptParser::createExcludePattern(StrToken *S) {
-  std::string Name = unquote(S->name()).str();
+  std::string Name = unquote(S->getName()).str();
   size_t ColonPos = Name.find(":");
   WildcardPattern *ArchivePattern = nullptr;
   WildcardPattern *FilePattern = nullptr;

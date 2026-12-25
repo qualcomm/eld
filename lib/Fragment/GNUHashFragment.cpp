@@ -24,7 +24,7 @@ template <class ELFT>
 GNUHashFragment<ELFT>::GNUHashFragment(ELFSection *O,
                                        std::vector<ResolveInfo *> &R)
     : TargetFragment(TargetFragment::Kind::GNUHash, O, nullptr, 4, 0),
-      DynamicSymbols(R), NBuckets(0), MaskWords(0), Shift2(0) {
+      DynamicSymbols(R) {
   sortSymbols();
 }
 
@@ -35,19 +35,19 @@ template <class ELFT> const std::string GNUHashFragment<ELFT>::name() const {
 }
 
 template <class ELFT>
-unsigned GNUHashFragment<ELFT>::calcNBuckets(unsigned NumHashed) const {
-  if (!NumHashed)
+unsigned GNUHashFragment<ELFT>::calcNBuckets(unsigned hashedSymbolCount) const {
+  if (!hashedSymbolCount)
     return 0;
 
   // These values are prime numbers which are not greater than 2^(N-1) + 1.
-  // In result, for any particular NumHashed we return a prime number
-  // which is not greater than NumHashed.
-  static const unsigned Primes[] = {
+  // In result, for any particular hashedSymbolCount we return a prime number
+  // which is not greater than hashedSymbolCount.
+  static const unsigned primes[] = {
       1,   1,    3,    3,    7,    13,    31,    61,    127,   251,
       509, 1021, 2039, 4093, 8191, 16381, 32749, 65521, 131071};
 
-  return Primes[std::min<unsigned>(llvm::Log2_32_Ceil(NumHashed),
-                                   std::size(Primes) - 1)];
+  return primes[std::min<unsigned>(llvm::Log2_32_Ceil(hashedSymbolCount),
+                                   std::size(primes) - 1)];
 }
 
 // Bloom filter estimation: at least 8 bits for each hashed symbol.
@@ -62,30 +62,32 @@ unsigned GNUHashFragment<ELFT>::calcNBuckets(unsigned NumHashed) const {
 //   calcMaskWords(9..16)  = 2
 //   calcMaskWords(17..32) = 4
 template <class ELFT>
-unsigned GNUHashFragment<ELFT>::calcMaskWords(unsigned NumHashed) const {
+unsigned
+GNUHashFragment<ELFT>::calcMaskWords(unsigned hashedSymbolCount) const {
   typedef typename llvm::object::ELFFile<ELFT>::Elf_Off Elf_Off;
-  if (!NumHashed)
+  if (!hashedSymbolCount)
     return 1;
-  return llvm::NextPowerOf2((NumHashed - 1) / sizeof(Elf_Off));
+  return llvm::NextPowerOf2((hashedSymbolCount - 1) / sizeof(Elf_Off));
 }
 
-template <class ELFT> size_t GNUHashFragment<ELFT>::size() const {
+template <class ELFT> size_t GNUHashFragment<ELFT>::getSize() const {
   typedef typename ELFT::Word Elf_Word;
   typedef typename llvm::object::ELFFile<ELFT>::Elf_Off Elf_Off;
 
-  unsigned NumHashed = Symbols.size();
-  NBuckets = calcNBuckets(NumHashed);
-  MaskWords = calcMaskWords(NumHashed);
+  unsigned hashedSymbolCount = Symbols.size();
+  NBuckets = calcNBuckets(hashedSymbolCount);
+  MaskWords = calcMaskWords(hashedSymbolCount);
   // Second hash shift estimation: just predefined values.
   Shift2 = ELFT::Is64Bits ? 6 : 5;
-  return (sizeof(Elf_Word) * 4             // Header
-          + sizeof(Elf_Off) * MaskWords    // Bloom Filter
-          + sizeof(Elf_Word) * NBuckets    // Hash Buckets
-          + sizeof(Elf_Word) * NumHashed); // Hash Values
+  return (sizeof(Elf_Word) * 4                     // Header
+          + sizeof(Elf_Off) * MaskWords            // Bloom Filter
+          + sizeof(Elf_Word) * NBuckets            // Hash Buckets
+          + sizeof(Elf_Word) * hashedSymbolCount); // Hash Values
 }
 
 template <class ELFT>
-eld::Expected<void> GNUHashFragment<ELFT>::emit(MemoryRegion &mr, Module &M) {
+eld::Expected<void> GNUHashFragment<ELFT>::emit(MemoryRegion &mr, Module &M,
+                                                const LinkerConfig &Config) {
   uint8_t *Buf = reinterpret_cast<uint8_t *>(mr.begin());
   writeHeader(Buf);
   // If there are no symbols that can be hashed, dont do anything.
@@ -165,8 +167,9 @@ template <class ELFT> void GNUHashFragment<ELFT>::sortSymbols() {
     SymbolData *symData = make<SymbolData>(
         *I, I - DynamicSymbols.begin(), hashGnu((*I)->getNonVersionedName()));
 #else
-    SymbolData *symData = make<SymbolData>(
-        *I, I - DynamicSymbols.begin(), hashGnu(llvm::StringRef((*I)->name())));
+    SymbolData *symData =
+        make<SymbolData>(*I, I - DynamicSymbols.begin(),
+                         hashGnu(llvm::StringRef((*I)->getNameData())));
 #endif
     Symbols.push_back(symData);
   }

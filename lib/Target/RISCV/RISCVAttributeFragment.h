@@ -39,12 +39,12 @@ public:
 
   RISCVAttributeFragment(ELFSection *O);
 
-  virtual ~RISCVAttributeFragment();
+  ~RISCVAttributeFragment() override;
 
   /// name - name of this stub
   virtual const std::string name() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Target;
@@ -52,7 +52,8 @@ public:
 
   static bool classof(const RISCVAttributeFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   bool updateInfo(GNULDBackend *G) override;
 
@@ -93,7 +94,7 @@ protected:
   llvm::DenseMap<unsigned, llvm::StringRef> StringAttributes;
   llvm::RISCVISAUtils::OrderedExtensionMap exts;
   unsigned xlen = 0;
-  size_t m_Size = 0;
+  size_t Size = 0;
 };
 
 } // namespace eld

@@ -18,5 +18,5 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // NameSpec
 //===----------------------------------------------------------------------===//
-NameSpec::NameSpec(const std::string &PName, bool PAsNeeded)
-    : InputToken(InputToken::NameSpec, PName, PAsNeeded) {}
+NameSpec::NameSpec(const std::string &Name, bool AsNeeded)
+    : InputToken(InputToken::NameSpec, Name, AsNeeded) {}

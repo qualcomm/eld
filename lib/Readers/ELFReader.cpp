@@ -32,30 +32,30 @@
 namespace eld {
 
 template <class ELFT>
-ELFReader<ELFT>::ELFReader(Module &module, InputFile &inputFile,
+ELFReader<ELFT>::ELFReader(LinkerConfig &Config, Module &module,
+                           InputFile &inputFile,
                            plugin::DiagnosticEntry &diagEntry)
-    : ELFReaderBase(module, inputFile),
-      m_LLVMELFFile(
-          createLLVMELFFile(module.getConfig(), inputFile, diagEntry)) {}
+    : ELFReaderBase(Config, module, inputFile),
+      LLVMELFFile(createLLVMELFFile(diagEntry)) {}
 
 template <class ELFT>
 std::optional<llvm::object::ELFFile<ELFT>>
-ELFReader<ELFT>::createLLVMELFFile(LinkerConfig &config, const InputFile &input,
-                                   plugin::DiagnosticEntry &diagEntry) {
+ELFReader<ELFT>::createLLVMELFFile(plugin::DiagnosticEntry &diagEntry) const {
   llvm::Expected<llvm::object::ELFFile<ELFT>> exp =
       llvm::object::ELFFile<ELFT>::create(
-          input.getInput()->getMemoryBufferRef().getBuffer());
+          this->getSourceInput().getInput()->getMemoryBufferRef().getBuffer());
   if (!exp) {
-    diagEntry = config.getDiagEngine()->convertToDiagEntry(exp.takeError());
+    diagEntry =
+        this->getConfig().getDiagEngine()->convertToDiagEntry(exp.takeError());
     return {};
   }
   return exp.get();
 }
 
 template <class ELFT> bool ELFReader<ELFT>::hasExecutableSections() const {
-  auto SectionsOrErr = m_LLVMELFFile->sections();
+  auto SectionsOrErr = LLVMELFFile->sections();
   ASSERT(SectionsOrErr, std::string("Invalid ELF file ") +
-                            this->m_InputFile.getInput()->decoratedPath());
+                            this->getSourceInput().getInput()->decoratedPath());
   for (const auto &Sec : *SectionsOrErr) {
     if (Sec.sh_flags & llvm::ELF::SHF_EXECINSTR)
       return true;
@@ -64,19 +64,20 @@ template <class ELFT> bool ELFReader<ELFT>::hasExecutableSections() const {
 }
 
 template <class ELFT> uint16_t ELFReader<ELFT>::getMachine() const {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  const Elf_Ehdr &elfHeader = m_LLVMELFFile->getHeader();
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  const Elf_Ehdr &elfHeader = LLVMELFFile->getHeader();
   return elfHeader.e_machine;
 }
 
 template <class ELFT>
 eld::Expected<std::string>
 ELFReader<ELFT>::getSectionName(Elf_Shdr rawSectHdr) {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
 
   llvm::Expected<llvm::StringRef> expSectName =
-      m_LLVMELFFile->getSectionName(rawSectHdr);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expSectName);
+      LLVMELFFile->getSectionName(rawSectHdr);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                    expSectName);
   llvm::StringRef sectionName = expSectName.get();
   return sectionName.str();
 }
@@ -85,7 +86,7 @@ template <class ELFT>
 LinkerSectionKind
 ELFReader<ELFT>::classifySectionKind(Elf_Shdr rawSectHdr,
                                      llvm::StringRef sectionName) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = this->getConfig();
   bool isPartialLink = config.isLinkPartial();
 
   if (rawSectHdr.sh_flags & llvm::ELF::SHF_EXCLUDE)
@@ -100,7 +101,7 @@ ELFReader<ELFT>::classifySectionKind(Elf_Shdr rawSectHdr,
   bool isSectionMergeStrings = (rawSectHdr.sh_flags & llvm::ELF::SHF_MERGE) &&
                                (rawSectHdr.sh_flags & llvm::ELF::SHF_STRINGS);
 
-  if (config.options().stripDebug()) {
+  if (config.getOptions().getStripDebug()) {
     if (sectionName.starts_with(".debug") ||
         sectionName.starts_with(".zdebug") ||
         sectionName.starts_with(".line") || sectionName.starts_with(".stab"))
@@ -199,14 +200,14 @@ void ELFReader<ELFT>::setSectionAttributes(ELFSection *S, Elf_Shdr rawSectHdr) {
   S->setOffset(rawSectHdr.sh_offset);
   S->setInfo(rawSectHdr.sh_info);
   S->setAddr(rawSectHdr.sh_addr);
-  S->setInputFile(&m_InputFile);
+  S->setInputFile(&getSourceInput());
 }
 
 template <class ELFT>
 void ELFReader<ELFT>::setSectionInInputFile(ELFSection *S,
                                             Elf_Shdr rawSectHdr) {
-  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&m_InputFile);
-  bool isDynObj = m_InputFile.isDynamicLibrary();
+  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&getSourceInput());
+  bool isDynObj = getSourceInput().isDynamicLibrary();
 
   switch (rawSectHdr.sh_type) {
   case llvm::ELF::SHT_DYNAMIC:
@@ -229,10 +230,10 @@ void ELFReader<ELFT>::setSectionInInputFile(ELFSection *S,
     break;
   }
 
-  bool ReadFatLTOSections = m_Module.getConfig().options().hasFatLTOObjects();
+  bool ReadFatLTOSections = this->getConfig().getOptions().hasFatLTOObjects();
   if (!isDynObj && ELFSection::shouldReadEmbeddedBitcodeSection(
-                       S->name(), ReadFatLTOSections)) {
-    ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(&m_InputFile);
+                       S->getName(), ReadFatLTOSections)) {
+    ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(&getSourceInput());
     EObj->setLLVMBCSection(S);
   }
 
@@ -240,13 +241,14 @@ void ELFReader<ELFT>::setSectionInInputFile(ELFSection *S,
 }
 
 template <class ELFT> bool ELFReader<ELFT>::setLinkInfoAttributes() {
-  ASSERT(m_LLVMELFFile.has_value(), "m_LLVMELFFile must be initialized!");
-  ASSERT(m_RawSectHdrs.has_value(), "m_RawSectHdrs must be initialized!");
+  ASSERT(LLVMELFFile.has_value(), "LLVMELFFile must be initialized!");
+  ASSERT(RawSectionHeaders.has_value(),
+         "RawSectionHeaders must be initialized!");
 
-  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&m_InputFile);
-  for (std::size_t i = 0; i < m_RawSectHdrs->size(); ++i) {
+  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&getSourceInput());
+  for (std::size_t i = 0; i < RawSectionHeaders->size(); ++i) {
     ELFSection *S = llvm::cast<ELFSection>(EFileBase->getSection(i));
-    Elf_Shdr rawSectHdr = (*m_RawSectHdrs)[i];
+    Elf_Shdr rawSectHdr = (*RawSectionHeaders)[i];
     if (rawSectHdr.sh_link != 0x0 || rawSectHdr.sh_info != 0x0) {
       if (S->isRelocationKind())
         S->setLink(EFileBase->getELFSection(rawSectHdr.sh_info));
@@ -272,15 +274,16 @@ void ELFReader<ELFT>::processAndReportSymbolAliases(
       continue;
     std::vector<std::string> aliasNames;
     for (auto &aliasSyms : alias.second) {
-      aliasNames.push_back(aliasSyms->resolveInfo()->name());
-      aliasSyms->resolveInfo()->setAlias(globalSym->second->resolveInfo());
+      aliasNames.push_back(aliasSyms->getResolveInfo()->getNameData());
+      aliasSyms->getResolveInfo()->setAlias(
+          globalSym->second->getResolveInfo());
     }
     if (!aliasNames.empty())
-      m_Module.getConfig().raise(Diag::verbose_symbol_has_aliases)
-          << globalSym->second->resolveInfo()->getDecoratedName(
-                 m_Module.getConfig().options().shouldDemangle())
-          << globalSym->second->resolveInfo()
-                 ->resolvedOrigin()
+      this->getConfig().raise(Diag::verbose_symbol_has_aliases)
+          << globalSym->second->getResolveInfo()->getDecoratedName(
+                 this->getConfig().getOptions().shouldDemangle())
+          << globalSym->second->getResolveInfo()
+                 ->getResolvedOrigin()
                  ->getInput()
                  ->decoratedPath()
           << llvm::join(aliasNames.begin(), aliasNames.end(), ", ");
@@ -288,10 +291,10 @@ void ELFReader<ELFT>::processAndReportSymbolAliases(
 }
 
 template <class ELFT> eld::Expected<bool> ELFReader<ELFT>::checkFlags() const {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  GNULDBackend &backend = m_Module.getBackend();
-  Elf_Ehdr elfHeader = m_LLVMELFFile->getHeader();
-  return backend.getInfo().checkFlags(elfHeader.e_flags, &m_InputFile,
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  GNULDBackend &backend = getModule().getBackend();
+  Elf_Ehdr elfHeader = LLVMELFFile->getHeader();
+  return backend.getInfo().checkFlags(elfHeader.e_flags, &getSourceInput(),
                                       hasExecutableSections());
 }
 
@@ -308,25 +311,27 @@ ELFReader<ELFT>::findSection(llvm::ArrayRef<Elf_Shdr> sections, uint32_t type) {
 template <class ELFT>
 eld::Expected<uint32_t> ELFReader<ELFT>::getExtendedSymTabIdx(Elf_Sym rawSym,
                                                               uint32_t symIdx) {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  ASSERT(m_RawSectHdrs, "m_RawSectHdrs must be initialized!");
-  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&m_InputFile);
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  ASSERT(RawSectionHeaders, "RawSectionHeaders must be initialized!");
+  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&getSourceInput());
 
   ASSERT(EFileBase->getExtendedSymbolTable(),
          "Extended symbol table must be present!");
 
   std::size_t extendedSymTabSecIdx =
       EFileBase->getExtendedSymbolTable()->getIndex();
-  const Elf_Shdr &rawExtendedSymTabSec = (*m_RawSectHdrs)[extendedSymTabSecIdx];
+  const Elf_Shdr &rawExtendedSymTabSec =
+      (*RawSectionHeaders)[extendedSymTabSecIdx];
   llvm::Expected<llvm::ArrayRef<Elf_Word>> expExtendedSymTab =
-      m_LLVMELFFile->template getSectionContentsAsArray<Elf_Word>(
+      LLVMELFFile->template getSectionContentsAsArray<Elf_Word>(
           rawExtendedSymTabSec);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expExtendedSymTab);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                    expExtendedSymTab);
   llvm::ArrayRef<Elf_Word> extendedSymTab = expExtendedSymTab.get();
   llvm::Expected<uint32_t> expIdx =
       llvm::object::getExtendedSymbolTableIndex<ELFT>(rawSym, symIdx,
                                                       extendedSymTab);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expIdx);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(), expIdx);
   return expIdx.get();
 }
 
@@ -334,9 +339,9 @@ template <class ELFT>
 eld::Expected<LDSymbol *>
 ELFReader<ELFT>::createSymbol(llvm::StringRef stringTable, Elf_Sym rawSym,
                               std::size_t idx) {
-  GNULDBackend &backend = m_Module.getBackend();
-  IRBuilder &builder = *m_Module.getIRBuilder();
-  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&m_InputFile);
+  GNULDBackend &backend = getModule().getBackend();
+  IRBuilder &builder = *getModule().getIRBuilder();
+  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&getSourceInput());
 
   bool is_ordinary = true;
   // FIXME: Instead of checking this when creating each symbol (which can be
@@ -360,7 +365,7 @@ ELFReader<ELFT>::createSymbol(llvm::StringRef stringTable, Elf_Sym rawSym,
   if (ldType == ResolveInfo::File)
     section = nullptr;
   ResolveInfo::Desc ldDesc = getSymbolDesc(
-      backend, st_shndx, rawSym.st_info >> 4, m_InputFile, is_ordinary);
+      backend, st_shndx, rawSym.st_info >> 4, getSourceInput(), is_ordinary);
   ResolveInfo::Binding ldBinding =
       getSymbolBinding((rawSym.st_info >> 4), st_shndx, *EFileBase);
   uint64_t ldValue = rawSym.st_value;
@@ -374,8 +379,8 @@ ELFReader<ELFT>::createSymbol(llvm::StringRef stringTable, Elf_Sym rawSym,
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   if (parseVersionedName(ldName).IsMalformed) {
-    m_Module.getConfig().raise(Diag::error_malformed_versioned_symbol_name)
-        << m_InputFile.getInput()->decoratedPath() << ldName;
+    this->getConfig().raise(Diag::error_malformed_versioned_symbol_name)
+        << getSourceInput().getInput()->decoratedPath() << ldName;
     return static_cast<LDSymbol *>(nullptr);
   }
 #endif
@@ -384,43 +389,47 @@ ELFReader<ELFT>::createSymbol(llvm::StringRef stringTable, Elf_Sym rawSym,
     section->setWanted(true);
 
   bool isPostLTOPhase = backend.getModule().isPostLTOPhase();
-  LDSymbol *sym = builder.addSymbol(m_InputFile, ldName.str(), ldType, ldDesc,
-                                    ldBinding, rawSym.st_size, ldValue, section,
-                                    ldVis, isPostLTOPhase, st_shndx, idx);
+  LDSymbol *sym = builder.addSymbol(
+      getSourceInput(), ldName.str(), ldType, ldDesc, ldBinding, rawSym.st_size,
+      ldValue, section, ldVis, isPostLTOPhase, st_shndx, idx);
   eld::Expected<bool> expVerifySym = verifySymbol(sym);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expVerifySym);
   return sym;
 }
 
 template <class ELFT> eld::Expected<bool> ELFReader<ELFT>::readSymbols() {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  if (!m_RawSectHdrs)
-    LLVMEXP_EXTRACT_AND_CHECK(m_RawSectHdrs, m_LLVMELFFile->sections());
-  ASSERT(m_RawSectHdrs, "m_RawSectHdrs must be initialized!");
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  if (!RawSectionHeaders)
+    LLVMEXP_EXTRACT_AND_CHECK(*this->getConfig().getDiagEngine(),
+                              RawSectionHeaders, LLVMELFFile->sections());
+  ASSERT(RawSectionHeaders, "RawSectionHeaders must be initialized!");
 
-  IRBuilder &builder = *m_Module.getIRBuilder();
-  LinkerConfig &config = m_Module.getConfig();
+  IRBuilder &builder = *getModule().getIRBuilder();
+  LinkerConfig &config = this->getConfig();
 
   const Elf_Shdr *symTabSec = findSection(
-      m_RawSectHdrs.value(),
-      (m_InputFile.getKind() == InputFile::InputFileKind::ELFDynObjFileKind
+      RawSectionHeaders.value(),
+      (getSourceInput().getKind() == InputFile::InputFileKind::ELFDynObjFileKind
            ? llvm::ELF::SHT_DYNSYM
            : llvm::ELF::SHT_SYMTAB));
   if (!symTabSec)
     return true;
-  auto expElfSyms = m_LLVMELFFile->symbols(symTabSec);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expElfSyms);
+  auto expElfSyms = LLVMELFFile->symbols(symTabSec);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                    expElfSyms);
   llvm::ArrayRef<Elf_Sym> elfSyms = expElfSyms.get();
 
   llvm::Expected<llvm::StringRef> expStrTab =
-      m_LLVMELFFile->getStringTableForSymtab(*symTabSec);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expStrTab)
+      LLVMELFFile->getStringTableForSymtab(*symTabSec);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                    expStrTab)
   llvm::StringRef strTab = expStrTab.get();
 
   if (builder.getModule().getPrinter()->traceSymbols())
-    config.raise(Diag::process_file) << m_InputFile.getInput()->decoratedPath();
+    config.raise(Diag::process_file)
+        << getSourceInput().getInput()->decoratedPath();
 
-  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&m_InputFile);
+  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&getSourceInput());
 
   // skip the first nullptr symbol
   EFileBase->addSymbol(LDSymbol::null());
@@ -428,7 +437,8 @@ template <class ELFT> eld::Expected<bool> ELFReader<ELFT>::readSymbols() {
   for (size_t idx = 1; idx < elfSyms.size(); ++idx) {
     const Elf_Sym &rawSym = elfSyms[idx];
     llvm::Expected<llvm::StringRef> expLdName = rawSym.getName(strTab);
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expLdName);
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                      expLdName);
     eld::Expected<LDSymbol *> expSym = createSymbol(strTab, rawSym, idx);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expSym);
   }
@@ -436,59 +446,59 @@ template <class ELFT> eld::Expected<bool> ELFReader<ELFT>::readSymbols() {
 }
 
 template <class ELFT> std::string ELFReader<ELFT>::getFlagString() const {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  GNULDBackend &backend = m_Module.getBackend();
-  Elf_Ehdr elfHeader = m_LLVMELFFile->getHeader();
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  GNULDBackend &backend = getModule().getBackend();
+  Elf_Ehdr elfHeader = LLVMELFFile->getHeader();
   return backend.getInfo().flagString(elfHeader.e_flags);
 }
 
 template <class ELFT> void ELFReader<ELFT>::recordInputActions() const {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   if (layoutInfo) {
     std::string flagStr = getFlagString();
     if (!flagStr.empty()) {
       flagStr = "[" + flagStr + "]";
-      layoutInfo->recordInputActions(LayoutInfo::Load, m_InputFile.getInput(),
-                                     flagStr);
+      layoutInfo->recordInputActions(LayoutInfo::Load,
+                                     getSourceInput().getInput(), flagStr);
     }
   }
 }
 
 template <class ELFT> bool ELFReader<ELFT>::checkMachine() const {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  GNULDBackend &backend = m_Module.getBackend();
-  const Elf_Ehdr &elfHeader = m_LLVMELFFile->getHeader();
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  GNULDBackend &backend = getModule().getBackend();
+  const Elf_Ehdr &elfHeader = LLVMELFFile->getHeader();
   return elfHeader.e_machine == backend.getInfo().machine();
 }
 
 template <class ELFT> bool ELFReader<ELFT>::checkClass() const {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  GNULDBackend &backend = m_Module.getBackend();
-  const Elf_Ehdr &elfHeader = m_LLVMELFFile->getHeader();
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  GNULDBackend &backend = getModule().getBackend();
+  const Elf_Ehdr &elfHeader = LLVMELFFile->getHeader();
   return elfHeader.e_ident[llvm::ELF::EI_CLASS] == backend.getInfo().ELFClass();
 }
 
 template <class ELFT> void ELFReader<ELFT>::checkOSABI() const {
-  ASSERT(m_LLVMELFFile, "m_LLVMELFFile must be initialized!");
-  GNULDBackend &backend = m_Module.getBackend();
-  const Elf_Ehdr &elfHeader = m_LLVMELFFile->getHeader();
-  backend.getInfo().setOSABI(this->m_InputFile,
+  ASSERT(LLVMELFFile, "LLVMELFFile must be initialized!");
+  GNULDBackend &backend = getModule().getBackend();
+  const Elf_Ehdr &elfHeader = LLVMELFFile->getHeader();
+  backend.getInfo().setOSABI(this->getSourceInput(),
                              elfHeader.e_ident[llvm::ELF::EI_OSABI]);
 }
 
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::isCompatible() const {
-  const InputFile &inputFile = this->m_InputFile;
-  LinkerConfig &config = this->m_Module.getConfig();
-  bool WarnMismatch = config.options().warnMismatch();
+  const InputFile &inputFile = this->getSourceInput();
+  LinkerConfig &config = this->getConfig();
+  bool WarnMismatch = config.getOptions().getWarnMismatch();
 
   if (!checkMachine()) {
     auto DE = std::make_unique<DiagnosticEntry>(
         Diag::err_unrecognized_input_file,
         std::vector<std::string>{
-            inputFile.getInput()->getResolvedPath().native(),
-            config.targets().getArch()});
+            inputFile.getInput()->getResolvedPath().getNativePath(),
+            config.getTargetOptions().getArch()});
     if (!WarnMismatch)
       config.raiseDiagEntry(std::move(DE));
     else
@@ -504,7 +514,7 @@ eld::Expected<bool> ELFReader<ELFT>::isCompatible() const {
     auto DE = std::make_unique<DiagnosticEntry>(
         Diag::invalid_elf_class,
         std::vector<std::string>{inputFile.getInput()->decoratedPath(),
-                                 config.targets().getArch()});
+                                 config.getTargetOptions().getArch()});
     if (!WarnMismatch)
       config.raiseDiagEntry(std::move(DE));
     else
@@ -519,7 +529,7 @@ eld::Expected<bool> ELFReader<ELFT>::isCompatible() const {
 template <class ELFT>
 eld::Expected<uint32_t> ELFReader<ELFT>::computeShndx(const Elf_Sym &rawSym,
                                                       std::size_t idx) {
-  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&this->m_InputFile);
+  ELFFileBase *EFileBase = llvm::cast<ELFFileBase>(&this->getSourceInput());
   uint32_t st_shndx = rawSym.st_shndx;
   // If the section should not be included, set the st_shndx to SHN_UNDEF
   // - A section in interrelated groups are not included.
@@ -544,74 +554,76 @@ eld::Expected<llvm::StringRef> ELFReader<ELFT>::computeSymbolName(
     if (!S)
       return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
           Diag::idx_sect_not_found,
-          {std::to_string(st_shndx), m_InputFile.getInput()->decoratedPath()}));
-    return S->name();
+          {std::to_string(st_shndx),
+           getSourceInput().getInput()->decoratedPath()}));
+    return S->getName();
   } else {
     llvm::Expected<llvm::StringRef> expLdName = rawSym.getName(stringTable);
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expLdName);
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                      expLdName);
     return expLdName.get();
   }
 }
 
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::verifySymbol(const LDSymbol *sym) {
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = this->getConfig();
   if (!config.showZeroSizedSectionsWarnings() || !sym || !sym->hasFragRef() ||
-      !sym->size())
+      !sym->getSize())
     return true;
-  const FragmentRef *fragRef = sym->fragRef();
-  const Fragment *frag = fragRef->frag();
+  const FragmentRef *fragRef = sym->getFragRef();
+  const Fragment *frag = fragRef->getFragment();
   // Warn if fragment size is zero and the recorded symbol is non zero
-  if (frag && !frag->size())
+  if (frag && !frag->getSize())
     config.raise(Diag::warning_zero_sized_fragment_for_non_zero_symbol)
-        << frag->getOwningSection()->name() << sym->name()
-        << sym->resolveInfo()->resolvedOrigin()->getInput()->getName();
+        << frag->getOwningSection()->getName() << sym->getNameData()
+        << sym->getResolveInfo()->getResolvedOrigin()->getInput()->getName();
   return true;
 }
 
 template <class ELFT>
 void ELFReader<ELFT>::checkAndMayBeReportZeroSizedSection(
     const LDSymbol *sym) const {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->getConfig();
   if (!config.showZeroSizedSectionsWarnings() || !sym || !sym->hasFragRef() ||
-      !sym->size())
+      !sym->getSize())
     return;
-  const FragmentRef *fragRef = sym->fragRef();
-  const Fragment *frag = fragRef->frag();
+  const FragmentRef *fragRef = sym->getFragRef();
+  const Fragment *frag = fragRef->getFragment();
   // Warn if fragment size is zero and the recorded symbol is non zero
-  if (frag && !frag->size())
+  if (frag && !frag->getSize())
     config.raise(Diag::warning_zero_sized_fragment_for_non_zero_symbol)
-        << frag->getOwningSection()->name() << sym->name()
-        << sym->resolveInfo()->resolvedOrigin()->getInput()->getName();
+        << frag->getOwningSection()->getName() << sym->getNameData()
+        << sym->getResolveInfo()->getResolvedOrigin()->getInput()->getName();
 }
 
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::readCompressedSection(ELFSection *S) {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->getConfig();
 
   config.raise(Diag::reading_compressed_section)
-      << S->name() << S->originalInput()->getInput()->decoratedPath();
-  if (!S->size())
+      << S->getName() << S->getOriginalInput()->getInput()->decoratedPath();
+  if (!S->getSize())
     return true;
   llvm::StringRef rawData = S->getContents();
 
   if (rawData.size() < sizeof(typename ELFReader<ELFT>::Elf_Chdr))
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
-        Diag::err_cannot_read_section, {S->name().str()}));
+        Diag::err_cannot_read_section, {S->getName().str()}));
 
   const typename ELFReader<ELFT>::Elf_Chdr *hdr =
       reinterpret_cast<const typename ELFReader<ELFT>::Elf_Chdr *>(
           rawData.data());
   if (hdr->ch_type != llvm::ELF::ELFCOMPRESS_ZLIB)
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
-        Diag::err_cannot_read_section, {S->name().str()}));
+        Diag::err_cannot_read_section, {S->getName().str()}));
 
   size_t uncompressedSize = hdr->ch_size;
   typename ELFReader<ELFT>::uintX_t alignment =
       std::max<typename ELFReader<ELFT>::uintX_t>(hdr->ch_addralign, 1);
   rawData = rawData.slice(sizeof(*hdr), sizeof(*hdr) + uncompressedSize);
 
-  char *uncompressedBuf = this->m_Module.getUninitBuffer(uncompressedSize);
+  char *uncompressedBuf = this->getModule().getUninitBuffer(uncompressedSize);
   if (llvm::Error e = llvm::compression::zlib::decompress(
           llvm::arrayRefFromStringRef(rawData), (uint8_t *)uncompressedBuf,
           uncompressedSize)) {
@@ -629,16 +641,16 @@ eld::Expected<bool> ELFReader<ELFT>::readCompressedSection(ELFSection *S) {
   S->addFragment(frag);
 
   // Record stuff in the map file
-  LayoutInfo *layoutInfo = this->m_Module.getLayoutInfo();
+  LayoutInfo *layoutInfo = this->getModule().getLayoutInfo();
   if (layoutInfo)
-    layoutInfo->recordFragment(&this->m_InputFile, S, frag);
+    layoutInfo->recordFragment(&this->getSourceInput(), S, frag);
 
   return true;
 }
 
 template <class ELFT>
 eld::Expected<bool> ELFReader<ELFT>::readMergeStringSection(ELFSection *S) {
-  LinkerConfig &config = this->m_Module.getConfig();
+  LinkerConfig &config = this->getConfig();
   llvm::StringRef Contents = S->getContents();
   if (Contents.empty())
     return true;
@@ -646,9 +658,9 @@ eld::Expected<bool> ELFReader<ELFT>::readMergeStringSection(ELFSection *S) {
   if (!F->readStrings(config))
     return false;
   S->addFragment(F);
-  LayoutInfo *layoutInfo = this->m_Module.getLayoutInfo();
+  LayoutInfo *layoutInfo = this->getModule().getLayoutInfo();
   if (layoutInfo)
-    layoutInfo->recordFragment(&this->m_InputFile, S, F);
+    layoutInfo->recordFragment(&this->getSourceInput(), S, F);
   return true;
 }
 

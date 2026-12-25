@@ -16,35 +16,37 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // MemoryDesc
 //===----------------------------------------------------------------------===//
-MemoryDesc::MemoryDesc(const MemorySpec &PSpec)
-    : ScriptCommand(ScriptCommand::MEMORY_DESC), InputSpec(PSpec) {}
+MemoryDesc::MemoryDesc(const MemorySpec &Spec)
+    : ScriptCommand(ScriptCommand::MEMORY_DESC), RegionSpec(Spec) {}
 
 void MemoryDesc::dump(llvm::raw_ostream &Outs) const {
-  Outs << InputSpec.getDecoratedMemoryDescriptor() << " "
-       << InputSpec.getMemoryAttributes() << " :" << " ORIGIN = ";
-  InputSpec.getOrigin()->dump(Outs);
+  const MemorySpec &Spec = getMemorySpec();
+  Outs << Spec.getDecoratedMemoryDescriptor() << " "
+       << Spec.getMemoryAttributes() << " :" << " ORIGIN = ";
+  Spec.getOrigin()->dump(Outs);
   Outs << " , " << " LENGTH = ";
-  InputSpec.getLength()->dump(Outs);
+  Spec.getLength()->dump(Outs);
   Outs << "\n";
 }
 
-eld::Expected<void> MemoryDesc::activate(Module &CurModule) {
-  if (InputSpec.getMemoryDescriptor().empty())
+eld::Expected<void> MemoryDesc::activate(Module &CurModule, LinkerConfig &) {
+  const MemorySpec &Spec = getMemorySpec();
+  std::string RegionName = Spec.getMemoryDescriptor();
+  if (RegionName.empty())
     return std::make_unique<plugin::DiagnosticEntry>(
         plugin::DiagnosticEntry(Diag::error_memory_region_empty, {}));
-  std::string MemoryDescName = InputSpec.getMemoryDescriptor();
   LinkerScript &Script = CurModule.getLinkerScript();
-  if (Script.insertMemoryDescriptor(MemoryDescName))
+  if (Script.insertMemoryDescriptor(RegionName))
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
-        Diag::error_duplicate_memory_region, {MemoryDescName}));
+        Diag::error_duplicate_memory_region, {RegionName}));
   ScriptMemoryRegion *Region = eld::make<ScriptMemoryRegion>(this);
-  eld::Expected<void> E = Region->parseMemoryAttributes();
-  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
-  Script.addMemoryRegion(MemoryDescName, Region);
-  if (InputSpec.getOrigin())
-    InputSpec.getOrigin()->setContext(getContext());
-  if (InputSpec.getLength())
-    InputSpec.getLength()->setContext(getContext());
+  auto ParseResult = Region->parseMemoryAttributes();
+  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ParseResult);
+  Script.addMemoryRegion(RegionName, Region);
+  if (Expression *Origin = Spec.getOrigin())
+    Origin->setContext(getContext());
+  if (Expression *Length = Spec.getLength())
+    Length->setContext(getContext());
 
   return eld::Expected<void>();
 }

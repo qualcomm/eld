@@ -109,11 +109,13 @@ std::size_t OutputSectData::getDataSize() const {
   }
 }
 
-eld::Expected<void> OutputSectData::activate(Module &Module) {
+eld::Expected<void> OutputSectData::activate(Module &Module,
+                                             LinkerConfig &Config) {
   if (ExpressionToEvaluate)
     ExpressionToEvaluate->setContext(getContext());
   std::pair<SectionMap::mapping, bool> Mapping =
-      Module.getScript().sectionMap().insert(*this, OutputSectionDescription);
+      Module.getScript().getSectionMap().insert(*this,
+                                                OutputSectionDescription);
   ASSERT(Mapping.second,
          "New rule must be created for each output section data!");
   ThisRuleContainer = Mapping.first.second;
@@ -135,7 +137,8 @@ ELFSection *OutputSectData::createOSDSection(Module &Module) {
                             "section can be created!");
   RuleContainer *R = ThisRuleContainer;
 
-  llvm::StringRef OutputSectName = R->getSection()->getOutputSection()->name();
+  llvm::StringRef OutputSectName =
+      R->getSection()->getOutputSection()->getName();
   std::string Name = "__OutputSectData." + OutputSectName.str() + "." +
                      getOSDKindAsStr().str();
   ELFSection *S = Module.createInternalSection(
@@ -173,9 +176,9 @@ void OutputSectData::dumpMap(llvm::raw_ostream &Outs, bool UseColor,
   }
   ELFSection *S = getRuleContainer()->getSection();
   Outs << "\t0x";
-  Outs.write_hex(S->offset());
+  Outs.write_hex(S->getOffset());
   Outs << "\t0x";
-  Outs.write_hex(S->size());
+  Outs.write_hex(S->getSize());
   if (hasInputFileInContext())
     Outs << " # " << getContext();
   if (UseNewLine)
@@ -213,9 +216,11 @@ LinkerVersionOutputData::LinkerVersionOutputData(uint32_t ID,
     : InputSectDesc(ScriptCommand::Kind::OUTPUT_SECT_DATA, ID, Policy, Spec,
                     OutSectDesc) {}
 
-eld::Expected<void> LinkerVersionOutputData::activate(Module &Module) {
+eld::Expected<void> LinkerVersionOutputData::activate(Module &Module,
+                                                      LinkerConfig &Config) {
   std::pair<SectionMap::mapping, bool> Mapping =
-      Module.getScript().sectionMap().insert(*this, OutputSectionDescription);
+      Module.getScript().getSectionMap().insert(*this,
+                                                OutputSectionDescription);
   ASSERT(Mapping.second,
          "New rule must be created for each LINKER_VERSION directive!");
   ThisRuleContainer = Mapping.first.second;
@@ -232,7 +237,8 @@ ELFSection *LinkerVersionOutputData::createSection(Module &Module) {
   ASSERT(ThisRuleContainer, "Rule container must be set before emitting data!");
   RuleContainer *R = ThisRuleContainer;
 
-  llvm::StringRef OutputSectName = R->getSection()->getOutputSection()->name();
+  llvm::StringRef OutputSectName =
+      R->getSection()->getOutputSection()->getName();
   std::string Name = "__LinkerVersionData." + OutputSectName.str();
   ELFSection *S = Module.createInternalSection(
       Module::InternalInputType::OutputSectData,

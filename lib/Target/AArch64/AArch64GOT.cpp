@@ -57,10 +57,10 @@ llvm::ArrayRef<uint8_t> AArch64GOT::getContent() const {
   // If the GOT contents needs to reflect a symbol value, then we use the
   // symbol value.
   if (getValueType() == GOT::SymbolValue)
-    Content.a = symInfo()->outSymbol()->value();
+    Content.a = getSymInfo()->getOutputSymbol()->getValue();
   if (getValueType() == GOT::TLSStaticSymbolValue)
-    Content.a =
-        AArch64LDBackend::getStaticTCBSize() + symInfo()->outSymbol()->value();
+    Content.a = AArch64LDBackend::getStaticTCBSize() +
+                getSymInfo()->getOutputSymbol()->getValue();
   std::memcpy((void *)Value, (void *)&Content.a, sizeof(Value));
   return llvm::ArrayRef(Value);
 }

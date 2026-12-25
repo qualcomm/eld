@@ -60,7 +60,7 @@ using namespace eld;
 using namespace llvm;
 
 Linker::Linker(eld::Module &PModule, LinkerConfig &Config)
-    : ThisModule(&PModule), ThisConfig(&Config), Backend(nullptr) {
+    : ThisModule(&PModule), ThisConfig(&Config) {
   IR = make<IRBuilder>(PModule, Config);
   ThisModule->setLinker(this);
   // Whenever you add an extra linker step, make sure you adjust the total
@@ -68,7 +68,7 @@ Linker::Linker(eld::Module &PModule, LinkerConfig &Config)
   // Keep this in sync with the progress updates in this file. Optional LTO
   // work extends the total below when it is enabled.
   LinkerProgress =
-      new ProgressBar(47, 80, ThisConfig->options().showProgressBar());
+      new ProgressBar(47, 80, ThisConfig->getOptions().getShowProgressBar());
   ThisConfig->getDiagEngine()->getPrinter()->setProgressBar(LinkerProgress);
   LinkTime = make<llvm::Timer>("LinkTime", "LinkTime");
   BeginningOfTime = std::chrono::time_point_cast<std::chrono::microseconds>(
@@ -76,7 +76,7 @@ Linker::Linker(eld::Module &PModule, LinkerConfig &Config)
                         .time_since_epoch()
                         .count();
   LinkTime->startTimer();
-  if (ThisConfig->options().getInsertTimingStats()) {
+  if (ThisConfig->getOptions().getInsertTimingStats()) {
     TimingSectionTimer =
         make<llvm::Timer>("TimingSectionTimer", "TimingSectionTimer");
     TimingSectionTimer->startTimer();
@@ -91,7 +91,7 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
     ThisConfig->raise(Diag::initializing_linker);
   if (Target) {
     eld::RegisterTimer F("Initialize Linker", "Link Summary",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!initEmulator(ThisModule->getScript(), Target))
       return false;
     if (!initBackend(Target))
@@ -99,7 +99,7 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
   }
   {
     eld::RegisterTimer F("Initialize Inputs", "Link Summary",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!initializeInputTree(Actions))
       return false;
   }
@@ -110,7 +110,7 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
       ThisConfig->raise(Diag::verbose_loading_universal_plugins);
 
     eld::RegisterTimer T("Load Linker Plugins", "Plugins",
-                         ThisConfig->options().printTimingStats("Plugin"));
+                         ThisConfig->getOptions().printTimingStats("Plugin"));
 
     if (!ThisModule->readPluginConfig()) {
       ThisModule->setFailure(true);
@@ -126,7 +126,7 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
 
     if (!PM.callInitHook())
       return false;
-    if (!PM.processPluginCommandLineOptions(ThisConfig->options()))
+    if (!PM.processPluginCommandLineOptions(ThisConfig->getOptions()))
       return false;
 
     // The registered type identifies the LTO hooks even when the library is
@@ -135,7 +135,7 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
     for (auto &P : PM.getUniversalPlugins()) {
       if (P->getPluginType() == "AdvancedLTO" &&
           (!P->isDefaultPlugin() ||
-           ThisConfig->options().hasLTOLinkerScripts())) {
+           ThisConfig->getOptions().hasLTOLinkerScripts())) {
         ObjLinker->setLTOPlugin(
             *llvm::cast<plugin::LinkerPlugin>(P->getLinkerPlugin()));
         break;
@@ -154,12 +154,12 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
 
   {
     eld::RegisterTimer F("Read all Input files", "Link Summary",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!normalize())
       return false;
   }
 
-  if (auto ReportFile = ThisConfig->options().getArchiveMemberReportFile()) {
+  if (auto ReportFile = ThisConfig->getOptions().getArchiveMemberReportFile()) {
     if (!ObjLinker->emitArchiveMemberReport(ReportFile.value()))
       return false;
   }
@@ -174,10 +174,11 @@ bool Linker::link() {
   // Set link launch directory
   llvm::SmallString<128> LinkLaunchDirectory;
   llvm::sys::fs::current_path(LinkLaunchDirectory);
-  ThisConfig->options().setLinkLaunchDirectory(LinkLaunchDirectory.str().str());
+  ThisConfig->getOptions().setLinkLaunchDirectory(
+      LinkLaunchDirectory.str().str());
   {
     eld::RegisterTimer F("Apply Linker default sections", "Link Summary",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->initStdSections())
       return false;
   }
@@ -187,7 +188,7 @@ bool Linker::link() {
   {
     eld::RegisterTimer F("Merge input sections and prepare for layout",
                          "Link Summary",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!resolve()) {
       // llvm::errs() << "resolve returning false!\n";
       return false;
@@ -208,7 +209,7 @@ bool Linker::link() {
 
   {
     eld::RegisterTimer F("Prepare Output file", "Link Summary",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!layout()) {
       // llvm::errs() << "layout returning false!\n";
       return false;
@@ -216,20 +217,20 @@ bool Linker::link() {
   }
 
   // Skip if out file does not need to be emitted.
-  if (!ThisConfig->options().shouldEmitOutputFile()) {
+  if (!ThisConfig->getOptions().shouldEmitOutputFile()) {
     ThisConfig->raise(Diag::verbose_skip_output_file)
-        << ThisConfig->options().outputFileName();
+        << ThisConfig->getOptions().outputFileName();
     completeProgress();
     return true;
   }
 
   if (ThisModule->getPrinter()->isVerbose())
     ThisConfig->raise(Diag::emit_output_file)
-        << ThisConfig->options().outputFileName();
+        << ThisConfig->getOptions().outputFileName();
   {
     eld::RegisterTimer F("Emit output file", "Link Summary",
-                         ThisConfig->options().printTimingStats());
-    if (ThisConfig->options().getInsertTimingStats()) {
+                         ThisConfig->getOptions().printTimingStats());
+    if (ThisConfig->getOptions().getInsertTimingStats()) {
       TimingSectionTimer->stopTimer();
       uint64_t DurationMicro =
           TimingSectionTimer->getTotalTime().getWallTime() * 1000000;
@@ -274,24 +275,24 @@ void Linker::printLayout() {
   LinkTime->clear();
 
   eld::RegisterTimer F("Emit Map file", "Link Summary",
-                       ThisConfig->options().printTimingStats());
+                       ThisConfig->getOptions().printTimingStats());
   ObjLinker->printlayout();
 }
 
 bool Linker::emitSymbolResolutionReport() {
-  const GeneralOptions &Options = ThisConfig->options();
+  const GeneralOptions &Options = ThisConfig->getOptions();
   return ThisModule->getNamePool().getSRI().emitSymbolResolutionReport(
-      *ThisModule, *Options.getSymbolResolutionReportFile());
+      *ThisModule, *ThisConfig, *Options.getSymbolResolutionReportFile());
 }
 
 bool Linker::activateInputs(std::vector<InputAction *> &Actions) {
   for (auto &Action : Actions) {
     if (!Action->isScript()) {
-      if (!Action->activate(IR->getInputBuilder()))
+      if (!Action->activate(IR->getInputBuilder(), *ThisConfig))
         return false;
       continue;
     }
-    if (!Action->activate(IR->getInputBuilder()))
+    if (!Action->activate(IR->getInputBuilder(), *ThisConfig))
       return false;
     if (!ObjLinker->readAndActivateLinkerScript(
             llvm::dyn_cast<eld::ScriptAction>(Action)->getLinkerScriptFile(),
@@ -312,13 +313,13 @@ bool Linker::initializeInputTree(std::vector<InputAction *> &Actions) {
   ObjLinker->initialize();
 
   // Prefer static libraries over dynamic libraries with omagic
-  if (ThisConfig->options().isOMagic())
+  if (ThisConfig->getOptions().isOMagic())
     IR->getInputBuilder().makeBStatic();
 
   {
     LinkerProgress->incrementAndDisplayProgress("Initialize input attributes");
     eld::RegisterTimer T("Input Activation", "Initialize",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (Backend)
       Backend->initializeAttributes();
   }
@@ -326,19 +327,19 @@ bool Linker::initializeInputTree(std::vector<InputAction *> &Actions) {
   {
     LinkerProgress->incrementAndDisplayProgress("Create internal files");
     eld::RegisterTimer T("Create Internal Files", "Initialize",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ThisModule->createInternalInputs();
   }
   {
     LinkerProgress->incrementAndDisplayProgress("Activate inputs");
     eld::RegisterTimer T("Activate Inputs", "Initialize",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!activateInputs(Actions))
       return false;
   }
 
   eld::RegisterTimer T("More Options", "Initialize",
-                       ThisConfig->options().printTimingStats());
+                       ThisConfig->getOptions().printTimingStats());
   LinkerProgress->incrementAndDisplayProgress("Apply linker options");
 
   if (Backend)
@@ -351,10 +352,10 @@ bool Linker::initializeInputTree(std::vector<InputAction *> &Actions) {
 bool Linker::normalize() {
   if (ThisModule->getPrinter()->traceCommandLine()) {
     ThisConfig->printOptions(llvm::outs(), *ThisModule,
-                             ThisConfig->options().color());
+                             ThisConfig->getOptions().getColor());
   }
 
-  bool TraceLto = ThisConfig->options().traceLTO();
+  bool TraceLto = ThisConfig->getOptions().traceLTO();
 
   // 1. - normalize the input tree
   //   read out sections and symbol/string tables (from the files) and
@@ -366,7 +367,7 @@ bool Linker::normalize() {
   {
     LinkerProgress->incrementAndDisplayProgress("Read input files");
     eld::RegisterTimer T("Read all Input files", "Read all Input files",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->normalize())
       return false;
   }
@@ -379,38 +380,29 @@ bool Linker::normalize() {
   {
     LinkerProgress->incrementAndDisplayProgress("Load linker plugins");
     eld::RegisterTimer T("Load Linker Plugins", "Plugins",
-                         ThisConfig->options().printTimingStats("Plugin"));
+                         ThisConfig->getOptions().printTimingStats("Plugin"));
     // Load plugins.
     if (!loadNonUniversalPlugins())
       return false;
   }
 
-  // 2. - set up code position
-  LinkerProgress->incrementAndDisplayProgress("Set code position");
-  if (LinkerConfig::DynObj == ThisConfig->codeGenType() ||
-      ThisConfig->options().isPIE()) {
-    ThisConfig->setCodePosition(LinkerConfig::Independent);
-  } else if (ThisModule->getDynLibraryList().empty()) {
-    // If the output is dependent on its loaded address, and it does not need
-    // to call outside functions, then we can treat the output static dependent
-    // and perform better optimizations.
-    ThisConfig->setCodePosition(LinkerConfig::StaticDependent);
-  } else {
-    ThisConfig->setCodePosition(LinkerConfig::DynamicDependent);
-  }
+  LinkerProgress->incrementAndDisplayProgress("Determine link mode");
+  ThisConfig->setHasDynamicLibraryInputs(
+      !ThisModule->getDynLibraryList().empty());
 
-  setUnresolvePolicy(ThisConfig->options().reportUndefPolicy());
+  setUnresolvePolicy(ThisConfig->getOptions().getReportUndefPolicy());
 
   {
     eld::RegisterTimer T("Parse External scripts ", "Read all Input files",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     LinkerProgress->incrementAndDisplayProgress("Parse version script");
     if (!ObjLinker->parseVersionScript())
       return false;
     if (ThisModule->getPrinter()->isVerbose())
       ThisConfig->raise(Diag::parsed_version_script);
     LinkerProgress->incrementAndDisplayProgress("Parse dynamic list");
-    if (ThisConfig->isCodeDynamic() || ThisConfig->options().forceDynamic()) {
+    if (ThisConfig->isDynamicLink() ||
+        ThisConfig->getOptions().getForceDynamic()) {
       if (ThisModule->getPrinter()->isVerbose())
         ThisConfig->raise(Diag::parsing_dynlist);
       ObjLinker->parseDynList();
@@ -419,7 +411,7 @@ bool Linker::normalize() {
     {
       LinkerProgress->incrementAndDisplayProgress("Add linker-script symbols");
       eld::RegisterTimer T("Add Script Symbols", "Symbols from Linker Script",
-                           ThisConfig->options().printTimingStats());
+                           ThisConfig->getOptions().printTimingStats());
       // Add Linker script symbols.
       if (!ObjLinker->addScriptSymbols())
         return false;
@@ -431,11 +423,12 @@ bool Linker::normalize() {
   ObjLinker->assignVersionNodesToSymbols();
 
   // LTO Specific Steps
-  if (ThisModule->needLTOToBeInvoked() || ThisConfig->options().hasLTO()) {
+  if (ThisModule->getNeedLTOToBeInvoked() ||
+      ThisConfig->getOptions().hasLTO()) {
     LinkerProgress->addMoreTicks(3);
     LinkerProgress->incrementAndDisplayProgress("Perform LTO");
     eld::RegisterTimer T("Perform LTO", "LTO",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     // a. Create LTO Object file from bitcode inputs
     if (!ObjLinker->createLTOObject())
       return false;
@@ -466,7 +459,7 @@ bool Linker::resolve() {
     LinkerProgress->incrementAndDisplayProgress("Read relocations");
     eld::RegisterTimer T("Read all relocations",
                          "Process Relocations from Input files",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ObjLinker->readRelocations();
   }
 
@@ -479,7 +472,7 @@ bool Linker::resolve() {
   {
     LinkerProgress->incrementAndDisplayProgress("Allocate common symbols");
     eld::RegisterTimer T("Allocate Common Symbols", "Common Symbols",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->allocateCommonSymbols()) {
       return false;
     }
@@ -490,7 +483,7 @@ bool Linker::resolve() {
     eld::RegisterTimer T(
         "Assign output sections using default/linker script rules",
         "Match Default/Linker script rules",
-        ThisConfig->options().printTimingStats());
+        ThisConfig->getOptions().printTimingStats());
     // Add all internal inputs
     for (auto &Obj : ThisModule->getInternalFiles()) {
       ThisModule->getObjectList().push_back(Obj);
@@ -517,7 +510,7 @@ bool Linker::resolve() {
 
   {
     eld::RegisterTimer T("Add Standard Symbols", "Add Default Standard Symbols",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     LinkerProgress->incrementAndDisplayProgress("Add standard symbols");
     // Add all symbols (Standard, Target specific symbols)
     if (!ObjLinker->addStandardSymbols() || !ObjLinker->addTargetSymbols())
@@ -527,7 +520,7 @@ bool Linker::resolve() {
   {
     eld::RegisterTimer T("Target Specific Input processing",
                          "Target specific Input processing",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     LinkerProgress->incrementAndDisplayProgress("Process target inputs");
     if (!ObjLinker->processInputFiles())
       return false;
@@ -541,8 +534,8 @@ bool Linker::resolve() {
 
   {
     eld::RegisterTimer T("Identical Code Folding", "ICF",
-                         ThisConfig->options().printTimingStats());
-    ICF(*ThisModule).run();
+                         ThisConfig->getOptions().printTimingStats());
+    ICF(*ThisModule, *ThisConfig).run();
   }
 
   recordCommonSymbols();
@@ -552,7 +545,7 @@ bool Linker::resolve() {
     LinkerProgress->incrementAndDisplayProgress("Run section iterator plugin");
     eld::RegisterTimer T("Run Section Iterator Plugin",
                          "Section Iterator Plugin",
-                         ThisConfig->options().printTimingStats("Plugin"));
+                         ThisConfig->getOptions().printTimingStats("Plugin"));
     if (!ObjLinker->runSectionIteratorPlugin()) {
       return false;
     }
@@ -561,16 +554,17 @@ bool Linker::resolve() {
   LinkerProgress->incrementAndDisplayProgress("Scan relocations");
   if (!ThisConfig->isLinkPartial()) {
     eld::RegisterTimer T("Scan Relocation Processing", "Relocation Processing",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     bool Success = ObjLinker->scanRelocations(false);
     if (!Success)
       return false;
   }
 
   LinkerProgress->incrementAndDisplayProgress("Add dynamic-list symbols");
-  if (ThisConfig->isCodeDynamic() || ThisConfig->options().forceDynamic()) {
+  if (ThisConfig->isDynamicLink() ||
+      ThisConfig->getOptions().getForceDynamic()) {
     eld::RegisterTimer T("Dynamic List Symbols", "Add Dynamic List Symbols",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->addDynListSymbols())
       return false;
   }
@@ -579,7 +573,7 @@ bool Linker::resolve() {
   {
     eld::RegisterTimer T("Finalize Scan Relocation Processing",
                          "Relocation Processing",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->finalizeScanRelocations())
       return false;
   }
@@ -587,7 +581,7 @@ bool Linker::resolve() {
   LinkerProgress->incrementAndDisplayProgress("Add output symbols");
   {
     eld::RegisterTimer T("Add Output symbols", "Output Symbols",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     // Add symbols that we need to the output.
     if (!ObjLinker->addSymbolsToOutput())
       return false;
@@ -596,7 +590,7 @@ bool Linker::resolve() {
   LinkerProgress->incrementAndDisplayProgress("Add dynamic symbols");
   {
     eld::RegisterTimer T("Add Dynamic Output symbols", "Output Symbols",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     // To allocate dynamic sections, we need dynamic symbols to be populated
     // properly.
     if (!ObjLinker->addDynamicSymbols())
@@ -606,7 +600,7 @@ bool Linker::resolve() {
   {
     LinkerProgress->incrementAndDisplayProgress("Size dynamic sections");
     eld::RegisterTimer T("Size Dynamic Sections", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ObjLinker->sizeDynamic();
   }
 
@@ -614,7 +608,7 @@ bool Linker::resolve() {
   {
     LinkerProgress->incrementAndDisplayProgress("Merge sections");
     eld::RegisterTimer T("Merge Sections", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->mergeSections())
       return false;
   }
@@ -622,7 +616,7 @@ bool Linker::resolve() {
   {
     LinkerProgress->incrementAndDisplayProgress("Add output-section symbols");
     eld::RegisterTimer T("Add Output Section symbols", "Output Symbols",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     // Add all the section symbols
     if (!ObjLinker->addSectionSymbols())
       return false;
@@ -636,14 +630,14 @@ bool Linker::layout() {
   {
     LinkerProgress->incrementAndDisplayProgress("Initialize stubs");
     eld::RegisterTimer T("Initialize Stubs", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ObjLinker->initStubs();
   }
 
   {
     LinkerProgress->incrementAndDisplayProgress("Pre-layout");
     eld::RegisterTimer T("Do PreLayout", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ObjLinker->prelayout();
   }
 
@@ -655,7 +649,7 @@ bool Linker::layout() {
   {
     LinkerProgress->incrementAndDisplayProgress("Establish layout");
     eld::RegisterTimer T("Establish Layout", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->layout())
       return false;
   }
@@ -663,7 +657,7 @@ bool Linker::layout() {
   {
     LinkerProgress->incrementAndDisplayProgress("Scan layout relocations");
     eld::RegisterTimer T("Scan Relocations", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (ThisConfig->isLinkPartial()) {
       if (!ObjLinker->scanRelocations(true))
         return false;
@@ -673,7 +667,7 @@ bool Linker::layout() {
   {
     LinkerProgress->incrementAndDisplayProgress("Build output-section table");
     eld::RegisterTimer T("Create Output Section Table", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (!ObjLinker->postlayout())
       return false;
   }
@@ -682,14 +676,14 @@ bool Linker::layout() {
     LinkerProgress->incrementAndDisplayProgress("Finalize target symbols");
     eld::RegisterTimer T("Finalize Target specific symbol Values",
                          "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     Backend->finalizeSymbols();
   }
 
   {
     LinkerProgress->incrementAndDisplayProgress("Run post-layout plugin");
     eld::RegisterTimer T("AfterLayout OutputSection Iterator", "Perform Layout",
-                         ThisConfig->options().printTimingStats("plugin"));
+                         ThisConfig->getOptions().printTimingStats("plugin"));
     // Run the output section iterator plugin after all the layout is done.
     ThisModule->setLinkState(LinkState::AfterLayout);
     Backend->finalizeLayout();
@@ -705,21 +699,21 @@ bool Linker::layout() {
   {
     LinkerProgress->incrementAndDisplayProgress("Apply relocations");
     eld::RegisterTimer T("Apply Relocation", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
-    ObjLinker->relocation(ThisConfig->options().emitRelocs());
+                         ThisConfig->getOptions().printTimingStats());
+    ObjLinker->relocation(ThisConfig->getOptions().getEmitRelocs());
   }
 
   {
     LinkerProgress->incrementAndDisplayProgress("Finalize input symbols");
     eld::RegisterTimer T("Finalize Input Symbol Values", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ObjLinker->finalizeSymbolValues();
   }
 
   {
     LinkerProgress->incrementAndDisplayProgress("Finalize output file");
     eld::RegisterTimer T("Finalize Output File", "Perform Layout",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ObjLinker->finalizeBeforeWrite();
   }
 
@@ -733,34 +727,24 @@ bool Linker::layout() {
 
 bool Linker::emit() {
   eld::RegisterTimer T("Emit Output File", "Emit Output File",
-                       ThisConfig->options().printTimingStats());
-  std::string Path = ThisConfig->options().outputFileName();
+                       ThisConfig->getOptions().printTimingStats());
+  std::string Path = ThisConfig->getOptions().outputFileName();
 
-  int Perm = 0;
-  switch (ThisConfig->codeGenType()) {
-  case eld::LinkerConfig::Unknown:
-  case eld::LinkerConfig::Object:
-    Perm = 0x644;
-    break;
-  case eld::LinkerConfig::DynObj:
-  case eld::LinkerConfig::Exec:
-  case eld::LinkerConfig::Binary:
-    Perm = 0x755;
-    break;
-  default:
-    assert(0 && "Unknown file type");
-  }
+  const bool ExecutableOutput = ThisConfig->isSharedLibraryOrPIE() ||
+                                ThisConfig->isNonPIEExecutable() ||
+                                ThisConfig->isBinaryOutput();
+  const int Perm = ExecutableOutput ? 0x755 : 0x644;
 
   LinkerProgress->incrementAndDisplayProgress("Prepare output file");
   uint64_t OutputFileSize = 0;
-  if (ThisConfig->targets().is32Bits())
+  if (ThisConfig->getTargetOptions().is32Bits())
     OutputFileSize =
         ObjLinker->getWriter()->getOutputSize<llvm::object::ELF32LE>();
-  else if (ThisConfig->targets().is64Bits())
+  else if (ThisConfig->getTargetOptions().is64Bits())
     OutputFileSize =
         ObjLinker->getWriter()->getOutputSize<llvm::object::ELF64LE>();
   uint64_t MaxImageSize =
-      (ThisConfig->targets().is32Bits() ? UINT32_MAX : INT64_MAX);
+      (ThisConfig->getTargetOptions().is32Bits() ? UINT32_MAX : INT64_MAX);
   // The output file is mapped in memory, so it can't be larger than what the
   // host can address.
   MaxImageSize =
@@ -788,7 +772,7 @@ bool Linker::emit() {
   {
     LinkerProgress->incrementAndDisplayProgress("Write sections");
     eld::RegisterTimer T("Write All Sections", "Emit Output File",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     ObjLinker->emitOutput(*OutputOrError.get());
   }
 
@@ -810,7 +794,7 @@ bool Linker::emit() {
   {
     LinkerProgress->incrementAndDisplayProgress("Commit output file");
     eld::RegisterTimer T("Commit File", "Emit Output File",
-                         ThisConfig->options().printTimingStats());
+                         ThisConfig->getOptions().printTimingStats());
     if (auto E = (*OutputOrError)->commit()) {
       ThisConfig->raise(Diag::unable_to_write_output_file)
           << Path << llvm::toString(std::move(E));
@@ -819,7 +803,7 @@ bool Linker::emit() {
   }
 
   LinkerProgress->incrementAndDisplayProgress("Verify output file");
-  if (ThisConfig->options().verifyLink()) {
+  if (ThisConfig->getOptions().getVerifyLink()) {
     llvm::sys::fs::file_status FileStatus;
     std::error_code Ec = llvm::sys::fs::status(Path, FileStatus);
     if (Ec != std::error_code()) {
@@ -860,19 +844,19 @@ bool Linker::initBackend(const eld::Target *PTarget) {
   if (ThisModule->getPrinter()->isVerbose())
     ThisConfig->raise(Diag::initializing_backend);
   eld::RegisterTimer T("Initialize Backend", "Initialize",
-                       ThisConfig->options().printTimingStats());
-  Backend = PTarget->createLDBackend(*ThisModule);
+                       ThisConfig->getOptions().printTimingStats());
+  Backend = PTarget->createLDBackend(*ThisConfig, *ThisModule);
   LinkerProgress->incrementAndDisplayProgress("Initialize backend");
   bool HasError = false;
   if (nullptr == Backend) {
     std::string AvailableTargets;
-    for (auto Target : TargetRegistry::targets())
-      AvailableTargets += std::string(Target->name()) + std::string(" ");
+    for (auto Target : TargetRegistry::getTargets())
+      AvailableTargets += std::string(Target->getName()) + std::string(" ");
     ThisConfig->raise(Diag::err_cannot_init_backend)
-        << ThisConfig->targets().triple().str() << AvailableTargets;
+        << ThisConfig->getTargetOptions().getTriple().str() << AvailableTargets;
     HasError = true;
   }
-  if ((Backend && ThisConfig->options().validateArchOptions() &&
+  if ((Backend && ThisConfig->getOptions().getValidateArchOptions() &&
        !Backend->validateArchOpts()) ||
       HasError)
     return false;
@@ -883,7 +867,7 @@ bool Linker::initBackend(const eld::Target *PTarget) {
 
 bool Linker::initEmulator(LinkerScript &CurScript, const eld::Target *PTarget) {
   eld::RegisterTimer T("Initialize Emulator", "Initialize",
-                       ThisConfig->options().printTimingStats());
+                       ThisConfig->getOptions().printTimingStats());
   if (ThisModule->getPrinter()->isVerbose())
     ThisConfig->raise(Diag::initializing_emulator);
   LinkerProgress->incrementAndDisplayProgress("Initialize emulator");
@@ -892,14 +876,14 @@ bool Linker::initEmulator(LinkerScript &CurScript, const eld::Target *PTarget) {
 
 bool Linker::verifyLinkerScript() {
   LinkerScript &CurScript = ThisModule->getScript();
-  if (CurScript.phdrsSpecified() &&
-      !CurScript.linkerScriptHasSectionsCommand()) {
+  if (CurScript.getPhdrsSpecified() &&
+      !CurScript.getLinkerScriptHasSectionsCommand()) {
     ThisConfig->raise(Diag::linker_script_uses_phdrs_no_sections);
     ThisModule->setFailure(true);
     return false;
   }
 
-  if (CurScript.phdrsSpecified())
+  if (CurScript.getPhdrsSpecified())
     return true;
 
   for (auto *ScriptCmd : CurScript.getScriptCommands()) {
@@ -907,14 +891,15 @@ bool Linker::verifyLinkerScript() {
     if (!Sections)
       continue;
 
-    for (auto *SectionCmd : Sections->commands()) {
+    for (auto *SectionCmd : Sections->getCommands()) {
       auto *Out = llvm::dyn_cast<OutputSectDesc>(SectionCmd);
-      if (!Out || !Out->epilog().hasPhdrs())
+      if (!Out || !Out->getEpilog().hasPhdrs())
         continue;
 
-      for (const auto *PhdrNameToken : Out->epilog().phdrs()->tokens()) {
+      for (const auto *PhdrNameToken :
+           Out->getEpilog().getPhdrs()->getTokenRange()) {
         ThisConfig->raise(Diag::error_phdrs_not_specified_ldscript)
-            << Out->getContext() << Out->name() << PhdrNameToken->name();
+            << Out->getContext() << Out->getName() << PhdrNameToken->getName();
         ThisModule->setFailure(true);
         return false;
       }
@@ -960,12 +945,12 @@ void Linker::recordCommonSymbol(const ResolveInfo *R) {
   LayoutInfo *layoutInfo = ThisModule->getLayoutInfo();
   if (!layoutInfo)
     return;
-  LDSymbol *Sym = R->outSymbol();
-  Fragment *F = Sym->fragRef()->frag();
+  LDSymbol *Sym = R->getOutputSymbol();
+  Fragment *F = Sym->getFragRef()->getFragment();
   ASSERT(F, "All non-bitcode common symbols should have a corresponding "
             "fragment!");
   ELFSection *S = F->getOwningSection();
-  layoutInfo->recordFragment(Sym->resolveInfo()->resolvedOrigin(), S, F);
+  layoutInfo->recordFragment(Sym->getResolveInfo()->getResolvedOrigin(), S, F);
   layoutInfo->recordSymbol(F, Sym);
 }
 
@@ -974,7 +959,7 @@ void Linker::recordCommonSymbols() {
     return;
   // Common symbols are only allocated for partial links if define common
   // option is specified.
-  if (ThisConfig->isLinkPartial() && !ThisConfig->options().isDefineCommon())
+  if (ThisConfig->isLinkPartial() && !ThisConfig->getOptions().isDefineCommon())
     return;
   for (const auto &G : ThisModule->getNamePool().getGlobals()) {
     ResolveInfo *R = G.getValue();
@@ -986,7 +971,7 @@ void Linker::recordCommonSymbols() {
 }
 
 void Linker::reportUnknownOptions() const {
-  const auto &Options = ThisConfig->options();
+  const auto &Options = ThisConfig->getOptions();
   if (Options.shouldIgnoreUnknownOptions())
     return;
   const auto &UnknownOptions = Options.getUnknownOptions();
@@ -997,7 +982,7 @@ void Linker::reportUnknownOptions() const {
 bool Linker::initializeTarget(uint16_t machine, bool is64bit) {
   eld::Target *Target = TargetRegistry::findTarget(machine, is64bit);
   if (Target)
-    ThisConfig->raise(Diag::verbose_infer_target) << Target->name();
+    ThisConfig->raise(Diag::verbose_infer_target) << Target->getName();
   else {
     ThisConfig->raise(Diag::error_target_not_found)
         << llvm::ELF::convertEMachineToArchName(machine);
@@ -1005,18 +990,18 @@ bool Linker::initializeTarget(uint16_t machine, bool is64bit) {
   }
   if (!initEmulator(ThisModule->getScript(), Target)) {
     ThisConfig->raise(Diag::error_emulation_failed_for_target)
-        << Target->name();
+        << Target->getName();
     return false;
   }
   if (!initBackend(Target)) {
-    ThisConfig->raise(Diag::error_backend_init_failed) << Target->name();
+    ThisConfig->raise(Diag::error_backend_init_failed) << Target->getName();
     return false;
   }
 
   // Parse target specific command line options
   GnuLdDriver *Driver = GnuLdDriver::Create(*ThisConfig, machine, is64bit);
   if (!Driver) {
-    ThisConfig->raise(Diag::error_failed_to_find_driver) << Target->name();
+    ThisConfig->raise(Diag::error_failed_to_find_driver) << Target->getName();
     return false;
   }
 
@@ -1028,15 +1013,16 @@ bool Linker::initializeTarget(uint16_t machine, bool is64bit) {
   // driver is first created, treat any exit code as an error here. All
   // driver-specific options must be parsed here without saving to the Options
   // object.
-  const auto PendingUnknownOptions = ThisConfig->options().getUnknownOptions();
-  if (Driver->parseOptions(ThisConfig->options().args(), ArgList))
+  const auto PendingUnknownOptions =
+      ThisConfig->getOptions().getUnknownOptions();
+  if (Driver->parseOptions(ThisConfig->getOptions().getArgs(), ArgList))
     return false;
 
   std::vector<std::string> RemainingUnknownOptions;
-  for (const auto &Option : ThisConfig->options().getUnknownOptions())
+  for (const auto &Option : ThisConfig->getOptions().getUnknownOptions())
     if (llvm::is_contained(PendingUnknownOptions, Option))
       RemainingUnknownOptions.push_back(Option);
-  ThisConfig->options().setUnknownOptions(RemainingUnknownOptions);
+  ThisConfig->getOptions().setUnknownOptions(RemainingUnknownOptions);
 
   Backend->setOptions();
   Backend->initRelocator();

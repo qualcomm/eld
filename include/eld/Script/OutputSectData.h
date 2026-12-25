@@ -74,7 +74,7 @@ public:
 
   /// It creates a section that contains the explicit output section data, and
   /// assign it to the output section.
-  eld::Expected<void> activate(Module &) override;
+  eld::Expected<void> activate(Module &, LinkerConfig &Config) override;
 
   /// Returns the textual representation of output section data kind.
   llvm::StringRef getOSDKindAsStr() const;
@@ -122,7 +122,7 @@ public:
                           const InputSectDesc::Spec Spec,
                           OutputSectDesc &OutSectDesc);
 
-  eld::Expected<void> activate(Module &) override;
+  eld::Expected<void> activate(Module &, LinkerConfig &Config) override;
 
 private:
   ELFSection *createSection(Module &Module);

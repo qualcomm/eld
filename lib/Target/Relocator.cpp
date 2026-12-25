@@ -32,7 +32,7 @@
 using namespace eld;
 
 void Relocator::initScanRelocations() {
-  const auto &Inputs = m_Module.getObjectList();
+  const auto &Inputs = getModule().getObjectList();
   DeferredRelocations.clear();
   DeferredRelocations.resize(Inputs.size());
   for (size_t I = 0; I != Inputs.size(); ++I) {
@@ -49,10 +49,10 @@ void Relocator::initScanRelocations() {
 void Relocator::diagnoseUnsupportedReloc(const Relocation &Reloc,
                                          const ELFSection &Section,
                                          const InputFile &Input) const {
-  config().raise(Diag::unsupported_reloc)
-      << Reloc.type() << Section.getDecoratedName(config().options())
+  getConfig().raise(Diag::unsupported_reloc)
+      << Reloc.getType() << Section.getDecoratedName(getConfig().getOptions())
       << Input.getInput()->decoratedPath();
-  m_Module.setFailure(true);
+  getModule().setFailure(true);
 }
 
 bool Relocator::canIssueUndefRef(ResolveInfo *Sym) {
@@ -61,7 +61,7 @@ bool Relocator::canIssueUndefRef(ResolveInfo *Sym) {
 
 bool Relocator::scanRelocationPrologue(Relocation &Reloc, ELFSection &Section,
                                        InputFile &Input) {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return false;
 
   // TODO: phase 1 runs concurrently, so the order in which these diagnostics
@@ -74,21 +74,21 @@ bool Relocator::scanRelocationPrologue(Relocation &Reloc, ELFSection &Section,
   if (!checkPICRelocSupported(Reloc))
     return false;
 
-  ResolveInfo *Sym = Reloc.symInfo();
+  ResolveInfo *Sym = Reloc.getSymInfo();
   assert(nullptr != Sym &&
          "ResolveInfo of relocation not set while scanRelocation");
 
-  if (m_Module.getPrinter()->traceReloc()) {
-    std::string RelocName = getName(Reloc.type());
-    if (config().options().traceReloc(RelocName))
-      config().raise(Diag::reloc_trace)
-          << RelocName << Sym->name() << Input.getInput()->decoratedPath();
+  if (getModule().getPrinter()->traceReloc()) {
+    std::string RelocName = getName(Reloc.getType());
+    if (getConfig().getOptions().traceReloc(RelocName))
+      getConfig().raise(Diag::reloc_trace) << RelocName << Sym->getNameData()
+                                           << Input.getInput()->decoratedPath();
   }
 
   // Report an undefined reference for the relocation target symbol.
   if ((Sym->isUndef() || Sym->isBitCode()) && canIssueUndefRef(Sym)) {
-    std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
-    if (Sym->visibility() != ResolveInfo::Default)
+    std::lock_guard<std::mutex> relocGuard(RelocationMutex);
+    if (Sym->getVisibility() != ResolveInfo::Default)
       issueInvisibleRef(Reloc, Input);
     issueUndefRef(Reloc, Input, &Section);
   }
@@ -140,7 +140,7 @@ void Relocator::scanRelocationParallel(Relocation &Reloc, ELFSection &Section,
 }
 
 void Relocator::scanDeferredRelocations(CopyRelocs &CopyRelocSet) {
-  const auto &Inputs = m_Module.getObjectList();
+  const auto &Inputs = getModule().getObjectList();
   for (size_t I = 0; I != Inputs.size(); ++I) {
     for (const DeferredSection &Deferred : DeferredRelocations[I].Sections) {
       if (Deferred.Ranges.empty())
@@ -164,18 +164,19 @@ void Relocator::scanDeferredRelocations(CopyRelocs &CopyRelocSet) {
 void Relocator::partialScanRelocation(Relocation &pReloc,
                                       const ELFSection &pSection) {
   // if we meet a section symbol
-  if (pReloc.symInfo()->type() == ResolveInfo::Section) {
-    LDSymbol *input_sym = pReloc.symInfo()->outSymbol();
+  if (pReloc.getSymInfo()->getType() == ResolveInfo::Section) {
+    LDSymbol *input_sym = pReloc.getSymInfo()->getOutputSymbol();
 
     // 1. update the relocation target offset
     assert(input_sym->hasFragRef());
-    uint64_t offset = input_sym->fragRef()->getOutputOffset(m_Module);
-    pReloc.target() += offset;
+    uint64_t offset =
+        input_sym->getFragRef()->getOutputOffset(getModule(), getConfig());
+    pReloc.getTarget() += offset;
 
     // 2. get output section symbol
     // get the output ELFSection which the symbol defined in
-    ELFSection *out_sect = input_sym->fragRef()->getOutputELFSection();
-    ResolveInfo *sym_info = m_Module.getSectionSymbol(out_sect);
+    ELFSection *out_sect = input_sym->getFragRef()->getOutputELFSection();
+    ResolveInfo *sym_info = getModule().getSectionSymbol(out_sect);
     // set relocation target symbol to the output section symbol's resolveInfo
     pReloc.setSymInfo(sym_info);
   }
@@ -187,32 +188,34 @@ void Relocator::traceMergeStrings(const ELFSection *RelocationSection,
                                   const MergeableString *To) const {
   ELFSection *OutputSection =
       From->Fragment->getOwningSection()->getOutputELFSection();
-  std::string OutputSectionName = From->Fragment->getOwningSection()
-                                      ->getOutputELFSection()
-                                      ->getDecoratedName(m_Config.options());
-  if (!m_Config.options().shouldTraceMergeStrSection(OutputSection))
+  std::string OutputSectionName =
+      From->Fragment->getOwningSection()
+          ->getOutputELFSection()
+          ->getDecoratedName(getConfig().getOptions());
+  if (!getConfig().getOptions().shouldTraceMergeStrSection(OutputSection))
     return;
-  std::string SymName = R->symInfo()->name();
-  uint32_t Addend = R->addend();
-  std::string Section = RelocationSection->getDecoratedName(m_Config.options());
+  std::string SymName = R->getSymInfo()->getNameData();
+  uint32_t Addend = R->getAddend();
+  std::string Section =
+      RelocationSection->getDecoratedName(getConfig().getOptions());
   std::string File =
       RelocationSection->getInputFile()->getInput()->decoratedPath();
   uint32_t OldOffset = From->InputOffset;
-  std::string OldSection =
-      From->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+  std::string OldSection = From->Fragment->getOwningSection()->getDecoratedName(
+      getConfig().getOptions());
   std::string OldFile = From->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
                             ->decoratedPath();
   uint32_t NewOffset = To->InputOffset;
-  std::string NewSection =
-      To->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+  std::string NewSection = To->Fragment->getOwningSection()->getDecoratedName(
+      getConfig().getOptions());
   std::string NewFile = To->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
                             ->decoratedPath();
 
-  m_Config.raise(Diag::modifying_mergestr_reloc)
+  getConfig().raise(Diag::modifying_mergestr_reloc)
       << SymName << Addend << Section << File << OldOffset << OldSection
       << OldFile << NewOffset << NewSection << NewFile;
 }
@@ -221,27 +224,28 @@ void Relocator::traceMergeConstants(const ELFSection *RelocationSection,
                                     const Relocation *R,
                                     const MergeableConstant *From,
                                     const MergeableConstant *To) const {
-  std::string SymName = R->symInfo()->name();
-  uint32_t Addend = R->addend();
-  std::string Section = RelocationSection->getDecoratedName(m_Config.options());
+  std::string SymName = R->getSymInfo()->getNameData();
+  uint32_t Addend = R->getAddend();
+  std::string Section =
+      RelocationSection->getDecoratedName(getConfig().getOptions());
   std::string File =
       RelocationSection->getInputFile()->getInput()->decoratedPath();
   uint32_t OldOffset = From->InputOffset;
-  std::string OldSection =
-      From->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+  std::string OldSection = From->Fragment->getOwningSection()->getDecoratedName(
+      getConfig().getOptions());
   std::string OldFile = From->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
                             ->decoratedPath();
   uint32_t NewOffset = To->InputOffset;
-  std::string NewSection =
-      To->Fragment->getOwningSection()->getDecoratedName(m_Config.options());
+  std::string NewSection = To->Fragment->getOwningSection()->getDecoratedName(
+      getConfig().getOptions());
   std::string NewFile = To->Fragment->getOwningSection()
                             ->getInputFile()
                             ->getInput()
                             ->decoratedPath();
 
-  m_Config.raise(Diag::modifying_mergeconst_reloc)
+  getConfig().raise(Diag::modifying_mergeconst_reloc)
       << SymName << Addend << Section << File << OldOffset << OldSection
       << OldFile << NewOffset << NewSection << NewFile;
 }
@@ -258,13 +262,13 @@ Relocator::findFragmentForMergeStr(const ELFSection *RelocationSection,
   uint32_t OffsetInString = Addend - String->InputOffset;
 
   OutputSectionEntry *OutputSection = F->getOwningSection()->getOutputSection();
-  bool GlobalMerge = m_Config.options().shouldGlobalStringMerge();
+  bool GlobalMerge = getConfig().getOptions().shouldGlobalStringMerge();
   if (const MergeableString *DeDuped =
           (!F->getOwningSection()->isAlloc() && GlobalMerge)
-              ? m_Module.getMergedNonAllocString(String)
+              ? getModule().getMergedNonAllocString(String)
               : OutputSection->getMergedString(String)) {
-    if (m_Config.getPrinter()->isVerbose() ||
-        m_Config.getPrinter()->traceMergeStrings())
+    if (getConfig().getPrinter()->isVerbose() ||
+        getConfig().getPrinter()->traceMergeStrings())
       traceMergeStrings(RelocationSection, R, String, DeDuped);
     String = DeDuped;
   }
@@ -274,13 +278,13 @@ Relocator::findFragmentForMergeStr(const ELFSection *RelocationSection,
 
 bool Relocator::doMergeStrings(ELFSection *S) {
   auto DoMergeStrReloc = [&](Relocation *R) -> void {
-    if (!R->isMergeKind() || !R->symInfo()->isSection() ||
+    if (!R->isMergeKind() || !R->getSymInfo()->isSection() ||
         getTarget().maySkipRelocProcessing(R))
       return;
-    FragmentRef *OldTarget = R->targetFragRef()
-                                 ? R->targetFragRef()
-                                 : R->symInfo()->outSymbol()->fragRef();
-    auto *MSF = llvm::dyn_cast<MergeStringFragment>(OldTarget->frag());
+    FragmentRef *OldTarget =
+        R->targetFragRef() ? R->targetFragRef()
+                           : R->getSymInfo()->getOutputSymbol()->getFragRef();
+    auto *MSF = llvm::dyn_cast<MergeStringFragment>(OldTarget->getFragment());
     if (!MSF)
       return;
     auto [Frag, Offset] = findFragmentForMergeStr(S, R, MSF);
@@ -298,13 +302,13 @@ bool Relocator::doMergeStrings(ELFSection *S) {
 
 bool Relocator::doMergeConstants(ELFSection *S) {
   auto DoMergeConstReloc = [&](Relocation *R) -> void {
-    if (!R->isMergeKind() || !R->symInfo()->isSection() ||
+    if (!R->isMergeKind() || !R->getSymInfo()->isSection() ||
         getTarget().maySkipRelocProcessing(R))
       return;
-    FragmentRef *OldTarget = R->targetFragRef()
-                                 ? R->targetFragRef()
-                                 : R->symInfo()->outSymbol()->fragRef();
-    auto *MDF = llvm::dyn_cast<MergeDataFragment>(OldTarget->frag());
+    FragmentRef *OldTarget =
+        R->targetFragRef() ? R->targetFragRef()
+                           : R->getSymInfo()->getOutputSymbol()->getFragRef();
+    auto *MDF = llvm::dyn_cast<MergeDataFragment>(OldTarget->getFragment());
     if (!MDF)
       return;
 
@@ -316,8 +320,8 @@ bool Relocator::doMergeConstants(ELFSection *S) {
     OutputSectionEntry *OutputSection =
         MDF->getOwningSection()->getOutputSection();
     if (const MergeableConstant *Merged = OutputSection->getMergedConstant(C)) {
-      if (m_Config.getPrinter()->isVerbose() ||
-          m_Config.getPrinter()->traceMergeConstants())
+      if (getConfig().getPrinter()->isVerbose() ||
+          getConfig().getPrinter()->traceMergeConstants())
         traceMergeConstants(S, R, C, Merged);
       C = Merged;
     }
@@ -337,8 +341,8 @@ bool Relocator::doMergeConstants(ELFSection *S) {
 }
 
 std::string Relocator::getSymbolName(const ResolveInfo *R) const {
-  return m_Module.getNamePool().getDecoratedName(
-      R, m_Config.options().shouldDemangle());
+  return getModule().getNamePool().getDecoratedName(
+      R, getConfig().getOptions().shouldDemangle());
 }
 
 std::string Relocator::getSectionName(const ELFSection *S) const {
@@ -346,32 +350,32 @@ std::string Relocator::getSectionName(const ELFSection *S) const {
     return "";
   if (S->isRelocationKind())
     S = S->getLink();
-  return S->getDecoratedName(m_Config.options());
+  return S->getDecoratedName(getConfig().getOptions());
 }
 
 void Relocator::issueUndefRefForMagicSymbol(const Relocation &Reloc) {
-  ResolveInfo *R = Reloc.symInfo();
+  ResolveInfo *R = Reloc.getSymInfo();
   if (R && R->isUndef() && !R->isDyn() && !R->isWeak() && !R->isNull() &&
       getTarget().isSectionMagicSymbol(R->getName())) {
-    issueUndefRef(Reloc, *R->resolvedOrigin(), nullptr);
+    issueUndefRef(Reloc, *R->getResolvedOrigin(), nullptr);
   }
 }
 
 void Relocator::issueInvisibleRef(Relocation &pReloc, InputFile &pInput) {
-  ResolveInfo *rsym = pReloc.symInfo();
-  if (m_Config.options().warnOnce()) {
-    uint64_t hash = llvm::hash_combine(std::string(rsym->name()), Invisible);
+  ResolveInfo *rsym = pReloc.getSymInfo();
+  if (getConfig().getOptions().getWarnOnce()) {
+    uint64_t hash =
+        llvm::hash_combine(std::string(rsym->getNameData()), Invisible);
     auto sym = UndefHits.find(hash);
     if (sym != UndefHits.end() && sym->second == Invisible)
       return;
     UndefHits.insert(std::make_pair(hash, true));
   }
 
-  llvm::StringRef link_type = m_Config.codeGenType() == LinkerConfig::DynObj
-                                  ? "a shared object"
-                                  : "an executable";
-  config().raise(Diag::undef_sym_visibility)
-      << pInput.getInput()->decoratedPath() << getName(pReloc.type())
+  llvm::StringRef link_type =
+      getConfig().isSharedLibraryOrPIE() ? "a shared object" : "an executable";
+  getConfig().raise(Diag::undef_sym_visibility)
+      << pInput.getInput()->decoratedPath() << getName(pReloc.getType())
       << getSymbolName(rsym) << rsym->getVisibilityString() << link_type;
 }
 
@@ -379,51 +383,51 @@ void Relocator::checkCrossReferences(Relocation &pReloc, InputFile &pInput,
                                      ELFSection &pReferredSect) {
   if (pInput.isInternal())
     return;
-  auto no_cross_refs = m_Module.getNonRefSections();
+  auto no_cross_refs = getModule().getNonRefSections();
 
   OutputSectionEntry *src_sect = pReferredSect.getOutputSection();
   if (!src_sect)
     return;
-  auto src_in_list = no_cross_refs.find(src_sect->name().str());
+  auto src_in_list = no_cross_refs.find(src_sect->getName().str());
   if (src_in_list == no_cross_refs.end())
     return;
 
-  LDSymbol *outSym = pReloc.symInfo()->outSymbol();
+  LDSymbol *outSym = pReloc.getSymInfo()->getOutputSymbol();
   ELFSection *target_sect = nullptr;
   if (outSym)
     target_sect = pReloc.outputSection();
   if (!target_sect)
     return;
-  auto target_in_list = no_cross_refs.find(target_sect->name().str());
+  auto target_in_list = no_cross_refs.find(target_sect->getName().str());
   if (target_in_list == no_cross_refs.end() ||
       target_in_list->second != src_in_list->second)
     return;
 
-  std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
+  std::lock_guard<std::mutex> relocGuard(RelocationMutex);
 
   std::stringstream ss;
-  ss << "0x" << std::hex << pReloc.targetRef()->offset();
+  ss << "0x" << std::hex << pReloc.getTargetRef()->getOffset();
   std::string caller_sym_pos_hex(ss.str());
 
   std::string caller_file_name = pInput.getInput()->decoratedPath();
-  InputFile *defined_file = outSym->resolveInfo()->resolvedOrigin();
+  InputFile *defined_file = outSym->getResolveInfo()->getResolvedOrigin();
   std::string callee_file_name = defined_file->getInput()->decoratedPath();
-  config().raise(Diag::prohibited_cross_ref)
-      << getSymbolName(pReloc.symInfo()) << caller_file_name
+  getConfig().raise(Diag::prohibited_cross_ref)
+      << getSymbolName(pReloc.getSymInfo()) << caller_file_name
       << getSectionName(&pReferredSect) << caller_sym_pos_hex
       << getSectionName(src_sect->getSection()) << getSectionName(target_sect)
       << callee_file_name;
-  if (!config().getDiagEngine()->diagnose())
-    m_Module.setFailure(true);
+  if (!getConfig().getDiagEngine()->diagnose())
+    getModule().setFailure(true);
 }
 
 void Relocator::issueUndefRef(const Relocation &pReloc, InputFile &pInput,
                               ELFSection *pSection) {
 
-  std::string reloc_sym(pReloc.symInfo()->name());
-  FragmentRef::Offset undef_sym_pos = pReloc.targetRef()->offset();
+  std::string reloc_sym(pReloc.getSymInfo()->getNameData());
+  FragmentRef::Offset undef_sym_pos = pReloc.getTargetRef()->getOffset();
 
-  if (m_Config.options().warnOnce()) {
+  if (getConfig().getOptions().getWarnOnce()) {
     uint64_t hash = llvm::hash_combine(reloc_sym, Undef);
     auto sym = UndefHits.find(hash);
     if (sym != UndefHits.end() && sym->second == true)
@@ -431,8 +435,8 @@ void Relocator::issueUndefRef(const Relocation &pReloc, InputFile &pInput,
     UndefHits.insert(std::make_pair(hash, true));
   }
 
-  if (!config().getDiagEngine()->diagnose())
-    m_Module.setFailure(true);
+  if (!getConfig().getDiagEngine()->diagnose())
+    getModule().setFailure(true);
 
   std::stringstream ss;
   ss << "0x" << std::hex << undef_sym_pos;
@@ -441,15 +445,15 @@ void Relocator::issueUndefRef(const Relocation &pReloc, InputFile &pInput,
   ResolveInfo *caller_file = nullptr;
   ResolveInfo *caller_func = nullptr;
 
-  if (pReloc.symInfo()->type() == ResolveInfo::Function) {
+  if (pReloc.getSymInfo()->getType() == ResolveInfo::Function) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<eld::ELFObjectFile>(&pInput);
     for (auto &sym : ObjFile->getSymbols()) {
-      if (sym->resolveInfo()->isFile())
-        caller_file = sym->resolveInfo();
+      if (sym->getResolveInfo()->isFile())
+        caller_file = sym->getResolveInfo();
 
-      if (sym->resolveInfo()->isFunc() && sym->value() <= undef_sym_pos &&
-          sym->value() + sym->size() > undef_sym_pos)
-        caller_func = sym->resolveInfo();
+      if (sym->getResolveInfo()->isFunc() && sym->getValue() <= undef_sym_pos &&
+          sym->getValue() + sym->getSize() > undef_sym_pos)
+        caller_func = sym->getResolveInfo();
 
       if (caller_file && caller_func)
         break;
@@ -457,15 +461,17 @@ void Relocator::issueUndefRef(const Relocation &pReloc, InputFile &pInput,
   }
 
   if (!caller_file || !caller_func) {
-    config().raise(Diag::undefined_reference)
-        << getSymbolName(pReloc.symInfo()) << pInput.getInput()->decoratedPath()
-        << getSectionName(pSection) << undef_sym_pos_hex;
+    getConfig().raise(Diag::undefined_reference)
+        << getSymbolName(pReloc.getSymInfo())
+        << pInput.getInput()->decoratedPath() << getSectionName(pSection)
+        << undef_sym_pos_hex;
     return;
   }
 
-  config().raise(Diag::undefined_reference_text)
-      << getSymbolName(pReloc.symInfo()) << pInput.getInput()->decoratedPath()
-      << getSymbolName(caller_file) << getSymbolName(caller_func);
+  getConfig().raise(Diag::undefined_reference_text)
+      << getSymbolName(pReloc.getSymInfo())
+      << pInput.getInput()->decoratedPath() << getSymbolName(caller_file)
+      << getSymbolName(caller_func);
 }
 
 uint32_t Relocator::getRelocType(std::string RelocName) {
@@ -483,15 +489,15 @@ uint32_t Relocator::getRelocType(std::string RelocName) {
 }
 
 bool Relocator::reportNonPICRelocation(const Relocation &reloc) const {
-  const auto *sym = reloc.symInfo();
-  config().raise(Diag::non_pic_relocation)
-      << getName(reloc.type()) << sym->name()
-      << reloc.getSourcePath(config().options());
+  const auto *sym = reloc.getSymInfo();
+  getConfig().raise(Diag::non_pic_relocation)
+      << getName(reloc.getType()) << sym->getNameData()
+      << reloc.getSourcePath(getConfig().getOptions());
   return false;
 }
 
 bool Relocator::checkPICRelocSupported(const Relocation &reloc) const {
-  if (!config().isCodeIndep())
+  if (!getConfig().isSharedLibraryOrPIE())
     return true;
   if (isPICRelocTypeSupported(reloc))
     return true;
@@ -501,17 +507,18 @@ bool Relocator::checkPICRelocSupported(const Relocation &reloc) const {
 bool Relocator::checkDynamicRelocAllowed(const Relocation &reloc,
                                          const ELFSection &section,
                                          bool isAbs) const {
-  if (!config().isCodeIndep())
+  if (!getConfig().isSharedLibraryOrPIE())
     return true;
 
   // -z text (default) rejects dynamic relocations in read-only output sections.
   if (section.isAlloc() && getTarget().isTargetReadOnly(section) &&
-      !config().options().textRelocsAllowed())
+      !getConfig().getOptions().getTextRelocsAllowed())
     return reportNonPICRelocation(reloc);
 
   // Truncated absolute relocations cannot be safely represented as dynamic
   // relocations for 64-bit outputs.
-  if (isAbs && config().targets().is64Bits() && getSize(reloc.type()) < 64)
+  if (isAbs && getConfig().getTargetOptions().is64Bits() &&
+      getSize(reloc.getType()) < 64)
     return reportNonPICRelocation(reloc);
 
   if (!isDynamicRelocSupported(reloc))
@@ -520,31 +527,31 @@ bool Relocator::checkDynamicRelocAllowed(const Relocation &reloc,
 }
 
 bool Relocator::doDeMangle() const {
-  return m_Config.options().shouldDemangle();
+  return getConfig().getOptions().shouldDemangle();
 }
 
 Relocation::Address Relocator::getSymValue(const Relocation *R) {
-  if (R->symInfo() && R->symInfo()->isThreadLocal())
-    return getTarget().finalizeTLSSymbol(R->symInfo()->outSymbol());
-  return R->symValue(m_Module);
+  if (R->getSymInfo() && R->getSymInfo()->isThreadLocal())
+    return getTarget().finalizeTLSSymbol(R->getSymInfo()->getOutputSymbol());
+  return R->symValue(getModule(), getConfig());
 }
 
 std::optional<uint64_t> Relocator::getFirstTLSSegmentVirtualAddr() const {
-  const auto &ELFSegTable = getTarget().elfSegmentTable();
+  const auto &ELFSegTable = getTarget().getELFSegmentTable();
   const auto &TLSSegments = ELFSegTable.getSegments(llvm::ELF::PT_TLS);
   if (TLSSegments.empty())
     return std::nullopt;
-  return TLSSegments[0]->vaddr();
+  return TLSSegments[0]->getVaddr();
 }
 
 std::optional<uint64_t> Relocator::getMaxTLSSegmentAlign() const {
-  const auto &ELFSegTable = getTarget().elfSegmentTable();
+  const auto &ELFSegTable = getTarget().getELFSegmentTable();
   const auto &TLSSegments = ELFSegTable.getSegments(llvm::ELF::PT_TLS);
   if (TLSSegments.empty())
     return std::nullopt;
   uint64_t TLSAlign = 0;
   for (const auto &S : TLSSegments)
-    TLSAlign = std::max(TLSAlign, S->align());
+    TLSAlign = std::max(TLSAlign, S->getAlign());
   return TLSAlign;
 }
 
@@ -554,7 +561,8 @@ Relocator::Result eld::checkSignedRange(Relocation &Rel, Relocator &R,
   if (Value == llvm::SignExtend64(Value, Bits))
     return Relocator::OK;
 
-  Rel.issueSignedOverflow(R, Value, llvm::minIntN(Bits), llvm::maxIntN(Bits));
+  Rel.issueSignedOverflow(R, R.getConfig(), Value, llvm::minIntN(Bits),
+                          llvm::maxIntN(Bits));
   return Relocator::Overflow;
 }
 
@@ -565,6 +573,6 @@ Relocator::Result eld::reportUnsignedOverflow(Relocation &Rel, Relocator &R,
   if (Bits == 64 || Value >> Bits == 0)
     return Relocator::OK;
 
-  Rel.issueUnsignedOverflow(R, Value, 0, llvm::maxUIntN(Bits));
+  Rel.issueUnsignedOverflow(R, R.getConfig(), Value, 0, llvm::maxUIntN(Bits));
   return Relocator::Overflow;
 }

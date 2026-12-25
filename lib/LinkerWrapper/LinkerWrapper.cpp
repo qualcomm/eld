@@ -53,8 +53,10 @@
 using namespace eld;
 using namespace eld::plugin;
 
-LinkerWrapper::LinkerWrapper(eld::Plugin *P, eld::Module &M)
-    : m_Module(M), m_Plugin(P), m_DiagEngine(M.getConfig().getDiagEngine()) {}
+LinkerWrapper::LinkerWrapper(eld::Plugin *P, eld::Module &M,
+                             eld::LinkerConfig &Config)
+    : m_Module(M), m_Plugin(P), m_DiagEngine(Config.getDiagEngine()),
+      m_Config(Config) {}
 
 LinkerWrapper::~LinkerWrapper() {}
 
@@ -82,12 +84,12 @@ LinkerWrapper::setOutputSection(Section &S, const std::string &OutputSection,
 eld::Expected<void> LinkerWrapper::setPreserveSymbol(Symbol Symbol) {
   eld::ResolveInfo *R = Symbol.getSymbol();
   assert(R->isBitCode());
-  if (!R || !R->outSymbol())
+  if (!R || !R->getOutputSymbol())
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_invalid_symbol, {}));
 
   R->shouldPreserve(true);
-  R->outSymbol()->setShouldIgnore(false);
+  R->getOutputSymbol()->setShouldIgnore(false);
 
   return {};
 }
@@ -186,11 +188,11 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
   if (!S)
     return std::make_unique<DiagnosticEntry>(Diag::error_invalid_symbol);
 
-  if (InputSection && S->resolveInfo())
-    BitcodeFile->setInputSectionForSymbol(*S->resolveInfo(),
+  if (InputSection && S->getResolveInfo())
+    BitcodeFile->setInputSectionForSymbol(*S->getResolveInfo(),
                                           *InputSection.getSection());
 
-  return plugin::Symbol(S->resolveInfo());
+  return plugin::Symbol(S->getResolveInfo());
 }
 
 eld::Expected<plugin::OutputSection>
@@ -215,7 +217,7 @@ LinkerWrapper::getOutputSectionContents(OutputSection &O) const {
     for (Chunk &C : R.getChunks()) {
       if (C.isNoBits())
         continue;
-      C.getFragment()->emit(Region, m_Module);
+      C.getFragment()->emit(Region, m_Module, m_Config);
     }
   }
   // The section could have a fill expression
@@ -225,7 +227,7 @@ LinkerWrapper::getOutputSectionContents(OutputSection &O) const {
 
 eld::Expected<plugin::OutputSection>
 LinkerWrapper::getOutputSection(const std::string &OS) {
-  eld::SectionMap &SM = m_Module.getScript().sectionMap();
+  eld::SectionMap &SM = m_Module.getScript().getSectionMap();
   eld::ELFSection *S = SM.find(OS);
   if (!S)
     return std::make_unique<DiagnosticEntry>(
@@ -279,7 +281,7 @@ eld::Expected<std::vector<Segment>> LinkerWrapper::getSegmentTable() const {
   CHECK_LINK_STATE(*this, "CreatingSegments", "AfterLayout",
                    "ActBeforeWritingOutput");
   std::vector<Segment> Segments;
-  for (auto *S : m_Module.getBackend().elfSegmentTable().segmentsRange())
+  for (auto *S : m_Module.getBackend().getELFSegmentTable().getSegmentRange())
     Segments.push_back(Segment(S));
   return Segments;
 }
@@ -329,7 +331,7 @@ eld::Expected<void> LinkerWrapper::addChunkToOutput(Chunk C) {
   if (!ExpMapping)
     return std::move(ExpMapping.error());
 
-  ObjectBuilder Builder(m_Module.getConfig(), m_Module);
+  ObjectBuilder Builder(m_Config, m_Module);
 
   eld::ELFSection *S = llvm::cast<ELFSection>(C.getSection().getSection());
   auto [OutputSection, Rule] = *ExpMapping;
@@ -374,18 +376,18 @@ LinkerWrapper::getOutputSectionAndRule(Section S) {
   auto *Script = getLinkerScript().getLinkerScript();
   auto *Input = F.getInputFile()->getInput();
 
-  auto Sections = Script->sectionMap().outputSections();
-  auto [Section, Rule] = Script->sectionMap().findIn(
+  auto Sections = Script->getSectionMap().getOutputSections();
+  auto [Section, Rule] = Script->getSectionMap().findIn(
       Sections.begin(), Input->getRuleMatchingPath(),
       *llvm::cast<ELFSection>(S.getSection()), F.isArchive(), Input->getName(),
-      S.getSection()->sectionNameHash(), Input->getRuleMatchingPathHash(),
+      S.getSection()->getSectionNameHash(), Input->getRuleMatchingPathHash(),
       Input->getArchiveMemberNameHash());
 
   ELFSection *inputELFSect = llvm::dyn_cast<ELFSection>(S.getSection());
 
   if (!Section && inputELFSect) {
     ELFSection *outSect = m_Module.createOutputSection(
-        inputELFSect->name().str(), inputELFSect->getKind(),
+        inputELFSect->getName().str(), inputELFSect->getKind(),
         inputELFSect->getType(), inputELFSect->getFlags(),
         inputELFSect->getAddrAlign());
     Section = outSect->getOutputSection();
@@ -428,19 +430,19 @@ bool LinkerWrapper::matchPattern(const std::string &Pattern,
 }
 
 bool LinkerWrapper::isLTOEnabled() const {
-  return m_Module.getConfig().options().hasLTO() || hasLTOInputs();
+  return m_Config.getOptions().hasLTO() || hasLTOInputs();
 }
 
 eld::Expected<void>
 LinkerWrapper::setLTOLinkerScripts(bool Enabled, const std::string &Option) {
   CHECK_LINK_STATE(*this, "Initializing");
-  m_Module.getConfig().options().setLTOLinkerScripts(Enabled);
-  m_Module.getConfig().addCommandLine(Option, true);
+  m_Config.getOptions().setLTOLinkerScripts(Enabled);
+  m_Config.addCommandLine(Option, true);
   return {};
 }
 
 bool LinkerWrapper::hasLTOInputs() const {
-  return m_Module.needLTOToBeInvoked();
+  return m_Module.getNeedLTOToBeInvoked();
 }
 
 bool LinkerWrapper::isPostLTOPhase() const {
@@ -552,7 +554,7 @@ eld::Expected<Chunk> LinkerWrapper::createChunkWithCustomName(
 eld::Expected<void> LinkerWrapper::replaceSymbolContent(plugin::Symbol S,
                                                         const uint8_t *Buf,
                                                         size_t Sz) {
-  eld::LDSymbol *Sym = S.getSymbol()->outSymbol();
+  eld::LDSymbol *Sym = S.getSymbol()->getOutputSymbol();
   if (!Sym)
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_invalid_symbol, {}));
@@ -561,22 +563,23 @@ eld::Expected<void> LinkerWrapper::replaceSymbolContent(plugin::Symbol S,
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_symbol_has_no_chunk, {S.getName()}));
 
-  eld::FragmentRef *FragRef = Sym->fragRef();
+  eld::FragmentRef *FragRef = Sym->getFragRef();
 
   if (FragRef->getOutputELFSection()->isBSS())
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_chunk_is_bss, {S.getName()}));
 
-  eld::RegionFragment *R = llvm::dyn_cast<eld::RegionFragment>(FragRef->frag());
+  eld::RegionFragment *R =
+      llvm::dyn_cast<eld::RegionFragment>(FragRef->getFragment());
 
   if (!R)
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_chunk_is_bss, {S.getName()}));
 
-  if (Sz > Sym->size())
+  if (Sz > Sym->getSize())
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_symbol_is_small,
-                        {S.getName(), std::to_string(Sz - Sym->size())}));
+                        {S.getName(), std::to_string(Sz - Sym->getSize())}));
 
   m_Module.replaceFragment(FragRef, Buf, Sz);
 
@@ -666,12 +669,12 @@ RelocationHandler LinkerWrapper::getRelocationHandler() const {
 }
 
 size_t LinkerWrapper::getPluginThreadCount() const {
-  const eld::LinkerConfig &Config = m_Module.getConfig();
-  return Config.options().numThreads();
+  const eld::LinkerConfig &Config = m_Config;
+  return Config.getOptions().getNumThreads();
 }
 
 bool LinkerWrapper::isMultiThreaded() const {
-  const eld::LinkerConfig &Config = m_Module.getConfig();
+  const eld::LinkerConfig &Config = m_Config;
   return Config.useThreads();
 }
 
@@ -688,8 +691,8 @@ std::vector<plugin::MemoryRegion> LinkerWrapper::getMemoryRegions() const {
 }
 
 std::string LinkerWrapper::getFileContents(std::string FileName) {
-  if (m_Module.getConfig().options().hasMappingFile())
-    FileName = m_Module.getConfig().getHashFromFile(FileName);
+  if (m_Config.getOptions().hasMappingFile())
+    FileName = m_Config.getHashFromFile(FileName);
   if (!llvm::sys::fs::exists(FileName))
     return "";
   if (m_Module.getOutputTarWriter())
@@ -706,8 +709,8 @@ std::string LinkerWrapper::getFileContents(std::string FileName) {
 
 std::optional<eld::plugin::MemoryBuffer>
 LinkerWrapper::getBuffer(std::string FileName) const {
-  if (m_Module.getConfig().options().hasMappingFile())
-    FileName = m_Module.getConfig().getHashFromFile(FileName);
+  if (m_Config.getOptions().hasMappingFile())
+    FileName = m_Config.getHashFromFile(FileName);
   if (!llvm::sys::fs::exists(FileName)) {
     m_DiagEngine->raise(Diag::error_plugin_file_does_not_exist) << FileName;
     return std::nullopt;
@@ -723,15 +726,15 @@ LinkerWrapper::getBuffer(std::string FileName) const {
 
 eld::Expected<std::string>
 LinkerWrapper::findConfigFile(const std::string &FileName) const {
-  if (m_Module.getConfig().options().hasMappingFile()) {
-    const auto &MappingFile = m_Module.getConfig().getMappingFile();
+  if (m_Config.getOptions().hasMappingFile()) {
+    const auto &MappingFile = m_Config.getMappingFile();
     llvm::StringRef MappedValue =
         MappingFile.getStringMapValueFromKey(FileName);
     if (!MappedValue.empty())
       return MappedValue.str();
   }
 
-  const eld::sys::fs::Path *P = m_Module.getConfig().findPluginConfigFile(
+  const eld::sys::fs::Path *P = m_Config.findPluginConfigFile(
       "plugin configuration INI file", FileName, getPlugin()->getPluginName());
   if (P) {
     std::string FullPath = P->getFullPath();
@@ -750,8 +753,8 @@ LinkerWrapper::findConfigFile(const std::string &FileName) const {
 eld::Expected<INIFile> LinkerWrapper::readINIFile(std::string FileName) {
   if (m_Module.getOutputTarWriter() && llvm::sys::fs::exists(FileName))
     m_Module.getOutputTarWriter()->createAndAddConfigFile(FileName, FileName);
-  if (m_Module.getConfig().options().hasMappingFile())
-    FileName = m_Module.getConfig().getHashFromFile(FileName);
+  if (m_Config.getOptions().hasMappingFile())
+    FileName = m_Config.getHashFromFile(FileName);
   return INIFile::Create(FileName);
 }
 
@@ -776,7 +779,7 @@ eld::Expected<TarWriter>
 LinkerWrapper::getTarWriter(const std::string &Name) const {
   llvm::Expected<std::unique_ptr<llvm::TarWriter>> Tar =
       llvm::TarWriter::create(Name, llvm::sys::path::parent_path(Name));
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(Tar);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*m_Config.getDiagEngine(), Tar);
   return TarWriter(std::move(*Tar));
 }
 
@@ -803,18 +806,18 @@ std::string eld::plugin::LinkerWrapper::getLinkerVersion() const {
 }
 
 plugin::LinkerWrapper::LinkMode LinkerWrapper::getLinkMode() const {
-  const eld::LinkerConfig &Config = m_Module.getConfig();
+  const eld::LinkerConfig &Config = m_Config;
 
   if (Config.isBuildingExecutable()) {
-    if (Config.options().isPIE())
+    if (Config.getOptions().isPIE())
       return plugin::LinkerWrapper::LinkMode::PIE;
-    if (Config.isCodeDynamic() || Config.options().forceDynamic())
+    if (Config.isDynamicLink() || Config.getOptions().getForceDynamic())
       return plugin::LinkerWrapper::LinkMode::DynamicExecutable;
     return plugin::LinkerWrapper::LinkMode::StaticExecutable;
   }
   if (Config.isLinkPartial())
     return plugin::LinkerWrapper::LinkMode::PartialLink;
-  if (Config.codeGenType() == eld::LinkerConfig::DynObj)
+  if (Config.isSharedLibraryOutput())
     return plugin::LinkerWrapper::LinkMode::SharedLibrary;
   return plugin::LinkerWrapper::LinkMode::UnknownLinkMode;
 }
@@ -867,11 +870,11 @@ bool LinkerWrapper::writeSmallJSONFile(const std::string &FileName,
 }
 
 bool LinkerWrapper::is32Bits() const {
-  return m_Module.getConfig().targets().is32Bits();
+  return m_Config.getTargetOptions().is32Bits();
 }
 
 bool LinkerWrapper::is64Bits() const {
-  return m_Module.getConfig().targets().is64Bits();
+  return m_Config.getTargetOptions().is64Bits();
 }
 
 char *LinkerWrapper::getUninitBuffer(size_t S) const {
@@ -914,7 +917,7 @@ eld::Expected<Use> LinkerWrapper::createAndAddUse(Chunk C, off_t Offset,
   Use ChunkUse(nullptr);
   eld::Relocation *relocation = m_Module.getIRBuilder()->createRelocation(
       m_Module.getBackend().getRelocator(), *C.getFragment(), RelocationType,
-      *S.getSymbol()->outSymbol(), Offset, Addend);
+      *S.getSymbol()->getOutputSymbol(), Offset, Addend);
   C.getFragment()->getOwningSection()->addRelocation(relocation);
   return Use(relocation);
 }
@@ -928,7 +931,7 @@ eld::Expected<void> LinkerWrapper::getTargetDataForUse(Use &U,
         DiagnosticEntry(Diag::error_invalid_use));
   if (m_Module.getRelocationData(R, Data))
     return {};
-  Data = R->target();
+  Data = R->getTarget();
   return {};
 }
 
@@ -951,7 +954,7 @@ eld::Expected<uint32_t> LinkerWrapper::getImageLayoutChecksum() const {
 }
 
 std::string LinkerWrapper::getOutputFileName() const {
-  return m_Module.getConfig().options().outputFileName();
+  return m_Config.getOptions().outputFileName();
 }
 
 eld::Expected<plugin::LinkerScriptRule>
@@ -1079,7 +1082,7 @@ std::string_view LinkerWrapper::getCurrentLinkStateAsStr() const {
 }
 
 bool LinkerWrapper::isVerbose() const {
-  return m_Module.getConfig().getPrinter()->isVerbose();
+  return m_Config.getPrinter()->isVerbose();
 }
 
 bool LinkerWrapper::isTraced() const { return m_Plugin->isTraced(); }
@@ -1091,9 +1094,9 @@ LinkerWrapper::getAllOutputSections() const {
                    "ActBeforePerformingLayout", "CreatingSegments",
                    "ActBeforeWritingOutput", "AfterLayout");
 
-  SectionMap sectMap = m_Module.getScript().sectionMap();
+  SectionMap sectMap = m_Module.getScript().getSectionMap();
   std::vector<plugin::OutputSection> outputSects;
-  for (OutputSectionEntry *OSE : sectMap.outputSections()) {
+  for (OutputSectionEntry *OSE : sectMap.getOutputSections()) {
     outputSects.emplace_back(OSE);
   }
   return outputSects;
@@ -1211,11 +1214,11 @@ eld::Expected<void> LinkerWrapper::setRuleMatchingSectionNameMap(
 }
 
 plugin::LinkerConfig LinkerWrapper::getLinkerConfig() const {
-  return LinkerConfig(getModule()->getConfig());
+  return LinkerConfig(m_Config);
 }
 
 void LinkerWrapper::showRuleMatchingSectionNameInDiagnostics() {
-  eld::LinkerConfig &config = m_Module.getConfig();
+  eld::LinkerConfig &config = m_Config;
   PluginManager &PM = m_Module.getPluginManager();
   PM.enableShowRMSectNameInDiag(config, *m_Plugin);
 }
@@ -1267,7 +1270,7 @@ LinkerWrapper::getRuleMatchingSectionName(Section S) {
 
 eld::Expected<uint64_t> LinkerWrapper::getOutputSymbolIndex(plugin::Symbol S) {
   GNULDBackend &backend = m_Module.getBackend();
-  return backend.getSymbolIdx(S.getSymbol()->outSymbol());
+  return backend.getSymbolIdx(S.getSymbol()->getOutputSymbol());
 }
 
 eld::Expected<bool> LinkerWrapper::doesRuleMatchWithSection(
@@ -1278,7 +1281,7 @@ eld::Expected<bool> LinkerWrapper::doesRuleMatchWithSection(
   if (!S)
     return std::make_unique<DiagnosticEntry>(Diag::error_empty_section,
                                              std::vector<std::string>{});
-  const SectionMap &SM = m_Module.getLinkerScript().sectionMap();
+  const SectionMap &SM = m_Module.getLinkerScript().getSectionMap();
   return SM.doesRuleMatchWithSection(*(R.getRuleContainer()), *(S.getSection()),
                                      doNotUseRSymbolName);
 }

@@ -17,68 +17,70 @@
 
 using namespace eld;
 
-eld::Expected<void> BinaryFileParser::parseFile(InputFile &inputFile) {
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
-  if (layoutInfo)
-    layoutInfo->recordInputActions(LayoutInfo::Load, inputFile.getInput());
-  ELFSection *S = createDataSection(inputFile);
-  ObjectFile *objFile = llvm::cast<ObjectFile>(&inputFile);
-  objFile->addSection(S);
-  addDescriptionSymbols(inputFile, S);
+eld::Expected<void> BinaryFileParser::parseFile(InputFile &File) {
+  LayoutInfo *Layout = getModule().getLayoutInfo();
+  if (Layout)
+    Layout->recordInputActions(LayoutInfo::Load, File.getInput());
+  ELFSection *DataSection = createDataSection(File);
+  ObjectFile *ObjFile = llvm::cast<ObjectFile>(&File);
+  ObjFile->addSection(DataSection);
+  addDescriptionSymbols(File, DataSection);
   // Binary files carry no architecture flags. Explicitly set flags to 0.
-  if (m_Module.getLinker()->getBackend())
-    m_Module.getBackend().getInfo().checkFlags(0, &inputFile, false);
+  if (getModule().getLinker()->getBackend())
+    getModule().getBackend().getInfo().checkFlags(0, &File, false);
   return {};
 }
 
-ELFSection *BinaryFileParser::createDataSection(InputFile &inputFile) {
-  ELFSection *S = m_Module.getScript().sectionMap().createELFSection(
+ELFSection *BinaryFileParser::createDataSection(InputFile &File) {
+  SectionMap &Sections = getModule().getScript().getSectionMap();
+  ELFSection *DataSection = Sections.createELFSection(
       ".data", LinkerSectionKind::Regular, llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*EntSize=*/0);
-  S->setInputFile(&inputFile);
+  DataSection->setInputFile(&File);
   // Binary format file data must not be garbage-collected.
-  SectionMap &sectionMap = m_Module.getScript().sectionMap();
-  sectionMap.addEntrySection(S);
+  Sections.addEntrySection(DataSection);
 
   // Create and add fragment
-  llvm::StringRef buf = inputFile.getContents();
-  Fragment *F =
-      make<RegionFragment>(buf, S, Fragment::Type::Region, /*Align=*/8);
-  S->addFragmentAndUpdateSize(F);
-  return S;
+  llvm::StringRef Contents = File.getContents();
+  Fragment *DataFragment = make<RegionFragment>(
+      Contents, DataSection, Fragment::Type::Region, /*Align=*/8);
+  DataSection->addFragmentAndUpdateSize(DataFragment);
+  return DataSection;
 }
 
-std::string BinaryFileParser::getSymPrefix(const InputFile &inputFile) const {
-  std::string s =
-      "_binary_" + inputFile.getInput()->decoratedPath(/*showAbsolute=*/false);
-  for (char &c : s)
-    if (!llvm::isAlnum(c))
-      c = '_';
-  return s;
+std::string BinaryFileParser::getSymbolPrefix(const InputFile &File) const {
+  std::string Prefix =
+      "_binary_" + File.getInput()->decoratedPath(/*showAbsolute=*/false);
+  for (char &Ch : Prefix)
+    if (!llvm::isAlnum(Ch))
+      Ch = '_';
+  return Prefix;
 }
 
-void BinaryFileParser::addDescriptionSymbols(InputFile &inputFile,
-                                             ELFSection *S) {
-  IRBuilder &builder = *m_Module.getIRBuilder();
-  std::string symPrefix = getSymPrefix(inputFile);
-  LDSymbol *startSym = builder.addSymbol(
-      inputFile, symPrefix + "_start", ResolveInfo::Type::Object,
+void BinaryFileParser::addDescriptionSymbols(InputFile &File,
+                                             ELFSection *DataSection) {
+  IRBuilder &Builder = *getModule().getIRBuilder();
+  std::string SymbolPrefix = getSymbolPrefix(File);
+  LDSymbol *StartSymbol = Builder.addSymbol(
+      File, SymbolPrefix + "_start", ResolveInfo::Type::Object,
       ResolveInfo::Define, ResolveInfo::Binding::Global,
-      /*size=*/0, /*value=*/0, S, ResolveInfo::Visibility::Default,
+      /*size=*/0, /*value=*/0, DataSection, ResolveInfo::Visibility::Default,
       /*isPostLTOPhase=*/0, /*idx=*/0, /*idx=*/0);
-  LDSymbol *endSym = builder.addSymbol(
-      inputFile, symPrefix + "_end", ResolveInfo::Type::Object,
-      ResolveInfo::Define, ResolveInfo::Binding::Global,
-      /*size=*/0, /*value=*/S->size(), S, ResolveInfo::Visibility::Default,
-      /*isPostLTOPhase=*/0, /*idx=*/1, /*idx=*/0);
-  LDSymbol *sizeSym = builder.addSymbol(
-      inputFile, symPrefix + "_size", ResolveInfo::Type::Object,
+  LDSymbol *EndSymbol =
+      Builder.addSymbol(File, SymbolPrefix + "_end", ResolveInfo::Type::Object,
+                        ResolveInfo::Define, ResolveInfo::Binding::Global,
+                        /*size=*/0, /*value=*/DataSection->getSize(),
+                        DataSection, ResolveInfo::Visibility::Default,
+                        /*isPostLTOPhase=*/0, /*idx=*/1, /*idx=*/0);
+  LDSymbol *SizeSymbol = Builder.addSymbol(
+      File, SymbolPrefix + "_size", ResolveInfo::Type::Object,
       ResolveInfo::Define, ResolveInfo::Binding::Absolute, /*size=*/0,
-      /*value=*/S->size(), S, ResolveInfo::Visibility::Default,
+      /*value=*/DataSection->getSize(), DataSection,
+      ResolveInfo::Visibility::Default,
       /*isPostLTOPhase=*/0, /*idx=*/2, /*idx=*/llvm::ELF::SHN_ABS);
 
   // Binary format input file symbols shouldn't be garbage-collected!
-  startSym->setShouldIgnore(false);
-  endSym->setShouldIgnore(false);
-  sizeSym->setShouldIgnore(false);
+  StartSymbol->setShouldIgnore(false);
+  EndSymbol->setShouldIgnore(false);
+  SizeSymbol->setShouldIgnore(false);
 }

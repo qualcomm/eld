@@ -151,7 +151,7 @@ public:
 
   VersionScriptBlock *switchToLocal();
 
-  VersionScriptBlock *getCurrentBlock() const { return MCurrentBlock; }
+  VersionScriptBlock *getCurrentBlock() const { return CurrentBlock; }
 
   void setExternLanguage(eld::StrToken *Language) {
     VersionScriptLanguage = Language;
@@ -163,23 +163,25 @@ public:
 
   void setName(eld::StrToken *Name) { this->Name = Name; }
 
-  llvm::StringRef getName() const { return Name->name(); }
+  llvm::StringRef getName() const { return Name->getName(); }
 
-  void setDependency(eld::StrToken *Dependency) { MDependency = Dependency; }
-
-  llvm::StringRef getDependency() const {
-    return MDependency ? MDependency->name() : llvm::StringRef();
+  void setDependency(eld::StrToken *Dependency) {
+    DependencyToken = Dependency;
   }
 
-  VersionScriptBlock *getLocalBlock() const { return MLocal; }
+  llvm::StringRef getDependency() const {
+    return DependencyToken ? DependencyToken->getName() : llvm::StringRef();
+  }
 
-  VersionScriptBlock *getGlobalBlock() const { return MGlobal; }
+  VersionScriptBlock *getLocalBlock() const { return LocalBlock; }
+
+  VersionScriptBlock *getGlobalBlock() const { return GlobalBlock; }
 
   bool isAnonymous() const;
 
   bool hasDependency() const;
 
-  bool hasError() const { return MHasErrorDuringParsing; }
+  bool hasError() const { return HasParseError; }
 
   void dump(llvm::raw_ostream &Ostream,
             std::function<std::string(const Input *)> GetDecoratedPath) const;
@@ -187,13 +189,13 @@ public:
   const VersionScript &getVersionScript() const { return VS; }
 
 private:
-  VersionScriptBlock *MLocal = nullptr;
-  VersionScriptBlock *MGlobal = nullptr;
-  VersionScriptBlock *MCurrentBlock = nullptr;
+  VersionScriptBlock *LocalBlock = nullptr;
+  VersionScriptBlock *GlobalBlock = nullptr;
+  VersionScriptBlock *CurrentBlock = nullptr;
   eld::StrToken *VersionScriptLanguage = nullptr;
   eld::StrToken *Name = nullptr;
-  eld::StrToken *MDependency = nullptr;
-  bool MHasErrorDuringParsing = false;
+  eld::StrToken *DependencyToken = nullptr;
+  bool HasParseError = false;
   const VersionScript &VS;
 };
 
@@ -209,20 +211,20 @@ public:
 
   void resetExternLanguage();
 
-  VersionScriptNode *getCurrentNode() const { return MCurrentNode; }
+  VersionScriptNode *getCurrentNode() const { return CurrentNode; }
 
   const std::vector<const VersionScriptNode *> &getNodes() const {
     return VersionScriptNodes;
   }
 
-  InputFile *getInputFile() const { return MInputFile; }
+  InputFile *getInputFile() const { return SourceFile; }
 
   void dump(llvm::raw_ostream &Ostream,
             std::function<std::string(const Input *)> GetDecoratedPath) const;
 
 private:
-  InputFile *MInputFile = nullptr;
-  VersionScriptNode *MCurrentNode = nullptr;
+  InputFile *SourceFile = nullptr;
+  VersionScriptNode *CurrentNode = nullptr;
   std::vector<const VersionScriptNode *> VersionScriptNodes;
 };
 } // namespace eld

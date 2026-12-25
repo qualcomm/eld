@@ -17,14 +17,15 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // TemplateLDBackend
 //===----------------------------------------------------------------------===//
-TemplateLDBackend::TemplateLDBackend(Module &pModule, TemplateInfo *pInfo)
-    : GNULDBackend(pModule, pInfo) {}
+TemplateLDBackend::TemplateLDBackend(LinkerConfig &Config, Module &pModule,
+                                     TemplateInfo *pInfo)
+    : GNULDBackend(Config, pModule, pInfo) {}
 
 TemplateLDBackend::~TemplateLDBackend() {}
 
 /// finalizeSymbol - finalize the symbol value
 bool TemplateLDBackend::finalizeTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return true;
 
   return true;
@@ -42,7 +43,7 @@ TemplateLDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
 
 bool TemplateLDBackend::initRelocator() {
   if (nullptr == m_pRelocator)
-    m_pRelocator = make<TemplateRelocator>(*this, config(), m_Module);
+    m_pRelocator = make<TemplateRelocator>(*this, getConfig(), getModule());
 
   return true;
 }
@@ -50,12 +51,12 @@ bool TemplateLDBackend::initRelocator() {
 void TemplateLDBackend::initTargetSections(ObjectBuilder &pBuilder) {}
 
 void TemplateLDBackend::initTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return;
 }
 
 void TemplateLDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
 Stub *TemplateLDBackend::getBranchIslandStub(Relocation *pReloc,
@@ -106,9 +107,10 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createTemplateLDBackend - the help function to create corresponding
 /// TemplateLDBackend
-GNULDBackend *createTemplateLDBackend(eld::Module &pModule) {
-  return make<TemplateLDBackend>(
-      pModule, make<TemplateStandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createTemplateLDBackend(LinkerConfig &Config,
+                                      eld::Module &pModule) {
+  return make<TemplateLDBackend>(Config, pModule,
+                                 make<TemplateStandaloneInfo>(Config));
 }
 
 } // namespace eld

@@ -68,7 +68,7 @@ UpdateLinkStatsPluginOp::UpdateLinkStatsPluginOp(plugin::LinkerWrapper *W,
     : PluginOp(W, PluginOp::UpdateLinkStat, Annotation), StatName(StatName) {}
 
 const eld::Fragment *RelocationDataPluginOp::getFrag() const {
-  return Relocation->targetRef()->frag();
+  return Relocation->getTargetRef()->getFragment();
 }
 
 ResetOffsetPluginOp::ResetOffsetPluginOp(plugin::LinkerWrapper *W,

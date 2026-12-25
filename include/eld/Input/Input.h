@@ -129,7 +129,7 @@ public:
     // getFullPath() and native() already returns std::string.
     if (ShowAbsolute)
       return llvm::Twine(getResolvedPath().getFullPath()).str();
-    return llvm::Twine(getResolvedPath().native()).str();
+    return llvm::Twine(getResolvedPath().getNativePath()).str();
   }
 
   virtual std::string
@@ -140,11 +140,11 @@ public:
   decoratedPathPair(bool ShowAbsolute = false) const {
     if (ShowAbsolute)
       return std::make_pair(getResolvedPath().getFullPath(), "");
-    return std::make_pair(getResolvedPath().native(), "");
+    return std::make_pair(getResolvedPath().getNativePath(), "");
   }
 
   uint64_t getResolvedPathHash() const {
-    return computeFilePathHash(ResolvedPath->native());
+    return computeFilePathHash(ResolvedPath->getNativePath());
   }
 
   uint64_t getArchiveMemberNameHash() const { return MemberNameHash; }

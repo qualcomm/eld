@@ -27,62 +27,61 @@
 
 using namespace eld;
 
-LibReader::LibReader(Module &M, ObjectLinker *ObjLinker)
-    : MModule(M), MObjLinker(ObjLinker) {}
+LibReader::LibReader(Module &LinkModule, ObjectLinker *ObjLinker)
+    : LinkModule(LinkModule), ObjLinker(ObjLinker) {}
 
-LibReader::~LibReader() {}
+LibReader::~LibReader() = default;
 
 static std::string getStartLibArchiveName(bool IsThin, uint64_t Id) {
   llvm::StringRef Prefix = IsThin ? "<start-lib-thin:" : "<start-lib:";
   return (llvm::Twine(Prefix) + llvm::Twine(Id) + ">").str();
 }
 
-bool LibReader::readLib(InputBuilder::InputIteratorT &CurNode,
-                        InputBuilder &Builder, LinkerConfig &Config,
-                        bool IsPostLtoPhase) {
-  LayoutInfo *layoutInfo = MModule.getLayoutInfo();
-  Attribute LibAttr;
+bool LibReader::readLib(InputBuilder::InputIteratorT &CurrentNode,
+                        LinkerConfig &Config, bool IsPostLTOPhase) {
+  LayoutInfo *Layout = LinkModule.getLayoutInfo();
+  Attribute LibAttributes;
   bool IsThin = false;
   uint64_t LibId = 0;
   bool ReuseArchiveOnly = false;
   MemoryArea *CachedArchiveArea = nullptr;
 
-  if (layoutInfo)
-    layoutInfo->recordInputActions(LayoutInfo::StartLib, nullptr);
+  if (Layout)
+    Layout->recordInputActions(LayoutInfo::StartLib, nullptr);
 
   std::vector<llvm::NewArchiveMember> Members;
   llvm::SmallVector<std::string, 0> MemberNames;
 
   // Build archive members from the in-between inputs.
-  while ((*CurNode)->kind() != Node::LibEnd) {
-    if (const auto *Start = llvm::dyn_cast<LibStart>(*CurNode)) {
-      LibAttr = Start->getAttribute();
+  while ((*CurrentNode)->getKind() != Node::LibEnd) {
+    if (const auto *Start = llvm::dyn_cast<LibStart>(*CurrentNode)) {
+      LibAttributes = Start->getAttribute();
       IsThin = Start->isThin();
       LibId = Start->getId();
-      if (IsPostLtoPhase) {
+      if (IsPostLTOPhase) {
         std::string ArchiveName = getStartLibArchiveName(IsThin, LibId);
         CachedArchiveArea =
             Input::getMemoryAreaForPath(ArchiveName, Config.getDiagEngine());
         if (CachedArchiveArea)
           ReuseArchiveOnly = true;
       }
-      ++CurNode;
+      ++CurrentNode;
       continue;
     }
 
-    FileNode *Node = llvm::dyn_cast<FileNode>(*CurNode);
-    if (!Node) {
-      ++CurNode;
+    FileNode *InputNode = llvm::dyn_cast<FileNode>(*CurrentNode);
+    if (!InputNode) {
+      ++CurrentNode;
       continue;
     }
 
     if (ReuseArchiveOnly) {
-      ++CurNode;
+      ++CurrentNode;
       continue;
     }
 
-    Input *Input = Node->getInput();
-    if (!Input->resolvePath(Config))
+    Input *MemberInput = InputNode->getInput();
+    if (!MemberInput->resolvePath(Config))
       return false;
 
     // The synthetic archive below is what the linker processes, but the
@@ -90,42 +89,43 @@ bool LibReader::readLib(InputBuilder::InputIteratorT &CurNode,
     // --end-lib.  Capture those inputs explicitly for --reproduce; unlike a
     // normal archive, the synthetic archive has no on-disk parent archive
     // from which the reproducer can recover them.
-    if (MModule.getOutputTarWriter()) {
-      InputFile *InputFile = Input->getInputFile();
-      if (!InputFile) {
-        InputFile = eld::InputFile::create(Input, Config.getDiagEngine());
-        if (!InputFile)
+    if (auto *TarWriter = LinkModule.getOutputTarWriter()) {
+      InputFile *MemberFile = MemberInput->getInputFile();
+      if (!MemberFile) {
+        MemberFile = InputFile::create(MemberInput, Config.getDiagEngine());
+        if (!MemberFile)
           return false;
-        Input->setInputFile(InputFile);
+        MemberInput->setInputFile(MemberFile);
       }
-      MappingFile::Kind Kind = InputFile->isBitcode()
+      MappingFile::Kind Kind = MemberFile->isBitcode()
                                    ? MappingFile::Kind::Bitcode
                                    : MappingFile::Kind::ObjectFile;
-      InputFile->setMappedPath(Input->getName());
-      InputFile->setMappingFileKind(Kind);
-      MModule.getOutputTarWriter()->addInputFile(InputFile,
-                                                 /*isLTOObject=*/false);
+      MemberFile->setMappedPath(MemberInput->getName());
+      MemberFile->setMappingFileKind(Kind);
+      TarWriter->addInputFile(MemberFile, /*isLTOObject=*/false);
     }
 
     if (IsThin)
-      MemberNames.push_back(Input->getResolvedPath().getFullPath());
+      MemberNames.push_back(MemberInput->getResolvedPath().getFullPath());
     else
-      MemberNames.push_back(Input->getResolvedPath().filename().native());
-    llvm::NewArchiveMember NM(Input->getMemoryBufferRef());
-    NM.MemberName = MemberNames.back();
-    Members.push_back(std::move(NM));
+      MemberNames.push_back(
+          MemberInput->getResolvedPath().filename().getNativePath());
+    llvm::NewArchiveMember Member(MemberInput->getMemoryBufferRef());
+    Member.MemberName = MemberNames.back();
+    Members.push_back(std::move(Member));
 
-    ++CurNode;
+    ++CurrentNode;
   }
 
-  if (layoutInfo)
-    layoutInfo->recordInputActions(LayoutInfo::EndLib, nullptr);
+  if (Layout)
+    Layout->recordInputActions(LayoutInfo::EndLib, nullptr);
 
   std::string ArchiveName = getStartLibArchiveName(IsThin, LibId);
   MemoryArea *MemArea = CachedArchiveArea;
   if (!MemArea) {
-    eld::RegisterTimer T("Build --start-lib archive", "Read all Input files",
-                         Config.options().printTimingStats());
+    eld::RegisterTimer ArchiveTimer("Build --start-lib archive",
+                                    "Read all Input files",
+                                    Config.getOptions().printTimingStats());
     llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>> ExpArchiveBuf =
         llvm::writeArchiveToBuffer(Members,
                                    llvm::SymtabWritingMode::NormalSymtab,
@@ -142,23 +142,23 @@ bool LibReader::readLib(InputBuilder::InputIteratorT &CurNode,
     Input::cacheMemoryAreaForPath(ArchiveName, MemArea);
   }
 
-  auto *ArchiveInput =
-      make<Input>(ArchiveName, LibAttr, Config.getDiagEngine(), Input::Default);
+  auto *ArchiveInput = make<Input>(ArchiveName, LibAttributes,
+                                   Config.getDiagEngine(), Input::Default);
   ArchiveInput->setRuleMatchingPathAndHash(ArchiveName);
   ArchiveInput->setResolvedPath(ArchiveName);
   ArchiveInput->setMemberNameHash(Input::computeFilePathHash(ArchiveName));
   ArchiveInput->setMemArea(MemArea);
 
-  bool Success = MObjLinker->readAndProcessInput(ArchiveInput, IsPostLtoPhase);
-  if (Success && MModule.getOutputTarWriter() && ArchiveInput->getInputFile()) {
+  bool Success = ObjLinker->readAndProcessInput(ArchiveInput, IsPostLTOPhase);
+  auto *TarWriter = LinkModule.getOutputTarWriter();
+  InputFile *ArchiveFile = ArchiveInput->getInputFile();
+  if (Success && TarWriter && ArchiveFile) {
     // Archive parsing populates the thin member list. Register the synthetic
     // archive once more so its archive/member mapping is available during
     // reproduction.
-    InputFile *ArchiveFile = ArchiveInput->getInputFile();
     ArchiveFile->setMappedPath(ArchiveName);
     ArchiveFile->setMappingFileKind(MappingFile::Kind::Archive);
-    MModule.getOutputTarWriter()->addInputFile(ArchiveFile,
-                                               /*isLTOObject=*/false);
+    TarWriter->addInputFile(ArchiveFile, /*isLTOObject=*/false);
   }
   return Success;
 }

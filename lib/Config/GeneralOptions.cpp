@@ -38,52 +38,52 @@ GeneralOptions::GeneralOptions(DiagnosticEngine *DE) : DiagEngine(DE) {}
 
 GeneralOptions::~GeneralOptions() { ScriptList.clear(); }
 
-void GeneralOptions::setOutputFileName(const std::string &PName) {
-  OutputFileName = PName;
+void GeneralOptions::setOutputFileName(const std::string &FileName) {
+  OutputFileName = FileName;
 }
 
-eld::Expected<void> GeneralOptions::addZOption(const ZOption &POption) {
-  switch (POption.kind()) {
+eld::Expected<void> GeneralOptions::addZOption(const ZOption &Option) {
+  switch (Option.getKind()) {
   case ZOption::DeadRelocInNonAlloc:
-    return addDeadRelocInNonAllocOption(POption.file());
+    return addDeadRelocInNonAllocOption(Option.getFile());
   case ZOption::CombReloc:
-    BCombReloc = true;
+    CombReloc = true;
     break;
   case ZOption::NoCombReloc:
-    BCombReloc = false;
+    CombReloc = false;
     break;
   case ZOption::Defs:
     NoUndefined = YES;
     break;
   case ZOption::InitFirst:
-    BInitFirst = true;
+    InitFirst = true;
     break;
   case ZOption::MulDefs:
     MulDefs = YES;
     break;
   case ZOption::NoCopyReloc:
-    BNoCopyReloc = true;
+    NoCopyReloc = true;
     break;
   case ZOption::NoRelro:
-    BRelro = false;
+    Relro = false;
     break;
   case ZOption::Relro:
-    BRelro = true;
+    Relro = true;
     break;
   case ZOption::Lazy:
-    BNow = false;
+    Now = false;
     break;
   case ZOption::Now:
-    BNow = true;
+    Now = true;
     break;
   case ZOption::CommPageSize:
-    CommPageSize = POption.pageSize();
+    CommPageSize = Option.getPageSize();
     break;
   case ZOption::MaxPageSize:
-    MaxPageSize = POption.pageSize();
+    MaxPageSize = Option.getPageSize();
     break;
   case ZOption::NoDelete:
-    BNoDelete = true;
+    NoDelete = true;
     break;
   case ZOption::Text:
     TextRelocsAllowed = false;
@@ -110,13 +110,13 @@ eld::Expected<void> GeneralOptions::addZOption(const ZOption &POption) {
     setSeparateSegmentKind(SeparateSegmentKind::Loadable);
     break;
   case ZOption::Global:
-    BGlobal = true;
+    Global = true;
     break;
   case ZOption::ForceBTI:
-    BForceBTI = true;
+    ForceBTI = true;
     break;
   case ZOption::ForcePACPLT:
-    BForcePACPLT = true;
+    ForcePACPLT = true;
     break;
   case ZOption::Unknown:
   default:
@@ -156,9 +156,11 @@ GeneralOptions::addDeadRelocInNonAllocOption(llvm::StringRef Value) {
   return {};
 }
 
-const std::string &GeneralOptions::entry() const { return Entry; }
+const std::string &GeneralOptions::getEntry() const { return Entry; }
 
-void GeneralOptions::setEntry(const std::string &PEntry) { Entry = PEntry; }
+void GeneralOptions::setEntry(const std::string &EntryName) {
+  Entry = EntryName;
+}
 
 bool GeneralOptions::hasEntry() const { return !Entry.empty(); }
 
@@ -171,7 +173,7 @@ void GeneralOptions::setVerbose(int8_t Verbose) {
 }
 
 bool GeneralOptions::printTimingStats(const char *TimeRegion) const {
-  if (!BPrintTimeStats)
+  if (!PrintTimeStats)
     return false;
   if (RequestedTimeRegions.empty())
     return true;
@@ -184,7 +186,7 @@ bool GeneralOptions::printTimingStats(const char *TimeRegion) const {
 bool GeneralOptions::setRequestedTimingRegions(const char *TimingRegion) {
   StringRef TimeRegion(TimingRegion);
   if (TimeRegion.compare_insensitive("all-user-plugins") == 0) {
-    BPrintAllUserPluginTimeStats = true;
+    PrintAllUserPluginTimeStats = true;
     RequestedTimeRegions.emplace_back(TimeRegion);
     return true;
   }
@@ -216,16 +218,16 @@ bool GeneralOptions::shouldTraceMergeStrSection(const ELFSection *S) const {
     return S->isAlloc();
   case SECTIONS:
     for (auto &Regex : MergeStrSectionsToTrace)
-      if (Regex.match(S->name()))
+      if (Regex.match(S->getName()))
         return true;
     return false;
   }
   llvm_unreachable("Unknown MergeStrTraceType!");
 }
 
-eld::Expected<void> GeneralOptions::setTrace(const char *PTraceType) {
-  std::optional<uint32_t> TraceMe = DiagEngine->getPrinter()->trace();
-  StringRef TraceType = PTraceType;
+eld::Expected<void> GeneralOptions::setTrace(const char *TraceSpec) {
+  std::optional<uint32_t> TraceMe = DiagEngine->getPrinter()->getTrace();
+  StringRef TraceType = TraceSpec;
   if (TraceType.starts_with("reloc")) {
     TraceMe = DiagEngine->getPrinter()->TraceReloc;
     size_t Pos = TraceType.find_last_of('=');
@@ -302,13 +304,13 @@ eld::Expected<void> GeneralOptions::setTrace(const char *PTraceType) {
   if (!TraceMe)
     return std::make_unique<plugin::DiagnosticEntry>(
         plugin::WarningDiagnosticEntry(Diag::warn_unknown_trace_option,
-                                       {PTraceType}));
+                                       {TraceSpec}));
   DiagEngine->getPrinter()->setTrace(*TraceMe);
   return {};
 }
 
 void GeneralOptions::setVerify(llvm::StringRef VerifyType) {
-  uint32_t Verify = DiagEngine->getPrinter()->verify();
+  uint32_t Verify = DiagEngine->getPrinter()->getVerify();
   if (VerifyType.starts_with("reloc")) {
     Verify = DiagEngine->getPrinter()->VerifyReloc;
     auto RelocList = VerifyType.rsplit('=').second;
@@ -398,16 +400,17 @@ void GeneralOptions::setLTOOptions(uint32_t LtoOption) {
   LTOOptions |= LtoOption;
 }
 
-bool GeneralOptions::traceSymbol(std::string const &PSym) const {
+bool GeneralOptions::traceSymbol(const std::string &SymbolName) const {
   if (DiagEngine->getPrinter()->isVerboseLevel2())
     return true;
-  StringRef SymRef(PSym);
+  StringRef SymRef(SymbolName);
   // Try to improve performance a bit.
   if (!SymbolTrace.size())
     return false;
   if (DiagEngine->getPrinter()->traceSym()) {
-    return llvm::any_of(SymbolsToTrace,
-                        [&](const std::string &S) { return S == PSym; }) ||
+    return llvm::any_of(
+               SymbolsToTrace,
+               [&](const std::string &S) { return S == SymbolName; }) ||
            llvm::any_of(SymbolTrace, [&](const llvm::Regex &Regex) {
              return Regex.match(SymRef);
            });
@@ -415,16 +418,17 @@ bool GeneralOptions::traceSymbol(std::string const &PSym) const {
   return false;
 }
 
-bool GeneralOptions::traceSection(std::string const &PSec) const {
+bool GeneralOptions::traceSection(const std::string &SectionName) const {
   if (DiagEngine->getPrinter()->isVerboseLevel2())
     return true;
-  StringRef SecRef(PSec);
+  StringRef SecRef(SectionName);
   // Try to improve performance a bit.
   if (SectionTrace.empty())
     return false;
   if (DiagEngine->getPrinter()->traceSection()) {
-    return llvm::any_of(SectionsToTrace,
-                        [&](const std::string &S) { return S == PSec; }) ||
+    return llvm::any_of(
+               SectionsToTrace,
+               [&](const std::string &S) { return S == SectionName; }) ||
            llvm::any_of(SectionTrace, [&](const llvm::Regex &Regex) {
              return Regex.match(SecRef);
            });
@@ -433,7 +437,7 @@ bool GeneralOptions::traceSection(std::string const &PSec) const {
 }
 
 bool GeneralOptions::traceSection(const Section *S) const {
-  if (traceSection(S->name().str()))
+  if (traceSection(S->getName().str()))
     return true;
   const ELFSection *ELFSect = llvm::dyn_cast<const ELFSection>(S);
   std::optional<std::string> RMSectName;
@@ -491,7 +495,7 @@ std::vector<llvm::StringRef> GeneralOptions::getLTOOptionsAsString() const {
 /// Returns true if LTO trace is required
 bool GeneralOptions::traceLTO(void) const {
   return DiagEngine->getPrinter()->isVerboseLevel2() ||
-         (trace() & DiagEngine->getPrinter()->TraceLTO) ||
+         (getTrace() & DiagEngine->getPrinter()->TraceLTO) ||
          (LTOOptions & LTOVerbose);
 }
 
@@ -608,19 +612,19 @@ void GeneralOptions::setHashStyle(std::string HashStyleOption) {
 
 bool GeneralOptions::setDemangleStyle(llvm::StringRef Option) {
   if (Option == "none") {
-    BDemangle = false;
+    Demangle = false;
     return true;
   }
   if (Option == "demangle") {
-    BDemangle = true;
+    Demangle = true;
     return true;
   }
   return false;
 }
 
-void GeneralOptions::setNoInhibitExec(bool PEnable) {
-  NoInhibitExec = PEnable;
-  if (PEnable)
+void GeneralOptions::setNoInhibitExec(bool Enabled) {
+  NoInhibitExec = Enabled;
+  if (Enabled)
     DiagEngine->getPrinter()->setNoInhibitExec();
 }
 
@@ -672,7 +676,7 @@ bool GeneralOptions::shouldTraceLinkerScript() const {
 }
 
 bool GeneralOptions::checkAndUpdateMapStyleForPrintMap() {
-  if (!BPrintMap)
+  if (!PrintMap)
     return false;
   if (MapStyles.size() == 1) {
     MapStyles.push_back("txt");
@@ -700,7 +704,7 @@ bool GeneralOptions::traceSymbol(const LDSymbol &Sym,
                                  const ResolveInfo &RI) const {
   if (traceSymbol(RI.getName().str()))
     return true;
-  InputFile *IF = RI.resolvedOrigin();
+  InputFile *IF = RI.getResolvedOrigin();
   if (ObjectFile *OF = llvm::dyn_cast<ObjectFile>(IF)) {
     auto OptAuxSymName = OF->getAuxiliarySymbolName(Sym.getSymbolIndex());
     if (OptAuxSymName) {
@@ -714,15 +718,15 @@ bool GeneralOptions::traceSymbol(const LDSymbol &Sym,
 bool GeneralOptions::traceSymbol(const ResolveInfo &RI) const {
   if (traceSymbol(RI.getName().str()))
     return true;
-  LDSymbol *OutSym = RI.outSymbol();
+  LDSymbol *OutSym = RI.getOutputSymbol();
   // Out symbol can be false for ResolveInfo created for shared library symbols.
   // ResolveInfo created for shared library symbols only have outSymbol if the
   // symbol is referenced.
   /// resolvedOrigin can be nullptr for Relocation::symInfo() when relocation is
   /// not associated with a symbol.
-  if (!OutSym || !RI.resolvedOrigin())
+  if (!OutSym || !RI.getResolvedOrigin())
     return false;
-  InputFile *IF = RI.resolvedOrigin();
+  InputFile *IF = RI.getResolvedOrigin();
   if (ObjectFile *OF = llvm::dyn_cast<ObjectFile>(IF)) {
     auto OptAuxSymName = OF->getAuxiliarySymbolName(OutSym->getSymbolIndex());
     if (OptAuxSymName) {

@@ -19,13 +19,13 @@ const MapHeader LayoutWrapper::getMapHeader() const {
 }
 
 uint32_t LayoutWrapper::getABIPageSize() const {
-  return Linker.getModule()->getBackend().abiPageSize();
+  return Linker.getModule()->getBackend().getABIPageSize();
 }
 
 std::string LayoutWrapper::getTargetEmulation() const {
   std::string flagString = "";
   flagString = Linker.getModule()->getBackend().getInfo().flagString(
-      Linker.getModule()->getBackend().getInfo().flags());
+      Linker.getModule()->getBackend().getInfo().getELFFlags());
   return flagString;
 }
 
@@ -61,16 +61,15 @@ LayoutWrapper::getPaddings(eld::plugin::OutputSection &Section) {
       continue;
     // fragment padding
     for (auto &F : (*it)->getSection()->getFragmentList()) {
-      if (!F->size())
+      if (!F->getSize())
         continue;
-      if (!F->paddingSize())
+      if (!F->getPaddingSize())
         continue;
-      eld::DiagnosticEngine *DiagEngine =
-          Linker.getModule()->getConfig().getDiagEngine();
+      eld::DiagnosticEngine *DiagEngine = Linker.m_DiagEngine;
       std::optional<uint64_t> paddingValue =
           Linker.getModule()->getFragmentPaddingValue(F);
-      recordPadding(paddings, F->getOffset(DiagEngine) - F->paddingSize(),
-                    F->paddingSize(), paddingValue ? *paddingValue : 0,
+      recordPadding(paddings, F->getOffset(DiagEngine) - F->getPaddingSize(),
+                    F->getPaddingSize(), paddingValue ? *paddingValue : 0,
                     /*isAlignment*/ true);
     }
     // padding between rules

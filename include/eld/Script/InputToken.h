@@ -27,22 +27,22 @@ public:
 
 protected:
   InputToken();
-  InputToken(Type AssignmentType, const std::string &PName, bool PAsNeeded);
+  InputToken(Type TokenType, const std::string &Name, bool AsNeeded);
 
 public:
-  Type type() const { return ThisType; }
+  Type getType() const { return InputType; }
 
-  bool asNeeded() const { return LinkerScriptHasAsNeeded; }
+  bool getAsNeeded() const { return IsAsNeeded; }
 
-  static bool classof(const StrToken *ThisInputToken) {
-    return ThisInputToken->kind() == StrToken::Input;
+  static bool classof(const StrToken *Token) {
+    return Token->getKind() == StrToken::Input;
   }
 
-  virtual ~InputToken() {}
+  ~InputToken() override = default;
 
 private:
-  Type ThisType;
-  bool LinkerScriptHasAsNeeded;
+  Type InputType;
+  bool IsAsNeeded;
 };
 
 } // namespace eld

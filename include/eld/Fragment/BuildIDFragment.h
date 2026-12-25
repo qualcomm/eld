@@ -29,13 +29,14 @@ public:
     return F->getKind() == Fragment::BuildID;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   eld::Expected<void> setBuildIDStyle(const LinkerConfig &Config);
 
   void dump(llvm::raw_ostream &OS) override;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 
   eld::Expected<void> finalizeBuildID(uint8_t *BufferStart, size_t BufSize);
 

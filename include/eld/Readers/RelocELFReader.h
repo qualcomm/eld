@@ -28,7 +28,7 @@ template <class ELFT> class RelocELFReader : public ELFReader<ELFT> {
 public:
   /// Creates and returns an instance of RelocELFReader<ELFT>.
   static eld::Expected<std::unique_ptr<RelocELFReader<ELFT>>>
-  Create(Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
 
   /// defaulted copy-constructor.
   RelocELFReader(const RelocELFReader &) = default;
@@ -72,7 +72,8 @@ public:
   eld::Expected<bool> readRelocationSection(ELFSection *RS) override;
 
 protected:
-  explicit RelocELFReader(Module &module, InputFile &inputFile,
+  explicit RelocELFReader(LinkerConfig &Config, Module &module,
+                          InputFile &inputFile,
                           plugin::DiagnosticEntry &diagEntry);
 
   /// Sets the correct origin for post LTO common symbols.

@@ -19,7 +19,7 @@ public:
 
   x86_32LinkDriver(eld::LinkerConfig &C, std::string InferredArch)
       : GnuLdDriver(C, DriverFlavor::x86_32) {
-    Config.targets().setArch(InferredArch);
+    Config.getTargetOptions().setArch(InferredArch);
   }
 
   static x86_32LinkDriver *Create(eld::LinkerConfig &C, bool is64bit) {
@@ -28,7 +28,7 @@ public:
 
   x86_32LinkDriver(eld::LinkerConfig &C, bool)
       : GnuLdDriver(C, DriverFlavor::x86_32) {
-    Config.targets().setArch("i386");
+    Config.getTargetOptions().setArch("i386");
   }
 
   static bool isValidEmulation(llvm::StringRef Emulation) {
@@ -37,7 +37,7 @@ public:
 
   static std::string getInferredArch(llvm::StringRef) { return "i386"; }
 
-  static bool isMyArch(llvm::StringRef MArch) { return MArch == "i386"; }
+  static bool isMyArch(llvm::StringRef Arch) { return Arch == "i386"; }
 };
 
 #endif

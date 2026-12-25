@@ -18,49 +18,55 @@ using namespace eld;
 HexagonTLSStub::HexagonTLSStub(StubType T, ELFSection *O, ResolveInfo *R,
                                uint32_t Align, uint32_t size)
     : TargetFragment(TargetFragment::TargetSpecific, O, R, Align, size),
-      m_StubType(T) {
+      TLSStubKind(T) {
   if (O)
     O->addFragmentAndUpdateSize(this);
 }
 
-HexagonTLSStub *HexagonGDStub::Create(Module &pModule, ELFSection *O) {
-  DiagnosticEngine *DiagEngine = pModule.getConfig().getDiagEngine();
+HexagonTLSStub *HexagonGDStub::Create(Module &LinkModule,
+                                      const LinkerConfig &Config,
+                                      ELFSection *O) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::string name = HexagonTLSStub::stubName(HexagonTLSStub::GD).str();
-  LDSymbol *symbol =
-      pModule.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          O->getInputFile(), name, ResolveInfo::Function,
-          ResolveInfo::Undefined, ResolveInfo::Global,
-          0, // size
-          0, // value
-          FragmentRef::null(), ResolveInfo::Default, true /* isPostLTOPhase */);
-  if (pModule.getConfig().options().isSymbolTracingRequested() &&
-      pModule.getConfig().options().traceSymbol(name))
+  LDSymbol *symbol = LinkModule.getIRBuilder()
+                         ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+                             O->getInputFile(), name, ResolveInfo::Function,
+                             ResolveInfo::Undefined, ResolveInfo::Global,
+                             0, // size
+                             0, // value
+                             FragmentRef::null(), ResolveInfo::Default,
+                             true /* isPostLTOPhase */);
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(name))
     DiagEngine->raise(Diag::target_specific_symbol) << name;
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
-  HexagonTLSStub *T = make<HexagonGDStub>(O, symbol->resolveInfo());
+  HexagonTLSStub *T = make<HexagonGDStub>(O, symbol->getResolveInfo());
   return T;
 }
 
-HexagonTLSStub *HexagonGDIEStub::Create(Module &pModule, ELFSection *O) {
-  DiagnosticEngine *DiagEngine = pModule.getConfig().getDiagEngine();
+HexagonTLSStub *HexagonGDIEStub::Create(Module &LinkModule,
+                                        const LinkerConfig &Config,
+                                        ELFSection *O) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   HexagonTLSStub *T = make<HexagonGDIEStub>(O, nullptr);
   LDSymbol *symbol =
-      pModule.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          O->getInputFile(), T->name(), ResolveInfo::Function,
-          ResolveInfo::Define, ResolveInfo::Global,
-          T->size(), // size
-          0,         // value
-          make<FragmentRef>(*T, 0), ResolveInfo::Default,
-          true /* isPostLTOPhase */);
-  if (pModule.getConfig().options().isSymbolTracingRequested() &&
-      pModule.getConfig().options().traceSymbol(T->name()))
+      LinkModule.getIRBuilder()
+          ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+              O->getInputFile(), T->name(), ResolveInfo::Function,
+              ResolveInfo::Define, ResolveInfo::Global,
+              T->getSize(), // size
+              0,            // value
+              make<FragmentRef>(*T, 0), ResolveInfo::Default,
+              true /* isPostLTOPhase */);
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(T->name()))
     DiagEngine->raise(Diag::target_specific_symbol) << T->name();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
-  symbol->resolveInfo()->setResolvedOrigin(O->getInputFile());
-  T->setSymInfo(symbol->resolveInfo());
-  LayoutInfo *layoutInfo = pModule.getLayoutInfo();
+  symbol->getResolveInfo()->setResolvedOrigin(O->getInputFile());
+  T->setSymInfo(symbol->getResolveInfo());
+  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
   if (layoutInfo) {
     layoutInfo->recordFragment(O->getInputFile(), O, T);
     layoutInfo->recordSymbol(T, symbol);
@@ -68,25 +74,28 @@ HexagonTLSStub *HexagonGDIEStub::Create(Module &pModule, ELFSection *O) {
   return T;
 }
 
-HexagonTLSStub *HexagonLDLEStub::Create(Module &pModule, ELFSection *O) {
-  DiagnosticEngine *DiagEngine = pModule.getConfig().getDiagEngine();
+HexagonTLSStub *HexagonLDLEStub::Create(Module &LinkModule,
+                                        const LinkerConfig &Config,
+                                        ELFSection *O) {
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   HexagonTLSStub *T = make<HexagonLDLEStub>(O, nullptr);
   LDSymbol *symbol =
-      pModule.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          O->getInputFile(), T->name(), ResolveInfo::Function,
-          ResolveInfo::Define, ResolveInfo::Global,
-          T->size(), // size
-          0,         // value
-          make<FragmentRef>(*T, 0), ResolveInfo::Default,
-          true /* isPostLTOPhase */);
-  symbol->resolveInfo()->setResolvedOrigin(O->getInputFile());
-  if (pModule.getConfig().options().isSymbolTracingRequested() &&
-      pModule.getConfig().options().traceSymbol(T->name()))
+      LinkModule.getIRBuilder()
+          ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+              O->getInputFile(), T->name(), ResolveInfo::Function,
+              ResolveInfo::Define, ResolveInfo::Global,
+              T->getSize(), // size
+              0,            // value
+              make<FragmentRef>(*T, 0), ResolveInfo::Default,
+              true /* isPostLTOPhase */);
+  symbol->getResolveInfo()->setResolvedOrigin(O->getInputFile());
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(T->name()))
     DiagEngine->raise(Diag::target_specific_symbol) << T->name();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
-  T->setSymInfo(symbol->resolveInfo());
-  LayoutInfo *layoutInfo = pModule.getLayoutInfo();
+  T->setSymInfo(symbol->getResolveInfo());
+  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
   if (layoutInfo) {
     layoutInfo->recordFragment(O->getInputFile(), O, T);
     layoutInfo->recordSymbol(T, symbol);

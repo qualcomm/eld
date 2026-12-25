@@ -32,9 +32,9 @@ class RISCVRelaxationStats;
 ///
 class RISCVLDBackend : public GNULDBackend {
 public:
-  RISCVLDBackend(Module &pModule, RISCVInfo *pInfo);
+  RISCVLDBackend(LinkerConfig &Config, Module &LinkModule, RISCVInfo *Info);
 
-  ~RISCVLDBackend();
+  ~RISCVLDBackend() override;
 
   void initializeAttributes() override;
 
@@ -44,7 +44,7 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
-  void initTargetSections(ObjectBuilder &pBuilder) override;
+  void initTargetSections(ObjectBuilder &Builder) override;
 
   void initDynamicSections(InputFile &) override;
 
@@ -55,19 +55,19 @@ public:
   bool initStubFactory() override;
 
   bool hasRelax(const Relocation &R) const {
-    return m_RelocsWithRelax.find(&R) != m_RelocsWithRelax.end();
+    return RelocsWithRelax.find(&R) != RelocsWithRelax.end();
   }
 
   void preRelaxation() override;
 
-  void mayBeRelax(int pass, bool &pFinished) override;
+  void mayBeRelax(int pass, bool &Finished) override;
 
   // Commits deferred relaxation edits once relax()'s fixed-point loop
   // finishes.
-  void postRelax(bool &pFinished) override;
+  void postRelax(bool &Finished) override;
 
   /// getTargetSectionOrder - compute the layout order of RISCV target section
-  unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const override;
+  unsigned int getTargetSectionOrder(const ELFSection &Section) const override;
 
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
@@ -77,8 +77,8 @@ public:
 
   void evaluateTargetSymbolsBeforeRelaxation() override;
 
-  Stub *getBranchIslandStub(Relocation *pReloc,
-                            int64_t pTargetValue) const override {
+  Stub *getBranchIslandStub(Relocation *RelocToProcess,
+                            int64_t TargetValue) const override {
     return nullptr;
   }
 
@@ -86,16 +86,16 @@ public:
 
   void doPreLayout() override;
 
-  bool handleRelocation(ELFSection *pSection, Relocation::Type pType,
-                        LDSymbol &pSym, uint32_t pOffset,
-                        Relocation::Address pAddend) override;
+  bool handleRelocation(ELFSection *RelocSection, Relocation::Type RelocType,
+                        LDSymbol &Symbol, uint32_t RelocOffset,
+                        Relocation::Address Addend) override;
 
   // Handle the relocations that handleRelocation() could not process.
   bool handlePendingRelocations(ELFSection *S) override;
 
-  virtual bool readSection(InputFile &pInput, ELFSection *S) override;
+  virtual bool readSection(InputFile &Input, ELFSection *S) override;
 
-  bool shouldIgnoreRelocSync(Relocation *pReloc) const override;
+  bool shouldIgnoreRelocSync(Relocation *RelocToProcess) const override;
 
   void translatePseudoRelocation(Relocation *reloc);
 
@@ -113,11 +113,11 @@ public:
 
   RISCVGOT *findEntryInGOT(ResolveInfo *) const;
 
-  bool addSymbolToOutput(ResolveInfo *pInfo) override;
+  bool addSymbolToOutput(ResolveInfo *Info) override;
 
   // ----------------------- GC override ----------------------------
   std::optional<bool>
-  shouldProcessSectionForGC(const ELFSection &pSec) const override;
+  shouldProcessSectionForGC(const ELFSection &Sec) const override;
 
   // ---------------------  PLT Support ---------------------------
   RISCVPLT *createPLT(ResolveInfo *sym, bool isIRelative = false);
@@ -128,9 +128,9 @@ public:
 
   // ---------------------  Dynamic relocation support ------------
   bool hasSymInfo(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_RISCV_RELATIVE)
+    if (X->getType() == llvm::ELF::R_RISCV_RELATIVE)
       return false;
-    if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getSymInfo() && X->getSymInfo()->getBinding() == ResolveInfo::Local)
       return false;
     return true;
   }
@@ -138,79 +138,83 @@ public:
   DynRelocType getDynRelocType(const Relocation *X) const override {
     // RISCV uses word deposits as GLOB_DAT on
     // other targets
-    if (X->type() == llvm::ELF::R_RISCV_32 ||
-        X->type() == llvm::ELF::R_RISCV_64)
+    if (X->getType() == llvm::ELF::R_RISCV_32 ||
+        X->getType() == llvm::ELF::R_RISCV_64)
       return DynRelocType::GLOB_DAT;
-    if (X->type() == llvm::ELF::R_RISCV_JUMP_SLOT)
+    if (X->getType() == llvm::ELF::R_RISCV_JUMP_SLOT)
       return DynRelocType::JMP_SLOT;
-    if (X->type() == llvm::ELF::R_RISCV_RELATIVE)
+    if (X->getType() == llvm::ELF::R_RISCV_RELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_RISCV_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_RISCV_IRELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_RISCV_TLS_DTPMOD32 ||
-        X->type() == llvm::ELF::R_RISCV_TLS_DTPMOD64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_RISCV_TLS_DTPMOD32 ||
+        X->getType() == llvm::ELF::R_RISCV_TLS_DTPMOD64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPMOD_LOCAL;
       return DynRelocType::DTPMOD_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_RISCV_TLS_DTPREL32 ||
-        X->type() == llvm::ELF::R_RISCV_TLS_DTPREL64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_RISCV_TLS_DTPREL32 ||
+        X->getType() == llvm::ELF::R_RISCV_TLS_DTPREL64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPREL_LOCAL;
       return DynRelocType::DTPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_RISCV_TLS_TPREL32 ||
-        X->type() == llvm::ELF::R_RISCV_TLS_TPREL64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_RISCV_TLS_TPREL32 ||
+        X->getType() == llvm::ELF::R_RISCV_TLS_TPREL64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TPREL_LOCAL;
       return DynRelocType::TPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_RISCV_TLSDESC) {
-      if (X->symInfo() && (X->symInfo()->binding() == ResolveInfo::Local ||
-                           X->symInfo()->visibility() != ResolveInfo::Default))
+    if (X->getType() == llvm::ELF::R_RISCV_TLSDESC) {
+      if (X->getSymInfo() &&
+          (X->getSymInfo()->getBinding() == ResolveInfo::Local ||
+           X->getSymInfo()->getVisibility() != ResolveInfo::Default))
         return DynRelocType::TLSDESC_LOCAL;
       return DynRelocType::TLSDESC_GLOBAL;
     }
     return DynRelocType::DEFAULT;
   }
 
-  std::size_t PLTEntriesCount() const override { return m_PLTMap.size(); }
+  std::size_t PLTEntriesCount() const override { return PLTEntries.size(); }
 
-  std::size_t GOTEntriesCount() const override { return m_GOTMap.size(); }
+  std::size_t GOTEntriesCount() const override { return GOTEntries.size(); }
 
   void doCreateProgramHdrs() override;
 
-  int numReservedSegments() const override;
+  int getNumReservedSegments() const override;
 
   void addTargetSpecificSegments() override;
 
   void setDefaultConfigs() override;
 
   Relocation *getGroupReloc(const Relocation &R) const {
-    auto reloc = m_GroupRelocs.find(&R);
-    if (reloc == m_GroupRelocs.end())
+    auto reloc = GroupRelocs.find(&R);
+    if (reloc == GroupRelocs.end())
       return nullptr;
     return reloc->second;
   }
 
   Relocation *getBaseReloc(const Relocation &R) const {
-    auto reloc = m_BaseRelocs.find(&R);
-    if (reloc == m_BaseRelocs.end())
+    auto reloc = BaseRelocs.find(&R);
+    if (reloc == BaseRelocs.end())
       return nullptr;
     return reloc->second;
   }
 
   const Relocation *
   getNewBaseForTLSDESCRelaxation(const Relocation &BaseReloc) const {
-    auto It = m_HiToIELoadBase.find(&BaseReloc);
-    if (It != m_HiToIELoadBase.end())
+    auto It = HiToIELoadBase.find(&BaseReloc);
+    if (It != HiToIELoadBase.end())
       return It->second;
     return nullptr;
   }
 
   void setNewBaseForTLSDESCRelaxation(const Relocation &R) {
     const Relocation *HIReloc = getBaseReloc(R);
-    m_HiToIELoadBase[HIReloc] = &R;
+    HiToIELoadBase[HIReloc] = &R;
   }
 
   // Get the value of the symbol, using the PLT slot if one exists.
@@ -222,17 +226,18 @@ public:
   // processor would) and then sign-extend for range checks; on a 64-bit target
   // the address is already the right width.
   int64_t getSignedAddress(uint64_t addr) const {
-    return config().targets().is32Bits() ? llvm::SignExtend64<32>(addr)
-                                         : (int64_t)addr;
+    return getConfig().getTargetOptions().is32Bits()
+               ? llvm::SignExtend64<32>(addr)
+               : (int64_t)addr;
   }
 
 private:
   void initTableJump();
 
   // This is `handleRelocation` for internal RISC-V relocations IDs.
-  bool handleVendorRelocation(ELFSection *pSection,
-                              Relocation::Type pInternalType, LDSymbol &pSym,
-                              uint32_t pOffset, Relocation::Address pAddend);
+  bool handleVendorRelocation(ELFSection *RelocSection,
+                              Relocation::Type InternalType, LDSymbol &Symbol,
+                              uint32_t RelocOffset, Relocation::Address Addend);
 
   void relaxDeleteBytes(llvm::StringRef Name, RegionFragmentEx &Region,
                         Relocation *Reloc, uint64_t Offset, unsigned NumBytes,
@@ -259,7 +264,7 @@ private:
     RelaxKind Kind; // CallToJal or CallToCJ -> which range to check
     bool Dropped = false;
   };
-  std::vector<CallRelaxRecord> m_CallRelaxRecords;
+  std::vector<CallRelaxRecord> CallRelaxRecords;
 
   // One relocation's half of a GP-relative or zero-page relaxation
   // candidate (the HI whose instruction gets deleted, or the LO rewritten
@@ -275,11 +280,11 @@ private:
     RelaxKind Kind; // LuiGp, PcGp, or ZeroPage
     bool Dropped = false;
   };
-  std::vector<GPRelaxRecord> m_GPRelaxRecords;
+  std::vector<GPRelaxRecord> GPRelaxRecords;
 
   // R_RISCV_ALIGN relocations with a deferred deletion from the most
   // recent ALIGN pass, undone and re-decided if a rollback invalidates them.
-  llvm::DenseSet<Relocation *> m_AppliedAlignRelocs;
+  llvm::DenseSet<Relocation *> AppliedAlignRelocs;
 
   // Re-verifies call relaxation candidates; drops (nothing to restore) any
   // that no longer fit. Returns whether anything was dropped.
@@ -288,7 +293,7 @@ private:
   // Same as above, for GP-relative relaxation candidates.
   bool verifyAndRollbackGPRelaxations();
 
-  // Undoes every ALIGN edit in m_AppliedAlignRelocs so mayBeRelax() can
+  // Undoes every ALIGN edit in AppliedAlignRelocs so mayBeRelax() can
   // re-decide them, then clears the set.
   void undoAlignRelaxations();
 
@@ -337,7 +342,7 @@ private:
 
   /// getRelaEntrySize - the size in BYTE of rela type relocation
   size_t getRelaEntrySize() override {
-    if (config().targets().is32Bits())
+    if (getConfig().getTargetOptions().is32Bits())
       return 12;
     return 24;
   }
@@ -352,30 +357,30 @@ private:
   bool fitsInGP(Relocation::DWord, Relocation::DWord, Fragment *frag,
                 ELFSection *TargetSection, size_t) const;
 
-  bool DoesOverrideMerge(ELFSection *pSection) const override;
+  bool DoesOverrideMerge(ELFSection *RelocSection) const override;
 
-  ELFSection *mergeSection(ELFSection *pSection) override;
+  ELFSection *mergeSection(ELFSection *RelocSection) override;
 
   void recordRelaxationStats(ELFSection &, size_t NumBytesDeleted,
                              size_t NumBytesNotDeleted);
 
   /// postProcessing - Backend can do any needed modification in the final stage
-  eld::Expected<void> postProcessing(llvm::FileOutputBuffer &pOutput) override;
+  eld::Expected<void> postProcessing(llvm::FileOutputBuffer &Output) override;
 
   const llvm::SmallVectorImpl<const Relocation *> *
   getBaseRelocRefs(const Relocation &R) const {
-    auto Refs = m_BaseRelocRefs.find(&R);
-    if (Refs == m_BaseRelocRefs.end())
+    auto Refs = BaseRelocRefs.find(&R);
+    if (Refs == BaseRelocRefs.end())
       return nullptr;
     return &Refs->second;
   }
 
   void setRelocGOTLoadRelaxed(const Relocation *R) {
-    m_RelaxedGOTLoadRelocs.insert(R);
+    RelaxedGOTLoadRelocs.insert(R);
   }
 
   bool relocWasGOTLoadRelaxed(const Relocation *R) const {
-    return m_RelaxedGOTLoadRelocs.count(R);
+    return RelaxedGOTLoadRelocs.count(R);
   }
 
   bool allGOTLOsRelaxable(const Relocation &HIReloc) const;
@@ -392,59 +397,64 @@ private:
   /// other. Since we are caching the value in the relocation object, it is
   /// important to update the cached value in the very first relocation in a
   /// group.
-  llvm::DenseMap<const Relocation *, Relocation *> m_GroupRelocs;
+  llvm::DenseMap<const Relocation *, Relocation *> GroupRelocs;
 
   /// A map to keep track of the relocation that defines the base address for
   /// relative relocations. This is a concept in RISC-V and applies to
   /// relocations consisting of a HI20 and LO12 pairs.
-  llvm::DenseMap<const Relocation *, Relocation *> m_BaseRelocs;
+  llvm::DenseMap<const Relocation *, Relocation *> BaseRelocs;
 
   /// Identify relocations that have an associated R_RISCV_RELAX.
-  llvm::DenseSet<const Relocation *> m_RelocsWithRelax;
+  llvm::DenseSet<const Relocation *> RelocsWithRelax;
 
 private:
   /// RISCV Attribute Section
-  ELFSection *m_pRISCVAttributeSection = nullptr;
-  ELFSection *m_pRISCVTableJumpSection = nullptr;
+  ELFSection *getRISCVAttributeSection() const { return RISCVAttributeSection; }
+  void setRISCVAttributeSection(ELFSection *Section) {
+    RISCVAttributeSection = Section;
+  }
+
+  ELFSection *RISCVAttributeSection = nullptr;
+  ELFSection *TableJumpSection = nullptr;
   /// RISCV Attribute Fragment
   RISCVAttributeFragment *AttributeFragment = nullptr;
   RISCVTableJumpFragment *TableJumpFragment = nullptr;
   bool TableJumpInitialized = false;
-  LDSymbol *m_pJvtBase = nullptr;
+  LDSymbol *JumpVectorTableBaseSymbol = nullptr;
 
-  llvm::DenseMap<ResolveInfo *, RISCVGOT *> m_GOTMap;
-  llvm::DenseMap<ResolveInfo *, RISCVGOT *> m_GOTPLTMap;
-  llvm::DenseMap<ResolveInfo *, RISCVPLT *> m_PLTMap;
-  std::vector<ResolveInfo *> m_LabeledSymbols;
-  std::unordered_set<Relocation *> m_DisableGPRelocs;
-  Relocator *m_pRelocator = nullptr;
-  LDSymbol *m_pGlobalPointer = nullptr;
-  ELFSection *m_GlobalPointerSection = nullptr;
-  ELFSection *m_psdata = nullptr;
-  std::unordered_map<void *, LinkStats *> m_Stats;
-  RISCVRelaxationStats *m_ModuleStats = nullptr;
+  llvm::DenseMap<ResolveInfo *, RISCVGOT *> GOTEntries;
+  llvm::DenseMap<ResolveInfo *, RISCVGOT *> GOTPLTEntries;
+  llvm::DenseMap<ResolveInfo *, RISCVPLT *> PLTEntries;
+  std::vector<ResolveInfo *> LabeledSymbols;
+  std::unordered_set<Relocation *> DisableGPRelocs;
+  Relocator *TargetRelocator = nullptr;
+  LDSymbol *GlobalPointerSymbol = nullptr;
+  ELFSection *GlobalPointerSection = nullptr;
+  ELFSection *SmallDataSection = nullptr;
+  std::unordered_map<void *, LinkStats *> Stats;
+  RISCVRelaxationStats *ModuleStats = nullptr;
   std::unordered_map<ELFSection *, std::unordered_map<uint32_t, Relocation *>>
       SectionRelocMap;
 
   // A map from HI relocations to the relocations that should be used as a base
   // address for the load instruction during TLSDESC to IE optimization.
-  std::unordered_map<const Relocation *, const Relocation *> m_HiToIELoadBase;
+  std::unordered_map<const Relocation *, const Relocation *> HiToIELoadBase;
 
   // A map to keep track of all relocations referencing a particular
-  // base relocation. This is effectively a reverse-mapping of `m_BaseRelocs`.
+  // base relocation. This is effectively a reverse-mapping of `BaseRelocs`.
   llvm::DenseMap<const Relocation *, llvm::SmallVector<const Relocation *, 1>>
-      m_BaseRelocRefs;
+      BaseRelocRefs;
 
-  llvm::DenseSet<const Relocation *> m_RelaxedGOTLoadRelocs;
+  llvm::DenseSet<const Relocation *> RelaxedGOTLoadRelocs;
 
   // Fragments with a pending (uncommitted) RelaxPlan, recorded by
   // relaxDeleteBytes() and applied once by postRelax().
-  llvm::DenseSet<RegionFragmentEx *> m_FragmentsWithPendingRelaxEdits;
+  llvm::DenseSet<RegionFragmentEx *> FragmentsWithPendingRelaxEdits;
 
   // postRelax() settle-loop state, carried across its pFinished-driven calls.
-  bool m_PostRelaxNeedsAlignRedecision = false;
-  bool m_PostRelaxLayoutChanged = false;
-  int m_PostRelaxRounds = 0;
+  bool PostRelaxNeedsAlignRedecision = false;
+  bool PostRelaxLayoutChanged = false;
+  int PostRelaxRounds = 0;
 };
 } // namespace eld
 

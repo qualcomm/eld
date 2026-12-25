@@ -20,6 +20,7 @@ namespace eld {
 class TargetRegistry;
 class LinkerScript;
 class LinkerConfig;
+class LinkerConfig;
 class Module;
 class GNULDBackend;
 
@@ -29,19 +30,19 @@ class GNULDBackend;
 struct Target {
   typedef bool (*EmulationFnTy)(LinkerScript &, LinkerConfig &);
 
-  typedef GNULDBackend *(*GNULDBackendCtorTy)(Module &);
+  typedef GNULDBackend *(*GNULDBackendCtorTy)(LinkerConfig &, Module &);
 
   Target();
 
   /// getName - get the target name
-  llvm::StringRef name() const { return Name; }
+  llvm::StringRef getName() const { return Name; }
 
   /// emulate - given MCLinker default values for the other aspects of the
   /// target system.
-  bool emulate(LinkerScript &pScript, LinkerConfig &pConfig) const;
+  bool emulate(LinkerScript &script, LinkerConfig &config) const;
 
   /// createLDBackend - create target-specific LDBackend
-  GNULDBackend *createLDBackend(Module &pModule) const;
+  GNULDBackend *createLDBackend(LinkerConfig &config, Module &module) const;
 
   /// Name - The target name
   llvm::StringRef Name;

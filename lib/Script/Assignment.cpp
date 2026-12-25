@@ -32,13 +32,12 @@ using namespace eld;
 Assignment::Assignment(Level AssignmentLevel, Type AssignmentType,
                        std::string Symbol, Expression *ScriptExpression)
     : ScriptCommand(ScriptCommand::ASSIGNMENT),
-      AssignmentLevel(AssignmentLevel), ThisType(AssignmentType),
-      ExpressionValue(0), Name(Symbol), ExpressionToEvaluate(ScriptExpression),
-      ThisSymbol(nullptr) {}
+      AssignmentLevel(AssignmentLevel), ThisType(AssignmentType), Name(Symbol),
+      ExpressionToEvaluate(ScriptExpression) {}
 
 void Assignment::dump(llvm::raw_ostream &Outs) const {
   bool CloseParen = true;
-  switch (type()) {
+  switch (getType()) {
   case HIDDEN:
     Outs << "HIDDEN(";
     break;
@@ -52,7 +51,7 @@ void Assignment::dump(llvm::raw_ostream &Outs) const {
     CloseParen = false;
     break;
   }
-  switch (type()) {
+  switch (getType()) {
   case DEFAULT:
   case HIDDEN:
   case PROVIDE:
@@ -127,7 +126,7 @@ void Assignment::dumpMap(llvm::raw_ostream &Ostream, bool Color,
   }
   }
   bool CloseParen = false;
-  switch (type()) {
+  switch (getType()) {
   case PROVIDE:
     if (!IsUsed && !WithValues)
       Ostream << "!";
@@ -143,7 +142,7 @@ void Assignment::dumpMap(llvm::raw_ostream &Ostream, bool Color,
   default:
     break;
   }
-  switch (type()) {
+  switch (getType()) {
   case DEFAULT:
   case HIDDEN:
   case PROVIDE:
@@ -176,7 +175,8 @@ void Assignment::dumpMap(llvm::raw_ostream &Ostream, bool Color,
     Ostream.resetColor();
 }
 
-eld::Expected<void> Assignment::activate(Module &CurModule) {
+eld::Expected<void> Assignment::activate(Module &CurModule,
+                                         LinkerConfig &Config) {
   LinkerScript &Script = CurModule.getScript();
 
   ExpressionToEvaluate->setContext(getContext());
@@ -194,14 +194,14 @@ eld::Expected<void> Assignment::activate(Module &CurModule) {
 
   case AfterSections:
   case AfterOutputSection: {
-    auto *Out = Script.sectionMap().back();
+    auto *Out = Script.getSectionMap().back();
     Out->getPostOutputSectionAssignments().push_back(this);
     break;
   }
 
   case AfterInputSectDesc: {
-    OutputSectionEntry::reference In = Script.sectionMap().back()->back();
-    In->symAssignments().push_back(this);
+    OutputSectionEntry::reference In = Script.getSectionMap().back()->back();
+    In->getSymbolAssignments().push_back(this);
     break;
   }
   }
@@ -212,11 +212,12 @@ void Assignment::getSymbols(std::vector<ResolveInfo *> &Symbols) const {
   ExpressionToEvaluate->getSymbols(Symbols);
 }
 
-bool Assignment::assign(Module &CurModule, const ELFSection *Section) {
+bool Assignment::assign(Module &CurModule, const LinkerConfig &Config,
+                        const ELFSection *Section) {
 
   if (Section && !Section->isAlloc() && isDot()) {
-    CurModule.getConfig().raise(Diag::error_dot_lhs_in_non_alloc)
-        << std::string(Section->name())
+    Config.raise(Diag::error_dot_lhs_in_non_alloc)
+        << std::string(Section->getName())
         << ELFSection::getELFPermissionsStr(Section->getFlags());
     return false;
   }
@@ -227,7 +228,7 @@ bool Assignment::assign(Module &CurModule, const ELFSection *Section) {
     return false;
   ExpressionValue = *Result;
 
-  if (!checkLinkerScript(CurModule))
+  if (!checkLinkerScript(CurModule, Config))
     return false;
 
   LDSymbol *Sym = CurModule.getNamePool().findSymbol(Name);
@@ -245,19 +246,19 @@ bool Assignment::assign(Module &CurModule, const ELFSection *Section) {
   return true;
 }
 
-bool Assignment::checkLinkerScript(Module &CurModule) {
-  const bool ShowLinkerScriptWarnings =
-      CurModule.getConfig().showLinkerScriptWarnings();
+bool Assignment::checkLinkerScript(Module &CurModule,
+                                   const LinkerConfig &Config) {
+  const bool ShowLinkerScriptWarnings = Config.showLinkerScriptWarnings();
   if (!ShowLinkerScriptWarnings)
     return true;
   std::vector<ResolveInfo *> Symbols;
   ExpressionToEvaluate->getSymbols(Symbols);
   for (auto &Sym : Symbols) {
-    if (Sym->outSymbol()->scriptDefined() &&
-        !CurModule.isVisitedAssignment(std::string(Sym->name()))) {
+    if (Sym->getOutputSymbol()->getScriptDefined() &&
+        !CurModule.isVisitedAssignment(std::string(Sym->getNameData()))) {
       CurModule.addVisitedAssignment(Name);
-      CurModule.getConfig().raise(Diag::linker_script_var_used_before_define)
-          << Sym->name();
+      Config.raise(Diag::linker_script_var_used_before_define)
+          << Sym->getNameData();
       return false;
     }
   }
@@ -280,7 +281,7 @@ bool Assignment::hasDot() const {
 
 // Add undefined symbols for symbols referred by the assignment
 void Assignment::processAssignment(Module &CurModule, InputFile &I) {
-  CurModule.getScript().assignments().push_back(this);
+  CurModule.getScript().getAssignments().push_back(this);
   if (isProvideOrProvideHidden())
     return;
   for (auto &Sym : getSymbolNames()) {

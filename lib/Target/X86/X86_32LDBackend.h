@@ -18,15 +18,15 @@ class X86_32GOTPLT0;
 
 class X86_32LDBackend : public GNULDBackend {
 public:
-  X86_32LDBackend(Module &pModule, X86_32Info *pInfo);
+  X86_32LDBackend(LinkerConfig &Config, Module &LinkModule, X86_32Info *Info);
   ~X86_32LDBackend() override;
 
   bool finalizeTargetSymbols() override;
   Relocator *getRelocator() const override;
   bool initRelocator() override;
   Relocation::Type getCopyRelType() const override;
-  void initTargetSections(ObjectBuilder &pBuilder) override;
-  void initDynamicSections(InputFile &pInputFile) override;
+  void initTargetSections(ObjectBuilder &Builder) override;
+  void initDynamicSections(InputFile &Input) override;
   void initTargetSymbols() override;
   void initializeAttributes() override;
 
@@ -38,23 +38,28 @@ public:
   std::size_t PLTEntriesCount() const override { return 0; }
   std::size_t GOTEntriesCount() const override { return 0; }
 
-  Stub *getBranchIslandStub(Relocation *pReloc,
-                            int64_t pTargetValue) const override {
+  Stub *getBranchIslandStub(Relocation *Reloc,
+                            int64_t TargetValue) const override {
     return nullptr;
   }
 
 private:
   bool defineGOTSymbol();
 
+  X86_32GOTPLT0 *getGOTPLT0Entry() const { return GOTPLT0Entry; }
+  void setGOTPLT0Entry(X86_32GOTPLT0 *Entry) { GOTPLT0Entry = Entry; }
+
+  bool hasGOTBaseRelocations() const { return HasGOTBaseRelocations; }
+
   size_t getRelEntrySize() override { return 8; }
   size_t getRelaEntrySize() override { return 0; }
 
-  Relocator *m_pRelocator = nullptr;
-  X86_32GOTPLT0 *m_pGOTPLT0 = nullptr;
-  bool m_HasGOTBaseRelocations = false;
+  Relocator *TargetRelocator = nullptr;
+  X86_32GOTPLT0 *GOTPLT0Entry = nullptr;
+  bool HasGOTBaseRelocations = false;
 };
 
-GNULDBackend *createX86_32LDBackend(Module &pModule);
+GNULDBackend *createX86_32LDBackend(LinkerConfig &, Module &LinkModule);
 
 } // namespace eld
 

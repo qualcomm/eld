@@ -21,7 +21,7 @@ verification phases are complete, through
 `RegionFragmentEx::commitRelaxEdits()`.
 
 While the plan is pending, offsets remain relative to the original,
-pre-relaxation fragment contents. `RegionFragmentEx::size()` reports the
+pre-relaxation fragment contents. `RegionFragmentEx::getSize()` reports the
 original size minus pending deletions, and `RegionFragmentEx::mapOffset()` maps
 an original offset to its current output-relative offset. This lets layout,
 symbol, relocation, and alignment calculations observe pending deletions
@@ -205,7 +205,7 @@ fails, the same drop, reconvergence, and verification sequence repeats. A
 rejected decision is sticky and is not reconsidered in later rounds.
 
 The settle process must re-run layout convergence after dropping edits. A
-plan-aware `size()` changes immediately, but section and program-header data
+plan-aware `getSize()` changes immediately, but section and program-header data
 that was derived from the previous sizes does not update automatically.
 
 The process uses sticky removal: once a verification pass rejects a relaxation,

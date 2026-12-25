@@ -32,10 +32,10 @@ BuildIDFragment::BuildIDFragment(ELFSection *O)
 eld::Expected<void>
 BuildIDFragment::setBuildIDStyle(const LinkerConfig &Config) {
   std::string BuildId;
-  if (!Config.options().hasBuildIDValue())
+  if (!Config.getOptions().hasBuildIDValue())
     BuildId = "fast";
   else
-    BuildId = Config.options().getBuildID().lower();
+    BuildId = Config.getOptions().getBuildID().lower();
   if (BuildId == "fast")
     BuildIdKind = BuildIDKind::FAST;
   else if (BuildId == "md5")
@@ -62,7 +62,7 @@ BuildIDFragment::setBuildIDStyle(const LinkerConfig &Config) {
 
 BuildIDFragment::~BuildIDFragment() {}
 
-size_t BuildIDFragment::size() const {
+size_t BuildIDFragment::getSize() const {
   size_t HashSize = getHashSize();
   if (!HashSize)
     return 0;
@@ -88,10 +88,11 @@ size_t BuildIDFragment::getHashSize() const {
 
 void BuildIDFragment::dump(llvm::raw_ostream &OS) {}
 
-eld::Expected<void> BuildIDFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> BuildIDFragment::emit(MemoryRegion &Mr, Module &M,
+                                          const LinkerConfig &Config) {
   if (BuildIdKind == BuildIDKind::NONE)
     return eld::Expected<void>();
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   llvm::support::endian::write32le(Out, 4);                 // Name size
   llvm::support::endian::write32le(Out + 4, getHashSize()); // Content size
   llvm::support::endian::write32le(Out + 8, llvm::ELF::NT_GNU_BUILD_ID); // Type

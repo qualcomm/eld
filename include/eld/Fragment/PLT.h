@@ -29,8 +29,8 @@ public:
   };
 
 public:
-  PLT(PLTType T, GOT *G, ELFSection *O, ResolveInfo *R, uint32_t Align,
-      uint32_t Size);
+  PLT(PLTType Type, GOT *Got, ELFSection *Section, ResolveInfo *Info,
+      uint32_t Align, uint32_t Size);
 
   virtual ~PLT();
 
@@ -40,13 +40,13 @@ public:
   /// getContent - content of the stub
   virtual llvm::ArrayRef<uint8_t> getContent() const = 0;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   /// symInfo - ResolveInfo of this PLT.
-  ResolveInfo *symInfo() const { return ThisSymInfo; }
+  ResolveInfo *getSymInfo() const { return EntrySymbol; }
 
   /// ----- modifiers ----- ///
-  void setSymInfo(ResolveInfo *PSymInfo);
+  void setSymInfo(ResolveInfo *Info);
 
   // Stub is a kind of Fragment with type of PLT.
   static bool classof(const Fragment *F) {
@@ -55,19 +55,20 @@ public:
 
   static bool classof(const PLT *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   // -- PLT Type
-  PLTType getType() const { return ThisPltType; }
+  PLTType getType() const { return EntryType; }
 
   // Get the GOT for the PLT.
-  GOT *getGOT() const { return ThisGot; }
+  GOT *getGOT() const { return GotEntry; }
 
 protected:
-  GOT *ThisGot;
-  ResolveInfo *ThisSymInfo;
-  size_t ThisSize;
-  PLTType ThisPltType;
+  GOT *GotEntry;
+  ResolveInfo *EntrySymbol;
+  size_t EntrySize;
+  PLTType EntryType;
 };
 
 } // namespace eld
