@@ -122,7 +122,7 @@ public:
   bool traceSymbolVersioning() const { return false; }
 #endif
 
-  uint32_t trace() const { return Trace; }
+  uint32_t getTrace() const { return Trace; }
 
   uint32_t isVerbose() const { return VerboseLevel != Verbose::None; }
 
@@ -137,7 +137,7 @@ public:
 
   void setVerify(uint32_t VerifyMask) { Verify |= VerifyMask; }
 
-  uint32_t verify() { return Verify; }
+  uint32_t getVerify() { return Verify; }
 
   bool verifyReloc() { return Verify & VerifyReloc; }
 

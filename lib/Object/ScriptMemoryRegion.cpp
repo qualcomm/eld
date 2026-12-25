@@ -19,13 +19,13 @@ ScriptMemoryRegion::ScriptMemoryRegion(MemoryDesc *RegionDesc)
 
 void ScriptMemoryRegion::addOutputSectionVMA(
     const OutputSectionEntry *OutputSection) {
-  Cursor = OutputSection->getSection()->addr();
+  Cursor = OutputSection->getSection()->getAddr();
   addOutputSection(OutputSection);
 }
 
 void ScriptMemoryRegion::addOutputSectionLMA(
     const OutputSectionEntry *OutputSection) {
-  Cursor = OutputSection->getSection()->pAddr();
+  Cursor = OutputSection->getSection()->getPAddr();
   addOutputSection(OutputSection);
 }
 
@@ -33,7 +33,7 @@ void ScriptMemoryRegion::addOutputSection(
     const OutputSectionEntry *OutputSection) {
   const ELFSection *Section = OutputSection->getSection();
   if (!Section->isTBSS())
-    Cursor = Cursor.value() + Section->size();
+    Cursor = Cursor.value() + Section->getSize();
   OutputSections.push_back(OutputSection);
   // Do not add duplicates when called for VMA and PMA when the memory region
   // is the same
@@ -42,7 +42,7 @@ void ScriptMemoryRegion::addOutputSection(
     OverflowDiagnostics.push_back(
         std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
             Diag::error_memory_region_exceeded_limit,
-            {std::string(getName()), std::string(OutputSection->name()),
+            {std::string(getName()), std::string(OutputSection->getName()),
              utility::toHex(getSize() - getLength().value())})));
     FirstOverflowingSection = OutputSection;
   }
@@ -93,23 +93,23 @@ ScriptMemoryRegion::getPhysicalAddr(OutputSectionEntry *OutputSection) {
   if (!Cursor) {
     Cursor = getOrigin().value();
     // Happens only for the first output section in the memory region
-    if (OutputSection->prolog().hasAlignWithInput())
+    if (OutputSection->getProlog().hasAlignWithInput())
       Cursor = Cursor.value() +
-               (OutputSection->getSection()->addr() -
-                OutputSection->epilog().region().getOrigin().value());
+               (OutputSection->getSection()->getAddr() -
+                OutputSection->getEpilog().getRegion().getOrigin().value());
   }
   const OutputSectionEntry *Previous = getPreviousOutputSection();
   // If the physical address requested for the output section lives in the same
   // memory region
-  if (OutputSection->prolog().hasAlignWithInput() && Previous) {
-    bool SameVMARegion = Previous->epilog().getVMARegionName() ==
-                         OutputSection->epilog().getVMARegionName();
-    bool SameLMARegion = Previous->epilog().getLMARegionName() ==
-                         OutputSection->epilog().getLMARegionName();
+  if (OutputSection->getProlog().hasAlignWithInput() && Previous) {
+    bool SameVMARegion = Previous->getEpilog().getVMARegionName() ==
+                         OutputSection->getEpilog().getVMARegionName();
+    bool SameLMARegion = Previous->getEpilog().getLMARegionName() ==
+                         OutputSection->getEpilog().getLMARegionName();
     if (SameVMARegion && SameLMARegion)
-      Cursor = Previous->getSection()->pAddr() +
-               (OutputSection->getSection()->addr() -
-                Previous->getSection()->addr());
+      Cursor = Previous->getSection()->getPAddr() +
+               (OutputSection->getSection()->getAddr() -
+                Previous->getSection()->getAddr());
   }
   return Cursor.value();
 }
@@ -191,7 +191,7 @@ bool ScriptMemoryRegion::isCompatible(const ELFSection *Section) const {
 bool ScriptMemoryRegion::checkCompatibilityAndAssignMemorySpecToOutputSection(
     OutputSectionEntry *OutputSection) {
   // No need to override the region if the region is alrady there
-  if (OutputSection->epilog().hasRegion())
+  if (OutputSection->getEpilog().hasRegion())
     return true;
   ELFSection *Section = OutputSection->getSection();
   if (!Section->isAlloc())
@@ -200,10 +200,10 @@ bool ScriptMemoryRegion::checkCompatibilityAndAssignMemorySpecToOutputSection(
     return false;
   const StrToken *RegionToken =
       getMemoryDesc()->getMemorySpec().getMemoryDescriptorToken();
-  OutputSection->epilog().setRegion(this, RegionToken);
-  if (!OutputSection->epilog().hasLMARegion() &&
-      !OutputSection->prolog().hasLMA())
-    OutputSection->epilog().setLMARegion(this, RegionToken);
+  OutputSection->getEpilog().setRegion(this, RegionToken);
+  if (!OutputSection->getEpilog().hasLMARegion() &&
+      !OutputSection->getProlog().hasLMA())
+    OutputSection->getEpilog().setLMARegion(this, RegionToken);
   return true;
 }
 

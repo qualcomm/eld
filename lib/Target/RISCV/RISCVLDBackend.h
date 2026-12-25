@@ -128,9 +128,9 @@ public:
 
   // ---------------------  Dynamic relocation support ------------
   bool hasSymInfo(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_RISCV_RELATIVE)
+    if (X->getType() == llvm::ELF::R_RISCV_RELATIVE)
       return false;
-    if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getSymInfo() && X->getSymInfo()->getBinding() == ResolveInfo::Local)
       return false;
     return true;
   }
@@ -138,36 +138,40 @@ public:
   DynRelocType getDynRelocType(const Relocation *X) const override {
     // RISCV uses word deposits as GLOB_DAT on
     // other targets
-    if (X->type() == llvm::ELF::R_RISCV_32 ||
-        X->type() == llvm::ELF::R_RISCV_64)
+    if (X->getType() == llvm::ELF::R_RISCV_32 ||
+        X->getType() == llvm::ELF::R_RISCV_64)
       return DynRelocType::GLOB_DAT;
-    if (X->type() == llvm::ELF::R_RISCV_JUMP_SLOT)
+    if (X->getType() == llvm::ELF::R_RISCV_JUMP_SLOT)
       return DynRelocType::JMP_SLOT;
-    if (X->type() == llvm::ELF::R_RISCV_RELATIVE)
+    if (X->getType() == llvm::ELF::R_RISCV_RELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_RISCV_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_RISCV_IRELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_RISCV_TLS_DTPMOD32 ||
-        X->type() == llvm::ELF::R_RISCV_TLS_DTPMOD64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_RISCV_TLS_DTPMOD32 ||
+        X->getType() == llvm::ELF::R_RISCV_TLS_DTPMOD64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPMOD_LOCAL;
       return DynRelocType::DTPMOD_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_RISCV_TLS_DTPREL32 ||
-        X->type() == llvm::ELF::R_RISCV_TLS_DTPREL64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_RISCV_TLS_DTPREL32 ||
+        X->getType() == llvm::ELF::R_RISCV_TLS_DTPREL64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPREL_LOCAL;
       return DynRelocType::DTPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_RISCV_TLS_TPREL32 ||
-        X->type() == llvm::ELF::R_RISCV_TLS_TPREL64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_RISCV_TLS_TPREL32 ||
+        X->getType() == llvm::ELF::R_RISCV_TLS_TPREL64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TPREL_LOCAL;
       return DynRelocType::TPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_RISCV_TLSDESC) {
-      if (X->symInfo() && (X->symInfo()->binding() == ResolveInfo::Local ||
-                           X->symInfo()->visibility() != ResolveInfo::Default))
+    if (X->getType() == llvm::ELF::R_RISCV_TLSDESC) {
+      if (X->getSymInfo() &&
+          (X->getSymInfo()->getBinding() == ResolveInfo::Local ||
+           X->getSymInfo()->getVisibility() != ResolveInfo::Default))
         return DynRelocType::TLSDESC_LOCAL;
       return DynRelocType::TLSDESC_GLOBAL;
     }
@@ -180,7 +184,7 @@ public:
 
   void doCreateProgramHdrs() override;
 
-  int numReservedSegments() const override;
+  int getNumReservedSegments() const override;
 
   void addTargetSpecificSegments() override;
 
@@ -222,8 +226,9 @@ public:
   // processor would) and then sign-extend for range checks; on a 64-bit target
   // the address is already the right width.
   int64_t getSignedAddress(uint64_t addr) const {
-    return config().getTargetOptions().is32Bits() ? llvm::SignExtend64<32>(addr)
-                                                  : (int64_t)addr;
+    return getConfig().getTargetOptions().is32Bits()
+               ? llvm::SignExtend64<32>(addr)
+               : (int64_t)addr;
   }
 
 private:
@@ -337,7 +342,7 @@ private:
 
   /// getRelaEntrySize - the size in BYTE of rela type relocation
   size_t getRelaEntrySize() override {
-    if (config().getTargetOptions().is32Bits())
+    if (getConfig().getTargetOptions().is32Bits())
       return 12;
     return 24;
   }

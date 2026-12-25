@@ -30,12 +30,12 @@ public:
 
   virtual ~StrToken() = default;
 
-  Kind kind() const { return TokenKind; }
+  Kind getKind() const { return TokenKind; }
 
-  const std::string &name() const { return Name; }
+  const std::string &getName() const { return Name; }
 
   static bool classof(const StrToken *Token) {
-    return Token->kind() == StrToken::String;
+    return Token->getKind() == StrToken::String;
   }
 
   bool isQuoted() const { return Quoted; }

@@ -31,13 +31,13 @@ public:
 
   // ARM's max page size is 64KB
   // GCC uses 0x4 as segment alignment when linker script is used.
-  uint64_t abiPageSize(bool linkerScriptHasSectionsCommand) const override {
+  uint64_t getABIPageSize(bool linkerScriptHasSectionsCommand) const override {
     return !linkerScriptHasSectionsCommand
-               ? TargetInfo::abiPageSize(linkerScriptHasSectionsCommand)
+               ? TargetInfo::getABIPageSize(linkerScriptHasSectionsCommand)
                : 0x4;
   }
 
-  uint64_t flags() const override;
+  uint64_t getELFFlags() const override;
 
   /// Records the float ABI derived from Tag_ABI_VFP_args. These
   /// e_flags bits are an output property and are not inherited
@@ -51,8 +51,8 @@ public:
       return 0;
 
     // Handle non-shared library executables & Linux.
-    if (m_Config.isNonPIEExecutable() &&
-        m_Config.getTargetOptions().getTriple().isOSLinux())
+    if (getConfig().isNonPIEExecutable() &&
+        getConfig().getTargetOptions().getTriple().isOSLinux())
       return 0x08048000;
 
     // Everything that loads the program headers, returns 0 as the initial
@@ -62,14 +62,14 @@ public:
 
   bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCmd,
                 bool isPhdr) override {
-    if (m_Config.getTargetOptions().getTriple().isOSLinux()) {
+    if (getConfig().getTargetOptions().getTriple().isOSLinux()) {
       if (linkerScriptHasSectionsCmd)
         return false;
       return true;
     }
     ELFSection *eh_frame_sect =
-        LinkModule.getScript().sectionMap().find(".eh_frame");
-    if (eh_frame_sect && eh_frame_sect->size())
+        LinkModule.getScript().getSectionMap().find(".eh_frame");
+    if (eh_frame_sect && eh_frame_sect->getSize())
       return true;
     return false;
   }
@@ -77,7 +77,7 @@ public:
   bool InitializeDefaultMappings(Module &LinkModule) override;
 
   bool isAndroid() const {
-    return (m_Config.getTargetOptions().getTriple().isAndroid());
+    return (getConfig().getTargetOptions().getTriple().isAndroid());
   }
 
   std::string flagString(uint64_t flag) const override;

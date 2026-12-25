@@ -66,7 +66,7 @@ THMToTHMStub::THMToTHMStub(uint32_t Type, ARMGNULDBackend *Target)
     ThisSize = sizeof(TEMPLATE);
     addFixup(12u, 0x0, llvm::ELF::R_ARM_ABS32);
   }
-  Alignment = alignment();
+  Alignment = getAlignment();
   TargetBackend = Target;
 }
 
@@ -101,9 +101,9 @@ bool THMToTHMStub::isRelocInRange(const Relocation *Reloc, int64_t TargetValue,
                                   const LinkerConfig &Config) const {
   // TODO: find addend stored in opcode
   //  is the bias addend for branch target
-  int addend = Reloc->addend() + 4;
+  int addend = Reloc->getAddend() + 4;
   Offset = TargetValue + addend - Reloc->place(Module, Config);
-  switch (Reloc->type()) {
+  switch (Reloc->getType()) {
   case llvm::ELF::R_ARM_THM_JUMP24:
   case llvm::ELF::R_ARM_THM_CALL: {
     if (TargetBackend->isJ1J2BranchEncoding())
@@ -122,14 +122,14 @@ const uint8_t *THMToTHMStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
 }
 
-size_t THMToTHMStub::alignment() const { return 4u; }
+size_t THMToTHMStub::getAlignment() const { return 4u; }
 
 uint64_t THMToTHMStub::initSymValue() const { return 0x1; }
 
 Stub *THMToTHMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *Builder,
                           const LinkerConfig &Config) {
-  Stub *S = make<THMToTHMStub>(Instructions, ThisSize, fixups().begin(),
-                               fixups().end(), Alignment, StubCount++);
+  Stub *S = make<THMToTHMStub>(Instructions, ThisSize, getFixups().begin(),
+                               getFixups().end(), Alignment, StubCount++);
   uint32_t DataOffset = 0;
   if (VeneerType == ARMGNULDBackend::VENEER_PIC) {
     Builder->addLinkerInternalLocalSymbol(F,
@@ -177,8 +177,8 @@ std::string THMToTHMStub::getStubName(const Relocation &Reloc, bool isClone,
   (void)numClone;
   (void)relocAddend;
   std::string name("__");
-  const ResolveInfo *Info = Reloc.symInfo();
-  name += Info->name() + std::string("_") + StubName + std::string("@island-") +
-          std::to_string(StubCount);
+  const ResolveInfo *Info = Reloc.getSymInfo();
+  name += Info->getNameData() + std::string("_") + StubName +
+          std::string("@island-") + std::to_string(StubCount);
   return name;
 }

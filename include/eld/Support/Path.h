@@ -55,12 +55,12 @@ public:
   //  -----  observers  ----- //
   bool empty() const;
 
-  const std::string &native() const { return PathName; }
-  std::string &native() { return PathName; }
+  const std::string &getNativePath() const { return PathName; }
+  std::string &getNativePath() { return PathName; }
 
   static std::string getFullPath(const std::string &PathName);
 
-  std::string getFullPath() const { return getFullPath(native()); }
+  std::string getFullPath() const { return getFullPath(getNativePath()); }
 
   // -----  decomposition  ----- //
   Path filename() const;

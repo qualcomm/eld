@@ -20,19 +20,19 @@ namespace eld {
 
 struct PhdrSpec {
 
-  const std::string name() const { return Name->name(); }
+  const std::string getName() const { return Name->getName(); }
 
-  uint32_t type() const { return ThisType; }
+  uint32_t getType() const { return ThisType; }
 
   bool hasFileHdr() const { return ScriptHasFileHdr; }
 
   bool hasPhdr() const { return ScriptHasPhdr; }
 
-  Expression *atAddress() const { return FixedAddress; }
+  Expression *getAtAddress() const { return FixedAddress; }
 
-  bool lmaSet() const { return FixedAddress != nullptr; }
+  bool hasFixedAddress() const { return FixedAddress != nullptr; }
 
-  Expression *flags() const { return SectionFlags; }
+  Expression *getFlags() const { return SectionFlags; }
 
   const StrToken *Name = nullptr;
   uint32_t ThisType = 0;

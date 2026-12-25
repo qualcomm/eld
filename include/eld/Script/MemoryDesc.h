@@ -25,7 +25,7 @@ struct MemorySpec {
       : Name(Name), AttributeToken(Attributes), OriginExpression(Origin),
         LengthExpression(Length) {}
 
-  const std::string getMemoryDescriptor() const { return Name->name(); }
+  const std::string getMemoryDescriptor() const { return Name->getName(); }
 
   /// Returns the memory descriptor along with quotes if they were
   /// present in the input.
@@ -35,7 +35,7 @@ struct MemorySpec {
 
   const std::string getMemoryAttributes() const {
     if (AttributeToken)
-      return AttributeToken->name();
+      return AttributeToken->getName();
     return std::string();
   }
 

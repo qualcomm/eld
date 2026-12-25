@@ -44,16 +44,16 @@ public:
     Value = 0;
 
     if (getValueType() == GOT::SymbolValue) {
-      Value = symInfo()->outSymbol()->value();
+      Value = getSymInfo()->getOutputSymbol()->getValue();
     } else if (getValueType() == GOT::TLSStaticSymbolValue) {
       if (GotType == GOT::TLS_IE) {
         // IE model: TP offset
-        Value = symInfo()->outSymbol()->value() -
+        Value = getSymInfo()->getOutputSymbol()->getValue() -
                 GNULDBackend::getTLSTemplateSize();
       } else if (GotType == GOT::TLS_GD) {
         // GD model, non-preemptible: DTV offset (second entry of pair)
         // First entry gets DTPMOD64 relocation, second entry filled here
-        Value = symInfo()->outSymbol()->value();
+        Value = getSymInfo()->getOutputSymbol()->getValue();
       }
     }
 
@@ -90,7 +90,7 @@ public:
     memset(Value, 0, sizeof(Value));
     if (M) {
       if (ELFSection *Dyn = M->getSection(".dynamic")) {
-        uint64_t DynAddr = Dyn->addr();
+        uint64_t DynAddr = Dyn->getAddr();
         memcpy(Value, &DynAddr, sizeof(uint64_t));
       }
     }
@@ -137,7 +137,7 @@ public:
 
     // Point to PLT entry + 6 (pushq instruction)
 
-    Value = pltSection->addr() + Entry->getOffset() + 6;
+    Value = pltSection->getAddr() + Entry->getOffset() + 6;
 
     return llvm::ArrayRef(reinterpret_cast<uint8_t *>(&Value), sizeof(Value));
   }

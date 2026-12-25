@@ -20,7 +20,7 @@ public:
 
   uint32_t machine() const override { return llvm::ELF::EM_386; }
   std::string getMachineStr() const override { return "i386"; }
-  uint64_t flags() const override { return 0; }
+  uint64_t getELFFlags() const override { return 0; }
 };
 
 } // namespace eld

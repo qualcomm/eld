@@ -24,7 +24,7 @@ std::string StrToken::getDecoratedName() const {
   std::string DecoratedName;
   if (isQuoted() || isLeftQuoted())
     DecoratedName = "\"";
-  DecoratedName += name();
+  DecoratedName += getName();
   if (isQuoted() || isRightQuoted())
     DecoratedName += "\"";
   return DecoratedName;

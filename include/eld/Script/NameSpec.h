@@ -29,7 +29,7 @@ public:
   explicit NameSpec(const std::string &Name, bool AsNeeded);
 
   static bool classof(const InputToken *Token) {
-    return Token->type() == InputToken::NameSpec;
+    return Token->getType() == InputToken::NameSpec;
   }
 };
 

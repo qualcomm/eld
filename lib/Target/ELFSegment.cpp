@@ -49,7 +49,8 @@ void ELFSegment::append(OutputSectionEntry *outputSection) {
 void ELFSegment::sortSections() {
   std::stable_sort(OutputSections.begin(), OutputSections.end(),
                    [](OutputSectionEntry *a, OutputSectionEntry *b) {
-                     return a->getSection()->addr() < b->getSection()->addr();
+                     return a->getSection()->getAddr() <
+                            b->getSection()->getAddr();
                    });
 }
 

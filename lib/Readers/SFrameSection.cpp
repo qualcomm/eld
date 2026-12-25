@@ -21,7 +21,7 @@ SFrameSection::SFrameSection(std::string Name, DiagnosticEngine *E,
       TheDiagEngine(E) {}
 
 bool SFrameSection::parseSFrameSection() {
-  if (!size())
+  if (!getSize())
     return true;
 
   // Get data from the first fragment (RegionFragment).
@@ -32,8 +32,8 @@ bool SFrameSection::parseSFrameSection() {
   if (!RF)
     return false;
 
-  Data = llvm::ArrayRef(reinterpret_cast<const uint8_t *>(RF->getRegion().data()),
-                        RF->size());
+  Data = llvm::ArrayRef(
+      reinterpret_cast<const uint8_t *>(RF->getRegion().data()), RF->getSize());
 
   // Validate minimum header size.
   if (Data.size() < SFrameHeaderSize) {

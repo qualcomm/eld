@@ -50,7 +50,7 @@ public:
   std::string getMachineStr() const override { return "Hexagon"; }
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  uint64_t flags() const override;
+  uint64_t getELFFlags() const override;
 
   uint8_t OSABI() const override;
 
@@ -58,7 +58,7 @@ public:
 
   std::string flagString(uint64_t Flag) const override;
 
-  uint64_t abiPageSize(bool linkerScriptHasSectionsCommand) const override;
+  uint64_t getABIPageSize(bool linkerScriptHasSectionsCommand) const override;
 
   bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCommand,
                 bool isPhdr) override {
@@ -69,7 +69,9 @@ public:
 
   llvm::StringRef getOutputMCPU() const override;
 
-  TargetOptions &targetOptions() const { return m_Config.getTargetOptions(); }
+  TargetOptions &targetOptions() const {
+    return getConfig().getTargetOptions();
+  }
 
   bool InitializeDefaultMappings(Module &LinkModule) override;
 

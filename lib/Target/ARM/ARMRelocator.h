@@ -39,13 +39,13 @@ public:
   Size getSize(Relocation::Type RelocType) const override;
 
   uint32_t getAddend(const Relocation *R) const override {
-    if (R->symInfo()->isSection())
-      return R->target();
+    if (R->getSymInfo()->isSection())
+      return R->getTarget();
     return 0;
   }
 
   void adjustAddend(Relocation *R) const override {
-    if (R->symInfo()->isSection())
+    if (R->getSymInfo()->isSection())
       R->setTargetData(0);
   }
 
@@ -128,7 +128,7 @@ private:
 
   bool isDynamicRelocSupported(const Relocation &reloc) const override;
 
-  uint32_t relocType() const override { return llvm::ELF::SHT_REL; }
+  uint32_t getRelocSectionType() const override { return llvm::ELF::SHT_REL; }
 
   ARMGOT *getTLSModuleID(ResolveInfo *R, bool isStatic = false);
 

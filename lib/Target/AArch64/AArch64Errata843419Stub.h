@@ -42,9 +42,9 @@ public:
 
   virtual const uint8_t *getContent() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
-  virtual size_t alignment() const override;
+  virtual size_t getAlignment() const override;
 
 private:
   static const uint32_t TEMPLATE[];

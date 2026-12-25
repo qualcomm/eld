@@ -31,20 +31,21 @@ Stub::~Stub() = default;
 void Stub::setSymInfo(ResolveInfo *Info) { StubSymbol = Info; }
 
 void Stub::addFixup(DWord Offset, SWord Addend, Type RelocType) {
-  assert(Offset < size());
+  assert(Offset < getSize());
   FixupList.push_back(make<Fixup>(Offset, Addend, RelocType));
 }
 
 void Stub::addFixup(const Fixup &ExistingFixup) {
-  assert(ExistingFixup.offset() < size());
+  assert(ExistingFixup.getOffset() < getSize());
   FixupList.push_back(make<Fixup>(ExistingFixup));
 }
 
-size_t Stub::size() const { return ThisSize; }
+size_t Stub::getSize() const { return ThisSize; }
 
 eld::Expected<void> Stub::emit(MemoryRegion &Mr, Module &M,
                                const LinkerConfig &Config) {
-  memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent(), size());
+  memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent(),
+         getSize());
   return {};
 }
 
@@ -52,47 +53,53 @@ std::string
 Stub::getTargetSymbolContextForReloc(const Relocation &Reloc,
                                      uint32_t RelocAddend,
                                      bool UseOldStyleTrampolineName) const {
-  const ResolveInfo *Info = Reloc.symInfo();
+  const ResolveInfo *Info = Reloc.getSymInfo();
   if (UseOldStyleTrampolineName)
-    return Info->name();
+    return Info->getNameData();
   if (!Info->isLocal())
-    return Info->name();
+    return Info->getNameData();
   ObjectFile *Objfile =
-      llvm::dyn_cast_or_null<ObjectFile>(Info->resolvedOrigin());
+      llvm::dyn_cast_or_null<ObjectFile>(Info->getResolvedOrigin());
   if (!Objfile)
-    return Info->name();
+    return Info->getNameData();
   ELFSection *OwningSection = Info->getOwningSection();
   if (!OwningSection)
-    return Info->name();
+    return Info->getNameData();
   const ResolveInfo *TargetLocalSymbol =
       Objfile->getMatchingLocalSymbol(OwningSection->getIndex(), RelocAddend);
   if (!TargetLocalSymbol)
-    return Info->name();
-  return std::string(Info->name()) + "#(" + TargetLocalSymbol->name() + ")";
+    return Info->getNameData();
+  return std::string(Info->getNameData()) + "#(" +
+         TargetLocalSymbol->getNameData() + ")";
 }
 
 std::string Stub::getStubName(const Relocation &Reloc, bool IsClone,
                               bool IsSectionRelative, int64_t NumBranchIsland,
                               int64_t NumClone, uint32_t RelocAddend,
                               bool UseOldStyleTrampolineName) const {
-  const ResolveInfo *Info = Reloc.symInfo();
+  const ResolveInfo *Info = Reloc.getSymInfo();
   std::stringstream Ss;
   if (IsClone)
-    Ss << "clone_" << NumClone << "_for_" << Info->name();
-  else if (Reloc.targetRef() && Reloc.targetRef()->frag())
+    Ss << "clone_" << NumClone << "_for_" << Info->getNameData();
+  else if (Reloc.getTargetRef() && Reloc.getTargetRef()->getFragment())
     Ss << "trampoline_for_"
        << getTargetSymbolContextForReloc(Reloc, RelocAddend,
                                          UseOldStyleTrampolineName)
        << "_from_"
-       << Reloc.targetRef()->frag()->getOwningSection()->name().str() << "_"
-       << Reloc.targetRef()
-              ->frag()
+       << Reloc.getTargetRef()
+              ->getFragment()
+              ->getOwningSection()
+              ->getName()
+              .str()
+       << "_"
+       << Reloc.getTargetRef()
+              ->getFragment()
               ->getOwningSection()
               ->getInputFile()
               ->getInput()
               ->getInputOrdinal();
   else
-    Ss << "trampoline_" << NumBranchIsland << "_for_" << Info->name();
+    Ss << "trampoline_" << NumBranchIsland << "_for_" << Info->getNameData();
 
   if (IsSectionRelative)
     Ss << "#"

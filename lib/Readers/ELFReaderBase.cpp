@@ -18,9 +18,9 @@
 
 using namespace eld;
 
-ELFReaderBase::ELFReaderBase(LinkerConfig &Config, Module &module,
-                             InputFile &inputFile)
-    : m_Config(Config), m_Module(module), m_InputFile(inputFile) {}
+ELFReaderBase::ELFReaderBase(LinkerConfig &Config, Module &LinkModule,
+                             InputFile &Source)
+    : LinkConfig(Config), LinkModule(LinkModule), SourceInput(Source) {}
 
 eld::Expected<std::unique_ptr<ELFReaderBase>>
 ELFReaderBase::Create(LinkerConfig &Config, Module &module,

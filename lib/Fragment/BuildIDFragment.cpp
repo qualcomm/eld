@@ -62,7 +62,7 @@ BuildIDFragment::setBuildIDStyle(const LinkerConfig &Config) {
 
 BuildIDFragment::~BuildIDFragment() {}
 
-size_t BuildIDFragment::size() const {
+size_t BuildIDFragment::getSize() const {
   size_t HashSize = getHashSize();
   if (!HashSize)
     return 0;

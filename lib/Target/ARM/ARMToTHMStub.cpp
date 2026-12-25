@@ -54,7 +54,7 @@ ARMToTHMStub::ARMToTHMStub(uint32_t Type, ARMGNULDBackend *Target)
     ThisSize = sizeof(TEMPLATE);
     addFixup(8u, 0x0, llvm::ELF::R_ARM_ABS32);
   }
-  Alignment = alignment();
+  Alignment = getAlignment();
   TargetBackend = Target;
 }
 
@@ -83,7 +83,7 @@ bool ARMToTHMStub::isNeeded(const Relocation *Reloc, int64_t TargetValue,
   // Below relocations are for opcode that cannot be rewritten,
   // so this stub can be used in these cases. The stub will be cloned
   // only if it is unreachable
-  switch (Reloc->type()) {
+  switch (Reloc->getType()) {
   case llvm::ELF::R_ARM_PC24:
   case llvm::ELF::R_ARM_JUMP24:
   case llvm::ELF::R_ARM_PLT32:
@@ -96,7 +96,7 @@ bool ARMToTHMStub::isNeeded(const Relocation *Reloc, int64_t TargetValue,
 bool ARMToTHMStub::isRelocInRange(const Relocation *Reloc, int64_t TargetValue,
                                   int64_t &Offset, Module &Module,
                                   const LinkerConfig &Config) const {
-  switch (Reloc->type()) {
+  switch (Reloc->getType()) {
   case llvm::ELF::R_ARM_CALL:
   case llvm::ELF::R_ARM_PC24:
   case llvm::ELF::R_ARM_JUMP24:
@@ -104,7 +104,7 @@ bool ARMToTHMStub::isRelocInRange(const Relocation *Reloc, int64_t TargetValue,
     // FIXME: Assuming blx is available (i.e., target is armv5 or above!)
     // then, we do not need a stub unless the branch target is too far.
     // TODO: Find real addend from opcode and add to bias below
-    int addend = Reloc->addend() + 8;
+    int addend = Reloc->getAddend() + 8;
     Offset = TargetValue + addend - Reloc->place(Module, Config);
     if ((Offset > ARMGNULDBackend::ARM_MAX_FWD_BRANCH_OFFSET) ||
         (Offset < ARMGNULDBackend::ARM_MAX_BWD_BRANCH_OFFSET)) {
@@ -124,12 +124,12 @@ const uint8_t *ARMToTHMStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
 }
 
-size_t ARMToTHMStub::alignment() const { return 4u; }
+size_t ARMToTHMStub::getAlignment() const { return 4u; }
 
 Stub *ARMToTHMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *Builder,
                           const LinkerConfig &Config) {
-  Stub *S = make<ARMToTHMStub>(Instructions, ThisSize, fixups().begin(),
-                               fixups().end(), Alignment, StubCount++);
+  Stub *S = make<ARMToTHMStub>(Instructions, ThisSize, getFixups().begin(),
+                               getFixups().end(), Alignment, StubCount++);
   Builder->addLinkerInternalLocalSymbol(F,
                                         "$a.a2t." + std::to_string(StubCount),
                                         eld::make<FragmentRef>(*S, 0), 0);
@@ -159,8 +159,8 @@ std::string ARMToTHMStub::getStubName(const Relocation &Reloc, bool isClone,
   (void)numClone;
   (void)relocAddend;
   std::string name("__");
-  const ResolveInfo *Info = Reloc.symInfo();
-  name += Info->name() + std::string("_") + StubName + std::string("@island-") +
-          std::to_string(StubCount);
+  const ResolveInfo *Info = Reloc.getSymInfo();
+  name += Info->getNameData() + std::string("_") + StubName +
+          std::string("@island-") + std::to_string(StubCount);
   return name;
 }

@@ -24,7 +24,7 @@ const std::string AArch64NoteGNUPropertyFragment::name() const {
   return "Fragment for GNU property";
 }
 
-size_t AArch64NoteGNUPropertyFragment::size() const {
+size_t AArch64NoteGNUPropertyFragment::getSize() const {
   if (!featureSet)
     return 0;
   return 0x20;

@@ -18,7 +18,7 @@ llvm::ArrayRef<uint8_t> X86_32GOTPLT0::getContent() const {
   std::memset(EntryBytes, 0, sizeof(EntryBytes));
   if (LinkModule) {
     if (ELFSection *Dynamic = LinkModule->getSection(".dynamic")) {
-      const uint32_t DynamicAddress = static_cast<uint32_t>(Dynamic->addr());
+      const uint32_t DynamicAddress = static_cast<uint32_t>(Dynamic->getAddr());
       std::memcpy(EntryBytes, &DynamicAddress, sizeof(DynamicAddress));
     }
   }

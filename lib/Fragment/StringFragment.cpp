@@ -19,7 +19,7 @@ StringFragment::StringFragment(std::string Text, ELFSection *Section)
 
 StringFragment::~StringFragment() = default;
 
-size_t StringFragment::size() const {
+size_t StringFragment::getSize() const {
   if (isNull())
     return 0;
   // Include \0.
@@ -30,12 +30,12 @@ eld::Expected<void> StringFragment::emit(MemoryRegion &Region,
                                          Module &LinkModule,
                                          const LinkerConfig &Config) {
   uint8_t *Out = Region.begin() + getOffset(Config.getDiagEngine());
-  memcpy(Out, FragmentString.c_str(), size());
+  memcpy(Out, FragmentString.c_str(), getSize());
 
   // Fill with padding value as requested by the user.
-  if (this->paddingSize() == 0)
+  if (this->getPaddingSize() == 0)
     return {};
-  Out = Region.begin() + getOffset(Config.getDiagEngine()) - paddingSize();
+  Out = Region.begin() + getOffset(Config.getDiagEngine()) - getPaddingSize();
   std::optional<uint64_t> RequestedPadding =
       LinkModule.getFragmentPaddingValue(this);
   if (!RequestedPadding)
@@ -44,7 +44,7 @@ eld::Expected<void> StringFragment::emit(MemoryRegion &Region,
   uint32_t ValueSize = Fragment::getPaddingValueSize(PaddingValue);
   if (PaddingValue == 0)
     return {};
-  uint64_t FillPaddingSize = this->paddingSize();
+  uint64_t FillPaddingSize = this->getPaddingSize();
   // pattern fillment
   size_t NumTiles = FillPaddingSize / ValueSize;
   for (size_t I = 0; I != NumTiles; ++I) {

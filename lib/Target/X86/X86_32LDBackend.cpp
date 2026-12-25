@@ -29,7 +29,7 @@ Relocation::Type X86_32LDBackend::getCopyRelType() const {
 
 bool X86_32LDBackend::initRelocator() {
   if (TargetRelocator == nullptr)
-    TargetRelocator = make<X86_32Relocator>(*this, config(), getModule());
+    TargetRelocator = make<X86_32Relocator>(*this, getConfig(), getModule());
   return true;
 }
 
@@ -74,21 +74,21 @@ bool X86_32LDBackend::defineGOTSymbol() {
   constexpr const char *GOTSymbolName = "_GLOBAL_OFFSET_TABLE_";
   InputFile *GOTInput = Entry->getOwningSection()->getInputFile();
   FragmentRef *GOTRef = make<FragmentRef>(*Entry, 0);
-  LDSymbol *GOTSymbol =
+  LDSymbol *NewSymbol =
       getModule()
           .getIRBuilder()
           ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
               GOTInput, GOTSymbolName, ResolveInfo::Object, ResolveInfo::Define,
               ResolveInfo::Local, 0, 0, GOTRef, ResolveInfo::Hidden);
 
-  m_pGOTSymbol = GOTSymbol;
-  if (!GOTSymbol)
+  GOTSymbol = NewSymbol;
+  if (!NewSymbol)
     return false;
 
-  GOTSymbol->setShouldIgnore(false);
-  if (config().getOptions().isSymbolTracingRequested() &&
-      config().getOptions().traceSymbol(GOTSymbolName))
-    config().raise(Diag::target_specific_symbol) << GOTSymbolName;
+  NewSymbol->setShouldIgnore(false);
+  if (getConfig().getOptions().isSymbolTracingRequested() &&
+      getConfig().getOptions().traceSymbol(GOTSymbolName))
+    getConfig().raise(Diag::target_specific_symbol) << GOTSymbolName;
   return true;
 }
 
@@ -97,7 +97,7 @@ bool X86_32LDBackend::defineGOTSymbol() {
 // GOTPLT0 fragment as the GOT base for R_386_GOTOFF/R_386_GOTPC in both static
 // and shared final links.
 bool X86_32LDBackend::finalizeTargetSymbols() {
-  if (config().isLinkPartial() || !hasGOTBaseRelocations())
+  if (getConfig().isLinkPartial() || !hasGOTBaseRelocations())
     return true;
 
   LDSymbol *GOTSymbol = getGOTSymbol();
@@ -105,7 +105,7 @@ bool X86_32LDBackend::finalizeTargetSymbols() {
   if (!GOTSymbol || !Entry)
     return false;
 
-  GOTSymbol->setValue(Entry->getAddr(config().getDiagEngine()));
+  GOTSymbol->setValue(Entry->getAddr(getConfig().getDiagEngine()));
   return true;
 }
 

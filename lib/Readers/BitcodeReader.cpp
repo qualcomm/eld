@@ -104,8 +104,9 @@ bool BitcodeReader::readInput(InputFile &File,
   /// Get a human-readable descriptor for this file. This is either the
   /// filename or the archive name, offset, and filename (if input is part of
   /// an archive).
-  std::string PathWithArchiveOffset = I->getResolvedPath().native();
-  std::string NameWithArchiveOffset = I->getResolvedPath().filename().native();
+  std::string PathWithArchiveOffset = I->getResolvedPath().getNativePath();
+  std::string NameWithArchiveOffset =
+      I->getResolvedPath().filename().getNativePath();
 
   if (ArchiveMemberInput *AMI = llvm::dyn_cast<eld::ArchiveMemberInput>(I)) {
     // Archive (must include offset because there could be multiple files
@@ -157,12 +158,13 @@ bool BitcodeReader::readInput(InputFile &File,
   // TODO: If the comdat table comes from normal LTO, does it only include
   // globals?
   const auto &signatureList = BitcodeFile->getInputFile().getComdatTable();
-  auto &signatureMap = LinkModule.signatureMap();
+  auto &signatureMap = LinkModule.getSignatureMap();
   for (int i = 0; i < (int)signatureList.size(); i++) {
     auto signature = Saver.save(signatureList[i].first);
     auto info = signatureMap.find(signature);
-    bool GroupRejected = info != signatureMap.end() &&
-                         (*info).second->getInfo()->resolvedOrigin() != &File;
+    bool GroupRejected =
+        info != signatureMap.end() &&
+        (*info).second->getInfo()->getResolvedOrigin() != &File;
 
     BitcodeFile->addKeptComdat(i, !GroupRejected);
     if (!GroupRejected) {
@@ -203,7 +205,7 @@ bool BitcodeReader::readInput(InputFile &File,
     if (!LinkModule.hasWrapReference(name) || name.starts_with("__real_"))
       continue;
     LDSymbol *sym = LinkModule.getNamePool().findSymbol(name.str());
-    if (sym && !sym->resolveInfo()->isBitCode())
+    if (sym && !sym->getResolveInfo()->isBitCode())
       continue;
     std::string wrapName = std::string("__wrap_") + name.str();
     if (Config.getPrinter()->traceWrapSymbols())
@@ -215,7 +217,7 @@ bool BitcodeReader::readInput(InputFile &File,
         eld::ResolveInfo::Default, nullptr, result, false, false, 0,
         LinkModule.getPrinter());
     sym = make<LDSymbol>(result.Info, false);
-    if (result.Overriden || !result.Info->outSymbol())
+    if (result.Overriden || !result.Info->getOutputSymbol())
       result.Info->setOutSymbol(sym);
   }
 

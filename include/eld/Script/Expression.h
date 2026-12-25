@@ -239,7 +239,7 @@ private:
                         const std::string &Context);
 
 public:
-  const std::string &getContext() const { return MContext; }
+  const std::string &getContext() const { return DiagnosticContext; }
 
   void setContext(const std::string &Context);
 
@@ -253,9 +253,10 @@ public:
   getSymbolNames(std::unordered_set<std::string> &SymbolTokens) = 0;
 
   /// commit
-  /// \brief commit should commit the m_Eval to m_Result and also invoke any
+  /// \brief commit should commit the EvaluatedValue to CommittedResult and also
+  /// invoke any
   ///        commits for sub expressions that may be present.
-  virtual void commit() { MResult = EvaluatedValue; }
+  virtual void commit() { CommittedResult = EvaluatedValue; }
 
   /// dump
   /// \brief print a formatted string for each expression.
@@ -263,12 +264,11 @@ public:
 
   uint64_t result() const;
 
-  bool hasResult() const { return MResult.has_value(); }
+  bool hasResult() const { return CommittedResult.has_value(); }
 
   uint64_t resultOrZero() const;
 
-  const std::string &name() const { return Name; }
-  Type type() const { return ThisType; }
+  const std::string &getName() const { return Name; }
   Type getType() const { return ThisType; }
 
   void setParen() { ExpressionHasParenthesis = true; }
@@ -314,8 +314,10 @@ protected:
   bool ExpressionIsAssignment =
       false; /// Is this expression an assignment like +=/-=/*= etc..
   // TODO: remove this and return the value from commit?
-  std::string MContext; // context is only set in the outermost expression
-  std::optional<uint64_t> MResult; /// committed result from the evaluation
+  std::string
+      DiagnosticContext; // context is only set in the outermost expression
+  std::optional<uint64_t>
+      CommittedResult; /// committed result from the evaluation
 
 private:
   uint64_t EvaluatedValue; /// temporary assignment to hold evaluation result
@@ -386,7 +388,7 @@ public:
 
   // Casting support
   static bool classof(const Expression *Exp) {
-    switch (Exp->type()) {
+    switch (Exp->getType()) {
     case ADD:
     case SUBTRACT:
     case MODULO:
@@ -481,7 +483,7 @@ public:
       : Expression(Name, Expression::OFFSETOF, Module, Config),
         ThisSection(nullptr) {}
   OffsetOf(Module &Module, LinkerConfig &Config, ELFSection *Sect)
-      : Expression(Sect->name().str(), Expression::OFFSETOF, Module, Config),
+      : Expression(Sect->getName().str(), Expression::OFFSETOF, Module, Config),
         ThisSection(Sect) {}
 
   // Casting support
@@ -593,7 +595,7 @@ public:
       : Expression(Name, Expression::ALIGNOF, Module, Config),
         ThisSection(nullptr) {}
   AlignOf(Module &Module, LinkerConfig &Config, ELFSection *Sect)
-      : Expression(Sect->name().str(), Expression::ALIGNOF, Module, Config),
+      : Expression(Sect->getName().str(), Expression::ALIGNOF, Module, Config),
         ThisSection(Sect) {}
 
   // Casting support
@@ -686,7 +688,7 @@ public:
 
   // Casting support
   static bool classof(const Expression *Exp) {
-    switch (Exp->type()) {
+    switch (Exp->getType()) {
     case COM:
     case UNARYPLUS:
     case UNARYMINUS:

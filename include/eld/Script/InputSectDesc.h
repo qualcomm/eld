@@ -42,7 +42,7 @@ public:
 
     bool isNonArchiveFile() const { return InputIsNonArchiveFile; }
 
-    const WildcardPattern &file() const {
+    const WildcardPattern &getFilePattern() const {
       assert(hasFile());
       return *WildcardFilePattern;
     }
@@ -55,7 +55,9 @@ public:
 
     bool hasArchiveMember() const { return InputArchiveMember != nullptr; }
 
-    const WildcardPattern &archiveMember() const { return *InputArchiveMember; }
+    const WildcardPattern &getArchiveMemberPattern() const {
+      return *InputArchiveMember;
+    }
 
     const WildcardPattern *getFile() const { return WildcardFilePattern; }
 
@@ -68,7 +70,7 @@ public:
              !WildcardSectionPattern->empty();
     }
 
-    const StringList &sections() const {
+    const StringList &getSectionPatterns() const {
       assert(hasSections());
       return *WildcardSectionPattern;
     }
@@ -124,9 +126,7 @@ public:
   InputSectDesc(ScriptCommand::Kind Kind, uint32_t ID, Policy Policy,
                 const Spec &Spec, OutputSectDesc &OutputDesc);
 
-
-
-  Policy policy() const { return InputSpecPolicy; }
+  Policy getPolicy() const { return InputSpecPolicy; }
 
   bool isEntry() const {
     return ((InputSpecPolicy == InputSectDesc::Keep) ||
@@ -134,7 +134,7 @@ public:
             (InputSpecPolicy == InputSectDesc::KeepFixed));
   }
 
-  const Spec &spec() const { return InputSpec; }
+  const Spec &getSpec() const { return InputSpec; }
 
   void dump(llvm::raw_ostream &Outs) const override;
 

@@ -60,18 +60,18 @@ ResolveInfo::ResolveInfo(llvm::StringRef Name) : SymbolName(Name) {}
 ResolveInfo::~ResolveInfo() = default;
 
 void ResolveInfo::override(const ResolveInfo &FromSymbol, bool OverrideOrigin) {
-  setSize(FromSymbol.size());
-  setValue(FromSymbol.value(), false);
+  setSize(FromSymbol.getSize());
+  setValue(FromSymbol.getValue(), false);
   overrideAttributes(FromSymbol);
   if (OverrideOrigin) {
-    setResolvedOrigin(FromSymbol.resolvedOrigin());
-    setAlias(FromSymbol.alias());
+    setResolvedOrigin(FromSymbol.getResolvedOrigin());
+    setAlias(FromSymbol.getAlias());
   }
 }
 
 void ResolveInfo::overrideAttributes(const ResolveInfo &FromSymbol) {
   // Do not override visibility
-  auto V = visibility();
+  auto V = getVisibility();
   bool P = shouldPreserve();
   // exportToDyn should stay true after overriding if
   // the overriding symbol can be a preemptible symbol.
@@ -82,7 +82,7 @@ void ResolveInfo::overrideAttributes(const ResolveInfo &FromSymbol) {
   bool PrevDefaultVersion = isDefaultVersion();
 #endif
   SymbolBits &= ~ResolveMask;
-  SymbolBits |= (FromSymbol.bitfield() & ResolveMask);
+  SymbolBits |= (FromSymbol.getBitfield() & ResolveMask);
   shouldPreserve(P);
   setVisibility(V);
   if (PrevExportToDyn && FromSymbol.canBePreemptible())
@@ -111,8 +111,8 @@ void ResolveInfo::overrideVisibility(const ResolveInfo &FromSymbol) {
   // };
 
   assert(!isDyn());
-  Visibility FromVis = FromSymbol.visibility();
-  Visibility CurVis = visibility();
+  Visibility FromVis = FromSymbol.getVisibility();
+  Visibility CurVis = getVisibility();
   if (0 != FromVis) {
     if (0 == CurVis)
       setVisibility(FromVis);
@@ -195,11 +195,11 @@ bool ResolveInfo::isCommon() const {
 }
 
 bool ResolveInfo::isHidden() const {
-  return visibility() == ResolveInfo::Hidden;
+  return getVisibility() == ResolveInfo::Hidden;
 }
 
 bool ResolveInfo::isProtected() const {
-  return visibility() == ResolveInfo::Protected;
+  return getVisibility() == ResolveInfo::Protected;
 }
 
 // isGlobal - [L,W] == [0, 0]
@@ -234,15 +234,15 @@ bool ResolveInfo::exportToDyn() const {
   return (ExportDynFlag == (SymbolBits & ExportDynMask));
 }
 
-uint32_t ResolveInfo::type() const {
+uint32_t ResolveInfo::getType() const {
   return (SymbolBits & TypeMask) >> TypeOffset;
 }
 
-uint32_t ResolveInfo::desc() const {
+uint32_t ResolveInfo::getDesc() const {
   return (SymbolBits & DescMask) >> DescOffset;
 }
 
-uint32_t ResolveInfo::binding() const {
+uint32_t ResolveInfo::getBinding() const {
   if (SymbolBits & LocalMask) {
     if (SymbolBits & GlobalMask) {
       return ResolveInfo::Absolute;
@@ -256,7 +256,7 @@ uint32_t ResolveInfo::reserved() const {
   return (SymbolBits & ReservedMask) >> ReservedOffset;
 }
 
-ResolveInfo::Visibility ResolveInfo::visibility() const {
+ResolveInfo::Visibility ResolveInfo::getVisibility() const {
   return static_cast<ResolveInfo::Visibility>((SymbolBits & VisibilityMask) >>
                                               VisibilityOffset);
 }
@@ -266,7 +266,7 @@ void ResolveInfo::setResolvedOrigin(InputFile *Input) {
 }
 
 std::string ResolveInfo::infoAsString() const {
-  uint32_t SymType = type();
+  uint32_t SymType = getType();
   std::string ResolveType;
   if (isBitCode())
     ResolveType = "(BITCODE)";
@@ -297,7 +297,7 @@ std::string ResolveInfo::infoAsString() const {
   default:
     ResolveType += "Unknown";
   }
-  uint32_t Symdesc = desc();
+  uint32_t Symdesc = getDesc();
   switch (Symdesc) {
   case Undefined:
     ResolveType += "(UNDEFINED)";
@@ -312,7 +312,7 @@ std::string ResolveInfo::infoAsString() const {
     ResolveType += "(UNKNOWN)";
     break;
   }
-  uint32_t SymBinding = binding();
+  uint32_t SymBinding = getBinding();
   switch (SymBinding) {
   case Global:
     ResolveType += "[Global]";
@@ -330,7 +330,7 @@ std::string ResolveInfo::infoAsString() const {
     ResolveType += "[Unknown]";
     break;
   }
-  uint32_t SymVisibility = visibility();
+  uint32_t SymVisibility = getVisibility();
   switch (SymVisibility) {
   case Default:
     ResolveType += "{DEFAULT}";
@@ -351,13 +351,13 @@ std::string ResolveInfo::infoAsString() const {
     ResolveType += "{DYN}";
   if (shouldPreserve())
     ResolveType += "{PRESERVE}";
-  if (outSymbol() && outSymbol()->shouldIgnore())
+  if (getOutputSymbol() && getOutputSymbol()->shouldIgnore())
     ResolveType += "{IGNORE}";
   return ResolveType;
 }
 
 llvm::StringRef ResolveInfo::getVisibilityString() const {
-  switch (visibility()) {
+  switch (getVisibility()) {
   case Internal:
     return "internal";
   case Protected:
@@ -371,13 +371,14 @@ llvm::StringRef ResolveInfo::getVisibilityString() const {
 }
 
 bool ResolveInfo::hasContextualLabel() const {
-  return resolvedOrigin() && resolvedOrigin()->getInput() && outSymbol() &&
-         outSymbol()->hasFragRef() && getOwningSection();
+  return getResolvedOrigin() && getResolvedOrigin()->getInput() &&
+         getOutputSymbol() && getOutputSymbol()->hasFragRef() &&
+         getOwningSection();
 }
 
 std::string ResolveInfo::getContextualLabel() const {
-  return std::to_string(resolvedOrigin()->getInput()->getInputOrdinal()) + "_" +
-         std::to_string(getOwningSection()->getIndex()) + "_";
+  return std::to_string(getResolvedOrigin()->getInput()->getInputOrdinal()) +
+         "_" + std::to_string(getOwningSection()->getIndex()) + "_";
 }
 
 std::string ResolveInfo::getDecoratedName(bool DoDeMangle) const {
@@ -393,10 +394,10 @@ std::string ResolveInfo::getDecoratedName(bool DoDeMangle,
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   // Render the GNU-visible versioned form: `bar@@V1` when default-versioned
   // and `bar@V1` when not.
-  std::string BaseName = std::string(name());
+  std::string BaseName = std::string(getNameData());
   std::string VersionSuffix;
   if (hasVersionInName()) {
-    ParsedVersionedName P = parseVersionedName(name());
+    ParsedVersionedName P = parseVersionedName(getNameData());
     if (!P.IsMalformed && !P.Version.empty()) {
       const llvm::StringRef Sep = IsDefaultVersion ? "@@" : "@";
       BaseName = P.Base.str();
@@ -407,9 +408,9 @@ std::string ResolveInfo::getDecoratedName(bool DoDeMangle,
       DoDeMangle ? eld::string::getDemangledName(BaseName) : BaseName;
   DecoratedName += VersionSuffix;
 #else
-  std::string DecoratedName = name();
+  std::string DecoratedName = getNameData();
   if (DoDeMangle)
-    DecoratedName = eld::string::getDemangledName(name());
+    DecoratedName = eld::string::getDemangledName(getNameData());
 #endif
   std::optional<std::string> AuxSymName;
   if (ObjectFile *ObjFile =
@@ -428,13 +429,13 @@ std::string ResolveInfo::getDecoratedName(bool DoDeMangle,
 }
 
 ELFSection *ResolveInfo::getOwningSection() const {
-  return outSymbol()->fragRef()->frag()->getOwningSection();
+  return getOutputSymbol()->getFragRef()->getFragment()->getOwningSection();
 }
 
 std::string ResolveInfo::getResolvedPath() const {
-  return resolvedOrigin()->getInput()->decoratedPath();
+  return getResolvedOrigin()->getInput()->decoratedPath();
 }
 
 bool ResolveInfo::canBePreemptible() const {
-  return !isLocal() && visibility() == ResolveInfo::Visibility::Default;
+  return !isLocal() && getVisibility() == ResolveInfo::Visibility::Default;
 }

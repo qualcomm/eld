@@ -36,9 +36,9 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 ELFDynamic::ELFDynamic(LinkerConfig &Config, ELFSection &DynamicSection)
     : LinkConfig(Config), DynamicSection(DynamicSection) {
-  const auto &Options = config().getTargetOptions();
+  const auto &Options = getConfig().getTargetOptions();
   if (!Options.is32Bits() && !Options.is64Bits()) {
-    config().raise(Diag::unsupported_bitclass)
+    getConfig().raise(Diag::unsupported_bitclass)
         << Options.getTriple().str() << Options.getBitClass();
   }
   // Seed one entry so the section has non-zero size and survives
@@ -48,21 +48,21 @@ ELFDynamic::ELFDynamic(LinkerConfig &Config, ELFSection &DynamicSection)
 }
 
 bool ELFDynamic::is32Bits() const {
-  return config().getTargetOptions().is32Bits();
+  return getConfig().getTargetOptions().is32Bits();
 }
 
 size_t ELFDynamic::size() const {
   return (NeededEntries.size() + DynamicEntries.size());
 }
 
-size_t ELFDynamic::numOfBytes() const { return size() * entrySize(); }
+size_t ELFDynamic::getNumBytes() const { return size() * getEntrySize(); }
 
-size_t ELFDynamic::entrySize() const {
+size_t ELFDynamic::getEntrySize() const {
   return is32Bits() ? sizeof(llvm::ELF::Elf32_Dyn)
                     : sizeof(llvm::ELF::Elf64_Dyn);
 }
 
-size_t ELFDynamic::symbolSize() const {
+size_t ELFDynamic::getSymbolSize() const {
   return is32Bits() ? sizeof(llvm::ELF::Elf32_Sym)
                     : sizeof(llvm::ELF::Elf64_Sym);
 }
@@ -118,7 +118,7 @@ std::string ELFDynamic::TagToString(uint64_t Tag) {
 
 void ELFDynamic::reserveOne(uint64_t Tag) {
   DynamicEntries.push_back({Tag, 0});
-  DynamicSection.setSize(numOfBytes());
+  DynamicSection.setSize(getNumBytes());
 }
 
 void ELFDynamic::applyOne(uint64_t Tag, uint64_t Value) {
@@ -140,7 +140,7 @@ void ELFDynamic::reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
       applySoname(DynStr->addString(LinkConfig.getOptions().getSOName()));
     }
 
-    if (LinkConfig.getOptions().bsymbolic())
+    if (LinkConfig.getOptions().getBsymbolic())
       reserveOne(llvm::ELF::DT_SYMBOLIC); // DT_SYMBOLIC
   }
 
@@ -183,7 +183,7 @@ void ELFDynamic::reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
     reserveOne(llvm::ELF::DT_STRSZ);  // DT_STRSZ
   }
 
-  if (Backend.getGOTPLT() && Backend.getGOTPLT()->size() != 0) {
+  if (Backend.getGOTPLT() && Backend.getGOTPLT()->getSize() != 0) {
     assert(Backend.getGOTPLT()->hasVMA());
     reserveOne(llvm::ELF::DT_PLTGOT);
   }
@@ -213,13 +213,13 @@ void ELFDynamic::reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
     reserveOne(llvm::ELF::DT_BIND_NOW);
 
   const bool ShouldEmitTextRel =
-      Backend.hasTextRel() || LinkConfig.getOptions().textRelocsAllowed();
+      Backend.hasTextRel() || LinkConfig.getOptions().getTextRelocsAllowed();
 
   // All values for new flags go here.
   uint64_t dt_flags = 0x0;
   if (LinkConfig.getOptions().hasNow())
     dt_flags |= llvm::ELF::DF_BIND_NOW;
-  if (LinkConfig.getOptions().bsymbolic())
+  if (LinkConfig.getOptions().getBsymbolic())
     dt_flags |= llvm::ELF::DF_SYMBOLIC;
   if (ShouldEmitTextRel)
     dt_flags |= llvm::ELF::DF_TEXTREL;
@@ -244,19 +244,19 @@ void ELFDynamic::reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
   // Reserve versioning dynamic tags only when symbol versioning is enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   if (auto verSym = Backend.getGNUVerSymSection()) {
-    if (verSym->size())
+    if (verSym->getSize())
       reserveOne(llvm::ELF::DT_VERSYM);
   }
 
   if (auto verDef = Backend.getGNUVerDefSection()) {
-    if (verDef->size()) {
+    if (verDef->getSize()) {
       reserveOne(llvm::ELF::DT_VERDEF);
       reserveOne(llvm::ELF::DT_VERDEFNUM);
     }
   }
 
   if (auto verNeed = Backend.getGNUVerNeedSection()) {
-    if (verNeed->size()) {
+    if (verNeed->getSize()) {
       reserveOne(llvm::ELF::DT_VERNEED);
       reserveOne(llvm::ELF::DT_VERNEEDNUM);
     }
@@ -267,7 +267,7 @@ void ELFDynamic::reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
   reserveOne(llvm::ELF::DT_NULL);  // for DT_NULL
 
   if (DynStr)
-    Backend.getDynStrSection()->setSize(DynStr->size());
+    Backend.getDynStrSection()->setSize(DynStr->getSize());
 }
 
 /// Find the reserved GOTPLT0 slot in an output section
@@ -287,90 +287,92 @@ void ELFDynamic::applyEntries(GNULDBackend &Backend,
                               const ELFSection *DynStrSect,
                               const Module &LinkModule) {
   if (LinkConfig.isSharedLibraryOrPIE() &&
-      LinkConfig.getOptions().bsymbolic()) {
+      LinkConfig.getOptions().getBsymbolic()) {
     applyOne(llvm::ELF::DT_SYMBOLIC, 0x0); // DT_SYMBOLIC
   }
 
   if (LinkModule.getSection(".init") &&
       !LinkConfig.getOptions().getDtInit().size())
     applyOne(llvm::ELF::DT_INIT,
-             LinkModule.getSection(".init")->addr()); // DT_INIT
+             LinkModule.getSection(".init")->getAddr()); // DT_INIT
   else if (LinkConfig.getOptions().getDtInit().size()) {
     const LDSymbol *symbol = LinkModule.getNamePool().findSymbol(
         LinkConfig.getOptions().getDtInit());
     assert(nullptr != symbol);
-    applyOne(llvm::ELF::DT_INIT, symbol->value());
+    applyOne(llvm::ELF::DT_INIT, symbol->getValue());
   }
 
   if (LinkModule.getSection(".fini") &&
       !LinkConfig.getOptions().getDtFini().size())
     applyOne(llvm::ELF::DT_FINI,
-             LinkModule.getSection(".fini")->addr()); // DT_FINI
+             LinkModule.getSection(".fini")->getAddr()); // DT_FINI
   else if (LinkConfig.getOptions().getDtFini().size()) {
     const LDSymbol *symbol = LinkModule.getNamePool().findSymbol(
         LinkConfig.getOptions().getDtFini());
     assert(nullptr != symbol);
-    applyOne(llvm::ELF::DT_FINI, symbol->value()); // DT_FINI
+    applyOne(llvm::ELF::DT_FINI, symbol->getValue()); // DT_FINI
   }
 
   if (LinkModule.getSection(".preinit_array")) {
     // DT_PREINIT_ARRAY
     applyOne(llvm::ELF::DT_PREINIT_ARRAY,
-             LinkModule.getSection(".preinit_array")->addr());
+             LinkModule.getSection(".preinit_array")->getAddr());
     // DT_PREINIT_ARRAYSZ
     applyOne(llvm::ELF::DT_PREINIT_ARRAYSZ,
-             LinkModule.getSection(".preinit_array")->size());
+             LinkModule.getSection(".preinit_array")->getSize());
   }
 
   if (LinkModule.getSection(".init_array")) {
     // DT_INIT_ARRAY
     applyOne(llvm::ELF::DT_INIT_ARRAY,
-             LinkModule.getSection(".init_array")->addr());
+             LinkModule.getSection(".init_array")->getAddr());
     // DT_INIT_ARRAYSZ
     applyOne(llvm::ELF::DT_INIT_ARRAYSZ,
-             LinkModule.getSection(".init_array")->size());
+             LinkModule.getSection(".init_array")->getSize());
   }
 
   if (LinkModule.getSection(".fini_array")) {
     // DT_FINI_ARRAY
     applyOne(llvm::ELF::DT_FINI_ARRAY,
-             LinkModule.getSection(".fini_array")->addr());
+             LinkModule.getSection(".fini_array")->getAddr());
     // DT_FINI_ARRAYSZ
     applyOne(llvm::ELF::DT_FINI_ARRAYSZ,
-             LinkModule.getSection(".fini_array")->size());
+             LinkModule.getSection(".fini_array")->getSize());
   }
 
   if (LinkModule.getSection(".hash"))
     applyOne(llvm::ELF::DT_HASH,
-             LinkModule.getSection(".hash")->addr()); // DT_HASH
+             LinkModule.getSection(".hash")->getAddr()); // DT_HASH
 
   if (LinkModule.getSection(".gnu.hash"))
     applyOne(llvm::ELF::DT_GNU_HASH,
-             LinkModule.getSection(".gnu.hash")->addr());
+             LinkModule.getSection(".gnu.hash")->getAddr());
 
   if (const ELFSection *DynSymSect = Backend.getDynSymSection()) {
     ELFSection *DynSymOut = DynSymSect->getOutputELFSection();
-    uint64_t DynSymAddr = DynSymOut ? (DynSymOut->addr() + DynSymSect->offset())
-                                    : DynSymSect->addr();
+    uint64_t DynSymAddr = DynSymOut
+                              ? (DynSymOut->getAddr() + DynSymSect->getOffset())
+                              : DynSymSect->getAddr();
     applyOne(llvm::ELF::DT_SYMTAB, DynSymAddr);   // DT_SYMTAB
-    applyOne(llvm::ELF::DT_SYMENT, symbolSize()); // DT_SYMENT
+    applyOne(llvm::ELF::DT_SYMENT, getSymbolSize()); // DT_SYMENT
   }
 
   if (DynStrSect) {
     ELFSection *DynStrOut = DynStrSect->getOutputELFSection();
-    uint64_t DynStrAddr = DynStrOut ? (DynStrOut->addr() + DynStrSect->offset())
-                                    : DynStrSect->addr();
-    uint64_t DynStrSize = DynStrSect->size();
+    uint64_t DynStrAddr = DynStrOut
+                              ? (DynStrOut->getAddr() + DynStrSect->getOffset())
+                              : DynStrSect->getAddr();
+    uint64_t DynStrSize = DynStrSect->getSize();
     applyOne(llvm::ELF::DT_STRTAB, DynStrAddr); // DT_STRTAB
     applyOne(llvm::ELF::DT_STRSZ, DynStrSize);  // DT_STRSZ
   }
 
   if (ELFSection *GOTPLT = Backend.getGOTPLT())
-    if (GOTPLT->size() != 0) {
+    if (GOTPLT->getSize() != 0) {
       // DT_PLTGOT points at the reserved GOTPLT0 slot. The section's own
       // fragment list is empty after merge and its addr field is stale, so find
       // the slot by walking the output section.
-      uint64_t PLTGOTAddr = GOTPLT->addr();
+      uint64_t PLTGOTAddr = GOTPLT->getAddr();
       if (const GOT *G = findGOTPLT0(GOTPLT->getOutputSection()))
         PLTGOTAddr = G->getAddr(LinkConfig.getDiagEngine());
       applyOne(llvm::ELF::DT_PLTGOT, PLTGOTAddr);
@@ -381,40 +383,40 @@ void ELFDynamic::applyEntries(GNULDBackend &Backend,
   if (LinkModule.getSection(".rel.plt")) {
     applyOne(llvm::ELF::DT_PLTREL, llvm::ELF::DT_REL); // DT_PLTREL
     applyOne(llvm::ELF::DT_JMPREL,
-             LinkModule.getSection(".rel.plt")->addr()); // DT_JMPREL
+             LinkModule.getSection(".rel.plt")->getAddr()); // DT_JMPREL
     applyOne(llvm::ELF::DT_PLTRELSZ,
-             LinkModule.getSection(".rel.plt")->size()); // DT_PLTRELSZ
+             LinkModule.getSection(".rel.plt")->getSize()); // DT_PLTRELSZ
   } else if (LinkModule.getSection(".rela.plt")) {
     applyOne(llvm::ELF::DT_PLTREL, llvm::ELF::DT_RELA); // DT_PLTREL
     applyOne(llvm::ELF::DT_JMPREL,
-             LinkModule.getSection(".rela.plt")->addr()); // DT_JMPREL
+             LinkModule.getSection(".rela.plt")->getAddr()); // DT_JMPREL
     applyOne(llvm::ELF::DT_PLTRELSZ,
-             LinkModule.getSection(".rela.plt")->size()); // DT_PLTRELSZ
+             LinkModule.getSection(".rela.plt")->getSize()); // DT_PLTRELSZ
   }
 
   if (LinkModule.getSection(".rel.dyn")) {
     applyOne(llvm::ELF::DT_REL,
-             LinkModule.getSection(".rel.dyn")->addr()); // DT_REL
+             LinkModule.getSection(".rel.dyn")->getAddr()); // DT_REL
     applyOne(llvm::ELF::DT_RELSZ,
-             LinkModule.getSection(".rel.dyn")->size()); // DT_RELSZ
+             LinkModule.getSection(".rel.dyn")->getSize()); // DT_RELSZ
     applyOne(llvm::ELF::DT_RELENT, relSize());        // DT_RELENT
   }
 
   if (LinkModule.getSection(".rela.dyn")) {
     applyOne(llvm::ELF::DT_RELA,
-             LinkModule.getSection(".rela.dyn")->addr()); // DT_RELA
+             LinkModule.getSection(".rela.dyn")->getAddr()); // DT_RELA
     applyOne(llvm::ELF::DT_RELASZ,
-             LinkModule.getSection(".rela.dyn")->size()); // DT_RELASZ
+             LinkModule.getSection(".rela.dyn")->getSize()); // DT_RELASZ
     applyOne(llvm::ELF::DT_RELAENT, relaSize());       // DT_RELAENT
   }
 
   const bool ShouldEmitTextRel =
-      Backend.hasTextRel() || LinkConfig.getOptions().textRelocsAllowed();
+      Backend.hasTextRel() || LinkConfig.getOptions().getTextRelocsAllowed();
 
   if (ShouldEmitTextRel) {
     applyOne(llvm::ELF::DT_TEXTREL, 0x0); // DT_TEXTREL
 
-    if (LinkConfig.getOptions().warnSharedTextrel() &&
+    if (LinkConfig.getOptions().getWarnSharedTextrel() &&
         LinkConfig.isSharedLibraryOrPIE())
       LinkConfig.raise(Diag::warn_shared_textrel);
   }
@@ -425,7 +427,7 @@ void ELFDynamic::applyEntries(GNULDBackend &Backend,
 
   // All values for new flags go here.
   uint64_t dt_flags = 0x0;
-  if (LinkConfig.getOptions().bsymbolic())
+  if (LinkConfig.getOptions().getBsymbolic())
     dt_flags |= llvm::ELF::DF_SYMBOLIC;
   if (LinkConfig.getOptions().hasNow())
     dt_flags |= llvm::ELF::DF_BIND_NOW;
@@ -455,21 +457,21 @@ void ELFDynamic::applyEntries(GNULDBackend &Backend,
   // Apply versioning dynamic tags only when symbol versioning is enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   if (ELFSection *S = Backend.getGNUVerSymSection()) {
-    if (S->size())
-      applyOne(llvm::ELF::DT_VERSYM, S->addr());
+    if (S->getSize())
+      applyOne(llvm::ELF::DT_VERSYM, S->getAddr());
   }
 
   if (ELFSection *S = Backend.getGNUVerDefSection()) {
-    if (S->size()) {
-      applyOne(llvm::ELF::DT_VERDEF, S->addr());
+    if (S->getSize()) {
+      applyOne(llvm::ELF::DT_VERDEF, S->getAddr());
       // Def count equals section sh_info
       applyOne(llvm::ELF::DT_VERDEFNUM, S->getInfo());
     }
   }
 
   if (ELFSection *S = Backend.getGNUVerNeedSection()) {
-    if (S->size()) {
-      applyOne(llvm::ELF::DT_VERNEED, S->addr());
+    if (S->getSize()) {
+      applyOne(llvm::ELF::DT_VERNEED, S->getAddr());
       GNUVerNeedFragment *F = Backend.getGNUVerNeedFragment();
       ASSERT(F, "Must not be null!");
       applyOne(llvm::ELF::DT_VERNEEDNUM, F->getNeedCount());
@@ -490,7 +492,7 @@ ELFDynamic::DynEntry *ELFDynamic::reserveNeedEntry() {
 
 /// emit
 void ELFDynamic::emit(const ELFSection &Section, MemoryRegion &Region) const {
-  if (Region.size() < Section.size()) {
+  if (Region.size() < Section.getSize()) {
     llvm::report_fatal_error(llvm::Twine("the given memory is smaller") +
                              llvm::Twine(" than the section's demand.\n"));
   }

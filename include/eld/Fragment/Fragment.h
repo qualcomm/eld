@@ -94,10 +94,10 @@ public:
 
   static bool classof(const Fragment *O) { return true; }
 
-  // size() gets called on the sentinel node too.
-  virtual size_t size() const { return 0; }
+  // getSize() gets called on the sentinel node too.
+  virtual size_t getSize() const { return 0; }
 
-  virtual bool isZeroSizedFrag() const { return !size(); }
+  virtual bool isZeroSizedFrag() const { return !getSize(); }
 
   void setFragmentKind(Type T) { Kind = T; }
 
@@ -109,9 +109,9 @@ public:
   Fragment *getNextNode();
   using SiblingFragmentRange =
       llvm::iterator_range<llvm::SmallVectorImpl<Fragment *>::iterator>;
-  SiblingFragmentRange siblingFragments();
+  SiblingFragmentRange getSiblingFragments();
 
-  size_t paddingSize() const;
+  size_t getPaddingSize() const;
 
   void setAlignment(size_t Align) {
     if (Align == 0)
@@ -119,7 +119,7 @@ public:
     Alignment = Align;
   }
 
-  virtual size_t alignment() const { return Alignment; }
+  virtual size_t getAlignment() const { return Alignment; }
 
   virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) = 0;

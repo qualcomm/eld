@@ -123,7 +123,7 @@ public:
       return C_ORD;
     if (CurInfo.isCommon() && CurInfo.isWeak())
       return w_C_ORD;
-    return CurInfo.info();
+    return CurInfo.getSymbolInfoBits();
   }
 
   llvm::StringRef getOrdinateDesc(unsigned int Ordinate) const {

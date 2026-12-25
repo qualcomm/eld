@@ -142,8 +142,8 @@ private:
   uint64_t maxBranchOffset() override { return ~(~0U << 12); }
 
   uint64_t getCommonSectionHash(LDSymbol *sym) {
-    int8_t maxGPSize = config().getOptions().getGPSize();
-    uint32_t shndx = sym->sectionIndex();
+    int8_t maxGPSize = getConfig().getOptions().getGPSize();
+    uint32_t shndx = sym->getSectionIndex();
     bool isSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
                         (shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8));
     if (isSmallData) {
@@ -159,7 +159,7 @@ private:
       }
     }
 
-    int32_t sz = sym->size();
+    int32_t sz = sym->getSize();
 
     if (maxGPSize < sz)
       return CommonHash;
@@ -176,8 +176,8 @@ private:
   }
 
   std::string getCommonSectionName(LDSymbol *sym) {
-    int8_t maxGPSize = config().getOptions().getGPSize();
-    uint32_t shndx = sym->sectionIndex();
+    int8_t maxGPSize = getConfig().getOptions().getGPSize();
+    uint32_t shndx = sym->getSectionIndex();
     bool isSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
                         (shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8));
     if (isSmallData) {
@@ -193,7 +193,7 @@ private:
       }
     }
 
-    int32_t sz = sym->size();
+    int32_t sz = sym->getSize();
 
     if (maxGPSize < sz)
       return "COMMON";
@@ -235,34 +235,37 @@ public:
   HexagonPLT *findEntryInPLT(ResolveInfo *) const;
 
   bool hasSymInfo(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_HEX_RELATIVE)
+    if (X->getType() == llvm::ELF::R_HEX_RELATIVE)
       return false;
-    if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getSymInfo() && X->getSymInfo()->getBinding() == ResolveInfo::Local)
       return false;
     return true;
   }
 
   DynRelocType getDynRelocType(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_HEX_GLOB_DAT)
+    if (X->getType() == llvm::ELF::R_HEX_GLOB_DAT)
       return DynRelocType::GLOB_DAT;
-    if (X->type() == llvm::ELF::R_HEX_JMP_SLOT)
+    if (X->getType() == llvm::ELF::R_HEX_JMP_SLOT)
       return DynRelocType::JMP_SLOT;
-    if (X->type() == llvm::ELF::R_HEX_32)
+    if (X->getType() == llvm::ELF::R_HEX_32)
       return DynRelocType::WORD_DEPOSIT;
-    if (X->type() == llvm::ELF::R_HEX_RELATIVE)
+    if (X->getType() == llvm::ELF::R_HEX_RELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_HEX_DTPMOD_32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_HEX_DTPMOD_32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPMOD_LOCAL;
       return DynRelocType::DTPMOD_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_HEX_DTPREL_32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_HEX_DTPREL_32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPREL_LOCAL;
       return DynRelocType::DTPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_HEX_TPREL_32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_HEX_TPREL_32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TPREL_LOCAL;
       return DynRelocType::TPREL_GLOBAL;
     }

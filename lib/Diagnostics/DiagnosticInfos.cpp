@@ -195,7 +195,7 @@ eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &Engine) const {
 
   // If --no-warn-mismatch is used, then switch errors and warning affected by
   // --no-warn-mismatch to notes
-  if (!Config.getOptions().warnMismatch() &&
+  if (!Config.getOptions().getWarnMismatch() &&
       (DiagnosticEngine::isWarnMismatch(ID) ||
        DiagnosticEngine::isErrorMismatch(ID)))
     Severity = DiagnosticEngine::Note;

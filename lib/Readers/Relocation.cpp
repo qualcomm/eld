@@ -73,27 +73,27 @@ Relocation::~Relocation() = default;
 
 Relocation::Address Relocation::place(Module &M,
                                       const LinkerConfig &Config) const {
-  Address SectionAddress = targetRef()->getOutputELFSection()->addr();
-  return SectionAddress + targetRef()->getOutputOffset(M, Config);
+  Address SectionAddress = getTargetRef()->getOutputELFSection()->getAddr();
+  return SectionAddress + getTargetRef()->getOutputOffset(M, Config);
 }
 
 Relocation::Address Relocation::symValue(Module &M,
                                          const LinkerConfig &Config) const {
   const ELFSection *section = nullptr;
   const FragmentRef *fragRef = nullptr;
-  ResolveInfo *info = symInfo();
+  ResolveInfo *info = getSymInfo();
 
-  if (!info || info->outSymbol()->hasFragRef()) {
+  if (!info || info->getOutputSymbol()->hasFragRef()) {
     FragmentRef *ReplacementRef = targetFragRef();
     if (ReplacementRef)
       fragRef = ReplacementRef;
     else
-      fragRef = info->outSymbol()->fragRef();
+      fragRef = info->getOutputSymbol()->getFragRef();
     section = fragRef->getOutputELFSection();
   }
 
   // If symbol type is TLS, then only offset
-  if (fragRef && info && info->type() == ResolveInfo::ThreadLocal)
+  if (fragRef && info && info->getType() == ResolveInfo::ThreadLocal)
     ASSERT(0, llvm::Twine("target relocator needs to be called for symbol " +
                           info->getName())
                   .str());
@@ -102,27 +102,27 @@ Relocation::Address Relocation::symValue(Module &M,
 
   // If allocatable section, value => (address + offset)
   if (isAllocSection)
-    return section->addr() + fragRef->getOutputOffset(M, Config);
+    return section->getAddr() + fragRef->getOutputOffset(M, Config);
 
   // If non allocatable section, value => (offset)
   if (section && !isAllocSection)
     return fragRef->getOutputOffset(M, Config);
 
-  return info->outSymbol()->value();
+  return info->getOutputSymbol()->getValue();
 }
 
 Relocation::Address Relocation::symOffset(Module &M,
                                           const LinkerConfig &Config) const {
   const ELFSection *section = nullptr;
   const FragmentRef *fragRef = nullptr;
-  ResolveInfo *info = symInfo();
+  ResolveInfo *info = getSymInfo();
 
-  if (info->outSymbol()->hasFragRef()) {
+  if (info->getOutputSymbol()->hasFragRef()) {
     FragmentRef *ReplacementRef = targetFragRef();
     if (ReplacementRef)
       fragRef = ReplacementRef;
     else
-      fragRef = info->outSymbol()->fragRef();
+      fragRef = info->getOutputSymbol()->getFragRef();
     section = fragRef->getOutputELFSection();
   }
 
@@ -130,46 +130,48 @@ Relocation::Address Relocation::symOffset(Module &M,
 
   // If allocatable section, value => (address + offset)
   if (isAllocSection)
-    return (fragRef->getOutputOffset(M, Config) + addend());
+    return (fragRef->getOutputOffset(M, Config) + getAddend());
 
   // If non allocatable section, value => (offset)
   if (section && !isAllocSection)
     return fragRef->getOutputOffset(M, Config);
 
-  return info->outSymbol()->value();
+  return info->getOutputSymbol()->getValue();
 }
 
 ELFSection *Relocation::targetSection() const {
-  ResolveInfo *info = symInfo();
-  if (!info || !info->outSymbol() || !info->outSymbol()->fragRef())
+  ResolveInfo *info = getSymInfo();
+  if (!info || !info->getOutputSymbol() ||
+      !info->getOutputSymbol()->getFragRef())
     return nullptr;
   FragmentRef *fragRef = targetFragRef();
   if (!fragRef)
-    fragRef = info->outSymbol()->fragRef();
-  Fragment *F = fragRef->frag();
+    fragRef = info->getOutputSymbol()->getFragRef();
+  Fragment *F = fragRef->getFragment();
   if (!F)
     return nullptr;
   return F->getOwningSection();
 }
 
 ELFSection *Relocation::outputSection() const {
-  ResolveInfo *info = symInfo();
-  if (info->outSymbol()->hasFragRef())
-    return (info->outSymbol()->fragRef()->getOutputELFSection());
+  ResolveInfo *info = getSymInfo();
+  if (info->getOutputSymbol()->hasFragRef())
+    return (info->getOutputSymbol()->getFragRef()->getOutputELFSection());
   return nullptr;
 }
 
 std::string Relocation::getSourcePath(const GeneralOptions &options) const {
-  return getFragmentPath(nullptr, targetRef()->frag(), options);
+  return getFragmentPath(nullptr, getTargetRef()->getFragment(), options);
 }
 
 std::string Relocation::getTargetPath(const GeneralOptions &options) const {
-  return getFragmentPath(nullptr, symInfo()->outSymbol()->fragRef()->frag(),
-                         options);
+  return getFragmentPath(
+      nullptr, getSymInfo()->getOutputSymbol()->getFragRef()->getFragment(),
+      options);
 }
 
 ELFSegment *Relocation::getTargetSegment() const {
-  Fragment *frag = symInfo()->outSymbol()->fragRef()->frag();
+  Fragment *frag = getSymInfo()->getOutputSymbol()->getFragRef()->getFragment();
   ELFSection *S = frag->getOutputELFSection();
   if (!S)
     return nullptr;
@@ -179,8 +181,9 @@ ELFSegment *Relocation::getTargetSegment() const {
 std::string Relocation::getFragmentPath(ResolveInfo *symInfo, Fragment *frag,
                                         const GeneralOptions &options) {
   if (symInfo && symInfo->isCommon())
-    return llvm::Twine(symInfo->resolvedOrigin()->getInput()->decoratedPath() +
-                       llvm::Twine("[COMMON]"))
+    return llvm::Twine(
+               symInfo->getResolvedOrigin()->getInput()->decoratedPath() +
+               llvm::Twine("[COMMON]"))
         .str();
   // FIXME: Need to handle true linker internal sections
   if (frag && frag->getOwningSection()) {
@@ -201,16 +204,16 @@ std::string Relocation::getFragmentPath(ResolveInfo *symInfo, Fragment *frag,
           .str();
   }
   if (symInfo && (symInfo != ResolveInfo::null()))
-    return symInfo->resolvedOrigin()->getInput()->decoratedPath(0);
+    return symInfo->getResolvedOrigin()->getInput()->decoratedPath(0);
   return "(Not Applicable)";
 }
 
 static std::string getLocation(FragmentRef *Ref, const LinkerConfig &Config) {
   if (!Ref)
     return "";
-  if (Fragment *F = Ref->frag())
+  if (Fragment *F = Ref->getFragment())
     if (ELFSection *S = F->getOwningSection())
-      return S->getLocation(Ref->offset(), Config.getOptions());
+      return S->getLocation(Ref->getOffset(), Config.getOptions());
   return "";
 }
 
@@ -218,7 +221,7 @@ static std::string getLocation(FragmentRef *Ref, const LinkerConfig &Config) {
 // where the referenced symbol is defined.
 static std::string getReferenceClause(const Relocation &Reloc, Relocator &R,
                                       const std::string &SymName) {
-  ResolveInfo *Info = Reloc.symInfo();
+  ResolveInfo *Info = Reloc.getSymInfo();
 
   // Section symbols carry no useful origin, and an undefined symbol's origin is
   // just the referencing file: name the symbol alone.
@@ -226,7 +229,7 @@ static std::string getReferenceClause(const Relocation &Reloc, Relocator &R,
       Info->isUndef())
     return "'" + SymName + "'";
 
-  InputFile *Origin = Info->resolvedOrigin();
+  InputFile *Origin = Info->getResolvedOrigin();
   if (!Origin || Origin->isInternal() || !Origin->getInput())
     return "linker internal symbol '" + SymName + "'";
 
@@ -234,7 +237,8 @@ static std::string getReferenceClause(const Relocation &Reloc, Relocator &R,
     return "'--defsym " + SymName + "'";
 
   std::string DefinedIn;
-  if (const Assignment *A = R.module().getAssignmentForSymbol(Info->getName()))
+  if (const Assignment *A =
+          R.getModule().getAssignmentForSymbol(Info->getName()))
     if (A->getInputFileInContext() == Origin)
       DefinedIn = A->getContextWithLineNumber();
   if (DefinedIn.empty())
@@ -247,12 +251,12 @@ template <typename ValueT>
 static void raiseOverflow(const Relocation &Reloc, Relocator &R,
                           const LinkerConfig &Config, ValueT Value, ValueT Min,
                           ValueT Max) {
-  std::string Location = getLocation(Reloc.targetRef(), Config);
+  std::string Location = getLocation(Reloc.getTargetRef(), Config);
   std::string SymName =
-      Relocation::getSymbolName(Reloc.symInfo(), R.doDeMangle());
+      Relocation::getSymbolName(Reloc.getSymInfo(), R.doDeMangle());
   std::string Reference = getReferenceClause(Reloc, R, SymName);
   Config.getDiagEngine()->raise(Diag::result_overflow_moreinfo)
-      << Location << R.getName(Reloc.type()) << Value << Min << Max
+      << Location << R.getName(Reloc.getType()) << Value << Min << Max
       << Reference;
   ASSERT(!Location.empty(), "expected a section location.");
 }
@@ -272,10 +276,10 @@ void Relocation::issueUnsignedOverflow(Relocator &R, const LinkerConfig &Config,
 bool Relocation::issueUnencodableImmediate(Relocator &R,
                                            const LinkerConfig &Config,
                                            int64_t Imm) const {
-  std::string Location = getLocation(targetRef(), Config);
+  std::string Location = getLocation(getTargetRef(), Config);
   Config.raise(Diag::error_unencodable_imm)
-      << Location << Imm << R.getName(type())
-      << getSymbolName(symInfo(), R.doDeMangle());
+      << Location << Imm << R.getName(getType())
+      << getSymbolName(getSymInfo(), R.doDeMangle());
   ASSERT(!Location.empty(), "expected a section location.");
   return false;
 }
@@ -284,11 +288,11 @@ bool Relocation::apply(Relocator &TargetRelocator, const LinkerConfig &Config) {
   // Issue undefined references for section magic symbols here
   TargetRelocator.issueUndefRefForMagicSymbol(*this);
 
-  Module &module = TargetRelocator.module();
-  if (symInfo() && module.getPrinter()->traceSym() &&
-      Config.getOptions().traceSymbol(*symInfo())) {
+  Module &module = TargetRelocator.getModule();
+  if (getSymInfo() && module.getPrinter()->traceSym() &&
+      Config.getOptions().traceSymbol(*getSymInfo())) {
     Config.raise(Diag::apply_relocation)
-        << symInfo()->name()
+        << getSymInfo()->getNameData()
         << llvm::utohexstr(place(module, Config),
                            /*LowerCase*/ true);
   }
@@ -310,36 +314,45 @@ bool Relocation::apply(Relocator &TargetRelocator, const LinkerConfig &Config) {
 
   case Relocator::BadReloc: {
     DiagEngine->raise(Diag::result_badreloc_moreinfo)
-        << TargetRelocator.getName(type())
-        << getSymbolName(symInfo(), TargetRelocator.doDeMangle())
-        << getFragmentPath(nullptr, targetRef()->frag(), options)
-        << getFragmentPath(symInfo(),
-                           symInfo()->outSymbol()->hasFragRef()
-                               ? symInfo()->outSymbol()->fragRef()->frag()
+        << TargetRelocator.getName(getType())
+        << getSymbolName(getSymInfo(), TargetRelocator.doDeMangle())
+        << getFragmentPath(nullptr, getTargetRef()->getFragment(), options)
+        << getFragmentPath(getSymInfo(),
+                           getSymInfo()->getOutputSymbol()->hasFragRef()
+                               ? getSymInfo()
+                                     ->getOutputSymbol()
+                                     ->getFragRef()
+                                     ->getFragment()
                                : nullptr,
                            options);
     return false;
   }
   case Relocator::Unsupport: {
     DiagEngine->raise(Diag::unsupported_relocation_moreinfo)
-        << TargetRelocator.getName(type())
-        << getSymbolName(symInfo(), TargetRelocator.doDeMangle())
-        << getFragmentPath(nullptr, targetRef()->frag(), options)
-        << getFragmentPath(symInfo(),
-                           symInfo()->outSymbol()->hasFragRef()
-                               ? symInfo()->outSymbol()->fragRef()->frag()
+        << TargetRelocator.getName(getType())
+        << getSymbolName(getSymInfo(), TargetRelocator.doDeMangle())
+        << getFragmentPath(nullptr, getTargetRef()->getFragment(), options)
+        << getFragmentPath(getSymInfo(),
+                           getSymInfo()->getOutputSymbol()->hasFragRef()
+                               ? getSymInfo()
+                                     ->getOutputSymbol()
+                                     ->getFragRef()
+                                     ->getFragment()
                                : nullptr,
                            options);
     return false;
   }
   case Relocator::Unknown: {
     DiagEngine->raise(Diag::unknown_relocation_moreinfo)
-        << TargetRelocator.getName(type())
-        << getSymbolName(symInfo(), TargetRelocator.doDeMangle())
-        << getFragmentPath(nullptr, targetRef()->frag(), options)
-        << getFragmentPath(symInfo(),
-                           symInfo()->outSymbol()->hasFragRef()
-                               ? symInfo()->outSymbol()->fragRef()->frag()
+        << TargetRelocator.getName(getType())
+        << getSymbolName(getSymInfo(), TargetRelocator.doDeMangle())
+        << getFragmentPath(nullptr, getTargetRef()->getFragment(), options)
+        << getFragmentPath(getSymInfo(),
+                           getSymInfo()->getOutputSymbol()->hasFragRef()
+                               ? getSymInfo()
+                                     ->getOutputSymbol()
+                                     ->getFragRef()
+                                     ->getFragment()
                                : nullptr,
                            options);
     return false;
@@ -370,25 +383,26 @@ FragmentRef *Relocation::targetFragRef() const {
 }
 
 Relocation::Size Relocation::size(Relocator &TargetRelocator) const {
-  return TargetRelocator.getSize(type());
+  return TargetRelocator.getSize(getType());
 }
 
 // Pass diagnostic engine here as argument.
 void Relocation::updateAddend(Module &M, const LinkerConfig &Config) {
-  ResolveInfo *info = symInfo();
+  ResolveInfo *info = getSymInfo();
   // Update value keep in addend if we meet a section symbol
-  if (info->type() == ResolveInfo::Section) {
-    uint32_t offset = info->outSymbol()->fragRef()->getOutputOffset(M, Config);
-    setAddend(addend() + offset);
+  if (info->getType() == ResolveInfo::Section) {
+    uint32_t offset =
+        info->getOutputSymbol()->getFragRef()->getOutputOffset(M, Config);
+    setAddend(getAddend() + offset);
   }
 }
 
 bool Relocation::shouldUsePLTAddr() const {
-  return symInfo()->isGlobal() &&
-         (symInfo()->reserved() & Relocator::ReservePLT) != 0x0;
+  return getSymInfo()->isGlobal() &&
+         (getSymInfo()->reserved() & Relocator::ReservePLT) != 0x0;
 }
 
-size_t Relocation::getOffset() const { return targetRef()->offset(); }
+size_t Relocation::getOffset() const { return getTargetRef()->getOffset(); }
 
 std::string Relocation::getSymbolName(const ResolveInfo *R, bool DoDeMangle) {
   return R->getDecoratedName(DoDeMangle);
@@ -404,9 +418,10 @@ std::string Relocation::getSectionName(const ELFSection *S,
 }
 
 bool Relocation::isMergeKind() const {
-  FragmentRef *Target =
-      targetFragRef() ? targetFragRef() : symInfo()->outSymbol()->fragRef();
-  return Target && Target->frag() &&
-         (Target->frag()->getOwningSection()->getFlags() &
+  FragmentRef *Target = targetFragRef()
+                            ? targetFragRef()
+                            : getSymInfo()->getOutputSymbol()->getFragRef();
+  return Target && Target->getFragment() &&
+         (Target->getFragment()->getOwningSection()->getFlags() &
           llvm::ELF::SHF_MERGE);
 }

@@ -31,12 +31,12 @@ static Relocator::Result emitSignedOrUnsignedRangeOverflow(Relocation &Rel,
                                                            unsigned Bits) {
   int64_t Min = llvm::minIntN(Bits);
   int64_t Max = llvm::maxUIntN(Bits);
-  Rel.issueSignedOverflow(R, R.config(), Value, Min, Max);
+  Rel.issueSignedOverflow(R, R.getConfig(), Value, Min, Max);
   return Relocator::Overflow;
 }
 
 static bool isAuthReloc(const Relocation &pReloc) {
-  Relocation::Type type = pReloc.type();
+  Relocation::Type type = pReloc.getType();
   return type == llvm::ELF::R_AARCH64_AUTH_ABS64 ||
          type == llvm::ELF::R_AARCH64_AUTH_RELATIVE;
 }
@@ -45,7 +45,7 @@ static uint64_t getSigningSchema(const Relocation &pReloc) {
   if (!isAuthReloc(pReloc))
     return 0ULL;
   // PAuth signing schema is encoded in the top 32-bits
-  return pReloc.target() & 0xFFFFFFFF00000000ULL;
+  return pReloc.getTarget() & 0xFFFFFFFF00000000ULL;
 }
 
 /// helper_DynRel - Get an relocation entry in .rela.dyn
@@ -63,7 +63,7 @@ Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
   rela_entry->setTargetRef(make<FragmentRef>(*F, pOffset));
   rela_entry->setSymInfo(pSym);
   if (R)
-    rela_entry->setAddend(R->addend());
+    rela_entry->setAddend(R->getAddend());
 
   // This is one insane thing, that we need to do. scanRelocations is called
   // rightly before merge sections, so any strings that are merged need to be
@@ -81,7 +81,7 @@ Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
 
 AArch64GOT &CreateGOT(ELFObjectFile *Obj, Relocation &pReloc, bool pHasRel,
                       AArch64LDBackend &B, bool isExec) {
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = pReloc.getSymInfo();
   AArch64GOT *G = B.createGOT(GOT::Regular, rsym);
 
   if (!pHasRel) {
@@ -151,7 +151,7 @@ AArch64Relocator::AArch64Relocator(AArch64LDBackend &pParent,
     : Relocator(pConfig, pModule), m_Target(pParent) {}
 
 bool AArch64Relocator::isRelocSupported(const Relocation &Reloc) const {
-  Relocation::Type Type = Reloc.type();
+  Relocation::Type Type = Reloc.getType();
   // valid types are 0x0, 0x100-0x244
   if ((Type < 0x100 || Type > 0x244) && (Type != 0x0) &&
       (Type != R_AARCH64_COPY_INSN))
@@ -165,13 +165,13 @@ bool AArch64Relocator::isRelocSupported(const Relocation &Reloc) const {
 }
 
 bool AArch64Relocator::isPICRelocTypeSupported(const Relocation &reloc) const {
-  switch (reloc.type()) {
+  switch (reloc.getType()) {
   case llvm::ELF::R_AARCH64_ABS16:
     return false;
   case llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_LO12_NC:
   case llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_LO12:
   case llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_HI12:
-    return config().getOptions().isPIE();
+    return getConfig().getOptions().isPIE();
   default:
     break;
   }
@@ -179,7 +179,7 @@ bool AArch64Relocator::isPICRelocTypeSupported(const Relocation &reloc) const {
 }
 
 bool AArch64Relocator::relocNeedsDynRel(Relocation &pReloc) const {
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = pReloc.getSymInfo();
   // Need dynamic relocations to sign pointers at runtime
   if (isAuthReloc(pReloc)) {
     // PAuth spec 8.1.1:
@@ -189,10 +189,10 @@ bool AArch64Relocator::relocNeedsDynRel(Relocation &pReloc) const {
       return false;
     return true;
   }
-  bool isAbsReloc = pReloc.type() == llvm::ELF::R_AARCH64_ABS64 ||
-                    pReloc.type() == llvm::ELF::R_AARCH64_ABS32 ||
-                    pReloc.type() == llvm::ELF::R_AARCH64_ABS16 ||
-                    pReloc.type() == llvm::ELF::R_AARCH64_AUTH_ABS64;
+  bool isAbsReloc = pReloc.getType() == llvm::ELF::R_AARCH64_ABS64 ||
+                    pReloc.getType() == llvm::ELF::R_AARCH64_ABS32 ||
+                    pReloc.getType() == llvm::ELF::R_AARCH64_ABS16 ||
+                    pReloc.getType() == llvm::ELF::R_AARCH64_AUTH_ABS64;
   return getTarget().symbolNeedsDynRel(*rsym, (rsym->reserved() & ReservePLT),
                                        isAbsReloc);
 }
@@ -201,22 +201,23 @@ Relocator::Result AArch64Relocator::applyRelocation(Relocation &pRelocation) {
   if (!isRelocSupported(pRelocation))
     return Relocator::Unknown;
 
-  ResolveInfo *symInfo = pRelocation.symInfo();
+  ResolveInfo *symInfo = pRelocation.getSymInfo();
 
   if (symInfo) {
-    LDSymbol *outSymbol = symInfo->outSymbol();
+    LDSymbol *outSymbol = symInfo->getOutputSymbol();
     if (outSymbol && outSymbol->hasFragRef()) {
-      ELFSection *S = outSymbol->fragRef()->frag()->getOwningSection();
+      ELFSection *S =
+          outSymbol->getFragRef()->getFragment()->getOwningSection();
       if (S->isDiscard() ||
           (S->getOutputSection() && S->getOutputSection()->isDiscard())) {
-        std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
+        std::lock_guard<std::mutex> relocGuard(RelocationMutex);
         issueUndefRef(pRelocation, *S->getInputFile(), S);
         return Relocator::OK;
       }
     }
   }
 
-  Relocation::Type type = pRelocation.type();
+  Relocation::Type type = pRelocation.getType();
   return ApplyFunctions[type].func(pRelocation, *this);
 }
 
@@ -237,8 +238,8 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
                                       const ELFSection &pSection) {
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&pInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = pReloc.symInfo();
-  const Relocation::Type Type = pReloc.type();
+  ResolveInfo *rsym = pReloc.getSymInfo();
+  const Relocation::Type Type = pReloc.getType();
   switch (getRelocationScanKind(Type)) {
   case RelocationScanKind::Absolute: {
     if (Type == llvm::ELF::R_AARCH64_AUTH_ABS64 ||
@@ -247,7 +248,7 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       // If building PIC object (shared library or PIC executable)
       // or dealing with a signed relocation, a dynamic relocation with
       // RELATIVE type to this location is needed.
-      if (config().isSharedLibraryOrPIE() || isAuthAbs) {
+      if (getConfig().isSharedLibraryOrPIE() || isAuthAbs) {
         if (!checkDynamicRelocAllowed(pReloc, pSection, true))
           return;
         rsym->setReserved(rsym->reserved() | ReserveRel);
@@ -255,19 +256,21 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
         Relocation::Type relType = isAuthAbs
                                        ? llvm::ELF::R_AARCH64_AUTH_RELATIVE
                                        : llvm::ELF::R_AARCH64_RELATIVE;
-        helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
-                           pReloc.targetRef()->offset(), relType, m_Target);
+        helper_DynRel_init(
+            Obj, &pReloc, rsym, pReloc.getTargetRef()->getFragment(),
+            pReloc.getTargetRef()->getOffset(), relType, m_Target);
       }
       return;
     }
 
     // If building PIC object (shared library or PIC executable), a dynamic
     // relocation with RELATIVE type to this location is needed.
-    if (config().isSharedLibraryOrPIE()) {
+    if (getConfig().isSharedLibraryOrPIE()) {
       if (!checkDynamicRelocAllowed(pReloc, pSection, true))
         return;
-      helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
-                         pReloc.targetRef()->offset(), pReloc.type(), m_Target);
+      helper_DynRel_init(
+          Obj, &pReloc, rsym, pReloc.getTargetRef()->getFragment(),
+          pReloc.getTargetRef()->getOffset(), pReloc.getType(), m_Target);
       rsym->setReserved(rsym->reserved() | ReserveRel);
       getTarget().checkAndSetHasTextRel(pSection);
     }
@@ -281,8 +284,8 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       return;
     // If building PIC object, a dynamic relocation with
     // type RELATIVE is needed to relocate this GOT entry.
-    CreateGOT(Obj, pReloc, config().isSharedLibraryOrPIE(), m_Target,
-              config().isNonPIEExecutable());
+    CreateGOT(Obj, pReloc, getConfig().isSharedLibraryOrPIE(), m_Target,
+              getConfig().isNonPIEExecutable());
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -293,10 +296,10 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
       return;
 
     // Dont use a GOT, convert the instruction.
-    if (config().isStaticLink())
+    if (getConfig().isStaticLink())
       return;
     AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-    if (config().isBuildingExecutable()) {
+    if (getConfig().isBuildingExecutable()) {
       G->setValueType(GOT::TLSStaticSymbolValue);
       if (rsym->reserved() == Relocator::None)
         rsym->setReserved(rsym->reserved() | ReserveGOT);
@@ -316,7 +319,7 @@ void AArch64Relocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     if (rsym->reserved() & ReserveGOT)
       return;
 
-    if (config().isStaticLink() || config().isBuildingExecutable()) {
+    if (getConfig().isStaticLink() || getConfig().isBuildingExecutable()) {
       AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
@@ -344,16 +347,16 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
                                        CopyRelocs &CopyRelocs) {
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&pInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = pReloc.symInfo();
-  if (rsym && rsym->isIFunc() && config().isStaticLink())
+  ResolveInfo *rsym = pReloc.getSymInfo();
+  if (rsym && rsym->isIFunc() && getConfig().isStaticLink())
     return handleScanForNonPreemptibleIFunc(pReloc, Obj);
-  switch (getRelocationScanKind(pReloc.type())) {
+  switch (getRelocationScanKind(pReloc.getType())) {
   case RelocationScanKind::Absolute: {
-    bool isAuthAbs = pReloc.type() == llvm::ELF::R_AARCH64_AUTH_ABS64;
+    bool isAuthAbs = pReloc.getType() == llvm::ELF::R_AARCH64_AUTH_ABS64;
     // Absolute relocation type, symbol may needs PLT entry or
     // dynamic relocation entry
     bool isSymbolPreemptible = m_Target.isSymbolPreemptible(*rsym);
-    if (isSymbolPreemptible && (rsym->type() == ResolveInfo::Function)) {
+    if (isSymbolPreemptible && (rsym->getType() == ResolveInfo::Function)) {
       // create plt for this symbol if it does not have one
       if (!(rsym->reserved() & ReservePLT)) {
         // Symbol needs PLT entry, we need a PLT entry
@@ -372,17 +375,17 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
         // "PAUTHELF64 does not support the R_AARCH64_COPY relocation
         // for signed pointers"
         if (isAuthAbs) {
-          config().raise(Diag::non_pic_relocation)
-              << getName(pReloc.type()) << pReloc.symInfo()->name()
-              << pReloc.getSourcePath(config().getOptions());
+          getConfig().raise(Diag::non_pic_relocation)
+              << getName(pReloc.getType()) << pReloc.getSymInfo()->getNameData()
+              << pReloc.getSourcePath(getConfig().getOptions());
           m_Target.getModule().setFailure(true);
           return;
         }
         // check if the option -z nocopyreloc is given
-        if (config().getOptions().hasNoCopyReloc()) {
-          config().raise(Diag::copyrelocs_is_error)
-              << rsym->name() << pInput.getInput()->decoratedPath()
-              << rsym->resolvedOrigin()->getInput()->decoratedPath();
+        if (getConfig().getOptions().hasNoCopyReloc()) {
+          getConfig().raise(Diag::copyrelocs_is_error)
+              << rsym->getNameData() << pInput.getInput()->decoratedPath()
+              << rsym->getResolvedOrigin()->getInput()->decoratedPath();
           return;
         }
         CopyRelocs.insert(rsym);
@@ -395,13 +398,14 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
         // set up the dyn rel directly
         Relocation::Type relType;
         if (isSymbolPreemptible) {
-          relType = pReloc.type();
+          relType = pReloc.getType();
         } else {
           relType = isAuthAbs ? llvm::ELF::R_AARCH64_AUTH_RELATIVE
                               : llvm::ELF::R_AARCH64_RELATIVE;
         }
-        helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
-                           pReloc.targetRef()->offset(), relType, m_Target);
+        helper_DynRel_init(
+            Obj, &pReloc, rsym, pReloc.getTargetRef()->getFragment(),
+            pReloc.getTargetRef()->getOffset(), relType, m_Target);
       }
     }
   }
@@ -410,8 +414,8 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
   case RelocationScanKind::Prel: {
     bool isSymbolPreemptible = m_Target.isSymbolPreemptible(*rsym);
     if (isSymbolPreemptible) {
-      if ((rsym->type() == ResolveInfo::Function) &&
-          !config().isSharedLibraryOrPIE()) {
+      if ((rsym->getType() == ResolveInfo::Function) &&
+          !getConfig().isSharedLibraryOrPIE()) {
         // create plt for this symbol if it does not have one
         if (!(rsym->reserved() & ReservePLT)) {
           // Symbol needs PLT entry, we need a PLT entry
@@ -427,10 +431,10 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     if (relocNeedsDynRel(pReloc) &&
         getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
       // check if the option -z nocopyreloc is given
-      if (config().getOptions().hasNoCopyReloc()) {
-        config().raise(Diag::copyrelocs_is_error)
-            << rsym->name() << pInput.getInput()->decoratedPath()
-            << rsym->resolvedOrigin()->getInput()->decoratedPath();
+      if (getConfig().getOptions().hasNoCopyReloc()) {
+        getConfig().raise(Diag::copyrelocs_is_error)
+            << rsym->getNameData() << pInput.getInput()->decoratedPath()
+            << rsym->getResolvedOrigin()->getInput()->decoratedPath();
         return;
       }
       CopyRelocs.insert(rsym);
@@ -462,10 +466,10 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     if (relocNeedsDynRel(pReloc)) {
       if (getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
         // check if the option -z nocopyreloc is given
-        if (config().getOptions().hasNoCopyReloc()) {
-          config().raise(Diag::copyrelocs_is_error)
-              << rsym->name() << pInput.getInput()->decoratedPath()
-              << rsym->resolvedOrigin()->getInput()->decoratedPath();
+        if (getConfig().getOptions().hasNoCopyReloc()) {
+          getConfig().raise(Diag::copyrelocs_is_error)
+              << rsym->getNameData() << pInput.getInput()->decoratedPath()
+              << rsym->getResolvedOrigin()->getInput()->decoratedPath();
           return;
         }
 
@@ -475,7 +479,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     bool isSymbolPreemptible = m_Target.isSymbolPreemptible(*rsym);
     if (isSymbolPreemptible) {
       // create plt for this symbol if it does not have one
-      if ((rsym->type() == ResolveInfo::Function) &&
+      if ((rsym->getType() == ResolveInfo::Function) &&
           !(rsym->reserved() & ReservePLT)) {
         // Symbol needs PLT entry, we need a PLT entry
         // and the corresponding GOT and dynamic relocation entry
@@ -496,8 +500,8 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
     // if the symbol cannot be fully resolved at link time, then we need a
     // dynamic relocation
-    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target,
-              config().isNonPIEExecutable());
+    CreateGOT(Obj, pReloc, !getConfig().isStaticLink(), m_Target,
+              getConfig().isNonPIEExecutable());
     // set GOT bit
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -511,8 +515,8 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
     // set up the got and the corresponding rel entry
     AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-    if (config().isStaticLink() || (config().isBuildingExecutable() &&
-                                    !m_Target.isSymbolPreemptible(*rsym))) {
+    if (getConfig().isStaticLink() || (getConfig().isBuildingExecutable() &&
+                                       !m_Target.isSymbolPreemptible(*rsym))) {
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
@@ -530,8 +534,8 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     if (rsym->reserved() & ReserveGOT)
       return;
 
-    if (config().isStaticLink() || (config().isBuildingExecutable() &&
-                                    !m_Target.isSymbolPreemptible(*rsym))) {
+    if (getConfig().isStaticLink() || (getConfig().isBuildingExecutable() &&
+                                       !m_Target.isSymbolPreemptible(*rsym))) {
       AArch64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
       rsym->setReserved(rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
@@ -551,18 +555,18 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
 
 void AArch64Relocator::partialScanRelocation(Relocation &pReloc,
                                              const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module, config());
+  pReloc.updateAddend(this->getModule(), getConfig());
 
   // if we meet a section symbol
-  if (pReloc.symInfo()->type() == ResolveInfo::Section) {
-    LDSymbol *input_sym = pReloc.symInfo()->outSymbol();
+  if (pReloc.getSymInfo()->getType() == ResolveInfo::Section) {
+    LDSymbol *input_sym = pReloc.getSymInfo()->getOutputSymbol();
 
     // 1. update the relocation target offset
     assert(input_sym->hasFragRef());
     // 2. get the output ELFSection which the symbol defined in
-    ELFSection *out_sect = input_sym->fragRef()->getOutputELFSection();
+    ELFSection *out_sect = input_sym->getFragRef()->getOutputELFSection();
 
-    ResolveInfo *sym_info = m_Module.getSectionSymbol(out_sect);
+    ResolveInfo *sym_info = this->getModule().getSectionSymbol(out_sect);
     // set relocation target symbol to the output section symbol's resolveInfo
     pReloc.setSymInfo(sym_info);
   }
@@ -573,26 +577,26 @@ void AArch64Relocator::scanNonAllocReloc(Relocation &Reloc,
   // Cannot have authenticated relocations in non-alloc sections (like .debug)
   if (!isAuthReloc(Reloc))
     return;
-  std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
-  config().raise(Diag::reloc_nonalloc_section)
-      << getName(Reloc.type()) << Reloc.symInfo()->name()
-      << Section.getDecoratedName(config().getOptions());
+  std::lock_guard<std::mutex> relocGuard(RelocationMutex);
+  getConfig().raise(Diag::reloc_nonalloc_section)
+      << getName(Reloc.getType()) << Reloc.getSymInfo()->getNameData()
+      << Section.getDecoratedName(getConfig().getOptions());
   m_Target.getModule().setFailure(true);
 }
 
 bool AArch64Relocator::needsSerialScan(const Relocation &Reloc,
                                        const ELFSection &) const {
-  ResolveInfo *Sym = Reloc.symInfo();
+  ResolveInfo *Sym = Reloc.getSymInfo();
   const bool IsLocal = Sym->isLocal();
 
-  if (!IsLocal && Sym->isIFunc() && config().isStaticLink())
+  if (!IsLocal && Sym->isIFunc() && getConfig().isStaticLink())
     return true;
 
-  switch (getRelocationScanKind(Reloc.type())) {
+  switch (getRelocationScanKind(Reloc.getType())) {
   case RelocationScanKind::Absolute:
-    if (Reloc.type() == llvm::ELF::R_AARCH64_AUTH_ABS64)
+    if (Reloc.getType() == llvm::ELF::R_AARCH64_AUTH_ABS64)
       return true;
-    return config().isSharedLibraryOrPIE() ||
+    return getConfig().isSharedLibraryOrPIE() ||
            (!IsLocal && m_Target.isSymbolPreemptible(*Sym));
   case RelocationScanKind::Prel:
   case RelocationScanKind::Branch:
@@ -602,7 +606,7 @@ bool AArch64Relocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::TLSDESC:
     return true;
   case RelocationScanKind::TLSIE:
-    return !IsLocal || !config().isStaticLink();
+    return !IsLocal || !getConfig().isStaticLink();
   case RelocationScanKind::None:
     return false;
   }
@@ -647,10 +651,10 @@ void AArch64Relocator::scanDeferredRelocation(InputFile &Input,
                                               Relocation &Reloc,
                                               ELFSection &Section,
                                               CopyRelocs &CopyRelocSet) {
-  if (Reloc.symInfo()->isLocal())
+  if (Reloc.getSymInfo()->isLocal())
     scanLocalReloc(Input, Reloc, Section);
   else
-    scanGlobalReloc(Input, Reloc, *module().getIRBuilder(), Section,
+    scanGlobalReloc(Input, Reloc, *getModule().getIRBuilder(), Section,
                     CopyRelocSet);
 }
 
@@ -672,25 +676,25 @@ Relocator::Result unsupport(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_ABS16: S + A
 // R_AARCH64_AUTH_ABS64: PAUTH(S + A)
 Relocator::Result abs(Relocation &pReloc, AArch64Relocator &pParent) {
-  ResolveInfo *rsym = pReloc.symInfo();
-  Relocator::DWord A = pReloc.addend();
+  ResolveInfo *rsym = pReloc.getSymInfo();
+  Relocator::DWord A = pReloc.getAddend();
   Relocator::DWord S;
   if (LLVM_UNLIKELY(rsym && rsym->isIFunc() &&
-                    pParent.config().isStaticLink())) {
+                    pParent.getConfig().isStaticLink())) {
     AArch64PLT *P = pParent.getTarget().findEntryInPLT(rsym);
-    S = P->getAddr(pParent.config().getDiagEngine());
+    S = P->getAddr(pParent.getConfig().getDiagEngine());
     // Create GOT slot for rsym with the fragment reference of P
   } else
     S = pParent.getSymValue(&pReloc);
 
-  bool isAuthAbs = pReloc.type() == llvm::ELF::R_AARCH64_AUTH_ABS64;
-  ELFSection *target_sect = pReloc.targetRef()->getOutputELFSection();
+  bool isAuthAbs = pReloc.getType() == llvm::ELF::R_AARCH64_AUTH_ABS64;
+  ELFSection *target_sect = pReloc.getTargetRef()->getOutputELFSection();
   // If the flag of target section is not ALLOC, we will not scan this
   // relocation but perform static relocation. (e.g., applying .debug section)
   if (!target_sect->isAlloc()) {
     // Making sure it's already handled during relocations scan
     assert(!isAuthAbs);
-    pReloc.target() = S + A;
+    pReloc.getTarget() = S + A;
     return Relocator::OK;
   }
 
@@ -702,8 +706,8 @@ Relocator::Result abs(Relocation &pReloc, AArch64Relocator &pParent) {
     if (isAuthAbs) {
       Relocation *dynrel = pParent.getTarget().findRelativeReloc(&pReloc);
       // Only store the signing schema in the place for authenticated RELA
-      if (dynrel && (dynrel->type() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)) {
-        pReloc.target() = getSigningSchema(pReloc);
+      if (dynrel && (dynrel->getType() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)) {
+        pReloc.getTarget() = getSigningSchema(pReloc);
         return Relocator::OK;
       }
     }
@@ -713,21 +717,21 @@ Relocator::Result abs(Relocation &pReloc, AArch64Relocator &pParent) {
 
   if (rsym && rsym->reserved() & Relocator::ReservePLT)
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-        pParent.config().getDiagEngine());
+        pParent.getConfig().getDiagEngine());
 
   if (rsym && rsym->isWeakUndef()) {
     // PAuth spec 8.1.1:
     // "if the target symbol is an undefined weak reference, the result of
     // the relocation is 0 (nullptr) regardless of the signing schema"
     if (isAuthAbs) {
-      pReloc.target() = 0;
+      pReloc.getTarget() = 0;
       return Relocator::OK;
     }
-    if (pParent.config().isNonPIEExecutable())
+    if (pParent.getConfig().isNonPIEExecutable())
       S = 0;
   }
 
-  switch (pReloc.type()) {
+  switch (pReloc.getType()) {
   case llvm::ELF::R_AARCH64_ABS32:
   case llvm::ELF::R_AARCH64_AUTH_ABS64:
     if (!llvm::isUInt<32>(S + A) && !llvm::isInt<32>(S + A))
@@ -744,9 +748,10 @@ Relocator::Result abs(Relocation &pReloc, AArch64Relocator &pParent) {
   // A local symbol may need RELATIVE Type dynamic relocation
   // perform static relocation
   if (isAuthAbs)
-    pReloc.target() = static_cast<uint32_t>(S + A) | getSigningSchema(pReloc);
+    pReloc.getTarget() =
+        static_cast<uint32_t>(S + A) | getSigningSchema(pReloc);
   else
-    pReloc.target() = S + A;
+    pReloc.getTarget() = S + A;
   return Relocator::OK;
 }
 
@@ -754,20 +759,20 @@ Relocator::Result abs(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_PREL32: S + A - P
 // R_AARCH64_PREL16: S + A - P
 Relocator::Result rel(Relocation &pReloc, AArch64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *rsym = pReloc.symInfo();
+  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+  ResolveInfo *rsym = pReloc.getSymInfo();
   Relocator::Address S = pParent.getSymValue(&pReloc);
   // similar to how we have handled getSymValue, and geSymInfo.
   // take relocation as an argument.
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = pReloc.getAddend();
+  Relocator::DWord P = pReloc.place(pParent.getModule(), pParent.getConfig());
 
-  if (llvm::ELF::R_AARCH64_PREL64 != pReloc.type())
-    A += pReloc.target() & get_mask(pParent.getSize(pReloc.type()));
+  if (llvm::ELF::R_AARCH64_PREL64 != pReloc.getType())
+    A += pReloc.getTarget() & get_mask(pParent.getSize(pReloc.getType()));
   else
-    A += pReloc.target();
+    A += pReloc.getTarget();
 
-  ELFSection *target_sect = pReloc.targetRef()->getOutputELFSection();
+  ELFSection *target_sect = pReloc.getTargetRef()->getOutputELFSection();
   // If the flag of target section is not ALLOC, we will not scan this
   // relocation but perform static relocation. (e.g., applying .debug section)
   if (target_sect->isAlloc()) {
@@ -780,11 +785,12 @@ Relocator::Result rel(Relocation &pReloc, AArch64Relocator &pParent) {
   }
 
   Relocator::DWord X = S + A - P;
-  pReloc.target() = X;
+  pReloc.getTarget() = X;
 
-  if (llvm::ELF::R_AARCH64_PREL64 != pReloc.type() &&
-      helper_check_signed_overflow(X, pParent.getSize(pReloc.type())))
-    return checkSignedRange(pReloc, pParent, X, pParent.getSize(pReloc.type()));
+  if (llvm::ELF::R_AARCH64_PREL64 != pReloc.getType() &&
+      helper_check_signed_overflow(X, pParent.getSize(pReloc.getType())))
+    return checkSignedRange(pReloc, pParent, X,
+                            pParent.getSize(pReloc.getType()));
   return Relocator::OK;
 }
 
@@ -792,16 +798,16 @@ Relocator::Result rel(Relocation &pReloc, AArch64Relocator &pParent) {
 Relocator::Result add_abs_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
   Relocator::Address value = 0x0;
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
 
   // S depends on PLT exists or not
-  if (pReloc.symInfo()->reserved() & Relocator::ReservePLT)
+  if (pReloc.getSymInfo()->reserved() & Relocator::ReservePLT)
     S = pParent.getTarget()
-            .findEntryInPLT(pReloc.symInfo())
-            ->getAddr(pParent.config().getDiagEngine());
+            .findEntryInPLT(pReloc.getSymInfo())
+            ->getAddr(pParent.getConfig().getDiagEngine());
 
   value = helper_get_page_offset(S + A);
-  pReloc.target() = helper_reencode_add_imm(pReloc.target(), value);
+  pReloc.getTarget() = helper_reencode_add_imm(pReloc.getTarget(), value);
 
   return Relocator::OK;
 }
@@ -810,40 +816,40 @@ Relocator::Result add_abs_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_ADR_PREL_PG_HI21_NC: ((PG(S + A) - PG(P)) >> 12)
 Relocator::Result adr_prel_pg_hi21(Relocation &pReloc,
                                    AArch64Relocator &pParent) {
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = pReloc.getSymInfo();
   Relocator::Address S = pParent.getSymValue(&pReloc);
   // if plt entry exists, the S value is the plt entry address
   if (rsym->reserved() & Relocator::ReservePLT) {
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-        pParent.config().getDiagEngine());
+        pParent.getConfig().getDiagEngine());
   }
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = pReloc.getAddend();
+  Relocator::DWord P = pReloc.place(pParent.getModule(), pParent.getConfig());
   Relocator::DWord X =
       helper_get_page_address(S + A) - helper_get_page_address(P);
 
-  if (pReloc.type() == llvm::ELF::R_AARCH64_ADR_PREL_PG_HI21) {
+  if (pReloc.getType() == llvm::ELF::R_AARCH64_ADR_PREL_PG_HI21) {
     Relocator::Result R = checkSignedRange(pReloc, pParent, X, 33);
     if (R != Relocator::OK)
       return R;
   }
 
-  pReloc.target() = helper_reencode_adr_imm(pReloc.target(), (X >> 12));
+  pReloc.getTarget() = helper_reencode_adr_imm(pReloc.getTarget(), (X >> 12));
 
   return Relocator::OK;
 }
 
 // R_AARCH64_ADR_PREL_LO21: (S + A) - P
 Relocator::Result adr_prel_lo21(Relocation &pReloc, AArch64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *rsym = pReloc.symInfo();
+  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+  ResolveInfo *rsym = pReloc.getSymInfo();
   Relocator::Address S = pParent.getSymValue(&pReloc);
   // if plt entry exists, the S value is the plt entry address
   if (rsym->reserved() & Relocator::ReservePLT) {
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
   }
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = pReloc.getAddend();
+  Relocator::DWord P = pReloc.place(pParent.getModule(), pParent.getConfig());
 
   Relocator::DWord X = S + A - P;
 
@@ -851,29 +857,30 @@ Relocator::Result adr_prel_lo21(Relocation &pReloc, AArch64Relocator &pParent) {
   if (R != Relocator::OK)
     return R;
 
-  pReloc.target() = helper_reencode_adr_imm(pReloc.target(), X);
+  pReloc.getTarget() = helper_reencode_adr_imm(pReloc.getTarget(), X);
 
   return Relocator::OK;
 }
 
 // R_AARCH64_LD_PREL_LO19: (S + A) - P
 Relocator::Result ld_prel_lo19(Relocation &pReloc, AArch64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *rsym = pReloc.symInfo();
+  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+  ResolveInfo *rsym = pReloc.getSymInfo();
   Relocator::Address S = pParent.getSymValue(&pReloc);
   // if plt entry exists, the S value is the plt entry address
   if (rsym->reserved() & Relocator::ReservePLT) {
     S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
   }
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = pReloc.getAddend();
+  Relocator::DWord P = pReloc.place(pParent.getModule(), pParent.getConfig());
 
   Relocator::DWord X = S + A - P;
 
   if (X & 0x3) {
     DiagEngine->raise(Diag::error_reloc_not_aligned)
-        << pParent.getName(pReloc.type()) << pReloc.symInfo()->name()
-        << pReloc.getSourcePath(pParent.config().getOptions()) << "4"
+        << pParent.getName(pReloc.getType())
+        << pReloc.getSymInfo()->getNameData()
+        << pReloc.getSourcePath(pParent.getConfig().getOptions()) << "4"
         << ("PC-relative offset 0x" + llvm::utohexstr(X));
     return Relocator::BadReloc;
   }
@@ -882,7 +889,8 @@ Relocator::Result ld_prel_lo19(Relocation &pReloc, AArch64Relocator &pParent) {
   if (R != Relocator::OK)
     return R;
 
-  pReloc.target() = helper_reencode_ld_literal_19(pReloc.target(), X >> 2);
+  pReloc.getTarget() =
+      helper_reencode_ld_literal_19(pReloc.getTarget(), X >> 2);
 
   return Relocator::OK;
 }
@@ -890,34 +898,35 @@ Relocator::Result ld_prel_lo19(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_CALL26: S + A - P
 // R_AARCH64_JUMP26: S + A - P
 Relocator::Result call(Relocation &pReloc, AArch64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
+  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
   // If target is undefined weak symbol, we only need to jump to the
   // next instruction unless it has PLT entry. Rewrite instruction
   // to NOP.
-  if (pReloc.symInfo()->isWeak() && pReloc.symInfo()->isUndef() &&
-      !pReloc.symInfo()->isDyn() &&
-      !(pReloc.symInfo()->reserved() & Relocator::ReservePLT)) {
+  if (pReloc.getSymInfo()->isWeak() && pReloc.getSymInfo()->isUndef() &&
+      !pReloc.getSymInfo()->isDyn() &&
+      !(pReloc.getSymInfo()->reserved() & Relocator::ReservePLT)) {
     // change target to NOP
-    pReloc.target() = 0xd503201f;
+    pReloc.getTarget() = 0xd503201f;
     return Relocator::OK;
   }
 
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = pReloc.getAddend();
+  Relocator::Address P = pReloc.place(pParent.getModule(), pParent.getConfig());
 
   // S depends on PLT exists or not
-  if (pReloc.symInfo()->reserved() & Relocator::ReservePLT)
+  if (pReloc.getSymInfo()->reserved() & Relocator::ReservePLT)
     S = pParent.getTarget()
-            .findEntryInPLT(pReloc.symInfo())
+            .findEntryInPLT(pReloc.getSymInfo())
             ->getAddr(DiagEngine);
 
   Relocator::DWord X = S + A - P;
 
   if (X & 0x3) {
     DiagEngine->raise(Diag::error_reloc_not_aligned)
-        << pParent.getName(pReloc.type()) << pReloc.symInfo()->name()
-        << pReloc.getSourcePath(pParent.config().getOptions()) << "4"
+        << pParent.getName(pReloc.getType())
+        << pReloc.getSymInfo()->getNameData()
+        << pReloc.getSourcePath(pParent.getConfig().getOptions()) << "4"
         << ("PC-relative offset 0x" + llvm::utohexstr(X));
     return Relocator::BadReloc;
   }
@@ -927,46 +936,47 @@ Relocator::Result call(Relocation &pReloc, AArch64Relocator &pParent) {
   if (R != Relocator::OK)
     return R;
 
-  pReloc.target() = helper_reencode_branch_offset_26(pReloc.target(), X >> 2);
+  pReloc.getTarget() =
+      helper_reencode_branch_offset_26(pReloc.getTarget(), X >> 2);
 
   return Relocator::OK;
 }
 
 // R_AARCH64_CONDBR19: S + A - P
 Relocator::Result condbr(Relocation &pReloc, AArch64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
+  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
   // If target is undefined weak symbol, we only need to jump to the
   // next instruction unless it has PLT entry. Rewrite instruction
   // to NOP.
-  if (pReloc.symInfo()->isWeak() && pReloc.symInfo()->isUndef() &&
-      !pReloc.symInfo()->isDyn() &&
-      !(pReloc.symInfo()->reserved() & Relocator::ReservePLT)) {
+  if (pReloc.getSymInfo()->isWeak() && pReloc.getSymInfo()->isUndef() &&
+      !pReloc.getSymInfo()->isDyn() &&
+      !(pReloc.getSymInfo()->reserved() & Relocator::ReservePLT)) {
     // change target to NOP
-    pReloc.target() = 0xd503201f;
+    pReloc.getTarget() = 0xd503201f;
     return Relocator::OK;
   }
 
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = pReloc.getAddend();
+  Relocator::Address P = pReloc.place(pParent.getModule(), pParent.getConfig());
 
   // S depends on PLT exists or not
-  if (pReloc.symInfo()->reserved() & Relocator::ReservePLT)
+  if (pReloc.getSymInfo()->reserved() & Relocator::ReservePLT)
     S = pParent.getTarget()
-            .findEntryInPLT(pReloc.symInfo())
+            .findEntryInPLT(pReloc.getSymInfo())
             ->getAddr(DiagEngine);
 
   Relocator::DWord X = S + A - P;
 
-  if (pReloc.type() == llvm::ELF::R_AARCH64_CONDBR19) {
+  if (pReloc.getType() == llvm::ELF::R_AARCH64_CONDBR19) {
     if (!llvm::isInt<21>(X))
       return checkSignedRange(pReloc, pParent, X, 21);
-    pReloc.target() =
-        helper_reencode_cond_branch_ofs_19(pReloc.target(), X >> 2);
-  } else if (pReloc.type() == llvm::ELF::R_AARCH64_TSTBR14) {
+    pReloc.getTarget() =
+        helper_reencode_cond_branch_ofs_19(pReloc.getTarget(), X >> 2);
+  } else if (pReloc.getType() == llvm::ELF::R_AARCH64_TSTBR14) {
     if (!llvm::isInt<16>(X))
       return checkSignedRange(pReloc, pParent, X, 16);
-    pReloc.target() = helper_reencode_tbz_imm_14(pReloc.target(), X >> 2);
+    pReloc.getTarget() = helper_reencode_tbz_imm_14(pReloc.getTarget(), X >> 2);
   }
 
   return Relocator::OK;
@@ -974,9 +984,9 @@ Relocator::Result condbr(Relocation &pReloc, AArch64Relocator &pParent) {
 
 // R_AARCH64_ADR_GOT_PAGE: Page(G(GDAT(S+A))) - Page(P)
 Relocator::Result adr_got_page(Relocation &pReloc, AArch64Relocator &pParent) {
-  LinkerConfig &config = pParent.config();
+  LinkerConfig &config = pParent.getConfig();
   DiagnosticEngine *DiagEngine = config.getDiagEngine();
-  ResolveInfo *symInfo = pReloc.symInfo();
+  ResolveInfo *symInfo = pReloc.getSymInfo();
   bool isStaticIFunc = symInfo->isIFunc() && config.isStaticLink();
   if ((!isStaticIFunc && !(symInfo->reserved() & Relocator::ReserveGOT)) ||
       (isStaticIFunc && !(symInfo->reserved() & Relocator::ReservePLT))) {
@@ -984,25 +994,25 @@ Relocator::Result adr_got_page(Relocation &pReloc, AArch64Relocator &pParent) {
   }
   Relocator::Address GOT_S;
   if (LLVM_UNLIKELY(isStaticIFunc)) {
-    AArch64GOT *G = pParent.getTarget().findEntryInGOT(pReloc.symInfo());
+    AArch64GOT *G = pParent.getTarget().findEntryInGOT(pReloc.getSymInfo());
     if (G)
-      GOT_S = G->getAddr(pParent.config().getDiagEngine());
+      GOT_S = G->getAddr(pParent.getConfig().getDiagEngine());
     else {
       AArch64PLT *PLT = pParent.getTarget().findEntryInPLT(symInfo);
       ASSERT(PLT, "Must not be null!");
-      GOT_S = PLT->getGOT()->getAddr(pParent.config().getDiagEngine());
+      GOT_S = PLT->getGOT()->getAddr(pParent.getConfig().getDiagEngine());
     }
   } else {
     GOT_S = pParent.getTarget()
-                .findEntryInGOT(pReloc.symInfo())
+                .findEntryInGOT(pReloc.getSymInfo())
                 ->getAddr(DiagEngine);
   }
-  Relocator::DWord A = pReloc.addend();
-  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = pReloc.getAddend();
+  Relocator::Address P = pReloc.place(pParent.getModule(), pParent.getConfig());
   Relocator::DWord X =
       helper_get_page_address(GOT_S + A) - helper_get_page_address(P);
 
-  pReloc.target() = helper_reencode_adr_imm(pReloc.target(), (X >> 12));
+  pReloc.getTarget() = helper_reencode_adr_imm(pReloc.getTarget(), (X >> 12));
 
   // setup relocation addend if needed
   return Relocator::OK;
@@ -1010,11 +1020,11 @@ Relocator::Result adr_got_page(Relocation &pReloc, AArch64Relocator &pParent) {
 
 // R_AARCH64_LD64_GOT_LO12_NC: G(GDAT(S))
 Relocator::Result ld64_got_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
-  ResolveInfo *symInfo = pReloc.symInfo();
-  LinkerConfig &config = pParent.config();
+  ResolveInfo *symInfo = pReloc.getSymInfo();
+  LinkerConfig &config = pParent.getConfig();
   bool isStaticIFunc = symInfo->isIFunc() && config.isStaticLink();
   if ((!isStaticIFunc &&
-       !(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) ||
+       !(pReloc.getSymInfo()->reserved() & Relocator::ReserveGOT)) ||
       (isStaticIFunc && !(symInfo->reserved() & Relocator::ReservePLT))) {
     return Relocator::BadReloc;
   }
@@ -1022,24 +1032,25 @@ Relocator::Result ld64_got_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
   Relocator::Address GOT_S;
 
   if (LLVM_UNLIKELY(isStaticIFunc)) {
-    AArch64GOT *G = pParent.getTarget().findEntryInGOT(pReloc.symInfo());
+    AArch64GOT *G = pParent.getTarget().findEntryInGOT(pReloc.getSymInfo());
     if (G)
-      GOT_S = G->getAddr(pParent.config().getDiagEngine());
+      GOT_S = G->getAddr(pParent.getConfig().getDiagEngine());
     else {
       AArch64PLT *PLT = pParent.getTarget().findEntryInPLT(symInfo);
       ASSERT(PLT, "Must not be null!");
-      GOT_S = PLT->getGOT()->getAddr(pParent.config().getDiagEngine());
+      GOT_S = PLT->getGOT()->getAddr(pParent.getConfig().getDiagEngine());
     }
   } else {
     GOT_S = pParent.getTarget()
-                .findEntryInGOT(pReloc.symInfo())
-                ->getAddr(pParent.config().getDiagEngine());
+                .findEntryInGOT(pReloc.getSymInfo())
+                ->getAddr(pParent.getConfig().getDiagEngine());
   }
 
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
   Relocator::DWord X = helper_get_page_offset(GOT_S + A);
 
-  pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), (X >> 3));
+  pReloc.getTarget() =
+      helper_reencode_ldst_pos_imm(pReloc.getTarget(), (X >> 3));
 
   return Relocator::OK;
 }
@@ -1047,22 +1058,23 @@ Relocator::Result ld64_got_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_LD64_GOTPAGE_LO15: G(GDAT(S)) - Page(GOT)
 Relocator::Result ld64_gotpage_lo15(Relocation &pReloc,
                                     AArch64Relocator &pParent) {
-  if (!(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) {
+  if (!(pReloc.getSymInfo()->reserved() & Relocator::ReserveGOT)) {
     return Relocator::BadReloc;
   }
 
   Relocator::Address GOT_S = pParent.getTarget()
-                                 .findEntryInGOT(pReloc.symInfo())
-                                 ->getAddr(pParent.config().getDiagEngine());
+                                 .findEntryInGOT(pReloc.getSymInfo())
+                                 ->getAddr(pParent.getConfig().getDiagEngine());
   Relocator::Address GOT_ORG =
-      pParent.getTarget().getGOT()->getOutputSection()->getSection()->addr();
+      pParent.getTarget().getGOT()->getOutputSection()->getSection()->getAddr();
   Relocator::DWord X = GOT_S - helper_get_page_address(GOT_ORG);
 
   if ((X & 7) != 0 || X >= (1ULL << 15)) {
     return Relocator::BadReloc;
   }
 
-  pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), (X >> 3));
+  pReloc.getTarget() =
+      helper_reencode_ldst_pos_imm(pReloc.getTarget(), (X >> 3));
 
   return Relocator::OK;
 }
@@ -1074,24 +1086,28 @@ Relocator::Result ld64_gotpage_lo15(Relocation &pReloc,
 // R_AARCH64_LDST128_ABS_LO12_NC: S + A
 Relocator::Result ldst_abs_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
   Relocator::DWord X = helper_get_page_offset(S + A);
 
-  switch (pReloc.type()) {
+  switch (pReloc.getType()) {
   case llvm::ELF::R_AARCH64_LDST8_ABS_LO12_NC:
-    pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), X);
+    pReloc.getTarget() = helper_reencode_ldst_pos_imm(pReloc.getTarget(), X);
     break;
   case llvm::ELF::R_AARCH64_LDST16_ABS_LO12_NC:
-    pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), (X >> 1));
+    pReloc.getTarget() =
+        helper_reencode_ldst_pos_imm(pReloc.getTarget(), (X >> 1));
     break;
   case llvm::ELF::R_AARCH64_LDST32_ABS_LO12_NC:
-    pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), (X >> 2));
+    pReloc.getTarget() =
+        helper_reencode_ldst_pos_imm(pReloc.getTarget(), (X >> 2));
     break;
   case llvm::ELF::R_AARCH64_LDST64_ABS_LO12_NC:
-    pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), (X >> 3));
+    pReloc.getTarget() =
+        helper_reencode_ldst_pos_imm(pReloc.getTarget(), (X >> 3));
     break;
   case llvm::ELF::R_AARCH64_LDST128_ABS_LO12_NC:
-    pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), (X >> 4));
+    pReloc.getTarget() =
+        helper_reencode_ldst_pos_imm(pReloc.getTarget(), (X >> 4));
     break;
   default:
     break;
@@ -1111,53 +1127,55 @@ Relocator::Result ldst_abs_lo12(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_MOVW_SABS_G2: S + A
 Relocator::Result movw_abs_g(Relocation &pReloc, AArch64Relocator &pParent) {
   Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
   Relocator::DWord X = S + A;
 
-  switch (pReloc.type()) {
+  switch (pReloc.getType()) {
   case llvm::ELF::R_AARCH64_MOVW_UABS_G0:
     if (!llvm::isUInt<16>(X))
       return reportUnsignedOverflow(pReloc, pParent, X, 16);
     LLVM_FALLTHROUGH;
   case llvm::ELF::R_AARCH64_MOVW_UABS_G0_NC:
-    pReloc.target() = helper_reencode_movzk_imm(pReloc.target(), (X & 0xFFFF));
+    pReloc.getTarget() =
+        helper_reencode_movzk_imm(pReloc.getTarget(), (X & 0xFFFF));
     break;
   case llvm::ELF::R_AARCH64_MOVW_UABS_G1:
     if (!llvm::isUInt<32>(X))
       return reportUnsignedOverflow(pReloc, pParent, X, 32);
     LLVM_FALLTHROUGH;
   case llvm::ELF::R_AARCH64_MOVW_UABS_G1_NC:
-    pReloc.target() =
-        helper_reencode_movzk_imm(pReloc.target(), ((X >> 16) & 0xFFFF));
+    pReloc.getTarget() =
+        helper_reencode_movzk_imm(pReloc.getTarget(), ((X >> 16) & 0xFFFF));
     break;
   case llvm::ELF::R_AARCH64_MOVW_UABS_G2:
     if (!llvm::isUInt<48>(X))
       return reportUnsignedOverflow(pReloc, pParent, X, 48);
     LLVM_FALLTHROUGH;
   case llvm::ELF::R_AARCH64_MOVW_UABS_G2_NC:
-    pReloc.target() =
-        helper_reencode_movzk_imm(pReloc.target(), ((X >> 32) & 0xFFFF));
+    pReloc.getTarget() =
+        helper_reencode_movzk_imm(pReloc.getTarget(), ((X >> 32) & 0xFFFF));
     break;
   case llvm::ELF::R_AARCH64_MOVW_UABS_G3:
-    pReloc.target() =
-        helper_reencode_movzk_imm(pReloc.target(), ((X >> 48) & 0xFFFF));
+    pReloc.getTarget() =
+        helper_reencode_movzk_imm(pReloc.getTarget(), ((X >> 48) & 0xFFFF));
     break;
   case llvm::ELF::R_AARCH64_MOVW_SABS_G0:
     if (!llvm::isInt<17>((X)))
       return checkSignedRange(pReloc, pParent, X, 17);
-    pReloc.target() = helper_reencode_movzk_imm(pReloc.target(), (X & 0xFFFF));
+    pReloc.getTarget() =
+        helper_reencode_movzk_imm(pReloc.getTarget(), (X & 0xFFFF));
     break;
   case llvm::ELF::R_AARCH64_MOVW_SABS_G1:
     if (!llvm::isInt<33>((X)))
       return checkSignedRange(pReloc, pParent, X, 33);
-    pReloc.target() =
-        helper_reencode_movzk_imm(pReloc.target(), ((X >> 16) & 0xFFFF));
+    pReloc.getTarget() =
+        helper_reencode_movzk_imm(pReloc.getTarget(), ((X >> 16) & 0xFFFF));
     break;
   case llvm::ELF::R_AARCH64_MOVW_SABS_G2:
     if (!llvm::isInt<49>((X)))
       return checkSignedRange(pReloc, pParent, X, 49);
-    pReloc.target() =
-        helper_reencode_movzk_imm(pReloc.target(), ((X >> 32) & 0xFFFF));
+    pReloc.getTarget() =
+        helper_reencode_movzk_imm(pReloc.getTarget(), ((X >> 32) & 0xFFFF));
     break;
   default:
     return Relocator::Unsupport;
@@ -1168,25 +1186,26 @@ Relocator::Result movw_abs_g(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21 : PAGE(G(GTPREL(S+A))) - PAGE(P)
 Relocator::Result tls_gottprel_page(Relocation &pReloc,
                                     AArch64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  Relocator::DWord A = pReloc.addend();
+  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+  Relocator::DWord A = pReloc.getAddend();
 
-  if (!(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) {
+  if (!(pReloc.getSymInfo()->reserved() & Relocator::ReserveGOT)) {
     Relocator::DWord X =
         pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
     // Convert to movz
-    uint32_t movz = 0xD2A00000 | (pReloc.target() & 0x0000001F);
-    pReloc.target() = helper_reencode_movzk_imm(movz, X >> 16);
+    uint32_t movz = 0xD2A00000 | (pReloc.getTarget() & 0x0000001F);
+    pReloc.getTarget() = helper_reencode_movzk_imm(movz, X >> 16);
     return Relocator::OK;
   }
 
-  Relocator::Address GOT_S =
-      pParent.getTarget().findEntryInGOT(pReloc.symInfo())->getAddr(DiagEngine);
-  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::Address GOT_S = pParent.getTarget()
+                                 .findEntryInGOT(pReloc.getSymInfo())
+                                 ->getAddr(DiagEngine);
+  Relocator::Address P = pReloc.place(pParent.getModule(), pParent.getConfig());
   Relocator::DWord GX =
       helper_get_page_address(GOT_S + A) - helper_get_page_address(P);
 
-  pReloc.target() = helper_reencode_adr_imm(pReloc.target(), GX >> 12);
+  pReloc.getTarget() = helper_reencode_adr_imm(pReloc.getTarget(), GX >> 12);
 
   return Relocator::OK;
 }
@@ -1194,23 +1213,24 @@ Relocator::Result tls_gottprel_page(Relocation &pReloc,
 // R_AARCH64_TLSIE_LD64_GOTTPREL_LO12_NC : G(GTPREL(S+A))
 Relocator::Result tls_gottprel_lo(Relocation &pReloc,
                                   AArch64Relocator &pParent) {
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
 
-  if (!(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) {
+  if (!(pReloc.getSymInfo()->reserved() & Relocator::ReserveGOT)) {
     Relocator::DWord X =
         pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
     // Convert to movk
-    uint32_t movk = 0xF2800000 | (pReloc.target() & 0x0000001F);
-    pReloc.target() = helper_reencode_movzk_imm(movk, X);
+    uint32_t movk = 0xF2800000 | (pReloc.getTarget() & 0x0000001F);
+    pReloc.getTarget() = helper_reencode_movzk_imm(movk, X);
     return Relocator::OK;
   }
 
   Relocator::Address GOT_S = pParent.getTarget()
-                                 .findEntryInGOT(pReloc.symInfo())
-                                 ->getAddr(pParent.config().getDiagEngine());
+                                 .findEntryInGOT(pReloc.getSymInfo())
+                                 ->getAddr(pParent.getConfig().getDiagEngine());
   Relocator::DWord GX = helper_get_page_offset(GOT_S + A);
 
-  pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), GX >> 3);
+  pReloc.getTarget() =
+      helper_reencode_ldst_pos_imm(pReloc.getTarget(), GX >> 3);
 
   return Relocator::OK;
 }
@@ -1222,14 +1242,14 @@ Relocator::Result tls_tprel(Relocation &pReloc, AArch64Relocator &pParent) {
   Relocator::DWord X =
       pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
 
-  if (pReloc.type() == llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_HI12) {
+  if (pReloc.getType() == llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_HI12) {
     if (!llvm::isUInt<24>(X))
       return reportUnsignedOverflow(pReloc, pParent, X, 24);
-    pReloc.target() = helper_reencode_add_imm(pReloc.target(), X >> 12);
+    pReloc.getTarget() = helper_reencode_add_imm(pReloc.getTarget(), X >> 12);
   } else {
     if (!llvm::isUInt<12>(X))
       return reportUnsignedOverflow(pReloc, pParent, X, 12);
-    pReloc.target() = helper_reencode_add_imm(pReloc.target(), X);
+    pReloc.getTarget() = helper_reencode_add_imm(pReloc.getTarget(), X);
   }
   return Relocator::OK;
 }
@@ -1240,34 +1260,34 @@ Relocator::Result tls_tprel(Relocation &pReloc, AArch64Relocator &pParent) {
 // symbols in dynamic executables; in both cases the TLSDESC instruction
 // sequence must be converted to the IE movz/movk/nop pattern.
 bool AArch64Relocator::isTLSDescStatic(Relocation &pReloc) const {
-  if (!(pReloc.symInfo()->reserved() & Relocator::ReserveGOT))
+  if (!(pReloc.getSymInfo()->reserved() & Relocator::ReserveGOT))
     return true;
-  AArch64GOT *G = getTarget().findEntryInGOT(pReloc.symInfo());
+  AArch64GOT *G = getTarget().findEntryInGOT(pReloc.getSymInfo());
   return G && G->getValueType() == GOT::TLSStaticSymbolValue;
 }
 
 // R_AARCH64_TLSDESC_ADR_PAGE21 : PAGE(G(GTLSDESC(S+A))) - PAGE(P)
 Relocator::Result tls_tlsdesc_page(Relocation &pReloc,
                                    AArch64Relocator &pParent) {
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
 
   if (pParent.isTLSDescStatic(pReloc)) {
     Relocator::DWord X =
         pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
     // Convert to movz
-    uint32_t movz = 0xD2A00000 | (pReloc.target() & 0x0000001F);
-    pReloc.target() = helper_reencode_movzk_imm(movz, X >> 16);
+    uint32_t movz = 0xD2A00000 | (pReloc.getTarget() & 0x0000001F);
+    pReloc.getTarget() = helper_reencode_movzk_imm(movz, X >> 16);
     return Relocator::OK;
   }
 
   Relocator::Address GOT_S = pParent.getTarget()
-                                 .findEntryInGOT(pReloc.symInfo())
-                                 ->getAddr(pParent.config().getDiagEngine());
-  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
+                                 .findEntryInGOT(pReloc.getSymInfo())
+                                 ->getAddr(pParent.getConfig().getDiagEngine());
+  Relocator::Address P = pReloc.place(pParent.getModule(), pParent.getConfig());
   Relocator::DWord GX =
       helper_get_page_address(GOT_S + A) - helper_get_page_address(P);
 
-  pReloc.target() = helper_reencode_adr_imm(pReloc.target(), GX >> 12);
+  pReloc.getTarget() = helper_reencode_adr_imm(pReloc.getTarget(), GX >> 12);
 
   return Relocator::OK;
 }
@@ -1275,22 +1295,23 @@ Relocator::Result tls_tlsdesc_page(Relocation &pReloc,
 // R_AARCH64_TLSDESC_LD64_LO12_NC : G(GTLSDESC(S+A))
 Relocator::Result tls_tlsdesc_lo(Relocation &pReloc,
                                  AArch64Relocator &pParent) {
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
 
   if (pParent.isTLSDescStatic(pReloc)) {
     Relocator::DWord X =
         pParent.getSymValue(&pReloc) + AArch64LDBackend::getStaticTCBSize();
     // Convert to movk with x0 as destination
     uint32_t movk = 0xF2800000;
-    pReloc.target() = helper_reencode_movzk_imm(movk, X);
+    pReloc.getTarget() = helper_reencode_movzk_imm(movk, X);
     return Relocator::OK;
   }
 
   Relocator::Address GOT_S = pParent.getTarget()
-                                 .findEntryInGOT(pReloc.symInfo())
-                                 ->getAddr(pParent.config().getDiagEngine());
+                                 .findEntryInGOT(pReloc.getSymInfo())
+                                 ->getAddr(pParent.getConfig().getDiagEngine());
   Relocator::DWord GX = helper_get_page_offset(GOT_S + A);
-  pReloc.target() = helper_reencode_ldst_pos_imm(pReloc.target(), GX >> 3);
+  pReloc.getTarget() =
+      helper_reencode_ldst_pos_imm(pReloc.getTarget(), GX >> 3);
 
   return Relocator::OK;
 }
@@ -1298,18 +1319,18 @@ Relocator::Result tls_tlsdesc_lo(Relocation &pReloc,
 // R_AARCH64_TLSDESC_ADD_LO12_NC : G(GTLSDESC(S+A))
 Relocator::Result tls_tlsdesc_add(Relocation &pReloc,
                                   AArch64Relocator &pParent) {
-  Relocator::DWord A = pReloc.addend();
+  Relocator::DWord A = pReloc.getAddend();
   if (pParent.isTLSDescStatic(pReloc)) {
     // Convert to nop
-    pReloc.target() = 0xD503201F;
+    pReloc.getTarget() = 0xD503201F;
     return Relocator::OK;
   }
 
   Relocator::Address GOT_S = pParent.getTarget()
-                                 .findEntryInGOT(pReloc.symInfo())
-                                 ->getAddr(pParent.config().getDiagEngine());
+                                 .findEntryInGOT(pReloc.getSymInfo())
+                                 ->getAddr(pParent.getConfig().getDiagEngine());
   Relocator::DWord GX = helper_get_page_offset(GOT_S + A);
-  pReloc.target() = helper_reencode_add_imm(pReloc.target(), GX);
+  pReloc.getTarget() = helper_reencode_add_imm(pReloc.getTarget(), GX);
 
   return Relocator::OK;
 }
@@ -1318,7 +1339,7 @@ Relocator::Result tls_tlsdesc_add(Relocation &pReloc,
 Relocator::Result tls_call(Relocation &pReloc, AArch64Relocator &pParent) {
   if (pParent.isTLSDescStatic(pReloc)) {
     // Convert to nop
-    pReloc.target() = 0xD503201F;
+    pReloc.getTarget() = 0xD503201F;
     return Relocator::OK;
   }
 
@@ -1328,39 +1349,39 @@ Relocator::Result tls_call(Relocation &pReloc, AArch64Relocator &pParent) {
 // R_AARCH64_COPY_INSN
 Relocator::Result copyInstruction(Relocation &pReloc,
                                   AArch64Relocator &pParent) {
-  ResolveInfo *rsym = pReloc.symInfo();
-  Fragment *frag = rsym->outSymbol()->fragRef()->frag();
+  ResolveInfo *rsym = pReloc.getSymInfo();
+  Fragment *frag = rsym->getOutputSymbol()->getFragRef()->getFragment();
   RegionFragment *rfrag = llvm::dyn_cast<RegionFragment>(frag);
-  int64_t offset = rsym->outSymbol()->fragRef()->offset();
+  int64_t offset = rsym->getOutputSymbol()->getFragRef()->getOffset();
   const char *data =
       rfrag->getRegion().data() + offset - AArch64InsnHelpers::InsnSize;
   uint32_t insn = 0;
   std::memcpy((void *)&insn, data, AArch64InsnHelpers::InsnSize);
-  pReloc.target() = insn;
+  pReloc.getTarget() = insn;
   return Relocator::OK;
 }
 
 void AArch64Relocator::handleScanForNonPreemptibleIFunc(Relocation &R,
                                                         ELFObjectFile *Obj) {
-  ResolveInfo *RI = R.symInfo();
-  Relocator::Type RType = R.type();
+  ResolveInfo *RI = R.getSymInfo();
+  Relocator::Type RType = R.getType();
   bool isValidRelocForIFunc =
       isGOTBasedInstrRelocation(RType) || isAbsDataRelocation(RType) ||
       isPRelAdrRelocation(RType) || isControlFlowRelocation(RType);
   if (!isValidRelocForIFunc) {
-    config().raise(Diag::warn_invalid_reloc_for_ifunc)
-        << getName(R.type())
-        << RI->getDecoratedName(config().getOptions().shouldDemangle());
+    getConfig().raise(Diag::warn_invalid_reloc_for_ifunc)
+        << getName(R.getType())
+        << RI->getDecoratedName(getConfig().getOptions().shouldDemangle());
   }
 
-  if (isUnsupportedIFuncRelocation(R.type())) {
-    config().raise(Diag::warn_unsupported_reloc_for_ifunc)
-        << getName(R.type())
-        << RI->getDecoratedName(config().getOptions().shouldDemangle());
+  if (isUnsupportedIFuncRelocation(R.getType())) {
+    getConfig().raise(Diag::warn_unsupported_reloc_for_ifunc)
+        << getName(R.getType())
+        << RI->getDecoratedName(getConfig().getOptions().shouldDemangle());
   }
-  if (isGOTBasedInstrRelocation(R.type()))
+  if (isGOTBasedInstrRelocation(R.getType()))
     RI->setIFuncNeedsGOT();
-  if (isAbsDataRelocation(R.type()) || isPRelAdrRelocation(R.type()))
+  if (isAbsDataRelocation(R.getType()) || isPRelAdrRelocation(R.getType()))
     RI->setIFuncDirectRef();
   if (RI->reserved() & Relocator::ReservePLT)
     return;

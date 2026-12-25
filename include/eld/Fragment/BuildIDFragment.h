@@ -29,7 +29,7 @@ public:
     return F->getKind() == Fragment::BuildID;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   eld::Expected<void> setBuildIDStyle(const LinkerConfig &Config);
 

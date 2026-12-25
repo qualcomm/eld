@@ -30,49 +30,49 @@ public:
     SFrame,
   };
 
-  Section(Kind k, const std::string &name, uint64_t size)
-      : m_SectionKind(k), m_Name(name), m_Size(size) {
-    m_sectionNameHash = llvm::hash_combine(name);
-  }
+  Section(Kind SectionKind, const std::string &SectionName,
+          uint64_t SectionSize)
+      : SectionKind(SectionKind), SectionName(SectionName),
+        SectionSize(SectionSize),
+        SectionNameHash(llvm::hash_combine(SectionName)) {}
 
-  llvm::StringRef name() const { return m_Name.data(); }
+  llvm::StringRef getName() const { return SectionName.data(); }
 
   virtual std::string getDecoratedName(const GeneralOptions &) const {
-    return m_Name;
+    return SectionName;
   }
 
-  virtual uint64_t size() { return m_Size; }
+  virtual uint64_t getSize() { return SectionSize; }
 
-  virtual uint64_t size() const { return m_Size; }
+  virtual uint64_t getSize() const { return SectionSize; }
 
-  virtual void setSize(uint64_t size) { m_Size = size; }
+  virtual void setSize(uint64_t size) { SectionSize = size; }
 
-  virtual ~Section() {}
+  virtual ~Section() = default;
 
   // Helper functions to find Section Kind.
   bool isELF() const {
-    bool iself =
-        m_SectionKind == Kind::CommonELF || m_SectionKind == Kind::EhFrame ||
-        m_SectionKind == Kind::EhFrameHdr || m_SectionKind == Kind::ELF ||
-        m_SectionKind == Kind::SFrame;
-    return iself;
+    const Kind CurrentKind = getSectionKind();
+    return CurrentKind == Kind::CommonELF || CurrentKind == Kind::EhFrame ||
+           CurrentKind == Kind::EhFrameHdr || CurrentKind == Kind::ELF ||
+           CurrentKind == Kind::SFrame;
   }
-  bool isBitcode() const { return m_SectionKind == Kind::Bitcode; }
+  bool isBitcode() const { return getSectionKind() == Kind::Bitcode; }
 
   void setName(llvm::StringRef name) {
-    m_Name = name.str();
-    m_sectionNameHash = llvm::hash_combine(name);
+    SectionName = name.str();
+    SectionNameHash = llvm::hash_combine(name);
   }
 
-  void setInputFile(InputFile *I) { m_InputFile = I; }
+  void setInputFile(InputFile *File) { SourceFile = File; }
 
-  InputFile *getInputFile() const { return m_InputFile; }
+  InputFile *getInputFile() const { return SourceFile; }
 
   virtual bool hasOldInputFile() const { return false; }
 
   virtual InputFile *getOldInputFile() const { return nullptr; }
 
-  InputFile *originalInput() const {
+  InputFile *getOriginalInput() const {
     if (hasOldInputFile())
       return getOldInputFile();
     return getInputFile();
@@ -81,41 +81,39 @@ public:
   virtual uint32_t getAddrAlign() const { return 0; }
 
   // ----------------- Speedup Linkerscript processing -----------------------
-  void setOutputSection(OutputSectionEntry *output) {
-    m_OutputSection = output;
-  }
+  void setOutputSection(OutputSectionEntry *Entry) { OutputEntry = Entry; }
 
   virtual void setMatchedLinkerScriptRule(RuleContainer *rule) {
-    RC = rule;
+    MatchedRule = rule;
   }
 
-  OutputSectionEntry *getOutputSection() const { return m_OutputSection; }
+  OutputSectionEntry *getOutputSection() const { return OutputEntry; }
 
-  RuleContainer *getMatchedLinkerScriptRule() const { return RC; }
+  RuleContainer *getMatchedLinkerScriptRule() const { return MatchedRule; }
 
-  uint64_t sectionNameHash() const { return m_sectionNameHash; }
+  uint64_t getSectionNameHash() const { return SectionNameHash; }
 
   virtual uint64_t getSectionHash() const {
-    return llvm::hash_combine(m_Name, m_SectionKind,
-                              m_InputFile->getInput()->decoratedPath());
+    return llvm::hash_combine(SectionName, SectionKind,
+                              getInputFile()->getInput()->decoratedPath());
   }
 
-  Kind getSectionKind() const { return m_SectionKind; }
+  Kind getSectionKind() const { return SectionKind; }
 
   //--------------------------gnu.linkonce signature ---------------------------
   llvm::StringRef getSignatureForLinkOnceSection() const;
 
 protected:
-  const Kind m_SectionKind;
+  const Kind SectionKind;
   /// FIXME: this should be a StringRef
-  std::string m_Name;
+  std::string SectionName;
   /// Can this be removed entirely or made 32 bit?
-  uint64_t m_Size;
+  uint64_t SectionSize;
   /// FIXME: Next four fields are only relevant to input sections
-  InputFile *m_InputFile = nullptr;
-  uint64_t m_sectionNameHash = 0;
-  OutputSectionEntry *m_OutputSection = nullptr;
-  RuleContainer *RC = nullptr;
+  InputFile *SourceFile = nullptr;
+  uint64_t SectionNameHash;
+  OutputSectionEntry *OutputEntry = nullptr;
+  RuleContainer *MatchedRule = nullptr;
 };
 } // namespace eld
 

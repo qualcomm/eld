@@ -32,29 +32,29 @@ public:
       : ID(ID), Start(Start), HasStart(HasStart), NoCrossRefs(NoCrossRefs),
         LMA(LMA), Epilog(std::move(Epilog)) {}
 
-  uint32_t id() const { return ID; }
+  uint32_t getID() const { return ID; }
 
   bool hasStart() const { return HasStart && Start != nullptr; }
-  Expression *start() const { return Start; }
+  Expression *getStart() const { return Start; }
 
   bool hasNoCrossRefs() const { return NoCrossRefs; }
 
   bool hasLMA() const { return LMA != nullptr; }
-  Expression *lma() const { return LMA; }
+  Expression *getLMA() const { return LMA; }
 
-  const OutputSectDesc::Epilog &epilog() const { return Epilog; }
+  const OutputSectDesc::Epilog &getEpilog() const { return Epilog; }
 
   void addPendingMemberName(const StrToken *Name) {
     PendingMemberNames.push_back(Name);
   }
 
-  llvm::ArrayRef<const StrToken *> pendingMemberNames() const {
+  llvm::ArrayRef<const StrToken *> getPendingMemberNames() const {
     return PendingMemberNames;
   }
 
   void addMember(OutputSectionEntry *OSE) { Members.push_back(OSE); }
 
-  llvm::ArrayRef<OutputSectionEntry *> members() const { return Members; }
+  llvm::ArrayRef<OutputSectionEntry *> getMembers() const { return Members; }
 
   OutputSectionEntry *getFirstOverLayMember() {
     return !Members.empty() ? Members.front() : nullptr;
@@ -95,17 +95,17 @@ public:
     }
     Outs << "\n{\n";
     for (const StrToken *M : PendingMemberNames)
-      Outs << "\t" << (M ? M->name() : "<null>") << "\n";
+      Outs << "\t" << (M ? M->getName() : "<null>") << "\n";
     Outs << "}";
 
     if (Epilog.OutputSectionMemoryRegion)
-      Outs << " >" << Epilog.OutputSectionMemoryRegion->name();
+      Outs << " >" << Epilog.OutputSectionMemoryRegion->getName();
     if (Epilog.OutputSectionLMARegion)
-      Outs << " AT>" << Epilog.OutputSectionLMARegion->name();
+      Outs << " AT>" << Epilog.OutputSectionLMARegion->getName();
     if (Epilog.ScriptPhdrs && !Epilog.ScriptPhdrs->empty()) {
-      for (auto *Elem : Epilog.ScriptPhdrs->tokens()) {
-        assert(Elem->kind() == StrToken::String);
-        Outs << ":" << Elem->name() << " ";
+      for (auto *Elem : Epilog.ScriptPhdrs->getTokenRange()) {
+        assert(Elem->getKind() == StrToken::String);
+        Outs << ":" << Elem->getName() << " ";
       }
     }
     if (Epilog.FillExpression) {

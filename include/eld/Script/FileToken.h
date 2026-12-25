@@ -29,7 +29,7 @@ public:
   explicit FileToken(const std::string &Name, bool AsNeeded);
 
   static bool classof(const InputToken *Token) {
-    return Token->type() == InputToken::File;
+    return Token->getType() == InputToken::File;
   }
 
   ~FileToken() override = default;

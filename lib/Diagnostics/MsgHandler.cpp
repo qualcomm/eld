@@ -28,28 +28,30 @@ bool MsgHandler::emit() {
 
 const MsgHandler &MsgHandler::setLocation(DiagnosticLocation Location) const {
   ASSERT(Location.isValid(), "Cannot attach an invalid diagnostic location");
-  DiagEngine.state().Location = std::move(Location);
+  DiagEngine.getState().Location = std::move(Location);
   return *this;
 }
 
 void MsgHandler::addString(llvm::StringRef Text) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
-  DiagEngine.state().ArgumentKinds[NumArgs] = DiagnosticEngine::ak_std_string;
-  DiagEngine.state().ArgumentStrs[NumArgs++] = Text.str();
+  DiagEngine.getState().ArgumentKinds[NumArgs] =
+      DiagnosticEngine::ak_std_string;
+  DiagEngine.getState().ArgumentStrs[NumArgs++] = Text.str();
 }
 
 void MsgHandler::addString(const std::string &Text) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
-  DiagEngine.state().ArgumentKinds[NumArgs] = DiagnosticEngine::ak_std_string;
-  DiagEngine.state().ArgumentStrs[NumArgs++] = Text;
+  DiagEngine.getState().ArgumentKinds[NumArgs] =
+      DiagnosticEngine::ak_std_string;
+  DiagEngine.getState().ArgumentStrs[NumArgs++] = Text;
 }
 
 void MsgHandler::addTaggedVal(int64_t Value,
                               DiagnosticEngine::ArgumentKind Kind) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
-  DiagEngine.state().ArgumentKinds[NumArgs] = Kind;
-  DiagEngine.state().ArgumentVals[NumArgs++] = Value;
+  DiagEngine.getState().ArgumentKinds[NumArgs] = Kind;
+  DiagEngine.getState().ArgumentVals[NumArgs++] = Value;
 }

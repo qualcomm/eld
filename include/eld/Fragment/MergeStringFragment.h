@@ -40,7 +40,7 @@ struct MergeableString {
   MergeableString(MergeableString &&) = default;
   MergeableString &operator=(MergeableString &&) = default;
   void exclude() { Exclude = true; }
-  uint64_t size() const { return String.size(); }
+  uint64_t getSize() const { return String.size(); }
   bool hasOutputOffset() const {
     return OutputOffset != std::numeric_limits<uint32_t>::max();
   }
@@ -70,7 +70,7 @@ public:
     return F->getKind() == Fragment::MergeString;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   bool isZeroSizedFrag() const override { return Strings.empty(); }
 

@@ -15,14 +15,16 @@ namespace eld {
 
 class RISCVInfo : public TargetInfo {
 public:
-  RISCVInfo(LinkerConfig &m_Config);
+  RISCVInfo(LinkerConfig &Config);
 
   uint32_t machine() const override { return llvm::ELF::EM_RISCV; }
 
   std::string getMachineStr() const override { return "RISC-V"; }
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  uint64_t flags() const override { return OutputELFFlag ? *OutputELFFlag : 0; }
+  uint64_t getELFFlags() const override {
+    return OutputELFFlag ? *OutputELFFlag : 0;
+  }
 
   uint8_t OSABI() const override;
 
@@ -33,7 +35,7 @@ public:
 
   bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCmd,
                 bool isPhdr) override {
-    if (LinkModule.getScript().linkerScriptHasSectionsCommand())
+    if (LinkModule.getScript().getLinkerScriptHasSectionsCommand())
       return false;
     return true;
   }

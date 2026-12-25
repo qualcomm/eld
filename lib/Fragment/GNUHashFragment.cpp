@@ -70,7 +70,7 @@ GNUHashFragment<ELFT>::calcMaskWords(unsigned hashedSymbolCount) const {
   return llvm::NextPowerOf2((hashedSymbolCount - 1) / sizeof(Elf_Off));
 }
 
-template <class ELFT> size_t GNUHashFragment<ELFT>::size() const {
+template <class ELFT> size_t GNUHashFragment<ELFT>::getSize() const {
   typedef typename ELFT::Word Elf_Word;
   typedef typename llvm::object::ELFFile<ELFT>::Elf_Off Elf_Off;
 
@@ -167,8 +167,9 @@ template <class ELFT> void GNUHashFragment<ELFT>::sortSymbols() {
     SymbolData *symData = make<SymbolData>(
         *I, I - DynamicSymbols.begin(), hashGnu((*I)->getNonVersionedName()));
 #else
-    SymbolData *symData = make<SymbolData>(
-        *I, I - DynamicSymbols.begin(), hashGnu(llvm::StringRef((*I)->name())));
+    SymbolData *symData =
+        make<SymbolData>(*I, I - DynamicSymbols.begin(),
+                         hashGnu(llvm::StringRef((*I)->getNameData())));
 #endif
     Symbols.push_back(symData);
   }

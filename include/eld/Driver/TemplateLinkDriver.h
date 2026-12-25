@@ -81,7 +81,7 @@ public:
     return "unknown";
   }
 
-  static bool isMyArch(llvm::StringRef MArch) { return MArch == "template"; }
+  static bool isMyArch(llvm::StringRef Arch) { return Arch == "template"; }
 };
 
 #endif

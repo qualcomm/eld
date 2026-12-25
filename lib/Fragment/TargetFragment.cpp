@@ -29,18 +29,18 @@ TargetFragment::~TargetFragment() = default;
 
 void TargetFragment::setSymInfo(ResolveInfo *Info) { SymInfo = Info; }
 
-size_t TargetFragment::size() const { return FragmentSize; }
+size_t TargetFragment::getSize() const { return FragmentSize; }
 
 eld::Expected<void> TargetFragment::emit(MemoryRegion &Mr, Module &M,
                                          const LinkerConfig &Config) {
   if (getContent().data())
     memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), getContent().data(),
-           size());
+           getSize());
   return {};
 }
 
 const std::string TargetFragment::name() const {
-  if (const ResolveInfo *Info = symInfo())
-    return std::string(Info->name());
+  if (const ResolveInfo *Info = getSymInfo())
+    return std::string(Info->getNameData());
   return {};
 }

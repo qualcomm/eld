@@ -27,11 +27,11 @@ bool ELFDynObjectFile::isELFNeeded() {
 std::string ELFDynObjectFile::getFallbackSOName() const {
   Input *I = getInput();
   if (!getInput()->isNamespec())
-    return I->getResolvedPath().native();
+    return I->getResolvedPath().getNativePath();
   const auto &filename = I->getFileName();
   if (filename[0] == ':')
     return filename.substr(1);
-  return I->getResolvedPath().filename().native();
+  return I->getResolvedPath().filename().getNativePath();
 }
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING

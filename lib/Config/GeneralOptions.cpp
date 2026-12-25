@@ -43,9 +43,9 @@ void GeneralOptions::setOutputFileName(const std::string &FileName) {
 }
 
 eld::Expected<void> GeneralOptions::addZOption(const ZOption &Option) {
-  switch (Option.kind()) {
+  switch (Option.getKind()) {
   case ZOption::DeadRelocInNonAlloc:
-    return addDeadRelocInNonAllocOption(Option.file());
+    return addDeadRelocInNonAllocOption(Option.getFile());
   case ZOption::CombReloc:
     CombReloc = true;
     break;
@@ -77,10 +77,10 @@ eld::Expected<void> GeneralOptions::addZOption(const ZOption &Option) {
     Now = true;
     break;
   case ZOption::CommPageSize:
-    CommPageSize = Option.pageSize();
+    CommPageSize = Option.getPageSize();
     break;
   case ZOption::MaxPageSize:
-    MaxPageSize = Option.pageSize();
+    MaxPageSize = Option.getPageSize();
     break;
   case ZOption::NoDelete:
     NoDelete = true;
@@ -218,7 +218,7 @@ bool GeneralOptions::shouldTraceMergeStrSection(const ELFSection *S) const {
     return S->isAlloc();
   case SECTIONS:
     for (auto &Regex : MergeStrSectionsToTrace)
-      if (Regex.match(S->name()))
+      if (Regex.match(S->getName()))
         return true;
     return false;
   }
@@ -226,7 +226,7 @@ bool GeneralOptions::shouldTraceMergeStrSection(const ELFSection *S) const {
 }
 
 eld::Expected<void> GeneralOptions::setTrace(const char *TraceSpec) {
-  std::optional<uint32_t> TraceMe = DiagEngine->getPrinter()->trace();
+  std::optional<uint32_t> TraceMe = DiagEngine->getPrinter()->getTrace();
   StringRef TraceType = TraceSpec;
   if (TraceType.starts_with("reloc")) {
     TraceMe = DiagEngine->getPrinter()->TraceReloc;
@@ -310,7 +310,7 @@ eld::Expected<void> GeneralOptions::setTrace(const char *TraceSpec) {
 }
 
 void GeneralOptions::setVerify(llvm::StringRef VerifyType) {
-  uint32_t Verify = DiagEngine->getPrinter()->verify();
+  uint32_t Verify = DiagEngine->getPrinter()->getVerify();
   if (VerifyType.starts_with("reloc")) {
     Verify = DiagEngine->getPrinter()->VerifyReloc;
     auto RelocList = VerifyType.rsplit('=').second;
@@ -437,7 +437,7 @@ bool GeneralOptions::traceSection(const std::string &SectionName) const {
 }
 
 bool GeneralOptions::traceSection(const Section *S) const {
-  if (traceSection(S->name().str()))
+  if (traceSection(S->getName().str()))
     return true;
   const ELFSection *ELFSect = llvm::dyn_cast<const ELFSection>(S);
   std::optional<std::string> RMSectName;
@@ -495,7 +495,7 @@ std::vector<llvm::StringRef> GeneralOptions::getLTOOptionsAsString() const {
 /// Returns true if LTO trace is required
 bool GeneralOptions::traceLTO(void) const {
   return DiagEngine->getPrinter()->isVerboseLevel2() ||
-         (trace() & DiagEngine->getPrinter()->TraceLTO) ||
+         (getTrace() & DiagEngine->getPrinter()->TraceLTO) ||
          (LTOOptions & LTOVerbose);
 }
 
@@ -704,7 +704,7 @@ bool GeneralOptions::traceSymbol(const LDSymbol &Sym,
                                  const ResolveInfo &RI) const {
   if (traceSymbol(RI.getName().str()))
     return true;
-  InputFile *IF = RI.resolvedOrigin();
+  InputFile *IF = RI.getResolvedOrigin();
   if (ObjectFile *OF = llvm::dyn_cast<ObjectFile>(IF)) {
     auto OptAuxSymName = OF->getAuxiliarySymbolName(Sym.getSymbolIndex());
     if (OptAuxSymName) {
@@ -718,15 +718,15 @@ bool GeneralOptions::traceSymbol(const LDSymbol &Sym,
 bool GeneralOptions::traceSymbol(const ResolveInfo &RI) const {
   if (traceSymbol(RI.getName().str()))
     return true;
-  LDSymbol *OutSym = RI.outSymbol();
+  LDSymbol *OutSym = RI.getOutputSymbol();
   // Out symbol can be false for ResolveInfo created for shared library symbols.
   // ResolveInfo created for shared library symbols only have outSymbol if the
   // symbol is referenced.
   /// resolvedOrigin can be nullptr for Relocation::symInfo() when relocation is
   /// not associated with a symbol.
-  if (!OutSym || !RI.resolvedOrigin())
+  if (!OutSym || !RI.getResolvedOrigin())
     return false;
-  InputFile *IF = RI.resolvedOrigin();
+  InputFile *IF = RI.getResolvedOrigin();
   if (ObjectFile *OF = llvm::dyn_cast<ObjectFile>(IF)) {
     auto OptAuxSymName = OF->getAuxiliarySymbolName(OutSym->getSymbolIndex());
     if (OptAuxSymName) {

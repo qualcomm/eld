@@ -68,17 +68,17 @@ const uint8_t *AArch64Errata843419Stub::getContent() const {
   return reinterpret_cast<const uint8_t *>(m_pData);
 }
 
-size_t AArch64Errata843419Stub::size() const { return m_Size; }
+size_t AArch64Errata843419Stub::getSize() const { return m_Size; }
 
-size_t AArch64Errata843419Stub::alignment() const { return 8u; }
+size_t AArch64Errata843419Stub::getAlignment() const { return 8u; }
 
 const std::string &AArch64Errata843419Stub::name() const { return m_Name; }
 
 Stub *AArch64Errata843419Stub::clone(InputFile *, Relocation *R,
                                      eld::IRBuilder *,
                                      const LinkerConfig &Config) {
-  return make<AArch64Errata843419Stub>(m_pData, m_Size, fixups().begin(),
-                                       fixups().end(), Alignment);
+  return make<AArch64Errata843419Stub>(m_pData, m_Size, getFixups().begin(),
+                                       getFixups().end(), Alignment);
 }
 
 } // namespace eld

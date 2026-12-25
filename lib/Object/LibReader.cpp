@@ -53,7 +53,7 @@ bool LibReader::readLib(InputBuilder::InputIteratorT &CurrentNode,
   llvm::SmallVector<std::string, 0> MemberNames;
 
   // Build archive members from the in-between inputs.
-  while ((*CurrentNode)->kind() != Node::LibEnd) {
+  while ((*CurrentNode)->getKind() != Node::LibEnd) {
     if (const auto *Start = llvm::dyn_cast<LibStart>(*CurrentNode)) {
       LibAttributes = Start->getAttribute();
       IsThin = Start->isThin();
@@ -108,7 +108,8 @@ bool LibReader::readLib(InputBuilder::InputIteratorT &CurrentNode,
     if (IsThin)
       MemberNames.push_back(MemberInput->getResolvedPath().getFullPath());
     else
-      MemberNames.push_back(MemberInput->getResolvedPath().filename().native());
+      MemberNames.push_back(
+          MemberInput->getResolvedPath().filename().getNativePath());
     llvm::NewArchiveMember Member(MemberInput->getMemoryBufferRef());
     Member.MemberName = MemberNames.back();
     Members.push_back(std::move(Member));

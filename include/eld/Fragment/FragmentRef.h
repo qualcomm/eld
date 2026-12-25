@@ -58,11 +58,11 @@ public:
 
   bool isDiscard() const { return this == discard(); }
 
-  Fragment *frag() const { return ReferencedFragment; }
+  Fragment *getFragment() const { return ReferencedFragment; }
 
   void setFragment(Fragment *NewFragment) { ReferencedFragment = NewFragment; }
 
-  Offset offset() const { return FragmentOffset; }
+  Offset getOffset() const { return FragmentOffset; }
 
   void setOffset(Offset OffsetInFragment) { FragmentOffset = OffsetInFragment; }
 
@@ -70,7 +70,8 @@ public:
   // gets its own make<FragmentRef>(...), so pointer-equality is meaningless
   // across symbols of the same definition.
   bool operator==(const FragmentRef &Other) const {
-    return frag() == Other.frag() && offset() == Other.offset();
+    return getFragment() == Other.getFragment() &&
+           getOffset() == Other.getOffset();
   }
 
   bool operator!=(const FragmentRef &Other) const { return !(*this == Other); }

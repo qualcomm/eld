@@ -57,7 +57,7 @@ public:
   void addTaggedVal(int64_t Value, DiagnosticEngine::ArgumentKind Kind) const;
 
 private:
-  void flushCounts() { DiagEngine.state().NumArgs = NumArgs; }
+  void flushCounts() { DiagEngine.getState().NumArgs = NumArgs; }
 
 private:
   DiagnosticEngine &DiagEngine;
@@ -79,7 +79,7 @@ inline const MsgHandler &operator<<(const MsgHandler &Handler,
 
 inline const MsgHandler &operator<<(const MsgHandler &Handler,
                                     const sys::fs::Path &Path) {
-  Handler.addString(Path.native());
+  Handler.addString(Path.getNativePath());
   return Handler;
 }
 

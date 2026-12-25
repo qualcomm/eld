@@ -25,8 +25,8 @@ class ResolveInfo;
 
 class ArchiveParser final {
 public:
-  explicit ArchiveParser(LinkerConfig &LinkConfig, Module &LinkModule)
-      : m_Config(LinkConfig), LinkModule(LinkModule) {}
+  explicit ArchiveParser(LinkerConfig &Config, Module &LinkModule)
+      : LinkConfig(Config), LinkModule(LinkModule) {}
 
   // clang-format off
   /// Parses the archive file.
@@ -60,10 +60,10 @@ private:
   using ArchiveSymbolInfoTable =
       std::unordered_map<ArchiveSymbol, ArchiveFile::Symbol::SymbolType>;
 
-  LinkerConfig &getConfig() const { return m_Config; }
+  LinkerConfig &getConfig() const { return LinkConfig; }
   Module &getModule() const { return LinkModule; }
 
-  LinkerConfig &m_Config;
+  LinkerConfig &LinkConfig;
   Module &LinkModule;
 
   /// Creates an LLVM object for reading an archive member.

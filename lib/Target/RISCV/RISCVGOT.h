@@ -40,15 +40,15 @@ public:
     // If the GOT contents needs to reflect a symbol value, then we use the
     // symbol value.
     if (getValueType() == GOT::SymbolValue)
-      Content = symInfo()->outSymbol()->value();
+      Content = getSymInfo()->getOutputSymbol()->getValue();
     if (getValueType() == GOT::TLSStaticSymbolValue) {
       if (isReserved())
         Content = ReservedValue;
-      else if (symInfo()) {
+      else if (getSymInfo()) {
         if ((GotType == GOT::TLS_GD) || (GotType == GOT::TLS_LD))
-          Content = symInfo()->outSymbol()->value() - 0x800;
+          Content = getSymInfo()->getOutputSymbol()->getValue() - 0x800;
         else
-          Content = symInfo()->outSymbol()->value();
+          Content = getSymInfo()->getOutputSymbol()->getValue();
       }
     }
     return Content;

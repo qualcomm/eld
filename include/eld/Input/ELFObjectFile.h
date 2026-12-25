@@ -45,7 +45,7 @@ public:
 
   void setTimingSection(TimingSection *T) { timingSection = T; }
 
-  ~ELFObjectFile() {}
+  ~ELFObjectFile() override = default;
 
   // --- DWARF Support
 

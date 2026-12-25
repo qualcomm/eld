@@ -29,7 +29,7 @@ public:
   using TargetRange =
       llvm::iterator_range<std::vector<eld::Target *>::iterator>;
 
-  static TargetRange targets() {
+  static TargetRange getTargets() {
     return llvm::make_range(TargetList.begin(), TargetList.end());
   }
 

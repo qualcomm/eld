@@ -29,7 +29,7 @@ RegionFragment::RegionFragment(llvm::StringRef Region, ELFSection *Section,
 
 RegionFragment::~RegionFragment() = default;
 
-size_t RegionFragment::size() const {
+size_t RegionFragment::getSize() const {
   if (isNull())
     return 0;
   return getRegion().size();
@@ -38,15 +38,15 @@ size_t RegionFragment::size() const {
 eld::Expected<void> RegionFragment::emit(MemoryRegion &Region,
                                          Module &LinkModule,
                                          const LinkerConfig &Config) {
-  if (!size())
+  if (!getSize())
     return {};
 
   uint8_t *Out = Region.begin() + getOffset(Config.getDiagEngine());
-  memcpy(Out, getRegion().data(), size());
+  memcpy(Out, getRegion().data(), getSize());
   // Fill with padding value as requested by the user.
-  if (this->paddingSize() == 0)
+  if (this->getPaddingSize() == 0)
     return {};
-  Out = Region.begin() + getOffset(Config.getDiagEngine()) - paddingSize();
+  Out = Region.begin() + getOffset(Config.getDiagEngine()) - getPaddingSize();
   std::optional<uint64_t> OptPaddingValue =
       LinkModule.getFragmentPaddingValue(this);
   if (!OptPaddingValue)
@@ -55,7 +55,7 @@ eld::Expected<void> RegionFragment::emit(MemoryRegion &Region,
   uint32_t ValueSize = Fragment::getPaddingValueSize(PaddingValue);
   if (PaddingValue == 0)
     return {};
-  uint64_t FillPaddingSize = this->paddingSize();
+  uint64_t FillPaddingSize = this->getPaddingSize();
   // pattern fillment
   size_t NumTiles = FillPaddingSize / ValueSize;
   for (size_t I = 0; I != NumTiles; ++I) {
@@ -84,7 +84,7 @@ void RegionFragment::copyData(void *Dest, uint32_t NumBytes,
 }
 
 template <typename T> bool RegionFragment::setContent(T Value) {
-  if (size() < sizeof(T))
+  if (getSize() < sizeof(T))
     return false;
   std::memcpy(const_cast<char *>(getRegion().data()), &Value, sizeof(T));
   return true;

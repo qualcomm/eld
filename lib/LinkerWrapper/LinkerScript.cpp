@@ -399,20 +399,20 @@ plugin::Script::PHDRDescriptor::PHDRDescriptor(eld::PhdrDesc *PhdrDesc)
     : m_PhdrDesc(PhdrDesc) {}
 
 const std::string plugin::Script::PHDRDescriptor::getSegmentName() const {
-  return m_PhdrDesc->getPhdrSpec().name();
+  return m_PhdrDesc->getPhdrSpec().getName();
 }
 
 const std::string plugin::Script::PHDRDescriptor::getSegmentType() const {
-  return eld::ELFSegment::TypeToELFTypeStr(m_PhdrDesc->getPhdrSpec().type())
+  return eld::ELFSegment::TypeToELFTypeStr(m_PhdrDesc->getPhdrSpec().getType())
       .str();
 }
 
 bool plugin::Script::PHDRDescriptor::hasSegmentFlags() const {
-  return m_PhdrDesc->getPhdrSpec().flags();
+  return m_PhdrDesc->getPhdrSpec().getFlags();
 }
 
 std::string plugin::Script::PHDRDescriptor::getSegmentFlags() const {
-  auto *Flags = m_PhdrDesc->getPhdrSpec().flags();
+  auto *Flags = m_PhdrDesc->getPhdrSpec().getFlags();
   if (!Flags)
     return "";
   Flags->evaluateAndRaiseError();
@@ -472,7 +472,7 @@ bool plugin::Script::Assignment::isGlobal() const {
 }
 
 bool plugin::Script::Assignment::isOutsideOutputSection() const {
-  auto Level = m_Assignment->level();
+  auto Level = m_Assignment->getLevel();
   return Level != eld::Assignment::AfterInputSectDesc;
 }
 
@@ -694,7 +694,7 @@ eld::ScriptCommand *plugin::Script::OutputSectionSpec::getCommand() const {
 }
 
 void plugin::Script::OutputSectionSpec::getOutputSectionSpecCommands() {
-  for (auto &LSC : m_OutputSectionSpec->commands()) {
+  for (auto &LSC : m_OutputSectionSpec->getCommands()) {
     plugin::Script::ScriptCommand *Cmd =
         plugin::Script::ScriptCommand::getScriptCommand(LSC);
     m_OutputSectionSpecCommands.push_back(Cmd);
@@ -802,7 +802,7 @@ plugin::LinkerScript::getCommands() {
 }
 
 bool plugin::LinkerScript::hasSectionsCommand() const {
-  return m_LinkerScript && m_LinkerScript->linkerScriptHasSectionsCommand();
+  return m_LinkerScript && m_LinkerScript->getLinkerScriptHasSectionsCommand();
 }
 
 bool plugin::LinkerScript::linkerScriptHasRules() {

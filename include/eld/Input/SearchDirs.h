@@ -55,7 +55,7 @@ public:
   SearchDirs(DiagnosticEngine *Diag, const sys::fs::Path &Root)
       : SysRoot(Root), DiagEngine(Diag) {}
 
-  ~SearchDirs() {}
+  ~SearchDirs() = default;
 
   // find - give a namespec, return a real path of the shared object.
   const sys::fs::Path *find(const std::string &Namespec,

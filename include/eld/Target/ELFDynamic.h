@@ -48,9 +48,9 @@ public:
 
   size_t size() const;
 
-  size_t entrySize() const;
+  size_t getEntrySize() const;
 
-  size_t numOfBytes() const;
+  size_t getNumBytes() const;
 
   /// reserveEntries - reserve entries
   void reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
@@ -80,11 +80,11 @@ public:
 
   void applyOne(uint64_t Tag, uint64_t Value);
 
-  size_t symbolSize() const;
+  size_t getSymbolSize() const;
   size_t relSize() const;
   size_t relaSize() const;
 
-  LinkerConfig &config() const { return LinkConfig; }
+  LinkerConfig &getConfig() const { return LinkConfig; }
 
 private:
   bool is32Bits() const;

@@ -42,11 +42,11 @@ public:
 
     ~Fixup() = default;
 
-    DWord offset() const { return FixupOffset; }
+    DWord getOffset() const { return FixupOffset; }
 
-    SWord addend() const { return FixupAddend; }
+    SWord getAddend() const { return FixupAddend; }
 
-    Type type() const { return FixupType; }
+    Type getType() const { return FixupType; }
 
   private:
     DWord FixupOffset;
@@ -97,12 +97,12 @@ public:
   virtual const uint8_t *getContent() const = 0;
 
   /// size - size of the stub + padding
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   /// symInfo - ResolveInfo of this Stub
-  ResolveInfo *symInfo() { return StubSymbol; }
+  ResolveInfo *getSymInfo() { return StubSymbol; }
 
-  const ResolveInfo *symInfo() const { return StubSymbol; }
+  const ResolveInfo *getSymInfo() const { return StubSymbol; }
 
   /// symValue - initial value for stub's symbol
   virtual uint64_t initSymValue() const { return 0x0; }
@@ -110,11 +110,11 @@ public:
   /// getRealAddend - get the real value of addend
   virtual uint32_t getRealAddend(const Relocation &Reloc,
                                  DiagnosticEngine *DiagEngine) const {
-    return Reloc.addend();
+    return Reloc.getAddend();
   }
 
   ///  -----  Fixup  -----  ///
-  FixupRange fixups() {
+  FixupRange getFixups() {
     return llvm::make_range(FixupList.begin(), FixupList.end());
   }
 
@@ -123,7 +123,7 @@ public:
 
   void setSavedSymInfo(ResolveInfo *Info) { TargetSymbol = Info; }
 
-  ResolveInfo *savedSymInfo() const { return TargetSymbol; }
+  ResolveInfo *getSavedSymInfo() const { return TargetSymbol; }
 
   // Stub is a kind of Fragment with type of Stub
   static bool classof(const Fragment *F) {

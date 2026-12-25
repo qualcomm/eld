@@ -43,7 +43,7 @@ Path::~Path() = default;
 /// \param PathName the string to replace the current pathname
 /// \return a pointer to the current Path
 Path &Path::assign(const std::string &PathName) {
-  native().assign(PathName);
+  getNativePath().assign(PathName);
   return *this;
 }
 
@@ -51,37 +51,37 @@ Path &Path::assign(const std::string &PathName) {
 /// \param Suffix The file name to append to the current Path
 /// \return A pointer to the current Path
 Path &Path::append(const Path &Suffix) {
-  native().append(Suffix.native());
+  getNativePath().append(Suffix.getNativePath());
   return *this;
 }
 
 /// \return True if this Path is empty, false otherwise
-bool Path::empty() const { return native().empty(); }
+bool Path::empty() const { return getNativePath().empty(); }
 
 /// \return Path including the full file name + extension of the
 /// file reffered to by this Path
 Path Path::filename() const {
-  size_t Pos = native().find_last_of(separator);
+  size_t Pos = getNativePath().find_last_of(separator);
   if (Pos != std::string::npos) {
     ++Pos;
-    return Path(native().substr(Pos));
+    return Path(getNativePath().substr(Pos));
   }
   return Path(*this);
 }
 
 /// \return Path of filename without extention
 Path Path::stem() const {
-  size_t BeginPos = native().find_last_of(separator) + 1;
-  size_t EndPos = native().find_last_of(dot);
-  return Path(native().substr(BeginPos, EndPos - BeginPos));
+  size_t BeginPos = getNativePath().find_last_of(separator) + 1;
+  size_t EndPos = getNativePath().find_last_of(dot);
+  return Path(getNativePath().substr(BeginPos, EndPos - BeginPos));
 }
 
 /// \return Path containing The file extension of the current file in Path
 Path Path::extension() const {
-  size_t Pos = native().find_last_of(dot);
+  size_t Pos = getNativePath().find_last_of(dot);
   if (Pos == std::string::npos)
     return Path();
-  return Path(native().substr(Pos));
+  return Path(getNativePath().substr(Pos));
 }
 
 #if defined(ELD_ON_MSVC)

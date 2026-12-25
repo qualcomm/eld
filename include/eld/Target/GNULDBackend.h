@@ -154,7 +154,7 @@ public:
     TPREL_GLOBAL
   };
 
-  GNULDBackend(LinkerConfig &Config, Module &pModule, TargetInfo *pInfo);
+  GNULDBackend(LinkerConfig &Config, Module &LinkModule, TargetInfo *Info);
 
   virtual ~GNULDBackend();
 
@@ -167,33 +167,33 @@ public:
                                   LinkerSectionKind pKind, uint32_t pType,
                                   uint32_t pFlag, uint32_t pAlign);
 
-  ELFSection *getShStrTab() const { return m_pShStrTab; }
-  ELFSection *getStrTab() const { return m_pStrTab; }
-  ELFSection *getSymTab() const { return m_pSymTab; }
-  ELFSection *getSymTabShndxr() const { return m_pSymTabShndxr; }
+  ELFSection *getShStrTab() const { return SectionNameTable; }
+  ELFSection *getStrTab() const { return StringTableSection; }
+  ELFSection *getSymTab() const { return SymbolTableSection; }
+  ELFSection *getSymTabShndxr() const { return SymbolTableIndexSection; }
 
-  Module &getModule() const { return m_Module; }
+  Module &getModule() const { return LinkModule; }
 
   bool hasFatalError() const;
 
-  LinkerConfig &config() const;
+  LinkerConfig &getConfig() const;
 
   // adds dummy fragment with proper size note.qc.timing section
   void insertTimingFragmentStub();
 
   TimingFragment *getTimingFragment() const { return OutputTimingFragment; }
 
-  DynStrFragment *getDynStrFragment() const { return m_pDynStrFrag; }
+  DynStrFragment *getDynStrFragment() const { return DynamicStrings; }
 
-  ELFSection *getDynStrSection() const { return m_pDynStrSection; }
+  ELFSection *getDynStrSection() const { return DynamicStringSection; }
 
-  DynSymFragment *getDynSymFragment() const { return m_pDynSymFrag; }
+  DynSymFragment *getDynSymFragment() const { return DynamicSymbolFragment; }
 
-  ELFSection *getDynSymSection() const { return m_pDynSymSection; }
+  ELFSection *getDynSymSection() const { return DynamicSymbolSection; }
 
-  DynamicFragment *getDynamicFragment() const { return m_pDynamicFrag; }
+  DynamicFragment *getDynamicFragment() const { return DynamicSectionFragment; }
 
-  ELFSection *getDynamicSection() const { return m_pDynamicSection; }
+  ELFSection *getDynamicSection() const { return DynamicSection; }
 
   // -----  target symbols ----- //
   /// initStandardSymbols - initialize standard symbols.
@@ -234,16 +234,16 @@ public:
 
   virtual size_t sectionStartOffset() const;
 
-  TargetInfo &getInfo() const { return *m_pInfo; }
+  TargetInfo &getInfo() const { return *TargetDetails; }
 
   /// The name of a section type on this target, such as SHT_X86_64_UNWIND.
   llvm::StringRef getSectionTypeName(uint32_t Type) const;
 
   virtual Relocator *getRelocator() const = 0;
 
-  bool hasTextRel() const { return m_bHasTextRel; }
+  bool hasTextRel() const { return HasTextRel; }
 
-  bool hasStaticTLS() const { return m_bHasStaticTLS; }
+  bool hasStaticTLS() const { return HasStaticTLS; }
 
   virtual uint64_t getSectLink(const ELFSection *S) const;
 
@@ -276,7 +276,7 @@ public:
   /// emitRegNamePools - emit regular name pools - .symtab, .strtab
   virtual eld::Expected<void> emitRegNamePools(llvm::FileOutputBuffer &pOutput);
 
-  void setHasStaticTLS(bool pVal = true) { m_bHasStaticTLS = pVal; }
+  void setHasStaticTLS(bool Enabled = true) { HasStaticTLS = Enabled; }
 
   /// getSectionOrder - compute the layout order of the section
   /// Layout calls this function to get the default order of the pSectHdr.
@@ -300,13 +300,13 @@ public:
   }
 
   /// elfSegmentTable - return the reference of the elf segment table
-  ELFSegmentFactory &elfSegmentTable() const;
+  ELFSegmentFactory &getELFSegmentTable() const;
 
-  /// commonPageSize - the common page size of the target machine
-  virtual uint64_t commonPageSize() const;
+  /// getCommonPageSize - the common page size of the target machine
+  virtual uint64_t getCommonPageSize() const;
 
-  /// abiPageSize - the abi page size of the target machine
-  virtual uint64_t abiPageSize() const;
+  /// getABIPageSize - the ABI page size of the target machine
+  virtual uint64_t getABIPageSize() const;
 
   int64_t getSectionIdx(ELFSection *S) const;
 
@@ -317,7 +317,7 @@ public:
   size_t getDynSymbolIdx(LDSymbol *pSymbol) const;
 
   /// Allocates common symbols. More precisely, create a section and
-  /// a fragment for each common symbol stored in 'm_Module.m_CommonSymbols'.
+  /// a fragment for each common symbol in the link module.
   ///
   /// Each common symbol is allocated to a different internal input section
   /// of the name 'COMMON.${CommonSymbolName}'. No common symbols are
@@ -404,14 +404,12 @@ public:
   virtual bool initStubFactory() { return true; }
 
   /// getBRIslandFactory
-  virtual BranchIslandFactory *getBRIslandFactory() {
-    return m_pBRIslandFactory;
-  }
+  virtual BranchIslandFactory *getBRIslandFactory() { return IslandFactory; }
 
   /// getStubFactory
-  virtual StubFactory *getStubFactory() { return m_pStubFactory; }
+  virtual StubFactory *getStubFactory() { return StubFactoryInstance; }
 
-  virtual StubFactory *getStubFactory() const { return m_pStubFactory; }
+  virtual StubFactory *getStubFactory() const { return StubFactoryInstance; }
 
   /// maxBranchOffset - return the max (forward) branch offset of the backend.
   /// Target can override this function if needed.
@@ -441,9 +439,9 @@ public:
                                    size_t Offset, size_t Length);
 
   // Set the TLS size.
-  static void setTLSTemplateSize(uint64_t sz) { m_TLSBaseSize = sz; }
+  static void setTLSTemplateSize(uint64_t sz) { TLSBaseSize = sz; }
 
-  static uint64_t getTLSTemplateSize() { return m_TLSBaseSize; }
+  static uint64_t getTLSTemplateSize() { return TLSBaseSize; }
 
   virtual int32_t getPacketOffset(const Relocation &pReloc) const { return 0; }
 
@@ -601,7 +599,7 @@ public:
   void applyPluginFragmentReplacements(llvm::FileOutputBuffer &Output);
 
   /// dynamic - the dynamic section of the target machine.
-  virtual ELFDynamic *dynamic() { return m_pDynamic; }
+  virtual ELFDynamic *getDynamicTable() { return DynamicTable; }
 
   /// reserveTargetDynamicEntries - reserve target-specific .dynamic entries.
   virtual void reserveTargetDynamicEntries() {}
@@ -657,12 +655,12 @@ public:
     return seg->getValue();
   }
 
-  std::unordered_map<const ResolveInfo *, VersionSymbol *> &symbolScopes() {
+  std::unordered_map<const ResolveInfo *, VersionSymbol *> &getSymbolScopes() {
     return SymbolScopes;
   }
 
   const std::unordered_map<const ResolveInfo *, VersionSymbol *> &
-  symbolScopes() const {
+  getSymbolScopes() const {
     return SymbolScopes;
   }
 
@@ -675,7 +673,7 @@ public:
     return nullptr;
   }
 
-  std::vector<Relocation *> &getInternalRelocs() { return m_InternalRelocs; }
+  std::vector<Relocation *> &getInternalRelocs() { return InternalRelocs; }
 
   // If the backend needs to take care of clearing any data structures or
   // inspecting them, this is the last chance before merging.
@@ -715,8 +713,8 @@ public:
   void addSymDefProvideSymbol(llvm::StringRef symName,
                               ResolveInfo::Type resolverType, uint64_t symVal,
                               InputFile *file) {
-    if (!m_SymDefProvideMap.count(symName))
-      m_SymDefProvideMap[symName] = std::make_tuple(resolverType, symVal, file);
+    if (!SymDefProvideMap.count(symName))
+      SymDefProvideMap[symName] = std::make_tuple(resolverType, symVal, file);
   }
 
   LDSymbol *canProvideSymbol(ResolveInfo *R);
@@ -743,14 +741,14 @@ public:
 
   void tracePLTCreation(const ResolveInfo *R) const;
 
-  virtual LDSymbol *getGOTSymbol() const { return m_pGOTSymbol; }
+  virtual LDSymbol *getGOTSymbol() const { return GOTSymbol; }
 
   void recordRelativeReloc(Relocation *R, const Relocation *N) {
-    m_RelativeRelocMap[N] = R;
+    RelativeRelocMap[N] = R;
   }
 
   // -----------------Segment Size Helper --------------------------------
-  bool isOffsetAssigned() const { return m_OffsetsAssigned; }
+  bool isOffsetAssigned() const { return OffsetsAssigned; }
 
   bool setupSegment(ELFSegment *E);
 
@@ -787,19 +785,19 @@ public:
   }
 
   // ------------------- EhFrame Hdr -------------------------------
-  EhFrameHdrSection *getEhFrameHdr() const { return m_pEhFrameHdrSection; }
+  EhFrameHdrSection *getEhFrameHdr() const { return EhFrameHeaderSection; }
 
   void createEhFrameFillerAndHdrFragment();
 
   // ------------------- SFrame support -------------------------------
-  ELFSection *getSFrameSection() const { return m_pSFrameSection; }
+  ELFSection *getSFrameSection() const { return SFrameOutputSection; }
 
   void createSFrameFragment();
 
   // ------------------------- EhFrame Hdr support ----------------
-  bool hasEhFrameHdr() const { return m_pEhFrameHdrFragment != nullptr; }
+  bool hasEhFrameHdr() const { return EhFrameHeaderFragment != nullptr; }
 
-  void populateEhFrameHdrWithNoFDEInfo() { m_EhFrameHdrContainsTable = false; }
+  void populateEhFrameHdrWithNoFDEInfo() { EhFrameHdrContainsTable = false; }
 
   // Relocator support for accessing Section Information from Linker script
   // symbol.
@@ -938,13 +936,13 @@ public:
   // ----------------------- BuildID Support --------------------
   eld::Expected<void> finalizeAndEmitBuildID(llvm::FileOutputBuffer &pOutput);
 
-  void setNeedEhdr() { m_NeedEhdr = true; }
+  void setNeedEhdr() { NeedEhdr = true; }
 
-  void setNeedPhdr() { m_NeedPhdr = true; }
+  void setNeedPhdr() { NeedPhdr = true; }
 
-  bool isEhdrNeeded() const { return m_NeedEhdr; }
+  bool isEhdrNeeded() const { return NeedEhdr; }
 
-  bool isPhdrNeeded() const { return m_NeedPhdr; }
+  bool isPhdrNeeded() const { return NeedPhdr; }
 
   // ----------------------- Patching -----------------------------------
   // Symbol versioning helpers
@@ -981,7 +979,7 @@ public:
   }
 
 protected:
-  virtual int numReservedSegments() const { return ReservedSegmentCount; }
+  virtual int getNumReservedSegments() const { return ReservedSegmentCount; }
 
   void DefineStandardSymFromSegment(llvm::StringRef Start, llvm::StringRef SymB,
                                     uint32_t IncludePermissions,
@@ -990,7 +988,7 @@ protected:
                                     bool searchBackwards = false,
                                     uint32_t SegType = llvm::ELF::PT_LOAD);
 
-  void setStartOffset(int64_t Off) { m_StartOffset = Off; }
+  void setStartOffset(int64_t Off) { StartOffset = Off; }
 
   // ------------------ Target Specific segment support ------------
   virtual void addTargetSpecificSegments();
@@ -1017,7 +1015,7 @@ private:
 
   bool canSkipSymbolFromExport(ResolveInfo *R, bool isEntry = false) const;
 
-  static uint64_t m_TLSBaseSize;
+  inline static uint64_t TLSBaseSize = 0;
 
   void changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *out);
 
@@ -1094,13 +1092,13 @@ private:
   // Reserved segments.
   int32_t ReservedSegmentCount = 0;
 
-  bool m_NewSectionsAddedToLayout = false;
+  bool NewSectionsAddedToLayout = false;
 
   // By default we set file header and program header to not show up in the
   // image layout
-  bool m_EhdrInLayout = false;
+  bool EhdrInLayout = false;
 
-  bool m_PhdrInLayout = false;
+  bool PhdrInLayout = false;
 
   // Define standard and section magic symbols, if the relocation refers to one.
   void defineStandardAndSectionMagicSymbol(const ResolveInfo &ResolveInfo);
@@ -1131,16 +1129,16 @@ private:
   void setNewSectionsAddToLayout();
 
   // This function sets that the image layout contains file header
-  void setEhdrInLayout() { m_EhdrInLayout = true; }
+  void setEhdrInLayout() { EhdrInLayout = true; }
 
   // This function sets that the image layout contains program header
-  void setPhdrInLayout() { m_PhdrInLayout = true; }
+  void setPhdrInLayout() { PhdrInLayout = true; }
 
   // This function returns if the file header is present in
   // the output image layout
-  bool isEhdrInLayout() const { return m_EhdrInLayout; }
+  bool isEhdrInLayout() const { return EhdrInLayout; }
 
-  bool isPhdrInLayout() const { return m_PhdrInLayout; }
+  bool isPhdrInLayout() const { return PhdrInLayout; }
 
   // This function is the core function to set the file header and the program
   // header when loaded assign a proper virtual address
@@ -1184,63 +1182,63 @@ private:
 #endif
 
 protected:
-  LinkerConfig &m_Config;
-  Module &m_Module;
+  LinkerConfig &LinkConfig;
+  Module &LinkModule;
 
   // Standard output sections (.shstrtab, .symtab, .strtab, .symtab_shndxr)
-  ELFSection *m_pShStrTab = nullptr;
-  ELFSection *m_pStrTab = nullptr;
-  ELFSection *m_pSymTab = nullptr;
-  ELFSection *m_pSymTabShndxr = nullptr;
+  ELFSection *SectionNameTable = nullptr;
+  ELFSection *StringTableSection = nullptr;
+  ELFSection *SymbolTableSection = nullptr;
+  ELFSection *SymbolTableIndexSection = nullptr;
 
   // TargetInfo
-  TargetInfo *m_pInfo = nullptr;
+  TargetInfo *TargetDetails = nullptr;
 
   // ELF segment factory
-  ELFSegmentFactory *m_pELFSegmentTable = nullptr;
+  ELFSegmentFactory *ProgramSegments = nullptr;
 
   // branch island factory
-  BranchIslandFactory *m_pBRIslandFactory = nullptr;
+  BranchIslandFactory *IslandFactory = nullptr;
 
   // stub factory
-  StubFactory *m_pStubFactory = nullptr;
+  StubFactory *StubFactoryInstance = nullptr;
 
   // map the LDSymbol to its index in the output static symbol table
-  llvm::DenseMap<LDSymbol *, uint32_t> m_pSymIndexMap;
+  llvm::DenseMap<LDSymbol *, uint32_t> SymIndexMap;
 
   // map the LDSymbol to its index in the output dynamic symbol table
-  llvm::DenseMap<LDSymbol *, uint32_t> m_pDynSymIndexMap;
+  llvm::DenseMap<LDSymbol *, uint32_t> DynSymIndexMap;
 
   // output section map
-  std::unordered_map<ELFSection *, ELFSection *> m_OutputSectionMap;
+  std::unordered_map<ELFSection *, ELFSection *> OutputSectionMap;
 
   // section .eh_frame_hdr
-  EhFrameHdrSection *m_pEhFrameHdrSection = nullptr;
+  EhFrameHdrSection *EhFrameHeaderSection = nullptr;
 
   // EhFrameHdr fragment
-  Fragment *m_pEhFrameHdrFragment = nullptr;
+  Fragment *EhFrameHeaderFragment = nullptr;
 
   // eh_frame filler section
-  ELFSection *m_pEhFrameFillerSection = nullptr;
+  ELFSection *EhFrameFillerSection = nullptr;
 
   // section .sframe
-  ELFSection *m_pSFrameSection = nullptr;
+  ELFSection *SFrameOutputSection = nullptr;
 
   // SFrame fragment
-  Fragment *m_pSFrameFragment = nullptr;
+  Fragment *SFrameDataFragment = nullptr;
 
   // ----- dynamic flags ----- //
   // DF_TEXTREL of DT_FLAGS
-  bool m_bHasTextRel = false;
+  bool HasTextRel = false;
 
   // DF_STATIC_TLS of DT_FLAGS
-  bool m_bHasStaticTLS = false;
+  bool HasStaticTLS = false;
 
   // Has Offsets been assigned already for all segments ?
-  bool m_OffsetsAssigned = false;
+  bool OffsetsAssigned = false;
 
   // Does EhFrameHdr need to populate FDE information ?
-  bool m_EhFrameHdrContainsTable = true;
+  bool EhFrameHdrContainsTable = true;
 
   // Elf header.
   ELFSection *ELFHeaderSection = nullptr;
@@ -1249,46 +1247,46 @@ protected:
   ELFSection *ProgramHeaderSection = nullptr;
 
   // SysV Hash
-  ELFSection *m_pSysVHash = nullptr;
+  ELFSection *SysVHash = nullptr;
 
   // GNU Hash
-  ELFSection *m_pGNUHash = nullptr;
+  ELFSection *GNUHash = nullptr;
 
   // Comment section.
-  ELFSection *m_pComment = nullptr;
+  ELFSection *CommentSection = nullptr;
 
   // .note.qc.timing
   ELFSection *OutputTimingSection = nullptr;
   TimingFragment *OutputTimingFragment = nullptr;
 
   // NONE segment
-  ELFSegment *m_pNONESegment = nullptr;
+  ELFSegment *NoneSegment = nullptr;
 
   // Build ID Section
-  ELFSection *m_pBuildIDSection = nullptr;
-  BuildIDFragment *m_pBuildIDFragment = nullptr;
+  ELFSection *BuildIDSection = nullptr;
+  BuildIDFragment *BuildIDNote = nullptr;
 
   // Dynamic string table
-  ELFSection *m_pDynStrSection = nullptr;
-  DynStrFragment *m_pDynStrFrag = nullptr;
+  ELFSection *DynamicStringSection = nullptr;
+  DynStrFragment *DynamicStrings = nullptr;
 
   // Dynamic symbol table
-  ELFSection *m_pDynSymSection = nullptr;
-  DynSymFragment *m_pDynSymFrag = nullptr;
+  ELFSection *DynamicSymbolSection = nullptr;
+  DynSymFragment *DynamicSymbolFragment = nullptr;
 
   // Dynamic section
-  ELFSection *m_pDynamicSection = nullptr;
-  DynamicFragment *m_pDynamicFrag = nullptr;
-  ELFDynamic *m_pDynamic = nullptr;
+  ELFSection *DynamicSection = nullptr;
+  DynamicFragment *DynamicSectionFragment = nullptr;
+  ELFDynamic *DynamicTable = nullptr;
 
   // Start Offset.
-  int64_t m_StartOffset = 0;
+  int64_t StartOffset = 0;
 
   std::vector<ResolveInfo *> DynamicSymbols;
 
   bool IsSectionTracingRequested = false;
 
-  std::unordered_map<LDSymbol *, ELFSection *> m_SymbolToSection;
+  std::unordered_map<LDSymbol *, ELFSection *> SymbolToSection;
 
   llvm::StringMap<ELFSegment *> ScriptSegmentsByName;
   std::unordered_map<const OutputSectionEntry *, std::vector<ELFSegment *>>
@@ -1296,7 +1294,7 @@ protected:
   // Section to a NOTE segment map.
   std::unordered_map<const OutputSectionEntry *, ELFSegment *>
       NoteSegmentsByOutputSection;
-  llvm::DenseMap<ELFSection *, std::vector<PaddingT>> m_PaddingMap;
+  llvm::DenseMap<ELFSection *, std::vector<PaddingT>> PaddingMap;
   // Version script wildcard match will populate this scope
   std::unordered_map<const ResolveInfo *, VersionSymbol *> SymbolScopes;
   std::vector<ELFSection *> NoLoadSections;
@@ -1304,19 +1302,19 @@ protected:
   llvm::StringMap<Assignment *> ProvideMap;
 
   // All sym def provide symbols that may need to be defined.
-  llvm::StringMap<SymDefInfo> m_SymDefProvideMap;
-  std::vector<Relocation *> m_InternalRelocs;
+  llvm::StringMap<SymDefInfo> SymDefProvideMap;
+  std::vector<Relocation *> InternalRelocs;
   std::unordered_map<OutputSectionEntry *, std::vector<Fragment *>>
       OutputSectionToFrags;
-  llvm::StringMap<ResolveInfo *> m_ProvideStandardSymbols;
+  llvm::StringMap<ResolveInfo *> ProvideStandardSymbols;
   // Unique output section support
   std::unordered_map<ELFSection *, ELFSection *>
-      m_RelocationSectionForOutputSection;
+      RelocationSectionForOutputSection;
   // Exclude symbol support
-  std::unordered_set<const ResolveInfo *> m_SymbolsToRemove;
+  std::unordered_set<const ResolveInfo *> SymbolsToRemove;
 
   // Memory Region support
-  std::unordered_map<std::string, ScriptMemoryRegion *> m_MemoryRegionMap;
+  std::unordered_map<std::string, ScriptMemoryRegion *> MemoryRegionMap;
 
   // Dynamic linking
   ELFSection *GOTSection = nullptr;
@@ -1324,22 +1322,22 @@ protected:
   ELFSection *PLTSection = nullptr;
   ELFSection *RelDynSection = nullptr;
   ELFSection *RelPLTSection = nullptr;
-  LDSymbol *m_pGOTSymbol = nullptr;
-  llvm::DenseMap<const Relocation *, Relocation *> m_RelativeRelocMap;
+  LDSymbol *GOTSymbol = nullptr;
+  llvm::DenseMap<const Relocation *, Relocation *> RelativeRelocMap;
 
   // __rel[a]_iplt_start / __rel[a]_iplt_end range symbols for static IFunc
   // (R_*_IRELATIVE) support.
-  LDSymbol *m_pIRelativeStart = nullptr;
-  LDSymbol *m_pIRelativeEnd = nullptr;
+  LDSymbol *IRelativeStart = nullptr;
+  LDSymbol *IRelativeEnd = nullptr;
 
   std::optional<uint64_t> InitialImageVMA;
 
   llvm::DenseSet<OutputSectionEntry *> PluginLinkedSections;
 
   // Load file header and program header ?
-  bool m_NeedEhdr = false;
+  bool NeedEhdr = false;
 
-  bool m_NeedPhdr = false;
+  bool NeedPhdr = false;
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   bool ShouldEmitVersioningSections = false;

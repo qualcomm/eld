@@ -33,17 +33,17 @@ eld::Expected<void> FDEPiece::emit(MemoryRegion &Mr, Module &M,
                                    const EhFrameFragment &F) {
   assert(FDE.hasOutputOffset() && "FDE output offset must be assigned");
   uint8_t *Buf = Mr.begin() + FDE.getOutputOffset();
-  memcpy(Buf, getContent(F).data(), size());
+  memcpy(Buf, getContent(F).data(), getSize());
   llvm::support::endian::write32le(Buf, FDE.getSize() - 4);
   return {};
 }
 
-size_t EhFrameCIE::size() const {
+size_t EhFrameCIE::getSize() const {
   if (!FDEs.size())
     return 0;
   uint32_t Off = CIE.getSize();
   for (auto &F : FDEs)
-    Off += F->size();
+    Off += F->getSize();
   return Off;
 }
 
@@ -57,7 +57,7 @@ void EhFrameCIE::setOffset(uint32_t CieOff) {
   uint32_t Off = CieOff + CIE.getSize();
   for (auto *F : FDEs) {
     F->getFDE().setOutputOffset(Off);
-    Off += F->size();
+    Off += F->getSize();
   }
   CIE.setOutputOffset(CieOff);
 }
@@ -88,12 +88,12 @@ uint8_t EhFrameCIE::getFdeEncoding(const EhFrameFragment &F, bool Is64Bit,
                             *F.getOwningSection());
 }
 
-size_t EhFrameFragment::size() const {
+size_t EhFrameFragment::getSize() const {
   if (getCIEs().empty())
-    return RegionFragment::size();
+    return RegionFragment::getSize();
   size_t Total = 0;
   for (const auto *Cie : getCIEs())
-    Total += Cie->size();
+    Total += Cie->getSize();
   return Total;
 }
 
@@ -101,10 +101,10 @@ void EhFrameFragment::setOffset(uint32_t Offset) {
   Fragment::setOffset(Offset);
   uint32_t CieOffset = Offset;
   for (auto *Cie : getCIEs()) {
-    if (!Cie->size())
+    if (!Cie->getSize())
       continue;
     Cie->setOffset(CieOffset);
-    CieOffset += Cie->size();
+    CieOffset += Cie->getSize();
   }
 }
 
@@ -114,12 +114,12 @@ eld::Expected<void> EhFrameFragment::emit(MemoryRegion &Mr, Module &M,
     return RegionFragment::emit(Mr, M, Config);
   uint32_t Off = getOffset(Config.getDiagEngine());
   for (auto *C : CIEs) {
-    if (!C->size())
+    if (!C->getSize())
       continue;
     auto ExpEmit = C->emit(Mr, M, Config, Off, *this);
     if (!ExpEmit)
       return ExpEmit;
-    Off += C->size();
+    Off += C->getSize();
   }
   return {};
 }
@@ -130,8 +130,8 @@ void EhFrameFragment::dump(llvm::raw_ostream &OS) {
 
   auto PrintRelocSym = [&](const EhFramePiece &P) {
     if (Relocation *R = P.getRelocation()) {
-      if (R->symInfo())
-        OS << "\tsym=" << R->symInfo()->name();
+      if (R->getSymInfo())
+        OS << "\tsym=" << R->getSymInfo()->getNameData();
     }
   };
 
@@ -205,7 +205,8 @@ void EhFrameFragment::dump(llvm::raw_ostream &OS) {
 }
 
 llvm::ArrayRef<uint8_t> EhFramePiece::getData(llvm::StringRef Region) const {
-  return {reinterpret_cast<const uint8_t *>(Region.data()) + MOffset, ThisSize};
+  return {reinterpret_cast<const uint8_t *>(Region.data()) + InputOffset,
+          ThisSize};
 }
 
 // Read a byte and advance D by one byte.

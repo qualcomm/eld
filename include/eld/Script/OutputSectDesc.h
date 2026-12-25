@@ -60,57 +60,57 @@ public:
 
   struct Prolog {
     bool hasVMA() const { return OutputSectionVMA != nullptr; }
-    const Expression &vma() const {
+    const Expression &getVMA() const {
       assert(hasVMA());
       return *OutputSectionVMA;
     }
-    Expression &vma() {
+    Expression &getVMA() {
       assert(hasVMA());
       return *OutputSectionVMA;
     }
 
     void setType(Type AssignmentType) { ThisType = AssignmentType; }
 
-    Type type() const { return ThisType; }
+    Type getType() const { return ThisType; }
 
     bool hasFlag() const { return (SectionFlag != DEFAULT_PERMISSIONS); }
 
     void setFlag(uint32_t PPerm) { SectionFlag = PPerm; }
 
-    uint32_t flag() const { return SectionFlag; }
+    uint32_t getFlag() const { return SectionFlag; }
 
     bool hasLMA() const { return OutputSectionLMA != nullptr; }
-    const Expression &lma() const {
+    const Expression &getLMA() const {
       assert(hasLMA());
       return *OutputSectionLMA;
     }
-    Expression &lma() {
+    Expression &getLMA() {
       assert(hasLMA());
       return *OutputSectionLMA;
     }
     void setLMA(Expression *PLma) { OutputSectionLMA = PLma; }
 
     bool hasAlign() const { return Alignment != nullptr; }
-    const Expression &align() const {
+    const Expression &getAlign() const {
       assert(hasAlign());
       return *Alignment;
     }
-    Expression &align() {
+    Expression &getAlign() {
       assert(hasAlign());
       return *Alignment;
     }
 
     bool hasSubAlign() const { return OutputSectionSubaAlign != nullptr; }
-    const Expression &subAlign() const {
+    const Expression &getSubAlign() const {
       assert(hasSubAlign());
       return *OutputSectionSubaAlign;
     }
-    Expression &subAlign() {
+    Expression &getSubAlign() {
       assert(hasSubAlign());
       return *OutputSectionSubaAlign;
     }
 
-    Constraint constraint() const { return SectionConstraint; }
+    Constraint getConstraint() const { return SectionConstraint; }
 
     bool hasPlugin() const { return PluginCmd != nullptr; }
 
@@ -167,7 +167,7 @@ public:
     enum class InsertPlacement { None, Before, After };
 
     bool hasRegion() const { return OutputSectionMemoryRegion != nullptr; }
-    const eld::ScriptMemoryRegion &region() const {
+    const eld::ScriptMemoryRegion &getRegion() const {
       assert(hasRegion());
       return *ScriptVMAMemoryRegion;
     }
@@ -183,51 +183,49 @@ public:
               (ScriptLMAMemoryRegion != ScriptVMAMemoryRegion));
     }
 
-    const eld::ScriptMemoryRegion &lmaRegion() const {
+    const eld::ScriptMemoryRegion &getLMARegion() const {
       assert(hasLMARegion());
       return *ScriptLMAMemoryRegion;
     }
 
-    eld::ScriptMemoryRegion &region() {
+    eld::ScriptMemoryRegion &getRegion() {
       assert(hasRegion());
       return *ScriptVMAMemoryRegion;
     }
 
-    eld::ScriptMemoryRegion &lmaRegion() {
-      return *ScriptLMAMemoryRegion;
-    }
+    eld::ScriptMemoryRegion &getLMARegion() { return *ScriptLMAMemoryRegion; }
 
     llvm::StringRef getVMARegionName() const {
       if (!OutputSectionMemoryRegion)
         return llvm::StringRef();
-      return OutputSectionMemoryRegion->name();
+      return OutputSectionMemoryRegion->getName();
     }
 
     llvm::StringRef getLMARegionName() const {
       if (!OutputSectionLMARegion)
         return llvm::StringRef();
-      return OutputSectionLMARegion->name();
+      return OutputSectionLMARegion->getName();
     }
 
     bool hasPhdrs() const {
       return (ScriptPhdrs != nullptr && !(ScriptPhdrs->empty()));
     }
-    StringList *phdrs() const {
+    StringList *getPhdrs() const {
       assert(hasPhdrs());
       return ScriptPhdrs;
     }
 
     bool hasFillExp() const { return FillExpression != nullptr; }
 
-    Expression *fillExp() const { return FillExpression; }
+    Expression *getFillExp() const { return FillExpression; }
 
     bool hasInsert() const {
       return InsertPosition != InsertPlacement::None && InsertTarget != nullptr;
     }
 
-    InsertPlacement insertPlacement() const { return InsertPosition; }
+    InsertPlacement getInsertPlacement() const { return InsertPosition; }
 
-    const StrToken *insertTarget() const { return InsertTarget; }
+    const StrToken *getInsertTarget() const { return InsertTarget; }
 
     void setInsert(InsertPlacement Placement, const StrToken *Target) {
       InsertPosition = Placement;
@@ -282,11 +280,11 @@ public:
 public:
   OutputSectDesc(const std::string &PName);
 
-  OutputSectCmdRange commands() {
+  OutputSectCmdRange getCommands() {
     return llvm::make_range(OutputSectionCommands.begin(),
                             OutputSectionCommands.end());
   }
-  OutputSectCmdConstRange commands() const {
+  OutputSectCmdConstRange getCommands() const {
     return llvm::make_range(OutputSectionCommands.begin(),
                             OutputSectionCommands.end());
   }
@@ -296,7 +294,7 @@ public:
   const ScriptCommand *back() const { return OutputSectionCommands.back(); }
   ScriptCommand *back() { return OutputSectionCommands.back(); }
 
-  std::string name() const { return Name; }
+  std::string getName() const { return Name; }
 
   size_t size() const { return OutputSectionCommands.size(); }
 
@@ -319,13 +317,13 @@ public:
 
   eld::Expected<void> setEpilog(const Epilog &PEpilog);
 
-  const Prolog &prolog() const { return OutputSectDescProlog; }
+  const Prolog &getProlog() const { return OutputSectDescProlog; }
 
-  const Epilog &epilog() const { return OutputSectDescEpilog; }
+  const Epilog &getEpilog() const { return OutputSectDescEpilog; }
 
-  Prolog &prolog() { return OutputSectDescProlog; }
+  Prolog &getProlog() { return OutputSectDescProlog; }
 
-  Epilog &epilog() { return OutputSectDescEpilog; }
+  Epilog &getEpilog() { return OutputSectDescEpilog; }
 
   void dumpEpilogue(llvm::raw_ostream &Outs) const;
 

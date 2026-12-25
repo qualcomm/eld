@@ -37,7 +37,7 @@ public:
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;
 
-  size_t size() const override;
+  size_t getSize() const override;
 
 protected:
   const std::vector<ResolveInfo *> &DynamicSymbols;

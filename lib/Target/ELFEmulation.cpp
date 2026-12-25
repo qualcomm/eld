@@ -19,11 +19,11 @@
 using namespace eld;
 
 bool eld::ELDEmulateELF(LinkerScript &, LinkerConfig &Config) {
-  if (Config.getOptions().nostdlib())
+  if (Config.getOptions().getNostdlib())
     return true;
   SearchDirs &Directories = Config.getSearchDirs();
   auto Sysroot =
-      Directories.hasSysRoot() ? Directories.getSysRoot().native() : "";
+      Directories.hasSysRoot() ? Directories.getSysRoot().getNativePath() : "";
   auto LibPath = ELDDirectory("=/lib", Sysroot);
   auto UsrLibPath = ELDDirectory("=/usr/lib", Sysroot);
   if (llvm::sys::fs::is_directory(LibPath.getName()))

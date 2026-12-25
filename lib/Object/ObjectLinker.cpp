@@ -125,16 +125,16 @@ private:
 //===----------------------------------------------------------------------===//
 ObjectLinker::ObjectLinker(LinkerConfig &PConfig, Module &M)
     : ThisConfig(PConfig), ThisModule(&M) {
-  MSaveTemps = ThisConfig.getOptions().getSaveTemps();
-  MTraceLTO = ThisConfig.getOptions().traceLTO();
+  SaveTemps = ThisConfig.getOptions().getSaveTemps();
+  TraceLTO = ThisConfig.getOptions().traceLTO();
 }
 
 void ObjectLinker::close() {
   // Cleanup all the temporary files created as a result of LTO.
-  if (!MSaveTemps) {
+  if (!SaveTemps) {
     for (auto &P : FilesToRemove) {
       if (!P.empty()) {
-        if (MTraceLTO || ThisConfig.getPrinter()->isVerbose())
+        if (TraceLTO || ThisConfig.getPrinter()->isVerbose())
           ThisConfig.raise(Diag::lto_deleting_temp_file) << P;
         llvm::sys::fs::remove(P);
       }
@@ -286,7 +286,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
   for (Iter Begin = InputVector.begin(), End = InputVector.end(); Begin != End;
        ++Begin) {
     // is a group node
-    if ((*Begin)->kind() == Node::GroupStart) {
+    if ((*Begin)->getKind() == Node::GroupStart) {
       eld::RegisterTimer T("Read Start Group and End Group",
                            "Input Group Processing (supplemental)",
                            ThisConfig.getOptions().printTimingStats());
@@ -294,7 +294,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
       continue;
     }
 
-    if ((*Begin)->kind() == Node::LibStart) {
+    if ((*Begin)->getKind() == Node::LibStart) {
       eld::RegisterTimer T("Read Start Lib and End Lib",
                            "Input Group Processing (supplemental)",
                            ThisConfig.getOptions().printTimingStats());
@@ -313,7 +313,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
       ThisModule->setFailure(true);
       return false;
     }
-    if (!readAndProcessInput(Input, MPostLtoPhase))
+    if (!readAndProcessInput(Input, PostLTOPhase))
       return false;
     if (Input->getInputFile()->getKind() == InputFile::GNULinkerScriptKind) {
       // Read inputs that the script contains.
@@ -327,7 +327,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
 }
 
 bool ObjectLinker::normalize() {
-  if (MPostLtoPhase) {
+  if (PostLTOPhase) {
     if (!insertPostLTOELF())
       return false;
   } else {
@@ -353,7 +353,7 @@ bool ObjectLinker::normalize() {
   getTargetBackend().addSymbols();
 
   // Initialize Default section mappings.
-  if (!ThisModule->getScript().linkerScriptHasSectionsCommand())
+  if (!ThisModule->getScript().getLinkerScriptHasSectionsCommand())
     getTargetBackend().getInfo().InitializeDefaultMappings(*ThisModule);
   return true;
 }
@@ -362,7 +362,7 @@ bool ObjectLinker::normalize() {
 // object files.
 bool ObjectLinker::parseVersionScript() {
   if (ThisConfig.getOptions().hasDefaultSymver() &&
-      (ThisConfig.isDynamicLink() || ThisConfig.getOptions().forceDynamic()))
+      (ThisConfig.isDynamicLink() || ThisConfig.getOptions().getForceDynamic()))
     createDefaultSymverNode();
 
   if (!ThisConfig.getOptions().getVersionScripts().empty()) {
@@ -550,7 +550,8 @@ void ObjectLinker::assignVersionNodesToSymbols() {
     pushFiltered((*It)->getGlobalBlock(), isMatchAllP, MatchAllPatterns);
   }
 
-  bool CheckUndefinedVersion = !ThisConfig.getOptions().allowUndefinedVersion();
+  bool CheckUndefinedVersion =
+      !ThisConfig.getOptions().getAllowUndefinedVersion();
   if (VSApplicableSymbols.empty() && !CheckUndefinedVersion)
     return;
   std::vector<std::atomic_bool> exactPatternHasMatch;
@@ -606,7 +607,7 @@ void ObjectLinker::assignVersionNodesToSymbols() {
         InputFile *verSymInputFile =
             vs->getBlock()->getNode()->getVersionScript().getInputFile();
         ThisConfig.raise(Diag::warn_version_script_reassign)
-            << verSymInputFile->getInput()->decoratedPath() << R->name()
+            << verSymInputFile->getInput()->decoratedPath() << R->getNameData()
             << getVersionDesc(scope) << getVersionDesc(vs);
       }
     }
@@ -659,7 +660,7 @@ void ObjectLinker::assignVersionNodesToSymbols() {
       if (!exactPatternHasMatch[I].load(std::memory_order_relaxed))
         ThisConfig.raise(Diag::error_undefined_version)
             << getVersionDesc(ExactPatterns[I])
-            << ExactPatterns[I]->getSymbolPattern()->name();
+            << ExactPatterns[I]->getSymbolPattern()->getName();
   }
 }
 
@@ -687,7 +688,7 @@ ObjectLinker::createLTOTempFile(size_t Number, bool Asm,
     // independently from --save-temps.
     Prefix = ThisModule->getLinker()->getLinkerDriver()->isRunLTOOnly()
                  ? getLTOTempPrefix()
-                 : MLtoTempPrefix;
+                 : LTOTempPrefix;
   } else {
     if (auto P = ThisConfig.getOptions().getLTOObjPath()) {
       // Do not add suffix to file names created from --lto-obj-path.
@@ -698,7 +699,7 @@ ObjectLinker::createLTOTempFile(size_t Number, bool Asm,
       Prefix = P;
     } else {
       Suffix = "o";
-      Prefix = MLtoTempPrefix;
+      Prefix = LTOTempPrefix;
     }
   }
 
@@ -751,7 +752,8 @@ void ObjectLinker::parseDynList() {
   if (!ThisConfig.getOptions().hasDynamicList())
     return;
 
-  for (const auto &DynListEntry : ThisConfig.getOptions().dynamicSymbols()) {
+  for (const auto &DynListEntry :
+       ThisConfig.getOptions().getDynamicSymbolRange()) {
     if (!parseListFile(DynListEntry, ScriptFile::DynamicList))
       return;
   }
@@ -769,7 +771,7 @@ void ObjectLinker::runGarbageCollection(const std::string &Phase,
                        ThisConfig.getOptions().printTimingStats());
   GarbageCollection GC(ThisConfig, getTargetBackend(), *ThisModule);
   GC.run(Phase, CommonSectionsOnly);
-  MGcHasRun = true;
+  GCHasRun = true;
 }
 
 bool ObjectLinker::getInputs(std::vector<InputFile *> &Inputs) {
@@ -868,7 +870,7 @@ void ObjectLinker::mergeIdenticalStrings() const {
       continue;
     OutputSections.push_back(S->getOutputSection());
   }
-  for (auto *O : ThisModule->getScript().sectionMap().outputSections()) {
+  for (auto *O : ThisModule->getScript().getSectionMap().getOutputSections()) {
     OutputSections.push_back(O);
   }
 
@@ -902,7 +904,7 @@ void ObjectLinker::mergeIdenticalConstants() const {
     }
   };
 
-  for (OutputSectionEntry *O : ThisModule->getScript().sectionMap()) {
+  for (OutputSectionEntry *O : ThisModule->getScript().getSectionMap()) {
     if (UseThreads)
       Pool->run(std::bind(MergeConstants, O));
     else
@@ -913,7 +915,7 @@ void ObjectLinker::mergeIdenticalConstants() const {
 }
 
 void ObjectLinker::fixMergeStringAndConstantRelocations() const {
-  bool MergeStrings = ThisConfig.getOptions().mergeStrings();
+  bool MergeStrings = ThisConfig.getOptions().getMergeStrings();
   bool MergeConstants = ThisConfig.getOptions().getMergeConstants();
 
   for (InputFile *I : ThisModule->getObjectList()) {
@@ -944,7 +946,7 @@ void ObjectLinker::fixMergeStringAndConstantRelocations() const {
 void ObjectLinker::doMergeStringsAndConstants() {
   if (ThisConfig.isLinkPartial())
     return;
-  if (ThisConfig.getOptions().mergeStrings()) {
+  if (ThisConfig.getOptions().getMergeStrings()) {
     eld::RegisterTimer T("Merge strings", "Link Summary",
                          ThisConfig.getOptions().printTimingStats());
     mergeIdenticalStrings();
@@ -954,7 +956,7 @@ void ObjectLinker::doMergeStringsAndConstants() {
                          ThisConfig.getOptions().printTimingStats());
     mergeIdenticalConstants();
   }
-  if (ThisConfig.getOptions().mergeStrings() ||
+  if (ThisConfig.getOptions().getMergeStrings() ||
       ThisConfig.getOptions().getMergeConstants())
     fixMergeStringAndConstantRelocations();
 }
@@ -962,7 +964,7 @@ void ObjectLinker::doMergeStringsAndConstants() {
 void ObjectLinker::assignOutputSections(std::vector<eld::InputFile *> &Inputs) {
   ObjectBuilder Builder(ThisConfig, *ThisModule);
   auto Start = std::chrono::steady_clock::now();
-  Builder.assignOutputSections(Inputs, MPostLtoPhase);
+  Builder.assignOutputSections(Inputs, PostLTOPhase);
   // Refresh matched inputs for each rule before relocation scan. We need this
   // to infer output properties from script merged inputs before layout is
   // finalized.
@@ -1072,17 +1074,18 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
 
 void ObjectLinker::sortByName(RuleContainer *I, bool SortRule) {
   if (SortRule) {
-    std::stable_sort(
-        I->getMatchedInputSections().begin(),
-        I->getMatchedInputSections().end(),
-        [](ELFSection *A, ELFSection *B) { return (A->name() < B->name()); });
+    std::stable_sort(I->getMatchedInputSections().begin(),
+                     I->getMatchedInputSections().end(),
+                     [](ELFSection *A, ELFSection *B) {
+                       return (A->getName() < B->getName());
+                     });
     return;
   }
   ELFSection *S = I->getSection();
   std::stable_sort(S->getFragmentList().begin(), S->getFragmentList().end(),
                    [](Fragment *A, Fragment *B) {
-                     return (A->getOwningSection()->name() <
-                             B->getOwningSection()->name());
+                     return (A->getOwningSection()->getName() <
+                             B->getOwningSection()->getName());
                    });
 }
 
@@ -1129,19 +1132,19 @@ bool ObjectLinker::sortSections(RuleContainer *I, bool SortRule) {
   WildcardPattern::SortPolicy P = WildcardPattern::SortPolicy::SORT_NONE;
 
   if (I->getMatchSpec().hasFile())
-    P = I->getMatchSpec().file().sortPolicy();
+    P = I->getMatchSpec().getFilePattern().getSortPolicy();
 
   if (P == WildcardPattern::SortPolicy::SORT_NONE) {
     if (!I->getMatchSpec().hasSections())
       return false;
 
-    const StrToken *E = I->getMatchSpec().sections().front();
+    const StrToken *E = I->getMatchSpec().getSectionPatterns().front();
 
-    if (E->kind() != StrToken::Wildcard)
+    if (E->getKind() != StrToken::Wildcard)
       return false;
 
     const WildcardPattern &Pattern = llvm::cast<WildcardPattern>(*E);
-    P = Pattern.sortPolicy();
+    P = Pattern.getSortPolicy();
     if (P == WildcardPattern::SortPolicy::SORT_NONE &&
         ThisConfig.getOptions().isSortSectionEnabled()) {
       if (ThisConfig.getOptions().isSortSectionByName())
@@ -1190,13 +1193,13 @@ bool ObjectLinker::createOutputSection(ObjectBuilder &Builder,
   InEnd = Output->end();
 
   // force output alignment from ldscript if any
-  if (Output->prolog().hasAlign()) {
-    Output->prolog().align().evaluateAndRaiseError();
-    OutAlign = Output->prolog().align().result();
+  if (Output->getProlog().hasAlign()) {
+    Output->getProlog().getAlign().evaluateAndRaiseError();
+    OutAlign = Output->getProlog().getAlign().result();
     if (OutAlign && !isPowerOf2_64(OutAlign)) {
       ThisConfig.raise(Diag::error_non_power_of_2_value_to_align_output_section)
-          << Output->prolog().align().getContext() << utility::toHex(OutAlign)
-          << OutSect->name();
+          << Output->getProlog().getAlign().getContext()
+          << utility::toHex(OutAlign) << OutSect->getName();
       if (!ThisConfig.getDiagEngine()->diagnose())
         return false;
     }
@@ -1219,8 +1222,8 @@ bool ObjectLinker::createOutputSection(ObjectBuilder &Builder,
     if (IsDirty) {
       size_t Alignment = 1;
       for (auto &F : InSect->getFragmentList()) {
-        if (Alignment < F->alignment())
-          Alignment = F->alignment();
+        if (Alignment < F->getAlignment())
+          Alignment = F->getAlignment();
         F->getOwningSection()->setMatchedLinkerScriptRule(*In);
         F->getOwningSection()->setOutputSection(Output);
         Builder.mayChangeSectionTypeOrKind(InSect, F->getOwningSection());
@@ -1250,7 +1253,7 @@ bool ObjectLinker::createOutputSection(ObjectBuilder &Builder,
   if (!ThisConfig.getDiagEngine()->diagnose())
     return false;
 
-  if (OutSect->size() || OutSect->isWanted()) {
+  if (OutSect->getSize() || OutSect->isWanted()) {
     std::lock_guard<std::mutex> Guard(Mutex);
     if (IsPartialLink)
       OutSect->setWanted(true);
@@ -1290,7 +1293,8 @@ bool ObjectLinker::updateInputSectionMappingsForPlugin() {
   initializeMerge();
 
   // Clear the vector of sections collected by the rules.
-  for (auto *Out : ThisModule->getScript().sectionMap().outputSections()) {
+  for (auto *Out :
+       ThisModule->getScript().getSectionMap().getOutputSections()) {
     for (auto &In : *Out)
       In->clearSections();
   }
@@ -1311,7 +1315,8 @@ bool ObjectLinker::updateInputSectionMappingsForPlugin() {
   }
 
   // Sort the rule.
-  for (auto *Out : ThisModule->getScript().sectionMap().outputSections()) {
+  for (auto *Out :
+       ThisModule->getScript().getSectionMap().getOutputSections()) {
     for (auto &In : *Out)
       sortSections(In, true);
   }
@@ -1373,7 +1378,8 @@ bool ObjectLinker::runOutputSectionIteratorPlugin() {
 
     for (auto &P : PluginList) {
       plugin::PluginBase *L = P->getLinkerPlugin();
-      for (auto *Out : ThisModule->getScript().sectionMap().outputSections())
+      for (auto *Out :
+           ThisModule->getScript().getSectionMap().getOutputSections())
         (llvm::dyn_cast<plugin::OutputSectionIteratorPlugin>(L))
             ->processOutputSection(plugin::OutputSection(Out));
     }
@@ -1395,7 +1401,7 @@ bool ObjectLinker::runOutputSectionIteratorPlugin() {
     }
   }
 
-  return !ThisModule->linkFail();
+  return !ThisModule->getLinkFail();
 }
 
 /// mergeSections - put allinput sections into output sections
@@ -1457,7 +1463,7 @@ bool ObjectLinker::mergeSections() {
   }
 
   // Create output sections.
-  auto Sections = ThisModule->getScript().sectionMap().outputSections();
+  auto Sections = ThisModule->getScript().getSectionMap().getOutputSections();
 
   ThisModule->setLinkState(LinkState::CreatingSections);
   if (!ThisConfig.getDiagEngine()->diagnose())
@@ -1517,7 +1523,7 @@ bool ObjectLinker::mergeSections() {
 }
 
 bool ObjectLinker::initializeOutputSectionsAndRunPlugin() {
-  for (auto *O : ThisModule->getScript().sectionMap().outputSections()) {
+  for (auto *O : ThisModule->getScript().getSectionMap().getOutputSections()) {
     for (auto &In : *O)
       sortSections(In, false);
   }
@@ -1527,19 +1533,19 @@ bool ObjectLinker::initializeOutputSectionsAndRunPlugin() {
 void ObjectLinker::applySubAlign() {
   std::unordered_set<ELFSection *> seen;
 
-  for (auto *O : ThisModule->getScript().sectionMap().outputSections()) {
-    auto &prolog = O->prolog();
+  for (auto *O : ThisModule->getScript().getSectionMap().getOutputSections()) {
+    auto &prolog = O->getProlog();
     if (!prolog.hasSubAlign())
       continue;
     uint64_t subAlign;
-    prolog.subAlign().eval();
-    prolog.subAlign().commit();
-    subAlign = prolog.subAlign().result();
+    prolog.getSubAlign().eval();
+    prolog.getSubAlign().commit();
+    subAlign = prolog.getSubAlign().result();
     // Validate SUBALIGN is power of 2
     if (subAlign != 0 && !llvm::isPowerOf2_64(subAlign)) {
       ThisConfig.raise(Diag::error_subalign_not_power_of_two)
-          << prolog.subAlign().getContext() << utility::toHex(subAlign)
-          << O->name();
+          << prolog.getSubAlign().getContext() << utility::toHex(subAlign)
+          << O->getName();
       continue;
     }
     for (RuleContainer *R : *O) {
@@ -1552,9 +1558,9 @@ void ObjectLinker::applySubAlign() {
         if (owningSect && seen.insert(owningSect).second) {
           // Warn if SUBALIGN is reducing the section alignment
           if (ThisConfig.showLinkerScriptWarnings() &&
-              F->alignment() > subAlign) {
+              F->getAlignment() > subAlign) {
             ThisConfig.raise(Diag::warn_subalign_less_than_section_alignment)
-                << utility::toHex(subAlign) << utility::toHex(F->alignment())
+                << utility::toHex(subAlign) << utility::toHex(F->getAlignment())
                 << owningSect->getLocation(0, ThisConfig.getOptions());
           }
           F->setAlignment(subAlign);
@@ -1575,7 +1581,7 @@ void ObjectLinker::assignOffset(OutputSectionEntry *Out) {
     for (auto &F : C->getSection()->getFragmentList()) {
       if (!F->isNull()) {
         F->setOffset(O);
-        O = (F->getOffset(ThisConfig.getDiagEngine()) + F->size());
+        O = (F->getOffset(ThisConfig.getDiagEngine()) + F->getSize());
       }
 
       // Warn if any non-allocatable input section has been assigned to an
@@ -1587,11 +1593,11 @@ void ObjectLinker::assignOffset(OutputSectionEntry *Out) {
       if (OutSection->isAlloc() && !OwningSection->isAlloc())
         ThisConfig.raise(
             Diag::non_allocatable_section_in_allocatable_output_section)
-            << OwningSection->name()
+            << OwningSection->getName()
             << OwningSection->getInputFile()->getInput()->decoratedPath()
-            << OutSection->name();
+            << OutSection->getName();
     }
-    C->getSection()->setSize(O - C->getSection()->offset());
+    C->getSection()->setSize(O - C->getSection()->getOffset());
   }
   Out->getSection()->setSize(O);
 }
@@ -1600,7 +1606,7 @@ void ObjectLinker::assignOffset(ELFSection *C) {
   int64_t O = 0;
   for (auto &F : C->getFragmentList()) {
     F->setOffset(O);
-    O = (F->getOffset(ThisConfig.getDiagEngine()) + F->size());
+    O = (F->getOffset(ThisConfig.getDiagEngine()) + F->getSize());
   }
   C->setSize(O);
 }
@@ -1655,18 +1661,18 @@ bool ObjectLinker::parseListFile(std::string Filename, uint32_t Type) {
   if (Type == ScriptFile::DynamicList && SymbolListReader.getDynamicList()) {
     for (const auto &Sym : *SymbolListReader.getDynamicList()) {
       ThisModule->addScriptSymbolForDynamicListFile(SymbolListInputFile, Sym);
-      ThisModule->dynListSyms().push_back(Sym);
+      ThisModule->getDynamicListSymbols().push_back(Sym);
     }
   }
   if (Type == ScriptFile::ExternList || Type == ScriptFile::DynamicList) {
     if (!SymbolListReader.activate(*ThisModule))
       return false;
   } else {
-    for (auto *Sym : SymbolListReader.getExternList().tokens()) {
+    for (auto *Sym : SymbolListReader.getExternList().getTokenRange()) {
       if (Type == ScriptFile::DuplicateCodeList)
-        ThisModule->addToCopyFarCallSet(Sym->name());
+        ThisModule->addToCopyFarCallSet(Sym->getName());
       else if (Type == ScriptFile::NoReuseTrampolineList)
-        ThisModule->addToNoReuseOfTrampolines(Sym->name());
+        ThisModule->addToNoReuseOfTrampolines(Sym->getName());
     }
   }
   return true;
@@ -1689,7 +1695,8 @@ void ObjectLinker::addNoReuseOfTrampolines() {
 /// addUndefSymbols - add any symbols specified by the -u flag
 ///   @return true if symbols added
 bool ObjectLinker::addUndefSymbols() {
-  for (const auto &ExternListEntry : ThisConfig.getOptions().externSymbols()) {
+  for (const auto &ExternListEntry :
+       ThisConfig.getOptions().getExternSymbolRange()) {
     if (!parseListFile(ExternListEntry, ScriptFile::ExternList))
       return false;
   }
@@ -1704,11 +1711,11 @@ bool ObjectLinker::addUndefSymbols() {
   }
 
   if (!ThisConfig.getOptions().getUndefSymList().empty()) {
-    for (auto *UndefSym : ThisConfig.getOptions().undefinedSymbols()) {
+    for (auto *UndefSym : ThisConfig.getOptions().getUndefinedSymbolRange()) {
       InputFile *I = ThisModule->getInternalInput(
           eld::Module::InternalInputType::ExternList);
       ThisModule->getNamePool().insertSymbol(
-          I, UndefSym->name(), false, eld::ResolveInfo::NoType,
+          I, UndefSym->getName(), false, eld::ResolveInfo::NoType,
           eld::ResolveInfo::Undefined, eld::ResolveInfo::Global, 0, 0,
           eld::ResolveInfo::Default, nullptr, Result,
           false /* isPostLTOPhase */, false, 0, ThisModule->getPrinter());
@@ -1717,7 +1724,7 @@ bool ObjectLinker::addUndefSymbols() {
       Result.Info->setOutSymbol(OutputSym);
       // Initialize origin.
       Result.Info->setResolvedOrigin(I);
-      ThisModule->addNeededSymbol(UndefSym->name());
+      ThisModule->addNeededSymbol(UndefSym->getName());
     }
   }
 
@@ -1726,7 +1733,7 @@ bool ObjectLinker::addUndefSymbols() {
     InputFile *I = ThisModule->getInternalInput(
         eld::Module::InternalInputType::DynamicExports);
     ThisModule->getNamePool().insertSymbol(
-        I, S->name(), false, eld::ResolveInfo::NoType,
+        I, S->getName(), false, eld::ResolveInfo::NoType,
         eld::ResolveInfo::Undefined, eld::ResolveInfo::Global, 0, 0,
         eld::ResolveInfo::Default, NULL, Result, false /* isPostLTOPhase */,
         false, 0, ThisModule->getPrinter());
@@ -1735,7 +1742,7 @@ bool ObjectLinker::addUndefSymbols() {
     Result.Info->setOutSymbol(OutputSym);
     // Initialize origin.
     Result.Info->setResolvedOrigin(I);
-    ThisModule->addNeededSymbol(S->name());
+    ThisModule->addNeededSymbol(S->getName());
   }
   return true;
 }
@@ -1750,37 +1757,41 @@ bool ObjectLinker::addSymbolToOutput(const ResolveInfo &PInfo) const {
     return false;
 
   // Dont add internal symbols.
-  if (PInfo.visibility() == ResolveInfo::Internal)
+  if (PInfo.getVisibility() == ResolveInfo::Internal)
     return false;
 
   // Dont add undefined symbols, that are garbage collected
-  if (PInfo.isUndef() && PInfo.outSymbol() && PInfo.outSymbol()->shouldIgnore())
+  if (PInfo.isUndef() && PInfo.getOutputSymbol() &&
+      PInfo.getOutputSymbol()->shouldIgnore())
     return false;
 
   // If its the dot symbol, dont add to output.
-  if (PInfo.outSymbol() && PInfo.outSymbol() == ThisModule->getDotSymbol())
+  if (PInfo.getOutputSymbol() &&
+      PInfo.getOutputSymbol() == ThisModule->getDotSymbol())
     return false;
 
   // Dont add symbols for which we dont have an outsymbol.
-  if (nullptr == PInfo.outSymbol())
+  if (nullptr == PInfo.getOutputSymbol())
     return false;
 
-  if (PInfo.outSymbol()->fragRef() && PInfo.outSymbol()->fragRef()->isDiscard())
+  if (PInfo.getOutputSymbol()->getFragRef() &&
+      PInfo.getOutputSymbol()->getFragRef()->isDiscard())
     return false;
 
   // if the symbols defined in the Ignore sections (e.g. discared by GC), then
   // not to put them to output
-  if ((PInfo.outSymbol()->hasFragRef() && PInfo.getOwningSection()->isIgnore()))
+  if ((PInfo.getOutputSymbol()->hasFragRef() &&
+       PInfo.getOwningSection()->isIgnore()))
     return false;
 
   // if the symbols defined in the Ignore sections (e.g. discared by Plugin),
   // then not to put them to output.
-  if ((PInfo.outSymbol()->hasFragRef() &&
+  if ((PInfo.getOutputSymbol()->hasFragRef() &&
        PInfo.getOwningSection()->isDiscard()))
     return false;
 
   // Set the Used property.
-  InputFile *ResolvedOrigin = PInfo.resolvedOrigin();
+  InputFile *ResolvedOrigin = PInfo.getResolvedOrigin();
 
   if (ResolvedOrigin) {
     if (!PInfo.isFile())
@@ -1796,7 +1807,7 @@ bool ObjectLinker::addSymbolToOutput(const ResolveInfo &PInfo) const {
       (!PInfo.isWeak() && PInfo.isUndef() &&
        (ThisConfig.getOptions().getErrorStyle() == GeneralOptions::llvm))) {
     ThisConfig.raise(Diag::symbol_undefined_by_user)
-        << PInfo.name() << ResolvedOrigin->getInput()->decoratedPath();
+        << PInfo.getNameData() << ResolvedOrigin->getInput()->decoratedPath();
     return false;
   }
 
@@ -1804,11 +1815,13 @@ bool ObjectLinker::addSymbolToOutput(const ResolveInfo &PInfo) const {
   // object, it is handled with references. It is now an artifact from its
   // bitcode file. So ignore this symbol
   if (PInfo.isUndef() && ResolvedOrigin &&
-      ThisModule->hasWrapReference(PInfo.name()) && ResolvedOrigin->isBitcode())
+      ThisModule->hasWrapReference(PInfo.getNameData()) &&
+      ResolvedOrigin->isBitcode())
     return false;
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (PInfo.isDyn() && PInfo.outSymbol() && PInfo.outSymbol()->shouldIgnore())
+  if (PInfo.isDyn() && PInfo.getOutputSymbol() &&
+      PInfo.getOutputSymbol()->shouldIgnore())
     return false;
   // Filter out non-canonical halves of a versioned alias pairs.
   if (getTargetBackend().isNonCanonicalVersionedSym(&PInfo))
@@ -1826,10 +1839,10 @@ bool ObjectLinker::mayBeAddSectionSymbol(ELFSection *S) {
     return false;
   InputFile *I =
       ThisModule->getInternalInput(Module::InternalInputType::Sections);
-  if (!S->isWanted() && !S->size())
+  if (!S->isWanted() && !S->getSize())
     return false;
   ResolveInfo *SymInfo = ThisModule->getNamePool().createSymbol(
-      I, S->name().str(), false, ResolveInfo::Section, ResolveInfo::Define,
+      I, S->getName().str(), false, ResolveInfo::Section, ResolveInfo::Define,
       ResolveInfo::Local,
       0x0, // size
       ResolveInfo::Default, false /*isPostLTOPhase*/);
@@ -1850,7 +1863,7 @@ bool ObjectLinker::mayBeAddSectionSymbol(ELFSection *S) {
 
 bool ObjectLinker::addSectionSymbols() {
   // create and add section symbols for each output section
-  for (auto *S : ThisModule->getScript().sectionMap().outputSections())
+  for (auto *S : ThisModule->getScript().getSectionMap().getOutputSections())
     mayBeAddSectionSymbol(S->getSection());
   for (auto &S : *ThisModule)
     mayBeAddSectionSymbol(S);
@@ -1901,7 +1914,8 @@ bool ObjectLinker::addSymbolsToOutput() {
       if (!R->isDyn())
         continue;
       // Unfortunately we need to check again.
-      if (R->outSymbol() && R->outSymbol() == ThisModule->getDotSymbol())
+      if (R->getOutputSymbol() &&
+          R->getOutputSymbol() == ThisModule->getDotSymbol())
         continue;
       // If the symbol is undef and not weak, and the symbol needs to be
       // reported, lets report it
@@ -1909,7 +1923,8 @@ bool ObjectLinker::addSymbolsToOutput() {
         if (!ThisModule->getLinker()->shouldIgnoreUndefine(R->isDyn())) {
           HasError = true;
           ThisConfig.raise(Diag::undefined_symbol)
-              << R->name() << R->resolvedOrigin()->getInput()->decoratedPath();
+              << R->getNameData()
+              << R->getResolvedOrigin()->getInput()->decoratedPath();
         }
       }
       continue;
@@ -1919,7 +1934,8 @@ bool ObjectLinker::addSymbolsToOutput() {
     if (getTargetBackend().canIssueUndef(R)) {
       HasError = true;
       ThisConfig.raise(Diag::undefined_symbol)
-          << R->name() << R->resolvedOrigin()->getInput()->decoratedPath();
+          << R->getNameData()
+          << R->getResolvedOrigin()->getInput()->decoratedPath();
     }
   }
 
@@ -1962,8 +1978,8 @@ bool ObjectLinker::addScriptSymbols() {
   LDSymbol *Symbol = nullptr;
   bool Ret = true;
   // go through the entire symbol assignments
-  for (auto &AssignCmd : Script.assignments()) {
-    llvm::StringRef SymName = AssignCmd->name();
+  for (auto &AssignCmd : Script.getAssignments()) {
+    llvm::StringRef SymName = AssignCmd->getName();
     InputFile *ScriptInput = AssignCmd->getInputFileInContext();
     if (!ScriptInput) {
       ThisConfig.raise(Diag::internal_error_script_symbol_missing_context)
@@ -1993,9 +2009,9 @@ bool ObjectLinker::addScriptSymbols() {
     // else we retain its type, same goes for size - 0 or retain old value
     // and visibility - Default or retain
     if (OldInfo != nullptr) {
-      Type = static_cast<ResolveInfo::Type>(OldInfo->type());
-      Vis = OldInfo->visibility();
-      Size = OldInfo->size();
+      Type = static_cast<ResolveInfo::Type>(OldInfo->getType());
+      Vis = OldInfo->getVisibility();
+      Size = OldInfo->getSize();
     }
     PluginManager &PM = ThisModule->getPluginManager();
     SymbolInfo SymInfo(SymName, ScriptInput, Size, ResolveInfo::Absolute, Type,
@@ -2009,7 +2025,7 @@ bool ObjectLinker::addScriptSymbols() {
     if (NewErrorCount > OldErrorCount)
       Ret = false;
     // Add symbol and refine the visibility if needed
-    switch (AssignCmd->type()) {
+    switch (AssignCmd->getType()) {
     case Assignment::HIDDEN:
       Vis = ResolveInfo::Hidden;
       LLVM_FALLTHROUGH;
@@ -2037,16 +2053,17 @@ bool ObjectLinker::addScriptSymbols() {
     }
     if (Symbol) {
       Symbol->setShouldIgnore(false);
-      Symbol->resolveInfo()->setResolvedOrigin(ScriptInput);
+      Symbol->getResolveInfo()->setResolvedOrigin(ScriptInput);
       Symbol->setScriptDefined();
-      Symbol->resolveInfo()->setInBitCode(false);
+      Symbol->getResolveInfo()->setInBitCode(false);
     }
     // Record that there was an assignment for this symbol.
     // If there is a relocation to this symbol, the symbols contained in the
     // assignment also need to be considered as part of the list of symbols
     // that will be live.
     if (Symbol)
-      ThisModule->addAssignment(Symbol->resolveInfo()->name(), AssignCmd);
+      ThisModule->addAssignment(Symbol->getResolveInfo()->getNameData(),
+                                AssignCmd);
   }
 
   return Ret;
@@ -2058,15 +2075,16 @@ bool ObjectLinker::addDynListSymbols() {
   if (ThisConfig.isSharedLibraryOrPIE() && !ThisConfig.getOptions().isPIE())
     return true;
   bool NoError = true;
-  std::vector<ScriptSymbol *> &DynListSyms = ThisModule->dynListSyms();
+  std::vector<ScriptSymbol *> &DynListSyms =
+      ThisModule->getDynamicListSymbols();
   std::unordered_set<ScriptSymbol *> UsedPatterns;
   for (auto &G : ThisModule->getNamePool().getGlobals()) {
     ResolveInfo *R = G.getValue();
-    LDSymbol *Sym = ThisModule->getNamePool().findSymbol(R->name());
+    LDSymbol *Sym = ThisModule->getNamePool().findSymbol(R->getNameData());
     bool ShouldExport = !R->isUndef() &&
-                        R->visibility() == ResolveInfo::Default && Sym &&
+                        R->getVisibility() == ResolveInfo::Default && Sym &&
                         !Sym->shouldIgnore();
-    if (MDynlistExports.count(R->name())) {
+    if (DynamicListExports.count(R->getNameData())) {
       if (ShouldExport)
         R->setExportToDyn();
       continue;
@@ -2084,12 +2102,13 @@ bool ObjectLinker::addDynListSymbols() {
     for (const auto &E : DynListSyms)
       if (!UsedPatterns.count(E)) {
         NoError = false;
-        ThisConfig.raise(Diag::dynlist_symbol_undefined_by_user) << E->name();
+        ThisConfig.raise(Diag::dynlist_symbol_undefined_by_user)
+            << E->getName();
       }
   }
   // No further processing is done for dynamic list symbols
   DynListSyms.clear();
-  MDynlistExports.clear();
+  DynamicListExports.clear();
   return NoError;
 }
 
@@ -2100,15 +2119,16 @@ size_t ObjectLinker::getRelocSectSize(uint32_t Type, uint32_t Count) {
 }
 
 uint32_t ObjectLinker::getEmitRelocSectionType() const {
-  return getTargetBackend().getRelocator()->relocType();
+  return getTargetBackend().getRelocator()->getRelocSectionType();
 }
 
 ELFSection *
 ObjectLinker::getEmitRelocOutputTargetSection(Relocation *Reloc) const {
-  if (!Reloc || !Reloc->targetRef() || !Reloc->targetRef()->frag())
+  if (!Reloc || !Reloc->getTargetRef() || !Reloc->getTargetRef()->getFragment())
     return nullptr;
 
-  ELFSection *OutputTargetSect = Reloc->targetRef()->frag()->getOwningSection();
+  ELFSection *OutputTargetSect =
+      Reloc->getTargetRef()->getFragment()->getOwningSection();
   if (OutputTargetSect && OutputTargetSect->getOutputSection())
     OutputTargetSect = OutputTargetSect->getOutputSection()->getSection();
   return OutputTargetSect;
@@ -2134,7 +2154,7 @@ ELFSection *ObjectLinker::createEmitRelocSection(ELFSection *OutputTargetSect,
     return nullptr;
 
   std::string RelocSectionName = getTargetBackend().getOutputRelocSectName(
-      OutputTargetSect->name().str(), RelocSectionType);
+      OutputTargetSect->getName().str(), RelocSectionType);
   ELFSection *OutputRelocSect = ThisModule->createOutputSection(
       RelocSectionName, LinkerSectionKind::Relocation,
       RelocSectionType /* Kind */, 0x0, MaxAlignment);
@@ -2160,7 +2180,7 @@ ObjectLinker::findEmitRelocOutputSection(Relocation *Reloc,
     return It->second;
 
   return ThisModule->getSection(getTargetBackend().getOutputRelocSectName(
-      TargetOutputSect->name().str(), RelocSectionType));
+      TargetOutputSect->getName().str(), RelocSectionType));
 }
 
 void ObjectLinker::initializeEmitRelocCounts(
@@ -2176,7 +2196,7 @@ void ObjectLinker::finalizeEmitRelocSectionSizes(
 }
 
 void ObjectLinker::createEmitRelocationSections() {
-  if (!ThisConfig.getOptions().emitRelocs())
+  if (!ThisConfig.getOptions().getEmitRelocs())
     return;
 
   struct EmitRelocSectionPlan {
@@ -2232,12 +2252,12 @@ namespace {
 
 void addCopyReloc(GNULDBackend &LDBackend, ResolveInfo &Sym,
                   Relocation::Type Type) {
-  ASSERT(Sym.outSymbol()->hasFragRef(), "Unresolved copy relocation");
+  ASSERT(Sym.getOutputSymbol()->hasFragRef(), "Unresolved copy relocation");
   // Copy relocations are created in the global section.
   ELFSection *S = LDBackend.getRelaDyn();
   Relocation &R = *S->createOneReloc();
   R.setType(Type);
-  R.setTargetRef(Sym.outSymbol()->fragRef());
+  R.setTargetRef(Sym.getOutputSymbol()->getFragRef());
   R.setSymInfo(&Sym);
 }
 
@@ -2251,21 +2271,21 @@ void ObjectLinker::createCopyRelocation(ResolveInfo &Sym,
   if (!Sym.isDyn())
     return;
 
-  ResolveInfo *AliasSym = Sym.alias();
+  ResolveInfo *AliasSym = Sym.getAlias();
 
   // If the symbol thats externally used is the alias symbol and not the
   // original symbol, the linker needs to export the original symbol and
   // make the alias symbl point to the original symbol.
-  if (AliasSym && !AliasSym->outSymbol()) {
+  if (AliasSym && !AliasSym->getOutputSymbol()) {
     LDSymbol &GlobalSymbol = getTargetBackend().defineSymbolforCopyReloc(
         *ThisModule->getIRBuilder(), AliasSym, &Sym);
-    GlobalSymbol.resolveInfo()->setResolvedOrigin(Sym.resolvedOrigin());
-    addCopyReloc(getTargetBackend(), *GlobalSymbol.resolveInfo(), Type);
+    GlobalSymbol.getResolveInfo()->setResolvedOrigin(Sym.getResolvedOrigin());
+    addCopyReloc(getTargetBackend(), *GlobalSymbol.getResolveInfo(), Type);
   }
   LDSymbol &CopySym = getTargetBackend().defineSymbolforCopyReloc(
       *ThisModule->getIRBuilder(), &Sym, &Sym);
   if (!AliasSym)
-    addCopyReloc(getTargetBackend(), *CopySym.resolveInfo(), Type);
+    addCopyReloc(getTargetBackend(), *CopySym.getResolveInfo(), Type);
 }
 
 void ObjectLinker::scanRelocationsHelper(InputFile *Input, size_t InputIndex,
@@ -2340,7 +2360,7 @@ bool ObjectLinker::scanRelocations(bool IsPartialLink) {
           if (getTargetBackend().maySkipRelocProcessing(R))
             continue;
           for (Plugin *P : PluginVect)
-            P->callReloc(R->type(), R);
+            P->callReloc(R->getType(), R);
         }
       }
     }
@@ -2480,35 +2500,38 @@ bool ObjectLinker::finalizeSymbolValues() {
 
 /// Finalize one symbol.
 void ObjectLinker::finalizeSymbolValue(ResolveInfo *I) const {
-  if (I->isAbsolute() || I->type() == ResolveInfo::File)
+  if (I->isAbsolute() || I->getType() == ResolveInfo::File)
     return;
 
-  if (I->type() == ResolveInfo::ThreadLocal) {
-    I->outSymbol()->setValue(
-        getTargetBackend().finalizeTLSSymbol(I->outSymbol()));
+  if (I->getType() == ResolveInfo::ThreadLocal) {
+    I->getOutputSymbol()->setValue(
+        getTargetBackend().finalizeTLSSymbol(I->getOutputSymbol()));
     return;
   }
 
-  if (I->outSymbol()->hasFragRef() &&
-      I->outSymbol()->fragRef()->frag()->getOwningSection()->isDiscard())
+  if (I->getOutputSymbol()->hasFragRef() && I->getOutputSymbol()
+                                                ->getFragRef()
+                                                ->getFragment()
+                                                ->getOwningSection()
+                                                ->isDiscard())
     return;
 
-  if (I->outSymbol()->hasFragRef()) {
+  if (I->getOutputSymbol()->hasFragRef()) {
     // set the virtual address of the symbol. If the output file is
     // relocatable object file, the section's virtual address becomes zero.
     // And the symbol's value become section relative offset.
-    uint64_t Value =
-        I->outSymbol()->fragRef()->getOutputOffset(*ThisModule, ThisConfig);
-    assert(nullptr != I->outSymbol()->fragRef()->frag());
+    uint64_t Value = I->getOutputSymbol()->getFragRef()->getOutputOffset(
+        *ThisModule, ThisConfig);
+    assert(nullptr != I->getOutputSymbol()->getFragRef()->getFragment());
     // For sections that are zero in size, there is no output section. Just
     // rely on the owning section name for now.
     ELFSection *Section = I->getOwningSection();
     if (Section->getOutputSection())
       Section = Section->getOutputSection()->getSection();
     if (Section->isAlloc())
-      I->outSymbol()->setValue(Value + Section->addr());
+      I->getOutputSymbol()->setValue(Value + Section->getAddr());
     else
-      I->outSymbol()->setValue(Value);
+      I->getOutputSymbol()->setValue(Value);
   }
 }
 
@@ -2534,7 +2557,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
   auto EmitOneReloc = [&](Relocation *Relocation) -> bool {
     if (!EmitRelocs)
       return true;
-    ResolveInfo *Info = Relocation->symInfo();
+    ResolveInfo *Info = Relocation->getSymInfo();
     ELFSection *OutputSect =
         findEmitRelocOutputSection(Relocation, RelocSectionType);
 
@@ -2545,26 +2568,27 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
 
     Relocation::Type ExtType =
         getTargetBackend().getRemappedInternalRelocationType(
-            Relocation->type());
+            Relocation->getType());
 
-    if (ExtType != Relocation->type() &&
+    if (ExtType != Relocation->getType() &&
         ThisModule->getPrinter()->isVerbose()) {
       ThisConfig.raise(Diag::verbose_remapped_internal_reloc)
-          << getTargetBackend().getRelocator()->getName(Relocation->type())
+          << getTargetBackend().getRelocator()->getName(Relocation->getType())
           << getTargetBackend().getRelocator()->getName(ExtType)
           << Relocation->getSourcePath(ThisConfig.getOptions());
     }
 
     eld::Relocation *R = eld::Relocation::Create(
-        ExtType, getTargetBackend().getRelocator()->getSize(Relocation->type()),
-        Relocation->targetRef(), Relocation->addend());
+        ExtType,
+        getTargetBackend().getRelocator()->getSize(Relocation->getType()),
+        Relocation->getTargetRef(), Relocation->getAddend());
 
     ResolveInfo *SymInfo = Info;
 
-    if (Info->type() == ResolveInfo::Section) {
+    if (Info->getType() == ResolveInfo::Section) {
       SymInfo = ThisModule->getSectionSymbol(Relocation->outputSection());
       // Get symbol offset from the relocation itself.
-      if (!ThisConfig.getOptions().emitGNUCompatRelocs()) {
+      if (!ThisConfig.getOptions().getEmitGNUCompatRelocs()) {
         R->setAddend(Relocation->symOffset(*ThisModule, ThisConfig));
       }
     }
@@ -2610,40 +2634,40 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
         continue;
       auto ProcessReloc = [&](Relocation *Relocation) -> bool {
         // bypass the reloc if the symbol is in the discarded input section
-        ResolveInfo *Info = Relocation->symInfo();
+        ResolveInfo *Info = Relocation->getSymInfo();
 
         // Dont process relocations that are relaxed.
         if (getTargetBackend().isRelocationRelaxed(Relocation))
           return false;
 
         ELFSection *ApplySect =
-            Relocation->targetRef()->frag()->getOwningSection();
+            Relocation->getTargetRef()->getFragment()->getOwningSection();
         if (ApplySect->isIgnore() || ApplySect->isDiscard())
           return false;
 
-        if (!Info->outSymbol()->hasFragRef() &&
-            ResolveInfo::Section == Info->type() &&
-            ResolveInfo::Undefined == Info->desc())
+        if (!Info->getOutputSymbol()->hasFragRef() &&
+            ResolveInfo::Section == Info->getType() &&
+            ResolveInfo::Undefined == Info->getDesc())
           return false;
 
-        if ((Info->outSymbol()->hasFragRef() && Info->outSymbol()
-                                                    ->fragRef()
-                                                    ->frag()
-                                                    ->getOwningSection()
-                                                    ->isDiscard()))
+        if ((Info->getOutputSymbol()->hasFragRef() && Info->getOutputSymbol()
+                                                          ->getFragRef()
+                                                          ->getFragment()
+                                                          ->getOwningSection()
+                                                          ->isDiscard()))
           return false;
 
         ELFSection *TargetSect = Relocation->targetSection();
-        if (Info->outSymbol()->shouldIgnore() ||
-            (Info->outSymbol()->fragRef() &&
-             Info->outSymbol()->fragRef()->isDiscard()) ||
+        if (Info->getOutputSymbol()->shouldIgnore() ||
+            (Info->getOutputSymbol()->getFragRef() &&
+             Info->getOutputSymbol()->getFragRef()->isDiscard()) ||
             (TargetSect && TargetSect->isIgnore())) {
           if (ThisModule->getPrinter()->isVerbose())
             ThisConfig.raise(Diag::applying_endof_image_address)
-                << Info->name()
+                << Info->getNameData()
                 << Relocation->getTargetPath(ThisConfig.getOptions())
                 << Relocation->getSourcePath(ThisConfig.getOptions());
-          Relocation->target() =
+          Relocation->getTarget() =
               getTargetBackend().getTombstoneValue(Relocation);
           return false;
         }
@@ -2695,10 +2719,10 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
     finalizeEmitRelocSectionSizes(RelocCount);
 
   // apply relocations created by relaxation
-  auto Sections = ThisModule->getScript().sectionMap().outputSections();
+  auto Sections = ThisModule->getScript().getSectionMap().getOutputSections();
   for (auto Out = Sections.begin(), OutEnd = Sections.end(); Out != OutEnd;
        ++Out) {
-    for (auto *BI : (*Out)->branchIslands()) {
+    for (auto *BI : (*Out)->getBranchIslands()) {
       for (auto *Reloc : BI->getRelocations())
         Reloc->apply(*getTargetBackend().getRelocator(), ThisConfig);
     }
@@ -2749,7 +2773,7 @@ void ObjectLinker::syncRelocations(uint8_t *Buffer) {
   // must be written before the input relocation overwritten the same
   // location again.
   auto SyncBranchIslandsForOutputSection = [&](OutputSectionEntry *O) -> void {
-    for (auto *BI : O->branchIslands()) {
+    for (auto *BI : O->getBranchIslands()) {
       for (auto *Reloc : BI->getRelocations())
         writeRelocationResult(*Reloc, Buffer);
     }
@@ -2759,7 +2783,8 @@ void ObjectLinker::syncRelocations(uint8_t *Buffer) {
       !ThisConfig.isSyncRelocationsMultiThreaded()) {
     if (ThisModule->getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_disabled) << "SyncRelocations";
-    for (auto *Out : ThisModule->getScript().sectionMap().outputSections())
+    for (auto *Out :
+         ThisModule->getScript().getSectionMap().getOutputSections())
       SyncBranchIslandsForOutputSection(Out);
     // sync linker created internal relocations
     for (auto *R : getTargetBackend().getInternalRelocs()) {
@@ -2780,7 +2805,8 @@ void ObjectLinker::syncRelocations(uint8_t *Buffer) {
     // of the input relocation to be overwritten by R_AARCH_COPY_INSN.
     // Therefore, a barrier is needed between writing branch island
     // relocations and input relocations.
-    for (auto *Out : ThisModule->getScript().sectionMap().outputSections()) {
+    for (auto *Out :
+         ThisModule->getScript().getSectionMap().getOutputSections()) {
       Pool->run([&, Out] { SyncBranchIslandsForOutputSection(Out); });
     }
     Pool->wait();
@@ -2829,17 +2855,23 @@ void ObjectLinker::syncRelocationResult(uint8_t *Data, InputFile *Input) {
 
       auto SyncOneReloc = [&](class Relocation *Relocation) -> bool {
         // bypass the reloc if the symbol is in the discarded input section
-        ResolveInfo *Info = Relocation->symInfo();
+        ResolveInfo *Info = Relocation->getSymInfo();
 
-        if (!Info->outSymbol()->hasFragRef() &&
-            ResolveInfo::Section == Info->type() &&
-            ResolveInfo::Undefined == Info->desc())
+        if (!Info->getOutputSymbol()->hasFragRef() &&
+            ResolveInfo::Section == Info->getType() &&
+            ResolveInfo::Undefined == Info->getDesc())
           return false;
 
-        if (Relocation->targetRef()->frag()->getOwningSection()->isIgnore())
+        if (Relocation->getTargetRef()
+                ->getFragment()
+                ->getOwningSection()
+                ->isIgnore())
           return false;
 
-        if (Relocation->targetRef()->frag()->getOwningSection()->isDiscard())
+        if (Relocation->getTargetRef()
+                ->getFragment()
+                ->getOwningSection()
+                ->isDiscard())
           return false;
 
         // bypass the relocation with NONE type. This is to avoid overwrite
@@ -2848,7 +2880,7 @@ void ObjectLinker::syncRelocationResult(uint8_t *Data, InputFile *Input) {
         // result we want is the value of the other relocation result. For
         // example, in .exidx, there are usually an R_ARM_NONE and
         // R_ARM_PREL31 apply to the same place
-        if (0x0 == Relocation->type())
+        if (0x0 == Relocation->getType())
           return false;
 
         return true;
@@ -2870,22 +2902,23 @@ void ObjectLinker::writeRelocationResult(Relocation &PReloc, uint8_t *POutput) {
   if (getTargetBackend().shouldIgnoreRelocSync(&PReloc))
     return;
 
-  writeRelocationData(PReloc, PReloc.target(), POutput);
+  writeRelocationData(PReloc, PReloc.getTarget(), POutput);
 }
 
 void ObjectLinker::writeRelocationData(Relocation &PReloc, uint64_t Data,
                                        uint8_t *POutput) {
 
-  if (!PReloc.targetRef()->getOutputELFSection()->hasOffset())
+  if (!PReloc.getTargetRef()->getOutputELFSection()->hasOffset())
     return;
 
   FragmentRef::Offset Off =
-      PReloc.targetRef()->getOutputOffset(*ThisModule, ThisConfig);
+      PReloc.getTargetRef()->getOutputOffset(*ThisModule, ThisConfig);
   if (Off == (FragmentRef::Offset)-1)
     return;
 
   // get output file offset
-  size_t OutOffset = PReloc.targetRef()->getOutputELFSection()->offset() + Off;
+  size_t OutOffset =
+      PReloc.getTargetRef()->getOutputELFSection()->getOffset() + Off;
 
   uint8_t *TargetAddr = POutput + OutOffset;
 
@@ -2996,10 +3029,10 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
   // Parse codegen options and pre-initialize the config
   eld::RegisterTimer T("Initialize LTO", "LTO",
                        ThisConfig.getOptions().printTimingStats());
-  if (MTraceLTO) {
+  if (TraceLTO) {
     if (ThisConfig.getOptions().codegenOpts()) {
       std::stringstream Ss;
-      for (auto Ai : ThisConfig.getOptions().codeGenOpts())
+      for (auto Ai : ThisConfig.getOptions().getCodeGenOptionRange())
         Ss << Ai << " ";
       ThisConfig.raise(Diag::codegen_options)
           << ThisConfig.getTargetOptions().getTriple().str() << Ss.str();
@@ -3020,7 +3053,7 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
   std::string Cpu = getTargetBackend().getInfo().getOutputMCPU().str();
   if (!Cpu.empty()) {
     Conf.CPU = Cpu;
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::set_codegen_mcpu) << Cpu;
   }
 
@@ -3037,7 +3070,7 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
   // TODO: This will write out *lots* of files at different stages. We may
   // want to curtail this to just two as before (for RegularLTO) and perhaps
   // more for ThinLTO.
-  if (MTraceLTO || MSaveTemps) {
+  if (TraceLTO || SaveTemps) {
     std::string TempPrefix = getLTOTempPrefix();
     if (llvm::Error E = Conf.addSaveTemps(TempPrefix)) {
       ThisConfig.raise(Diag::lto_cannot_save_temps)
@@ -3046,7 +3079,7 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
     }
     // FIXME: Output actual file names (this will go with the above TODO).
     ThisConfig.raise(Diag::note_temp_lto_bitcode) << TempPrefix + "*";
-    MLtoTempPrefix = TempPrefix;
+    LTOTempPrefix = TempPrefix;
   }
 
   // Set the number of backend threads to use in ThinLTO
@@ -3059,7 +3092,7 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
         << ThisConfig.getOptions().getThinLTOJobs();
   } else {
     unsigned NumThreads = 1;
-    if (ThisConfig.getOptions().threadsEnabled()) {
+    if (ThisConfig.getOptions().getThreadsEnabled()) {
       NumThreads = ThisConfig.getOptions().getNumThreads();
       if (!NumThreads)
         NumThreads = std::thread::hardware_concurrency();
@@ -3084,7 +3117,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
   eld::RegisterTimer T("Finalize Symbol Resolution", "LTO",
                        ThisConfig.getOptions().printTimingStats());
   bool IsPreserveAllSet = ThisConfig.getOptions().preserveAllLTO();
-  bool IsPreserveGlobals = ThisConfig.getOptions().exportDynamic();
+  bool IsPreserveGlobals = ThisConfig.getOptions().getExportDynamic();
 
   bool TraceWrap = ThisModule->getPrinter()->traceWrapSymbols();
 
@@ -3103,17 +3136,17 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
     // shared library.
     if (ThisConfig.getOptions().hasShared()) {
       // Symbols with reduced scope in version script must be skipped
-      auto SymbolScopes = getTargetBackend().symbolScopes();
+      auto SymbolScopes = getTargetBackend().getSymbolScopes();
       const auto &Found = SymbolScopes.find(Info);
       bool DoNotPreserve = Found != SymbolScopes.end() &&
                            Found->second->isLocal() && !Info->isUndef();
 
       if (Info->isBitCode() &&
-          (Info->desc() == ResolveInfo::Define ||
-           Info->desc() == ResolveInfo::Common) &&
-          Info->binding() != ResolveInfo::Local &&
-          (Info->visibility() == ResolveInfo::Default ||
-           Info->visibility() == ResolveInfo::Protected) &&
+          (Info->getDesc() == ResolveInfo::Define ||
+           Info->getDesc() == ResolveInfo::Common) &&
+          Info->getBinding() != ResolveInfo::Local &&
+          (Info->getVisibility() == ResolveInfo::Default ||
+           Info->getVisibility() == ResolveInfo::Protected) &&
           !DoNotPreserve) {
         PreserveSyms.insert(Info);
       }
@@ -3122,53 +3155,56 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
     // relocatable.
     if (ThisConfig.isLinkPartial()) {
       if (Info->isBitCode() &&
-          (Info->desc() == ResolveInfo::Define ||
-           Info->desc() == ResolveInfo::Common) &&
-          Info->binding() != ResolveInfo::Local)
+          (Info->getDesc() == ResolveInfo::Define ||
+           Info->getDesc() == ResolveInfo::Common) &&
+          Info->getBinding() != ResolveInfo::Local)
         Info->shouldPreserve(true);
     }
     if (Info->shouldPreserve() ||
         ((IsPreserveAllSet || IsPreserveGlobals) && Info->isBitCode())) {
-      if (Info->outSymbol() &&
-          !(MGcHasRun && Info->outSymbol()->shouldIgnore()))
+      if (Info->getOutputSymbol() &&
+          !(GCHasRun && Info->getOutputSymbol()->shouldIgnore()))
         PreserveSyms.insert(Info);
-      else if (MTraceLTO)
-        ThisConfig.raise(Diag::note_not_preserving_symbol) << Info->name();
+      else if (TraceLTO)
+        ThisConfig.raise(Diag::note_not_preserving_symbol)
+            << Info->getNameData();
     }
     if (Info->isBitCode() && Info->isCommon() &&
-        ThisModule->getScript().linkerScriptHasSectionsCommand()) {
+        ThisModule->getScript().getLinkerScriptHasSectionsCommand()) {
       // never internalize common symbols.
-      ThisModule->recordCommon(Info->name(), Info->resolvedOrigin());
-      if (MTraceLTO)
+      ThisModule->recordCommon(Info->getNameData(), Info->getResolvedOrigin());
+      if (TraceLTO)
         ThisConfig.raise(Diag::note_preserving_common)
-            << Info->name() << "COMMON"
-            << Info->resolvedOrigin()->getInput()->decoratedPath();
+            << Info->getNameData() << "COMMON"
+            << Info->getResolvedOrigin()->getInput()->decoratedPath();
       PreserveSyms.insert(Info);
     }
-    if (!(MGcHasRun && Info->outSymbol()->shouldIgnore())) {
-      std::vector<ScriptSymbol *> &DynListSyms = ThisModule->dynListSyms();
+    if (!(GCHasRun && Info->getOutputSymbol()->shouldIgnore())) {
+      std::vector<ScriptSymbol *> &DynListSyms =
+          ThisModule->getDynamicListSymbols();
       for (auto &Pattern : DynListSyms) {
         if (Pattern->matched(*Info)) {
           PreserveSyms.insert(Info);
-          if (MTraceLTO)
-            ThisConfig.raise(Diag::preserve_dyn_list_sym) << Info->name();
+          if (TraceLTO)
+            ThisConfig.raise(Diag::preserve_dyn_list_sym)
+                << Info->getNameData();
         }
       }
     }
     // Wrapped functions using --wrap need to be preserved as well
     if (Info->isBitCode() && !ThisConfig.getOptions().getRenameMap().empty()) {
       llvm::StringMap<std::string>::iterator RenameSym =
-          ThisConfig.getOptions().getRenameMap().find(Info->name());
+          ThisConfig.getOptions().getRenameMap().find(Info->getNameData());
       if (ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
-        if (MTraceLTO || TraceWrap)
-          ThisConfig.raise(Diag::preserve_wrap) << Info->name();
+        if (TraceLTO || TraceWrap)
+          ThisConfig.raise(Diag::preserve_wrap) << Info->getNameData();
         PreserveSyms.insert(Info);
         ResolveInfo *Wrapper =
             ThisModule->getNamePool().findInfo(RenameSym->second);
         if (Wrapper && Wrapper->isBitCode()) {
           PreserveSyms.insert(Wrapper);
-          if (MTraceLTO || TraceWrap)
-            ThisConfig.raise(Diag::preserve_wrap) << Wrapper->name();
+          if (TraceLTO || TraceWrap)
+            ThisConfig.raise(Diag::preserve_wrap) << Wrapper->getNameData();
         }
       }
     }
@@ -3176,10 +3212,10 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
 
   // Symbols that are preserved from Bitcode files are set to be used.
   for (auto &S : PreserveSyms) {
-    InputFile *ResolvedOrigin = S->resolvedOrigin();
+    InputFile *ResolvedOrigin = S->getResolvedOrigin();
     if (ResolvedOrigin)
       ResolvedOrigin->setUsed(true);
-    SymbolsToPreserve.insert(S->name());
+    SymbolsToPreserve.insert(S->getNameData());
   }
   if (ThisConfig.getOptions().preserveSymbolsLTO()) {
     for (auto Sym : ThisConfig.getOptions().getPreserveList())
@@ -3201,7 +3237,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
   /// --defsym linker option.
 
   bool HasSectionsCmd =
-      ThisModule->getScript().linkerScriptHasSectionsCommand();
+      ThisModule->getScript().getLinkerScriptHasSectionsCommand();
 
   // Add the input files
   for (BitcodeFile *Inp : BitCodeInputs) {
@@ -3222,13 +3258,13 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
       } else if (!Sym.isUndefined()) {
 
         // If this definition is chosen, set the prevailing property.
-        if (Info->resolvedOrigin() == Inp)
+        if (Info->getResolvedOrigin() == Inp)
           LTORes.Prevailing = true;
         // If a symbol needs to be preserved, because its being referenced
         // from regular object files, set the VisibletoRegularObj property
         // appropriately.
         if (SymbolsToPreserve.count(Sym.getName().str())) {
-          if (MTraceLTO)
+          if (TraceLTO)
             ThisConfig.raise(Diag::note_preserve_symbol) << Sym.getName();
           LTORes.VisibleToRegularObj = true;
         }
@@ -3247,7 +3283,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
         if (ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
           LTORes.Prevailing = true;
           LTORes.VisibleToRegularObj = true;
-          if (MTraceLTO || TraceWrap)
+          if (TraceLTO || TraceWrap)
             ThisConfig.raise(Diag::preserve_wrapper_def) << Sym.getName();
           // If the symbol is part of --wrap mechanism, mark it as linker
           // renamed
@@ -3256,7 +3292,8 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
           // original value.
           if (Info->isDefine()) {
             LTORes.LinkerRedefined = true;
-            ThisModule->saveWrapSymBinding(Info->name(), Info->binding());
+            ThisModule->saveWrapSymBinding(Info->getNameData(),
+                                           Info->getBinding());
           }
         }
 
@@ -3274,22 +3311,22 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
         if (!Info->isDyn() && !Info->isUndef() &&
             (ThisConfig.isNonPIEExecutable() ||
              ThisConfig.getOptions().isPIE() ||
-             Info->visibility() != ResolveInfo::Default))
+             Info->getVisibility() != ResolveInfo::Default))
           LTORes.FinalDefinitionInLinkageUnit = true;
       }
 
-      if (MTraceLTO)
+      if (TraceLTO)
         ThisConfig.raise(Diag::lto_resolution)
             << Sym.getName() << LTORes.Prevailing << LTORes.VisibleToRegularObj
             << LTORes.FinalDefinitionInLinkageUnit
-            << (Info ? Info->resolvedOrigin()->getInput()->decoratedPath()
+            << (Info ? Info->getResolvedOrigin()->getInput()->decoratedPath()
                      : "N/A")
             << LTORes.LinkerRedefined;
 
       LTOResolutions.push_back(LTORes);
     }
 
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::adding_module) << Inp->getInput()->decoratedPath();
 
     if (llvm::Error E = LTO.add(Inp->takeLTOInputFile(), LTOResolutions)) {
@@ -3304,7 +3341,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
 }
 
 void ObjectLinker::addTempFilesToTar(size_t MaxTasks) {
-  if (!MSaveTemps)
+  if (!SaveTemps)
     return;
   std::vector<std::string> Suffix = {".0.preopt.bc",      ".1.promote.bc",
                                      ".2.internalize.bc", ".3.import.bc",
@@ -3337,7 +3374,7 @@ bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
   // Run LTO
   std::vector<std::string> Files;
   bool KeepLTOOutput =
-      MSaveTemps || ThisModule->getLinker()->getLinkerDriver()->isRunLTOOnly();
+      SaveTemps || ThisModule->getLinker()->getLinkerDriver()->isRunLTOOnly();
 
   auto AddStream = [&](size_t Task, const Twine &ModuleName)
       -> llvm::Expected<std::unique_ptr<llvm::CachedFileStream>> {
@@ -3384,7 +3421,7 @@ bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
       ThisModule->setFailure(true);
       return false;
     }
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::note_lto_cache) << CacheDirectory;
 
     ThinLTOCache = *LC;
@@ -3455,7 +3492,7 @@ bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
   // Add the generated object files into the InputBuilder structure
   for (auto &F : Files) {
     LtoObjects.push_back(F);
-    if (MSaveTemps)
+    if (SaveTemps)
       ThisConfig.raise(Diag::note_temp_lto_object) << F;
   }
   addTempFilesToTar(LTO.getMaxTasks());
@@ -3543,7 +3580,8 @@ bool ObjectLinker::createLTOObject(void) {
 
   llvm::lto::Config Conf;
   std::vector<std::string> Options;
-  processCodegenOptions(ThisConfig.getOptions().codeGenOpts(), Conf, Options);
+  processCodegenOptions(ThisConfig.getOptions().getCodeGenOptionRange(), Conf,
+                        Options);
 
   if (!ThisModule->getLinker()->getLinkerDriver()->processLTOOptions(Conf,
                                                                      Options))
@@ -3623,9 +3661,9 @@ void ObjectLinker::beginPostLTO() {
     Printer->clearInputRecords();
     Printer->addLayoutMessage("Post-LTO Map records");
   }
-  if (ThisConfig.getOptions().cref())
-    getTargetBackend().printCref(MPostLtoPhase);
-  MPostLtoPhase = true;
+  if (ThisConfig.getOptions().getCref())
+    getTargetBackend().printCref(PostLTOPhase);
+  PostLTOPhase = true;
 }
 
 bool ObjectLinker::insertPostLTOELF() {
@@ -3686,7 +3724,7 @@ bool ObjectLinker::insertPostLTOELF() {
       ThisModule->setFailure(true);
       return false;
     }
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::note_insert_object) << In->getResolvedPath();
 
     if (!ThisConfig.getDiagEngine()->diagnose()) {
@@ -3706,7 +3744,7 @@ bool ObjectLinker::insertPostLTOELF() {
 
   ThisModule->insertLTOObjects(BitcodeObj, Ltoobjectfiles);
 
-  if (!ThisModule->getScript().linkerScriptHasSectionsCommand())
+  if (!ThisModule->getScript().getLinkerScriptHasSectionsCommand())
     return true;
 
   llvm::StringMap<InputFile *> MSectionWithOldInputMap;
@@ -3716,7 +3754,8 @@ bool ObjectLinker::insertPostLTOELF() {
     for (auto &Sect : ObjFile->getSections()) {
       ELFSection *Section = llvm::dyn_cast<eld::ELFSection>(Sect);
       if (Section->hasOldInputFile())
-        MSectionWithOldInputMap[Section->name()] = Section->getOldInputFile();
+        MSectionWithOldInputMap[Section->getName()] =
+            Section->getOldInputFile();
     }
   }
   // If a section appears with the same name, then associate the same input
@@ -3730,7 +3769,7 @@ bool ObjectLinker::insertPostLTOELF() {
         continue;
       // Very important to note, that sections that are not tracked and that
       // sections that have the same name will be assigned the same input.
-      auto OldInput = MSectionWithOldInputMap.find(Section->name());
+      auto OldInput = MSectionWithOldInputMap.find(Section->getName());
       if (OldInput == MSectionWithOldInputMap.end())
         continue;
       ObjFile->setOldInputFile(*Section, OldInput->second);
@@ -3747,25 +3786,25 @@ ObjectLinker::ltoCodegenModel() const {
   // Codegen model to be Dynamic.
   if ((!ThisConfig.isStaticLink() && !ThisConfig.isNonPIEExecutable()) ||
       ThisConfig.isSharedLibraryOrPIE() || ThisConfig.getOptions().isPIE()) {
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "Dynamic";
     return std::make_pair(llvm::Reloc::PIC_, "pic");
   }
   // -frwpi, -fropi
   if (ThisConfig.getOptions().hasRWPI() && ThisConfig.getOptions().hasROPI()) {
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "ROPI, RWPI";
     return std::make_pair(llvm::Reloc::ROPI_RWPI, "ropi-rwpi");
   }
   // -frwpi
   if (ThisConfig.getOptions().hasRWPI()) {
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "RWPI";
     return std::make_pair(llvm::Reloc::RWPI, "rwpi");
   }
   // --fropi
   if (ThisConfig.getOptions().hasROPI()) {
-    if (MTraceLTO)
+    if (TraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "ROPI";
     return std::make_pair(llvm::Reloc::ROPI, "ropi");
   }
@@ -3773,7 +3812,7 @@ ObjectLinker::ltoCodegenModel() const {
   // we'll let LLVM decide which RelocModel to use based on the "PIC Level"
   // module flag which is set if -fPIC was specified during bitcode
   // compilation. This allows partial linking of -fPIC code with LTO.
-  if (MTraceLTO)
+  if (TraceLTO)
     ThisConfig.raise(Diag::lto_code_model) << "Auto Detect (Default: Static)";
   return std::make_pair(std::nullopt, "static");
 }
@@ -3817,7 +3856,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
   if (!Input->getSize())
     ThisConfig.raise(Diag::input_file_has_zero_size) << Input->decoratedPath();
   LayoutInfo *layoutInfo = ThisModule->getLayoutInfo();
-  std::string Path = Input->getResolvedPath().native();
+  std::string Path = Input->getResolvedPath().getNativePath();
 
   InputFile *CurInput = Input->getInputFile();
   if (!CurInput) {
@@ -4121,11 +4160,11 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
   std::string Path = CurInput->decoratedPath();
 
   ELFSection *LLVMBCSection = EObj->getLLVMBCSection();
-  if (!LLVMBCSection || !LLVMBCSection->size())
+  if (!LLVMBCSection || !LLVMBCSection->getSize())
     return false;
 
   // Fat-LTO payloads are selected only when --fat-lto-objects is enabled.
-  if (ELFSection::isFatLTOSection(LLVMBCSection->name()) &&
+  if (ELFSection::isFatLTOSection(LLVMBCSection->getName()) &&
       !ThisConfig.getOptions().hasFatLTOObjects())
     return false;
 
@@ -4134,7 +4173,7 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
     uint64_t Hash = llvm::hash_combine(Path);
     // Check exclude list
     for (auto &I : LTOPatternList) {
-      if (I->hasHash() && I->hashValue() == Hash) {
+      if (I->hasHash() && I->getHashValue() == Hash) {
         MatchedPattern = true;
         break;
       }
@@ -4158,7 +4197,7 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
     if (!MatchedPattern)
       return false;
   } else if (!(ThisConfig.getOptions().hasFatLTOObjects() &&
-               ELFSection::isFatLTOSection(LLVMBCSection->name()))) {
+               ELFSection::isFatLTOSection(LLVMBCSection->getName()))) {
     // We have to delay this to make sure llvmbc sections are handled using
     // exclude-lto-filelist and include-lto-filelist accordingly.
     return false;
@@ -4167,7 +4206,7 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
   if (ThisModule->getPrinter()->isVerbose())
     ThisConfig.raise(Diag::use_embedded_bitcode) << Path;
 
-  if (ELFSection::isFatLTOSection(LLVMBCSection->name())) {
+  if (ELFSection::isFatLTOSection(LLVMBCSection->getName())) {
     if (LayoutInfo *layoutInfo = ThisModule->getLayoutInfo())
       layoutInfo->annotateInputAction(CurInput, "Fat LTO object selected");
   }
@@ -4175,8 +4214,8 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
   // LTO is needed. Since Bitcode was chosen.
   ThisModule->setLTONeeded();
 
-  llvm::StringRef LLVMBCContents =
-      CurInputFile->getSlice(LLVMBCSection->offset(), LLVMBCSection->size());
+  llvm::StringRef LLVMBCContents = CurInputFile->getSlice(
+      LLVMBCSection->getOffset(), LLVMBCSection->getSize());
 
   InputFile *OverrideBCFile = InputFile::createEmbedded(
       CurInput, LLVMBCContents, ThisConfig.getDiagEngine());
@@ -4184,7 +4223,7 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
   if (!OverrideBCFile ||
       OverrideBCFile->getKind() != InputFile::BitcodeFileKind) {
     ThisConfig.raise(Diag::error_invalid_embedded_bitcode)
-        << Path << LLVMBCSection->name();
+        << Path << LLVMBCSection->getName();
     return false;
   }
 
@@ -4224,7 +4263,7 @@ bool ObjectLinker::provideGlobalSymbolAndContents(std::string Name, size_t Sz,
                                                   uint32_t Alignment) {
   LDSymbol *Sym = ThisModule->getNamePool().findSymbol(Name);
 
-  if (!Sym || !Sym->resolveInfo() || !Sym->resolveInfo()->isUndef())
+  if (!Sym || !Sym->getResolveInfo() || !Sym->getResolveInfo()->isUndef())
     return true;
 
   char *Buf = ThisModule->getUninitBuffer(Sz);
@@ -4243,9 +4282,9 @@ bool ObjectLinker::provideGlobalSymbolAndContents(std::string Name, size_t Sz,
   if (layoutInfo)
     layoutInfo->recordFragment(EObj, InputSect, F);
   LDSymbol *ProvideSym = ThisModule->getIRBuilder()->addSymbol(
-      *EObj, Name, (ResolveInfo::Type)Sym->resolveInfo()->type(),
+      *EObj, Name, (ResolveInfo::Type)Sym->getResolveInfo()->getType(),
       ResolveInfo::Define, ResolveInfo::Global, Sz, 0, InputSect,
-      Sym->resolveInfo()->visibility(), true, EObj->getSections().size(),
+      Sym->getResolveInfo()->getVisibility(), true, EObj->getSections().size(),
       EObj->getSymbols().size());
   EObj->addSymbol(ProvideSym);
   return true;
@@ -4262,7 +4301,7 @@ bool ObjectLinker::setCommonSectionsFallbackToBSS() {
   // Do not proceed if there are no unassigned common sections.
   if (Iter == CommonInput->getSections().end())
     return true;
-  SectionMap &SectionMap = ThisModule->getScript().sectionMap();
+  SectionMap &SectionMap = ThisModule->getScript().getSectionMap();
   OutputSectionEntry *OutSecEntry = SectionMap.findOutputSectionEntry(".bss");
   ELFSection *OutSection = nullptr;
   RuleContainer *Rule = nullptr;
@@ -4295,7 +4334,7 @@ bool ObjectLinker::setCopyRelocSectionsFallbackToBSS() {
       llvm::dyn_cast<ObjectFile>(ThisModule->getInternalInput(
           Module::InternalInputType::CopyRelocSymbols));
 
-  SectionMap &SectionMap = ThisModule->getScript().sectionMap();
+  SectionMap &SectionMap = ThisModule->getScript().getSectionMap();
   OutputSectionEntry *OutSecEntry = SectionMap.findOutputSectionEntry(".bss");
   ELFSection *OutSection = nullptr;
   RuleContainer *Rule = nullptr;
@@ -4338,19 +4377,19 @@ void ObjectLinker::accountSymForSymStats(SymbolStats &SymbolStats,
 }
 
 void ObjectLinker::accountSymForTotalSymStats(const ResolveInfo &RI) {
-  accountSymForSymStats(MTotalSymStats, RI);
+  accountSymForSymStats(TotalSymbolStats, RI);
 }
 
 void ObjectLinker::accountSymForDiscardedSymStats(const ResolveInfo &RI) {
-  accountSymForSymStats(MDiscardedSymStats, RI);
+  accountSymForSymStats(DiscardedSymbolStats, RI);
 }
 
 const ObjectLinker::SymbolStats &ObjectLinker::getTotalSymbolStats() const {
-  return MTotalSymStats;
+  return TotalSymbolStats;
 }
 
 const ObjectLinker::SymbolStats &ObjectLinker::getDiscardedSymbolStats() const {
-  return MDiscardedSymStats;
+  return DiscardedSymbolStats;
 }
 
 void ObjectLinker::reportPendingPluginRuleInsertions() const {
@@ -4364,7 +4403,7 @@ void ObjectLinker::reportPendingPluginRuleInsertions() const {
       R->getInputDesc()->dumpSpec(Ss);
       ThisConfig.raise(Diag::warn_pending_rule_insertion)
           << Ss.str() << LW->getPlugin()->getPluginName()
-          << R->getInputDesc()->getOutputDesc().name();
+          << R->getInputDesc()->getOutputDesc().getName();
     }
   }
 }
@@ -4391,7 +4430,7 @@ void ObjectLinker::reportPendingScriptSectionInsertions() const {
 void ObjectLinker::finalizeOutputSectionFlags(OutputSectionEntry *OSE) const {
   ELFSection *S = OSE->getSection();
   uint32_t OutFlags = S->getFlags();
-  auto OutSectType = OSE->prolog().type();
+  auto OutSectType = OSE->getProlog().getType();
 
   if (OutSectType == OutputSectDesc::Type::DSECT ||
       OutSectType == OutputSectDesc::Type::COPY ||
@@ -4404,7 +4443,7 @@ void ObjectLinker::finalizeOutputSectionFlags(OutputSectionEntry *OSE) const {
 
 void ObjectLinker::collectEntrySections() const {
   const std::vector<InputFile *> &InputFiles = ThisModule->getObjectList();
-  SectionMap &SM = ThisModule->getLinkerScript().sectionMap();
+  SectionMap &SM = ThisModule->getLinkerScript().getSectionMap();
   std::vector<std::vector<ELFSection *>> InputToEntrySections(
       InputFiles.size());
 
@@ -4425,7 +4464,7 @@ void ObjectLinker::collectEntrySections() const {
       }
 
       for (auto *Entry : ThisConfig.getTargetOptions().getEntrySections()) {
-        if (SM.matched(*Entry, ELFSect->name(), ELFSect->getSectionHash())) {
+        if (SM.matched(*Entry, ELFSect->getName(), ELFSect->getSectionHash())) {
           InputToEntrySections[I].push_back(ELFSect);
           break;
         }
@@ -4436,8 +4475,8 @@ void ObjectLinker::collectEntrySections() const {
   for (const auto &EntrySections : InputToEntrySections) {
     for (ELFSection *ELFSect : EntrySections) {
       ThisConfig.raise(Diag::keeping_section)
-          << ELFSect->name()
-          << ELFSect->originalInput()->getInput()->decoratedPath();
+          << ELFSect->getName()
+          << ELFSect->getOriginalInput()->getInput()->decoratedPath();
       SM.addEntrySection(ELFSect);
     }
   }

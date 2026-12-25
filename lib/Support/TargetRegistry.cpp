@@ -31,8 +31,8 @@ const Target *TargetRegistry::lookupTarget(llvm::StringRef ArchName,
                                            llvm::Triple &Triple,
                                            std::string &Error) {
   const Target *Result = nullptr;
-  for (const Target *Candidate : targets()) {
-    if (ArchName == Candidate->name()) {
+  for (const Target *Candidate : getTargets()) {
+    if (ArchName == Candidate->getName()) {
       Result = Candidate;
       break;
     }
@@ -52,7 +52,7 @@ const Target *TargetRegistry::lookupTarget(llvm::StringRef ArchName,
 }
 
 Target *TargetRegistry::findTarget(uint16_t Machine, bool Is64Bit) {
-  for (Target *Candidate : targets()) {
+  for (Target *Candidate : getTargets()) {
     if (Candidate->Machine == Machine && Candidate->Is64bit == Is64Bit)
       return Candidate;
   }

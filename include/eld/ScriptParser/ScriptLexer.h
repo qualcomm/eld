@@ -170,11 +170,11 @@ protected:
   // Using normal expression parsing rules, the parser would see tokens:
   // ['100', '+', '3', '/', 'DISCARD', '/'] when parsing the above stated
   // fill-expression. Here, '/' would be considered a division operator rather
-  // than the part of '/DISCARD/'. m_InOutputSectEpilogue is used to modify
+  // than the part of '/DISCARD/'. InOutputSectionEpilogue is used to modify
   // the expression parsing behavior to not split '/DISCARD/' into multiple
   // tokens when expression parsing is happening in output section epilogue.
-  bool MInOutputSectEpilogue = false;
-  bool MInOverlayMemberEpilogue = false;
+  bool InOutputSectionEpilogue = false;
+  bool InOverlayMemberEpilogue = false;
 
   // The current buffer and parent buffers due to INCLUDE.
   Buffer CurBuf;
@@ -208,7 +208,7 @@ private:
   size_t LastLineNumber = 0;
   size_t LastLineNumberOffset = 0;
 
-  size_t MNonFatalErrors = 0;
+  size_t NonFatalErrors = 0;
 };
 
 } // namespace v2

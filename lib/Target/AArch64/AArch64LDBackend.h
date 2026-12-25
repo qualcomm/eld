@@ -106,37 +106,39 @@ public:
   AArch64PLT *findEntryInPLT(ResolveInfo *) const;
 
   bool hasSymInfo(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_AARCH64_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_AARCH64_IRELATIVE)
       return false;
-    if (X->type() == llvm::ELF::R_AARCH64_RELATIVE)
+    if (X->getType() == llvm::ELF::R_AARCH64_RELATIVE)
       return false;
-    if (X->type() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)
+    if (X->getType() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)
       return false;
-    if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getSymInfo() && X->getSymInfo()->getBinding() == ResolveInfo::Local)
       return false;
     return true;
   }
 
   DynRelocType getDynRelocType(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_AARCH64_GLOB_DAT)
+    if (X->getType() == llvm::ELF::R_AARCH64_GLOB_DAT)
       return DynRelocType::GLOB_DAT;
-    if (X->type() == llvm::ELF::R_AARCH64_JUMP_SLOT)
+    if (X->getType() == llvm::ELF::R_AARCH64_JUMP_SLOT)
       return DynRelocType::JMP_SLOT;
-    if (X->type() == llvm::ELF::R_AARCH64_ABS64)
+    if (X->getType() == llvm::ELF::R_AARCH64_ABS64)
       return DynRelocType::WORD_DEPOSIT;
-    if (X->type() == llvm::ELF::R_AARCH64_RELATIVE)
+    if (X->getType() == llvm::ELF::R_AARCH64_RELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)
+    if (X->getType() == llvm::ELF::R_AARCH64_AUTH_RELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_AARCH64_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_AARCH64_IRELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_AARCH64_TLSDESC) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_AARCH64_TLSDESC) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TLSDESC_LOCAL;
       return DynRelocType::TLSDESC_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_AARCH64_TLS_TPREL64) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_AARCH64_TLS_TPREL64) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TPREL_LOCAL;
       return DynRelocType::TPREL_GLOBAL;
     }

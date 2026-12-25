@@ -38,7 +38,7 @@ public:
   /// name - name of this stub
   const std::string name() const;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   llvm::ArrayRef<uint8_t> getContent() const;
 

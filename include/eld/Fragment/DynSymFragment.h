@@ -23,7 +23,7 @@ public:
     return F->getKind() == Fragment::Type::DynSym;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;

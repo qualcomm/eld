@@ -57,7 +57,7 @@ THMToARMStub::THMToARMStub(uint32_t Type, ARMGNULDBackend *Target)
     ThisSize = sizeof(TEMPLATE);
     addFixup(8u, 0x0, llvm::ELF::R_ARM_ABS32);
   }
-  Alignment = alignment();
+  Alignment = getAlignment();
   TargetBackend = Target;
 }
 
@@ -84,10 +84,10 @@ bool THMToARMStub::isNeeded(const Relocation *Reloc, int64_t TargetValue,
   if (Reloc && TargetBackend->isMicroController())
     return false;
   if ((TargetValue & 0x1) != 0 &&
-      !(Reloc->symInfo()->reserved() & Relocator::ReservePLT))
+      !(Reloc->getSymInfo()->reserved() & Relocator::ReservePLT))
     return false;
   // always need a stub to switch mode for JUMp24
-  if (Reloc->type() == llvm::ELF::R_ARM_THM_JUMP24) {
+  if (Reloc->getType() == llvm::ELF::R_ARM_THM_JUMP24) {
     return true;
   }
   // Other relocation needs stub only if it cannot reach
@@ -99,9 +99,9 @@ bool THMToARMStub::isRelocInRange(const class Relocation *Reloc,
                                   int64_t TargetValue, int64_t &Offset,
                                   Module &Module,
                                   const LinkerConfig &Config) const {
-  int addend = Reloc->addend() + 4;
+  int addend = Reloc->getAddend() + 4;
   Offset = TargetValue + addend - Reloc->place(Module, Config);
-  switch (Reloc->type()) {
+  switch (Reloc->getType()) {
   case llvm::ELF::R_ARM_THM_JUMP24:
   case llvm::ELF::R_ARM_THM_CALL: {
     if (TargetBackend->isJ1J2BranchEncoding())
@@ -120,7 +120,7 @@ const uint8_t *THMToARMStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
 }
 
-size_t THMToARMStub::alignment() const { return 4u; }
+size_t THMToARMStub::getAlignment() const { return 4u; }
 
 // for T bit of this stub
 uint64_t THMToARMStub::initSymValue() const { return 0x1; }
@@ -130,13 +130,13 @@ Stub *THMToARMStub::clone(InputFile *F, Relocation *R, eld::IRBuilder *Builder,
   if (R && TargetBackend->isMicroController()) {
     const GeneralOptions &options = Config.getOptions();
     Config.getDiagEngine()->raise(Diag::branch_to_arm_code_not_allowed)
-        << R->symInfo()->name()
-        << Relocation::getFragmentPath(nullptr, R->targetRef()->frag(),
-                                       options);
+        << R->getSymInfo()->getNameData()
+        << Relocation::getFragmentPath(
+               nullptr, R->getTargetRef()->getFragment(), options);
     return nullptr;
   }
-  Stub *S = make<THMToARMStub>(Instructions, ThisSize, fixups().begin(),
-                               fixups().end(), Alignment, StubCount++);
+  Stub *S = make<THMToARMStub>(Instructions, ThisSize, getFixups().begin(),
+                               getFixups().end(), Alignment, StubCount++);
   uint32_t DataOffset = 0;
   Builder->addLinkerInternalLocalSymbol(F,
                                         "$t.t2a." + std::to_string(StubCount),
@@ -173,8 +173,8 @@ std::string THMToARMStub::getStubName(const Relocation &Reloc, bool isClone,
   (void)numClone;
   (void)relocAddend;
   std::string name("__");
-  const ResolveInfo *Info = Reloc.symInfo();
-  name += Info->name() + std::string("_") + StubName + std::string("@island-") +
-          std::to_string(StubCount);
+  const ResolveInfo *Info = Reloc.getSymInfo();
+  name += Info->getNameData() + std::string("_") + StubName +
+          std::string("@island-") + std::to_string(StubCount);
   return name;
 }

@@ -71,13 +71,13 @@ public:
   /// -------------- Local Symbol Helpers -------------------------------
   LDSymbol *getLocalSymbol(unsigned int PIdx) const;
 
-  void addLocalSymbol(LDSymbol *PSym) { MLocalSymTab.push_back(PSym); }
+  void addLocalSymbol(LDSymbol *Symbol) { LocalSymbols.push_back(Symbol); }
 
   LDSymbol *getLocalSymbol(llvm::StringRef PName) const;
 
   /// -------------- SymbolTable Helpers -------------------------------
   const std::vector<LDSymbol *> &getLocalSymbols() const {
-    return MLocalSymTab;
+    return LocalSymbols;
   }
 
   const std::vector<LDSymbol *> &getSymbols() const { return SymTab; }
@@ -85,27 +85,27 @@ public:
   /// ----------------- Section Helpers ----------------------------
   void addSection(Section *S);
 
-  std::vector<Section *> &getSections() { return MSectionTable; }
+  std::vector<Section *> &getSections() { return Sections; }
 
-  const std::vector<Section *> &getSections() const { return MSectionTable; }
+  const std::vector<Section *> &getSections() const { return Sections; }
 
   Section *getSection(uint32_t Idx) const {
-    if (Idx >= MSectionTable.size())
+    if (Idx >= Sections.size())
       return nullptr;
-    return MSectionTable.at(Idx);
+    return Sections.at(Idx);
   }
 
   bool isInputRelocsRead() const { return IsInputRelocsRead; }
 
   void setInputRelocsRead() { IsInputRelocsRead = true; }
 
-  size_t getSectionSize() const { return MSectionTable.size(); }
+  size_t getSectionSize() const { return Sections.size(); }
 
   void setHasHighSectionCount() { HasHighSectionCount = true; }
 
   // FIXME: Can we remove 'HasHighSectionCount' member by
   // checking the existence of extended symbol section index table
-  // or by comparing number of section using m_SectionTable.size()?
+  // or by comparing number of section using getSections().size()?
   bool hasHighSectionCount() const { return HasHighSectionCount; }
 
   virtual ~ObjectFile() {}
@@ -120,7 +120,7 @@ public:
   const ResolveInfo *getMatchingLocalSymbol(uint64_t SectionIndex,
                                             uint64_t Value) const;
 
-  size_t getNumSections() const override { return MSectionTable.size(); }
+  size_t getNumSections() const override { return Sections.size(); }
 
   void setRuleMatchingSectionNameMap(const RuleMatchingSectionNameMap &SM) {
     RMSectNameMap = SM;
@@ -185,9 +185,9 @@ public:
   getDependentSections(const ELFSection *S) const;
 
 protected:
-  std::vector<Section *> MSectionTable;
+  std::vector<Section *> Sections;
   std::vector<LDSymbol *> SymTab;
-  std::vector<LDSymbol *> MLocalSymTab;
+  std::vector<LDSymbol *> LocalSymbols;
 
   /// Stores the mapping of section index to rule-matching section name. If a
   /// section has rule matching section name, then this name is used instead of

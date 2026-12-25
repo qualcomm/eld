@@ -33,7 +33,7 @@ EhFrameHdrFragment::EhFrameHdrFragment(EhFrameHdrSection *Section,
 
 const std::string EhFrameHdrFragment::name() const { return "EhFrameHdr"; }
 
-size_t EhFrameHdrFragment::size() const {
+size_t EhFrameHdrFragment::getSize() const {
   EhFrameHdrSection *S =
       llvm::dyn_cast<eld::EhFrameHdrSection>(getOwningSection());
   if (!shouldCreateTable())
@@ -54,7 +54,7 @@ void EhFrameHdrFragment::dump(llvm::raw_ostream &OS) {
     OS << "\tout=<unassigned>";
   }
   OS << "\tsize=0x";
-  OS.write_hex(size());
+  OS.write_hex(getSize());
   OS << "\theader=0x";
   OS.write_hex(Hdr->sizeOfHeader());
   OS << "\ttable=" << (shouldCreateTable() ? "on" : "off");
@@ -76,14 +76,15 @@ void EhFrameHdrFragment::dump(llvm::raw_ostream &OS) {
 
   const EhFrameFragment *First = Hdr->getEhFrames().front();
   if (First && First->getOwningSection()) {
-    OS << "#\tFirstEhFrame\t" << First->getOwningSection()->name() << "\n";
+    OS << "#\tFirstEhFrame\t" << First->getOwningSection()->getName() << "\n";
   }
 
   size_t Index = 0;
   for (const EhFrameFragment *EhF : Hdr->getEhFrames()) {
     if (!EhF || !EhF->getOwningSection())
       continue;
-    OS << "#\tEhFrame[" << Index++ << "]\t" << EhF->getOwningSection()->name();
+    OS << "#\tEhFrame[" << Index++ << "]\t"
+       << EhF->getOwningSection()->getName();
     OS << "\tCIE=" << EhF->getCIEs().size();
     size_t TotalFDE = 0;
     for (const EhFrameCIE *C : EhF->getCIEs())
@@ -99,7 +100,7 @@ eld::Expected<void> EhFrameHdrFragment::emit(MemoryRegion &Mr, Module &M,
                                              const LinkerConfig &Config) {
   std::vector<FdeData> Fdes;
   uint8_t *Buf = Mr.begin() +
-                 getOwningSection()->getOutputELFSection()->offset() +
+                 getOwningSection()->getOutputELFSection()->getOffset() +
                  getOffset(Config.getDiagEngine());
   Buf[0] = 1;
   Buf[1] = llvm::dwarf::DW_EH_PE_pcrel | llvm::dwarf::DW_EH_PE_sdata4;
@@ -123,8 +124,8 @@ eld::Expected<void> EhFrameHdrFragment::emit(MemoryRegion &Mr, Module &M,
                        .front()
                        ->getOwningSection()
                        ->getOutputELFSection()
-                       ->addr() -
-                   getOwningSection()->getOutputELFSection()->addr() - 4);
+                       ->getAddr() -
+                   getOwningSection()->getOutputELFSection()->getAddr() - 4);
   llvm::support::endian::write32le(Buf + 8, Fdes.size());
   Buf += 12;
 
@@ -139,7 +140,7 @@ eld::Expected<void> EhFrameHdrFragment::emit(MemoryRegion &Mr, Module &M,
 std::vector<EhFrameHdrFragment::FdeData>
 EhFrameHdrFragment::getFdeData(uint8_t *Data, DiagnosticEngine *DiagEngine) {
   std::vector<FdeData> Ret;
-  uint64_t VA = getOwningSection()->getOutputELFSection()->addr();
+  uint64_t VA = getOwningSection()->getOutputELFSection()->getAddr();
   auto *Hdr = llvm::dyn_cast<eld::EhFrameHdrSection>(getOwningSection());
   for (const EhFrameFragment *EhF : Hdr->getEhFrames()) {
     for (EhFrameCIE *CIE : EhF->getCIEs()) {
@@ -147,14 +148,14 @@ EhFrameHdrFragment::getFdeData(uint8_t *Data, DiagnosticEngine *DiagEngine) {
       for (FDEPiece *FDE : CIE->getFDEs()) {
         uint64_t PC = getFdePc(Data, *EhF, FDE, Enc, DiagEngine);
         uint64_t FdeVA =
-            EhF->getOwningSection()->getOutputELFSection()->addr() +
+            EhF->getOwningSection()->getOutputELFSection()->getAddr() +
             FDE->getFDE().getOutputOffset();
         // With noinhbit-exec there may be an issue that the VA might not fit,
         // just because the symbol is not resolved.
         if (!llvm::isInt<32>(PC - VA)) {
           DiagEngine->raise(Diag::eh_frame_read_warn)
               << "PC Offset is too large in " +
-                     std::string(EhF->getOwningSection()->name())
+                     std::string(EhF->getOwningSection()->getName())
               << EhF->getOwningSection()
                      ->getInputFile()
                      ->getInput()
@@ -216,14 +217,14 @@ uint64_t EhFrameHdrFragment::getFdePc(uint8_t *Buf, const EhFrameFragment &EhF,
   // stored at FDE + 8 byte.
   ELFSection *S = EhF.getOwningSection()->getOutputELFSection();
   size_t FdeOff = F->getFDE().getOutputOffset();
-  size_t Off = S->offset() + FdeOff + 8;
+  size_t Off = S->getOffset() + FdeOff + 8;
   uint64_t Addr = readFdeAddr(Buf + Off, Enc & 0xf, DiagEngine);
   if ((Enc & 0x70) == llvm::dwarf::DW_EH_PE_absptr)
     return Addr;
   if ((Enc & 0x70) == llvm::dwarf::DW_EH_PE_pcrel) {
     if (Is64Bit)
-      return (int64_t)Addr + S->addr() + FdeOff + 8;
-    return (int32_t)Addr + S->addr() + FdeOff + 8;
+      return (int64_t)Addr + S->getAddr() + FdeOff + 8;
+    return (int32_t)Addr + S->getAddr() + FdeOff + 8;
   }
   return 0;
 }

@@ -88,7 +88,7 @@ public:
   /// 'Cleanup' -- provided by the plugin library.
   ///
   /// \note This function should only be called after setting
-  /// m_LibraryHandle member.
+  /// library handle.
   bool setFunctions();
 
   /// Call the 'RegisterAll' function if provided by the plugin

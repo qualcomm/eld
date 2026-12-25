@@ -31,69 +31,69 @@ public:
   ~Diagnostic();
 
   DiagnosticEngine::DiagIDType getID() const {
-    assert(DiagEngine.state().ID.has_value() && "Invalid diagnostic state!");
-    return DiagEngine.state().ID.value();
+    assert(DiagEngine.getState().ID.has_value() && "Invalid diagnostic state!");
+    return DiagEngine.getState().ID.value();
   }
 
-  unsigned int getNumArgs() const { return DiagEngine.state().NumArgs; }
+  unsigned int getNumArgs() const { return DiagEngine.getState().NumArgs; }
 
   const std::optional<DiagnosticLocation> &getLocation() const {
-    return DiagEngine.state().Location;
+    return DiagEngine.getState().Location;
   }
 
   DiagnosticEngine::ArgumentKind getArgKind(unsigned int ArgIndex) const {
     assert(ArgIndex < getNumArgs() && "Argument index is out of range!");
-    return (DiagnosticEngine::ArgumentKind)DiagEngine.state()
+    return (DiagnosticEngine::ArgumentKind)DiagEngine.getState()
         .ArgumentKinds[ArgIndex];
   }
 
   const std::string &getArgStdStr(unsigned int ArgIndex) const {
     assert(getArgKind(ArgIndex) == DiagnosticEngine::ak_std_string &&
            "Invalid argument accessor!");
-    return DiagEngine.state().ArgumentStrs[ArgIndex];
+    return DiagEngine.getState().ArgumentStrs[ArgIndex];
   }
 
   const char *getArgCStr(unsigned int ArgIndex) const {
     assert(getArgKind(ArgIndex) == DiagnosticEngine::ak_c_string &&
            "Invalid argument accessor!");
     return reinterpret_cast<const char *>(
-        static_cast<intptr_t>(DiagEngine.state().ArgumentVals[ArgIndex]));
+        static_cast<intptr_t>(DiagEngine.getState().ArgumentVals[ArgIndex]));
   }
 
   int getArgSInt(unsigned int ArgIndex) const {
     assert(getArgKind(ArgIndex) == DiagnosticEngine::ak_sint &&
            "Invalid argument accessor!");
-    return (int)DiagEngine.state().ArgumentVals[ArgIndex];
+    return (int)DiagEngine.getState().ArgumentVals[ArgIndex];
   }
 
-  long long getArgSLongLong(unsigned Idx) const {
-    assert(getArgKind(Idx) == DiagnosticEngine::ak_slonglong &&
+  long long getArgSLongLong(unsigned ArgIndex) const {
+    assert(getArgKind(ArgIndex) == DiagnosticEngine::ak_slonglong &&
            "Invalid argument accessor!");
-    return (long long)DiagEngine.state().ArgumentVals[Idx];
+    return static_cast<long long>(DiagEngine.getState().ArgumentVals[ArgIndex]);
   }
 
   unsigned int getArgUInt(unsigned int ArgIndex) const {
     assert(getArgKind(ArgIndex) == DiagnosticEngine::ak_uint &&
            "Invalid argument accessor!");
-    return (unsigned int)DiagEngine.state().ArgumentVals[ArgIndex];
+    return (unsigned int)DiagEngine.getState().ArgumentVals[ArgIndex];
   }
 
   unsigned long long getArgULongLong(unsigned long long ArgIndex) const {
     assert(getArgKind(ArgIndex) == DiagnosticEngine::ak_ulonglong &&
            "Invalid argument accessor!");
-    return (unsigned long long)DiagEngine.state().ArgumentVals[ArgIndex];
+    return (unsigned long long)DiagEngine.getState().ArgumentVals[ArgIndex];
   }
 
   bool getArgBool(unsigned int ArgIndex) const {
     assert(getArgKind(ArgIndex) == DiagnosticEngine::ak_bool &&
            "Invalid argument accessor!");
-    return (bool)DiagEngine.state().ArgumentVals[ArgIndex];
+    return (bool)DiagEngine.getState().ArgumentVals[ArgIndex];
   }
 
   int64_t getRawVals(unsigned int ArgIndex) const {
     assert(getArgKind(ArgIndex) != DiagnosticEngine::ak_std_string &&
            "Invalid argument accessor!");
-    return DiagEngine.state().ArgumentVals[ArgIndex];
+    return DiagEngine.getState().ArgumentVals[ArgIndex];
   }
 
   // format - format this diagnostic into string, subsituting the formal
@@ -108,7 +108,7 @@ public:
   /// If the diagnostic is raised by a plugin, then return the name of the
   /// corresponding plugin; Otherwise return an empty string.
   std::string getPluginName() const {
-    const Plugin *Plugin = DiagEngine.state().Plugin;
+    const Plugin *Plugin = DiagEngine.getState().Plugin;
     if (Plugin)
       return Plugin->getPluginName();
     return "";

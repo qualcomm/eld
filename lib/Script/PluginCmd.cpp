@@ -18,7 +18,7 @@ eld::Expected<void> PluginCmd::activate(Module &CurModule,
                                         LinkerConfig &Config) {
   auto PrintTimingStats = Config.getOptions().printTimingStats("Plugin") ||
                           Config.getOptions().printTimingStats(Name.c_str()) ||
-                          Config.getOptions().allUserPluginStatsRequested();
+                          Config.getOptions().getAllUserPluginStatsRequested();
   plugin =
       CurModule.getScript().addPlugin(T, Name, R, Options, PrintTimingStats,
                                       /*IsDefaultPlugin=*/false, CurModule);

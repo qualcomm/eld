@@ -44,7 +44,7 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
   std::stringstream ss;
 
   ss << "__errata_stub__#" << numAArch64ErrataIsland << "_for_"
-     << outputELFSection->name().str();
+     << outputELFSection->getName().str();
 
   std::string name(ss.str());
 
@@ -55,21 +55,21 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
   LDSymbol *symbol = pBuilder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
       trampolineInput, name, ResolveInfo::Function, ResolveInfo::Define,
       ResolveInfo::Local,
-      stub->size(),         // size
+      stub->getSize(),      // size
       stub->initSymValue(), // value
       make<FragmentRef>(*clone, clone->initSymValue()), ResolveInfo::Default,
       true /* isPostLTOPhase */);
   symbol->setShouldIgnore(false);
-  pBuilder.getModule().addSymbol(symbol->resolveInfo());
+  pBuilder.getModule().addSymbol(symbol->getResolveInfo());
   if (Config.getOptions().isSymbolTracingRequested() &&
       Config.getOptions().traceSymbol(name))
     DiagEngine->raise(Diag::target_specific_symbol) << name;
 
-  clone->setSymInfo(symbol->resolveInfo());
+  clone->setSymInfo(symbol->getResolveInfo());
 
   ss.str("");
   ss << "__errata_return_" << numAArch64ErrataIsland << "_for_"
-     << outputELFSection->name().str();
+     << outputELFSection->getName().str();
 
   std::string returnName(ss.str());
   LDSymbol *returnSymbol =
@@ -81,29 +81,29 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
           make<FragmentRef>(*frag, pOffset + 4), ResolveInfo::Default,
           true /* isPostLTOPhase */);
   returnSymbol->setShouldIgnore(false);
-  pBuilder.getModule().addSymbol(returnSymbol->resolveInfo());
+  pBuilder.getModule().addSymbol(returnSymbol->getResolveInfo());
   if (Config.getOptions().isSymbolTracingRequested() &&
       Config.getOptions().traceSymbol(returnName))
     DiagEngine->raise(Diag::target_specific_symbol) << returnName;
   // Set the branch target of this cloned stub.
-  for (auto *Fixup : clone->fixups()) {
+  for (auto *Fixup : clone->getFixups()) {
 
     Relocation *reloc = Relocation::Create(
-        Fixup->type(),
+        Fixup->getType(),
         pBuilder.getModule().getBackend().getRelocator()->getSize(
-            Fixup->type()),
-        make<FragmentRef>(*clone, Fixup->offset()), 0);
-    if (Fixup->type() == llvm::ELF::R_AARCH64_JUMP26) {
-      reloc->setSymInfo(returnSymbol->resolveInfo());
-      reloc->target() = AArch64InsnHelpers::buildBranchInsn();
+            Fixup->getType()),
+        make<FragmentRef>(*clone, Fixup->getOffset()), 0);
+    if (Fixup->getType() == llvm::ELF::R_AARCH64_JUMP26) {
+      reloc->setSymInfo(returnSymbol->getResolveInfo());
+      reloc->getTarget() = AArch64InsnHelpers::buildBranchInsn();
     } else
-      reloc->setSymInfo(returnSymbol->resolveInfo());
+      reloc->setSymInfo(returnSymbol->getResolveInfo());
     island->addRelocation(*reloc);
   }
   Relocation *reloc = Relocation::Create(llvm::ELF::R_AARCH64_JUMP26, 32,
                                          make<FragmentRef>(*frag, pOffset), 0);
-  reloc->setSymInfo(symbol->resolveInfo());
-  reloc->target() = AArch64InsnHelpers::buildBranchInsn();
+  reloc->setSymInfo(symbol->getResolveInfo());
+  reloc->getTarget() = AArch64InsnHelpers::buildBranchInsn();
   island->addRelocation(*reloc);
 
   typedef llvm::SmallVectorImpl<Fragment *>::iterator Iter;
@@ -124,12 +124,12 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
   bool isLastFragInSection = false;
 
   // Default stub offset.
-  size_t stubOffset = curNode->getOffset(DiagEngine) + curNode->size();
+  size_t stubOffset = curNode->getOffset(DiagEngine) + curNode->getSize();
 
   // If the fragment is the only fragment in the section, lets go to the end of
   // the list and try appending the stub.
   if ((curNodeIter + 1) == endNodeIter) {
-    fragAddr = outputELFSection->addr() + stubOffset;
+    fragAddr = outputELFSection->getAddr() + stubOffset;
     isLastFragInSection = true;
   }
 
@@ -148,14 +148,14 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
     }
     // Fetch the address of the fragment and see if the reloc is able to reach
     // it.
-    fragAddr = outputELFSection->addr() + stubOffset;
+    fragAddr = outputELFSection->getAddr() + stubOffset;
   }
 
   int64_t StubOffset = 0;
   // Lets use the map information to produce more diagnostics, adding
   // information to the data structures will increase memory!
   if (!stub->isRelocInRange(nullptr,
-                            fragAddr - outputELFSection->addr() - pOffset,
+                            fragAddr - outputELFSection->getAddr() - pOffset,
                             StubOffset, pBuilder.getModule(), Config)) {
     pBuilder.getModule().setFailure(true);
     return nullptr;
@@ -171,11 +171,11 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
     curNodeIter = MatchedSection->getFragmentList().end();
   }
   MatchedSection->splice(curNodeIter, toBeInsertedFrags);
-  symbol->resolveInfo()->setResolvedOrigin(trampolineInput);
+  symbol->getResolveInfo()->setResolvedOrigin(trampolineInput);
 
   // Set the owning section.
   ELFSection *TrampolineInputSection =
-      pBuilder.getModule().getLinkerScript().sectionMap().createELFSection(
+      pBuilder.getModule().getLinkerScript().getSectionMap().createELFSection(
           ".text" + name, LinkerSectionKind::Regular, llvm::ELF::SHT_PROGBITS,
           MatchedSection->getFlags(), /*EntSize=*/0);
   TrampolineInputSection->setMatchedLinkerScriptRule(MatchedRule);
@@ -203,7 +203,7 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
 
   uint64_t newOffset = 0;
   if (auto previousFrag = dirtyFrag->getPrevNode())
-    newOffset = previousFrag->getOffset(DiagEngine) + previousFrag->size();
+    newOffset = previousFrag->getOffset(DiagEngine) + previousFrag->getSize();
   // Flag thats used to check if the linker already processed the clone.
   bool seenClone = false;
   auto MatchedFrags = MatchedSection->getFragmentList();
@@ -221,7 +221,7 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
     // If we found a stub, we start checking for offsets after the stub.
     if (dirtyFrag == clone)
       seenClone = true;
-    newOffset = dirtyFrag->getOffset(DiagEngine) + dirtyFrag->size();
+    newOffset = dirtyFrag->getOffset(DiagEngine) + dirtyFrag->getSize();
   }
 
   if (resetSectionSize)

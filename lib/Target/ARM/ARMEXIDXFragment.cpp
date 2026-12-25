@@ -20,7 +20,7 @@ using namespace eld;
 
 EXIDXPiece EXIDXFragment::getPiece(uint32_t Offset) const {
   ASSERT(getOwningSection(), "EXIDX fragment must have an owning section");
-  ASSERT(Offset < getOwningSection()->size(),
+  ASSERT(Offset < getOwningSection()->getSize(),
          "Exception on .ARM.exidx relocation handling");
   for (const EXIDXPiece &P : Pieces)
     if (P.InputOffset <= Offset && Offset < P.InputOffset + P.Size)
@@ -65,7 +65,7 @@ uint32_t EXIDXFragment::getRelocationInputOffset(Relocation *R) {
   auto It = RelocationInputOffsets.find(R);
   if (It != RelocationInputOffsets.end())
     return It->second;
-  uint32_t Offset = R->targetRef()->offset();
+  uint32_t Offset = R->getTargetRef()->getOffset();
   RelocationInputOffsets.try_emplace(R, Offset);
   return Offset;
 }
@@ -77,7 +77,7 @@ void EXIDXFragment::removePieces(llvm::ArrayRef<uint32_t> InputOffsets) {
   llvm::SmallDenseSet<uint32_t, 4> RemovedOffsets(InputOffsets.begin(),
                                                   InputOffsets.end());
   Section->removeRelocationsIf([&](Relocation *R) {
-    if (!R || !R->targetRef() || R->targetRef()->frag() != this)
+    if (!R || !R->getTargetRef() || R->getTargetRef()->getFragment() != this)
       return false;
     const uint32_t Offset = getRelocationInputOffset(R);
     return RemovedOffsets.contains(Offset - Offset % 8);
@@ -87,7 +87,7 @@ void EXIDXFragment::removePieces(llvm::ArrayRef<uint32_t> InputOffsets) {
   });
 }
 
-size_t EXIDXFragment::size() const {
+size_t EXIDXFragment::getSize() const {
   size_t Total = 0;
   for (const EXIDXPiece &P : Pieces)
     Total += P.Size;
@@ -104,7 +104,7 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
   ELFSection *S = getOwningSection();
   const bool IsGC = S && (S->isIgnore() || S->isDiscard());
   ELFSection *OutSection = getOutputELFSection();
-  const uint64_t SectionAddr = OutSection ? OutSection->addr() : 0;
+  const uint64_t SectionAddr = OutSection ? OutSection->getAddr() : 0;
   const uint64_t FragmentOutputOffset = hasOffset() ? getOffset() : 0;
   const uint64_t FragmentOutputAddr = SectionAddr + FragmentOutputOffset;
 
@@ -113,7 +113,7 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
   OS << "\tsec=0x";
   OS.write_hex(FragmentOutputAddr);
   OS << "\tsz=0x";
-  OS.write_hex(size());
+  OS.write_hex(getSize());
   OS << "\tn=" << Pieces.size();
   OS << "\tdedup=" << DeduplicatedPieces.size();
   if (IsGC)
@@ -143,9 +143,9 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
     // Relocations are stored on the owning section; offsets are in
     // piece-layout space after sortEXIDX translates them.
     for (Relocation *R : S->getRelocations()) {
-      if (!R || !R->targetRef() || R->targetRef()->isNull())
+      if (!R || !R->getTargetRef() || R->getTargetRef()->isNull())
         continue;
-      if (R->targetRef()->frag() != this)
+      if (R->getTargetRef()->getFragment() != this)
         continue;
 
       const uint32_t RelInputOffset = getRelocationInputOffset(R);
@@ -154,10 +154,10 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
         continue;
 
       OS << "#R";
-      if (ResolveInfo *Sym = R->symInfo())
-        OS << "\tsym=" << Sym->name();
+      if (ResolveInfo *Sym = R->getSymInfo())
+        OS << "\tsym=" << Sym->getNameData();
       OS << "\tadd=0x";
-      OS.write_hex(R->addend());
+      OS.write_hex(R->getAddend());
       if (IsGC)
         OS << "\t<GC>";
       OS << "\n";
@@ -175,7 +175,7 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
     OS << "\tunwind=0x";
     OS.write_hex(Dedup.UnwindWord);
     if (Dedup.Symbol) {
-      OS << "\tsym=" << Dedup.Symbol->name();
+      OS << "\tsym=" << Dedup.Symbol->getNameData();
       OS << "\tadd=0x";
       OS.write_hex(Dedup.Addend);
     }
@@ -198,7 +198,7 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
         keptFragment ? keptFragment->getOutputELFSection() : nullptr;
     if (KeptSection && keptFragment->hasOffset()) {
       const uint64_t KeptAddress =
-          KeptSection->addr() + keptFragment->getOffset() +
+          KeptSection->getAddr() + keptFragment->getOffset() +
           keptFragment->translateInputOffset(keptInputOffset);
       OS << "0x";
       OS.write_hex(KeptAddress);
@@ -252,7 +252,7 @@ void EXIDXSentinelFragment::dump(llvm::raw_ostream &OS) {
   if (!Active)
     return;
   ELFSection *OutSection = getOutputELFSection();
-  const uint64_t SectionAddr = OutSection ? OutSection->addr() : 0;
+  const uint64_t SectionAddr = OutSection ? OutSection->getAddr() : 0;
   const uint64_t FragAddr = SectionAddr + (hasOffset() ? getOffset() : 0);
   OS << "#EXIDX-sentinel";
   OS << "\taddr=0x";
