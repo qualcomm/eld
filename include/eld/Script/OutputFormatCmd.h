@@ -30,9 +30,10 @@ public:
   typedef std::vector<std::string> FormatList;
 
 public:
-  OutputFormatCmd(const std::string &PFormat);
-  OutputFormatCmd(const std::string &PDefault, const std::string &PBig,
-                  const std::string &PLittle);
+  OutputFormatCmd(const std::string &Format);
+  OutputFormatCmd(const std::string &DefaultFormat,
+                  const std::string &BigEndianFormat,
+                  const std::string &LittleEndianFormat);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -44,7 +45,7 @@ public:
                                LinkerConfig &Config) override;
 
 private:
-  FormatList OutputFormatList;
+  FormatList Formats;
 };
 
 } // namespace eld

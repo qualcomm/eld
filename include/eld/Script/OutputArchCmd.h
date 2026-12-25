@@ -20,8 +20,7 @@ class Module;
 
 class OutputArchCmd : public ScriptCommand {
 public:
-  OutputArchCmd(const std::string &PArch);
-
+  OutputArchCmd(const std::string &Architecture);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -33,7 +32,7 @@ public:
                                LinkerConfig &Config) override;
 
 private:
-  std::string OutputArch;
+  std::string Architecture;
 };
 
 } // namespace eld

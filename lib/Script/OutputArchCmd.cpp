@@ -12,16 +12,13 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // OutputArchCmd
 //===----------------------------------------------------------------------===//
-OutputArchCmd::OutputArchCmd(const std::string &PArch)
-    : ScriptCommand(ScriptCommand::OUTPUT_ARCH), OutputArch(PArch) {}
-
-
+OutputArchCmd::OutputArchCmd(const std::string &Architecture)
+    : ScriptCommand(ScriptCommand::OUTPUT_ARCH), Architecture(Architecture) {}
 
 void OutputArchCmd::dump(llvm::raw_ostream &Outs) const {
-  Outs << "OUTPUT_ARCH(" << OutputArch << ")\n";
+  Outs << "OUTPUT_ARCH(" << Architecture << ")\n";
 }
 
-eld::Expected<void> OutputArchCmd::activate(Module &CurModule,
-                                            LinkerConfig &Config) {
+eld::Expected<void> OutputArchCmd::activate(Module &, LinkerConfig &) {
   return eld::Expected<void>();
 }
