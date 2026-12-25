@@ -35,12 +35,12 @@ class AArch64PLT;
 ///
 class AArch64LDBackend : public GNULDBackend {
 public:
-  AArch64LDBackend(LinkerConfig &Config, Module &pModule, TargetInfo *pInfo);
-  ~AArch64LDBackend();
+  AArch64LDBackend(LinkerConfig &Config, Module &LinkModule, TargetInfo *Info);
+  ~AArch64LDBackend() override;
 
 public:
   /// initTargetSections - initialize target dependent sections in output.
-  void initTargetSections(ObjectBuilder &pBuilder) override;
+  void initTargetSections(ObjectBuilder &) override;
 
   /// Create dynamic input sections in an input file.
   void initDynamicSections(InputFile &) override;
@@ -68,7 +68,7 @@ public:
 
   /// getTargetSectionOrder - compute the layout order of AArch64 target
   /// sections
-  unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const override;
+  unsigned int getTargetSectionOrder(const ELFSection &Section) const override;
 
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
@@ -78,18 +78,18 @@ public:
 
   void setOptions() override;
 
-  void initSegmentFromLinkerScript(ELFSegment *pSegment) override;
+  void initSegmentFromLinkerScript(ELFSegment *Segment) override;
 
-  ELFSection *getTData() const { return m_ptdata; }
+  ELFSection *getTData() const { return TLSDataSection; }
 
-  ELFSection *getTBSS() const { return m_ptbss; }
+  ELFSection *getTBSS() const { return TLSBSSSection; }
 
   bool scanErrata843419();
 
   Relocation::Type getCopyRelType() const override;
 
   // ---  GOT Support ------
-  AArch64GOT *createGOT(GOT::GOTType T, ResolveInfo *sym,
+  AArch64GOT *createGOT(GOT::GOTType Type, ResolveInfo *Symbol,
                         bool SkipPLTRef = false);
 
   void recordGOT(ResolveInfo *, AArch64GOT *);
@@ -99,7 +99,7 @@ public:
   AArch64GOT *findEntryInGOT(ResolveInfo *) const;
 
   // ---  PLT Support ------
-  AArch64PLT *createPLT(ResolveInfo *sym, bool isIRelative = false);
+  AArch64PLT *createPLT(ResolveInfo *Symbol, bool IsIRelative = false);
 
   void recordPLT(ResolveInfo *, AArch64PLT *);
 
@@ -143,26 +143,25 @@ public:
     return DynRelocType::DEFAULT;
   }
 
-  Relocation *findRelativeReloc(const Relocation *pReloc) const;
+  Relocation *findRelativeReloc(const Relocation *Reloc) const;
 
-  Stub *getBranchIslandStub(Relocation *pReloc,
-                            int64_t targetValue) const override;
+  Stub *getBranchIslandStub(Relocation *, int64_t) const override;
 
   int64_t getPLTAddr(ResolveInfo *info) const override;
 
-  bool readSection(InputFile &pInput, ELFSection *S) override;
+  bool readSection(InputFile &Input, ELFSection *S) override;
 
-  bool DoesOverrideMerge(ELFSection *pSection) const override;
+  bool DoesOverrideMerge(ELFSection *Section) const override;
 
-  ELFSection *mergeSection(ELFSection *pSection) override;
+  ELFSection *mergeSection(ELFSection *Section) override;
 
   bool processInputFiles(std::vector<InputFile *> &Inputs) override;
 
   void initializeAttributes() override;
 
-  std::size_t PLTEntriesCount() const override { return m_PLTMap.size(); }
+  std::size_t PLTEntriesCount() const override { return PLTEntries.size(); }
 
-  std::size_t GOTEntriesCount() const override { return m_GOTMap.size(); }
+  std::size_t GOTEntriesCount() const override { return GOTEntries.size(); }
 
   // Get the size of static TCB to account for alignment
   static uint64_t getStaticTCBSize() { return StaticTCBSize; }
@@ -179,7 +178,7 @@ private:
   /// FIXME:
   uint64_t maxBranchOffset() override { return 0x0; }
 
-  void mayBeRelax(int pass, bool &pFinished) override;
+  void mayBeRelax(int pass, bool &Finished) override;
 
   /// getRelEntrySize - the size in BYTE of rel type relocation
   size_t getRelEntrySize() override { return 16; }
@@ -198,7 +197,7 @@ private:
 
   // Read features from GNU property sections.
   template <class ELFT>
-  bool readGNUProperty(InputFile &pInput, ELFSection *S, uint32_t &featureSet);
+  bool readGNUProperty(InputFile &Input, ELFSection *S, uint32_t &Features);
 
   bool processInputFile(InputFile *In);
 
@@ -209,22 +208,22 @@ private:
   void setupStaticTCBForTLSSupport();
 
 private:
-  AArch64ErrataFactory *m_pErrata843419Factory = nullptr;
+  AArch64ErrataFactory *Erratum843419StubFactory = nullptr;
 
-  AArch64ErrataIslandFactory *m_pAArch64ErrataIslandFactory = nullptr;
+  AArch64ErrataIslandFactory *Erratum843419IslandFactory = nullptr;
 
-  Relocator *m_pRelocator = nullptr;
+  Relocator *TargetRelocator = nullptr;
 
-  ELFSection *m_ptdata = nullptr;
-  ELFSection *m_ptbss = nullptr;
+  ELFSection *TLSDataSection = nullptr;
+  ELFSection *TLSBSSSection = nullptr;
   /// GNU Property section
-  ELFSection *m_pNoteGNUProperty = nullptr;
+  ELFSection *GNUPropertySection = nullptr;
   /// GNU Property fragment
-  AArch64NoteGNUPropertyFragment *m_pGPF = nullptr;
-  llvm::DenseMap<ResolveInfo *, AArch64GOT *> m_GOTMap;
-  llvm::DenseMap<ResolveInfo *, AArch64GOT *> m_GOTPLTMap;
-  llvm::DenseMap<ResolveInfo *, AArch64PLT *> m_PLTMap;
-  std::unordered_map<InputFile *, uint32_t> NoteGNUPropertyMap;
+  AArch64NoteGNUPropertyFragment *GNUPropertyFragment = nullptr;
+  llvm::DenseMap<ResolveInfo *, AArch64GOT *> GOTEntries;
+  llvm::DenseMap<ResolveInfo *, AArch64GOT *> GOTPLTEntries;
+  llvm::DenseMap<ResolveInfo *, AArch64PLT *> PLTEntries;
+  std::unordered_map<InputFile *, uint32_t> GNUPropertyFeaturesByInput;
   /// The static TLS block contains an optional gap at the beginning,
   /// that is followed by an optional alignment padding. The TLS variables
   /// are stored after the alignment padding. This member stores the
