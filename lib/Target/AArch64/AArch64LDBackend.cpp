@@ -786,15 +786,15 @@ void AArch64LDBackend::createGNUPropertySection(bool force) {
   if (!config().getOptions().hasForceBTI() &&
       !config().getOptions().hasForcePACPLT() && !force)
     return;
-  if (GNUPropertySection)
+  if (getGNUPropertySection())
     return;
-  GNUPropertySection = getModule().createInternalSection(
+  ELFSection *Section = getModule().createInternalSection(
       Module::InternalInputType::Sections, LinkerSectionKind::Internal,
       ".note.gnu.property", llvm::ELF::SHT_NOTE, llvm::ELF::SHF_ALLOC, 1);
-  GNUPropertyFragment =
-      eld::make<AArch64NoteGNUPropertyFragment>(GNUPropertySection);
-  GNUPropertySection->addFragmentAndUpdateSize(GNUPropertyFragment);
-  GNUPropertySection->setWanted(true);
+  setGNUPropertySection(Section);
+  GNUPropertyFragment = eld::make<AArch64NoteGNUPropertyFragment>(Section);
+  Section->addFragmentAndUpdateSize(GNUPropertyFragment);
+  Section->setWanted(true);
 }
 
 bool AArch64LDBackend::readSection(InputFile &Input, ELFSection *S) {
@@ -824,7 +824,7 @@ bool AArch64LDBackend::DoesOverrideMerge(ELFSection *Section) const {
 
 ELFSection *AArch64LDBackend::mergeSection(ELFSection *S) {
   if (S->name() == ".note.gnu.property")
-    return GNUPropertySection;
+    return getGNUPropertySection();
   return nullptr;
 }
 

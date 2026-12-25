@@ -78,13 +78,13 @@ public:
       : RISCVGOT(gotType, O, R, Align, Size) {}
 
   bool isReserved() const override {
-    return (ReservedValue != std::numeric_limits<T>::max());
+    return getReservedValue() != std::numeric_limits<T>::max();
   }
 
-  void setReservedValue(T val) override { ReservedValue = val; }
+  void setReservedValue(T Value) override { ReservedValue = Value; }
 
   llvm::ArrayRef<uint8_t> getContent() const override {
-    T Content = getGOTContent<T>(ReservedValue);
+    T Content = getGOTContent<T>(getReservedValue());
     std::memcpy((void *)Value, (void *)&Content, sizeof(Content));
     return llvm::ArrayRef<uint8_t>(Value);
   }
@@ -92,6 +92,8 @@ public:
   ~RISCVTGOT() override = default;
 
 private:
+  T getReservedValue() const { return ReservedValue; }
+
   uint8_t Value[Size] = {};
   T ReservedValue = std::numeric_limits<T>::max();
 };

@@ -404,6 +404,11 @@ private:
 
 private:
   /// RISCV Attribute Section
+  ELFSection *getRISCVAttributeSection() const { return RISCVAttributeSection; }
+  void setRISCVAttributeSection(ELFSection *Section) {
+    RISCVAttributeSection = Section;
+  }
+
   ELFSection *RISCVAttributeSection = nullptr;
   ELFSection *TableJumpSection = nullptr;
   /// RISCV Attribute Fragment

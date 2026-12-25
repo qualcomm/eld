@@ -58,8 +58,8 @@ public:
     if (getValueType() == GOT::SymbolValue)
       Content.a = symInfo()->outSymbol()->value();
     if (getValueType() == GOT::TLSStaticSymbolValue) {
-      if (ReservedValue != UINT32_MAX)
-        Content.a = ReservedValue;
+      if (uint32_t Value = getReservedValue(); Value != UINT32_MAX)
+        Content.a = Value;
       else if (symInfo()) {
         if ((GotType == GOT::TLS_GD) || (GotType == GOT::TLS_LD))
           Content.a = symInfo()->outSymbol()->value();
@@ -78,6 +78,8 @@ public:
   }
 
 private:
+  uint32_t getReservedValue() const { return ReservedValue; }
+
   uint32_t ReservedValue = UINT32_MAX;
   uint8_t Value[4];
 };

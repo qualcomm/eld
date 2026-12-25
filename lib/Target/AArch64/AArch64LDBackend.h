@@ -203,6 +203,10 @@ private:
 
   // Create GNU property section.
   void createGNUPropertySection(bool);
+  ELFSection *getGNUPropertySection() const { return GNUPropertySection; }
+  void setGNUPropertySection(ELFSection *Section) {
+    GNUPropertySection = Section;
+  }
 
   // Update TCB size to support TLS alignment
   void setupStaticTCBForTLSSupport();

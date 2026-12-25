@@ -244,6 +244,14 @@ private:
 
   void createAttributeSection(uint32_t Flag, uint32_t Align);
 
+  ELFSection *getARMAttributeSection() const { return ARMAttributeSection; }
+  void setARMAttributeSection(ELFSection *Section) {
+    ARMAttributeSection = Section;
+  }
+
+  ELFSection *getEXIDXSection() const { return EXIDXSection; }
+  void setEXIDXSection(ELFSection *Section) { EXIDXSection = Section; }
+
 private:
   Relocator *TargetRelocator = nullptr;
 

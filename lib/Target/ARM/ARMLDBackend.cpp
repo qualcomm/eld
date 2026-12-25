@@ -86,11 +86,11 @@ bool ARMGNULDBackend::initStubFactory() {
 }
 
 void ARMGNULDBackend::createAttributeSection(uint32_t Flag, uint32_t Align) {
-  if (ARMAttributeSection)
+  if (getARMAttributeSection())
     return;
-  ARMAttributeSection = getModule().createInternalSection(
+  setARMAttributeSection(getModule().createInternalSection(
       Module::InternalInputType::Attributes, LinkerSectionKind::Internal,
-      ".ARM.attributes", llvm::ELF::SHT_ARM_ATTRIBUTES, Flag, Align);
+      ".ARM.attributes", llvm::ELF::SHT_ARM_ATTRIBUTES, Flag, Align));
 }
 
 void ARMGNULDBackend::initDynamicSections(InputFile &InputFile) {
@@ -104,10 +104,10 @@ void ARMGNULDBackend::initTargetSections(ObjectBuilder &Builder) {
 
   // FIXME: Currently we set exidx and extab to "Exception" and directly emit
   // them from input
-  EXIDXSection = getModule().createInternalSection(
+  setEXIDXSection(getModule().createInternalSection(
       Module::InternalInputType::Exception, LinkerSectionKind::Internal,
       ".ARM.exidx", llvm::ELF::SHT_ARM_EXIDX,
-      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_LINK_ORDER, 4);
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_LINK_ORDER, 4));
 
   // For final links (executables and shared libraries), create a separate
   // internal sentinel section that holds the 8-byte CANTUNWIND terminator.
@@ -617,17 +617,18 @@ bool ARMGNULDBackend::readSection(InputFile &LinkInput, ELFSection *S) {
     llvm::StringRef Region = LinkInput.getSlice(S->offset(), S->size());
     if (!AttributeFragment) {
       createAttributeSection(S->getFlags(), S->getAddrAlign());
-      AttributeFragment = make<ARMAttributeFragment>(ARMAttributeSection);
-      ARMAttributeSection->addFragment(AttributeFragment);
+      ELFSection *Section = getARMAttributeSection();
+      AttributeFragment = make<ARMAttributeFragment>(Section);
+      Section->addFragment(AttributeFragment);
       LayoutInfo *layoutInfo = getModule().getLayoutInfo();
       if (layoutInfo)
-        layoutInfo->recordFragment(ARMAttributeSection->getInputFile(),
-                                   ARMAttributeSection, AttributeFragment);
+        layoutInfo->recordFragment(Section->getInputFile(), Section,
+                                   AttributeFragment);
     }
     AttributeFragment->updateAttributes(
         Region, getModule(), llvm::dyn_cast<ObjectFile>(&LinkInput), config());
     updateFloatABIFlag();
-    return ARMAttributeSection;
+    return getARMAttributeSection() != nullptr;
   }
   return GNULDBackend::readSection(LinkInput, S);
 }
@@ -704,7 +705,7 @@ void ARMGNULDBackend::applyTargetDynamicEntries() {
 void ARMGNULDBackend::defineGOTSymbol(Fragment &InputFragment) {
   // define symbol _GLOBAL_OFFSET_TABLE_
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (m_pGOTSymbol != nullptr) {
+  if (getGOTSymbol()) {
     m_pGOTSymbol =
         getModule()
             .getIRBuilder()
@@ -728,7 +729,7 @@ void ARMGNULDBackend::defineGOTSymbol(Fragment &InputFragment) {
   if (config().getOptions().isSymbolTracingRequested() &&
       config().getOptions().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
-  m_pGOTSymbol->setShouldIgnore(false);
+  getGOTSymbol()->setShouldIgnore(false);
 }
 
 bool ARMGNULDBackend::finalizeScanRelocations() {
@@ -807,7 +808,7 @@ bool ARMGNULDBackend::DoesOverrideMerge(ELFSection *RelocSection) const {
 ELFSection *ARMGNULDBackend::mergeSection(ELFSection *RelocSection) {
   switch (RelocSection->getType()) {
   case llvm::ELF::SHT_ARM_ATTRIBUTES:
-    return ARMAttributeSection;
+    return getARMAttributeSection();
   case llvm::ELF::SHT_ARM_EXIDX: {
     const InputFile *inputFile = RelocSection->getInputFile();
     if (inputFile && inputFile->getInput()->getAttribute().isJustSymbols())
@@ -823,13 +824,14 @@ ELFSection *ARMGNULDBackend::mergeSection(ELFSection *RelocSection) {
       return nullptr;
     }
     ObjectBuilder builder(config(), getModule());
-    if (builder.moveSection(RelocSection, EXIDXSection)) {
+    ELFSection *Section = getEXIDXSection();
+    if (builder.moveSection(RelocSection, Section)) {
       RelocSection->setMatchedLinkerScriptRule(
-          EXIDXSection->getMatchedLinkerScriptRule());
-      RelocSection->setOutputSection(EXIDXSection->getOutputSection());
-      builder.updateSectionFlags(EXIDXSection, RelocSection);
+          Section->getMatchedLinkerScriptRule());
+      RelocSection->setOutputSection(Section->getOutputSection());
+      builder.updateSectionFlags(Section, RelocSection);
     }
-    return EXIDXSection;
+    return Section;
   }
   }
   return nullptr;

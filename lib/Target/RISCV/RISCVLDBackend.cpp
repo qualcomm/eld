@@ -97,15 +97,16 @@ void RISCVLDBackend::initDynamicSections(InputFile &InputFile) {
 }
 
 void RISCVLDBackend::initTargetSections(ObjectBuilder &Builder) {
-  RISCVAttributeSection = getModule().createInternalSection(
+  ELFSection *Section = getModule().createInternalSection(
       Module::InternalInputType::Attributes, LinkerSectionKind::Internal,
       ".riscv.attributes", llvm::ELF::SHT_RISCV_ATTRIBUTES, 0, 1);
-  AttributeFragment = make<RISCVAttributeFragment>(RISCVAttributeSection);
-  RISCVAttributeSection->addFragment(AttributeFragment);
+  setRISCVAttributeSection(Section);
+  AttributeFragment = make<RISCVAttributeFragment>(Section);
+  Section->addFragment(AttributeFragment);
   LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   if (layoutInfo)
-    layoutInfo->recordFragment(RISCVAttributeSection->getInputFile(),
-                               RISCVAttributeSection, AttributeFragment);
+    layoutInfo->recordFragment(Section->getInputFile(), Section,
+                               AttributeFragment);
   if (config().isLinkPartial())
     return;
 
@@ -255,7 +256,7 @@ ELFSection *RISCVLDBackend::mergeSection(ELFSection *S) {
           R->getRegion(), R->getOwningSection()->getInputFile(),
           config().getDiagEngine(), config().showAttributeMixWarnings());
     S->setKind(LinkerSectionKind::Discard);
-    return RISCVAttributeSection;
+    return getRISCVAttributeSection();
   }
   return nullptr;
 }
@@ -2413,7 +2414,7 @@ void RISCVLDBackend::evaluateTargetSymbolsBeforeRelaxation() {
 void RISCVLDBackend::defineGOTSymbol(Fragment &InputFragment) {
   // define symbol _GLOBAL_OFFSET_TABLE_
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (m_pGOTSymbol != nullptr) {
+  if (getGOTSymbol()) {
     m_pGOTSymbol =
         getModule()
             .getIRBuilder()
