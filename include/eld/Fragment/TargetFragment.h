@@ -33,8 +33,8 @@ public:
     TargetSpecific,
   };
 
-  TargetFragment(Kind K, ELFSection *O, ResolveInfo *R, uint32_t Align,
-                 uint32_t Size = 0);
+  TargetFragment(Kind FragmentKind, ELFSection *Section, ResolveInfo *Info,
+                 uint32_t Align, uint32_t Size = 0);
 
   virtual ~TargetFragment();
 
@@ -54,7 +54,7 @@ public:
   ResolveInfo *symInfo() const { return SymInfo; }
 
   /// ----- modifiers ----- ///
-  void setSymInfo(ResolveInfo *PSymInfo);
+  void setSymInfo(ResolveInfo *Info);
 
   // Stub is a kind of Fragment with type of GOT.
   static bool classof(const Fragment *F) {
@@ -71,7 +71,7 @@ public:
 protected:
   ResolveInfo *SymInfo;
   Kind TargetKind;
-  size_t ThisSize;
+  size_t FragmentSize;
 };
 
 } // namespace eld

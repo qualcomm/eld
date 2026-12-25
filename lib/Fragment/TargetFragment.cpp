@@ -20,16 +20,16 @@
 
 using namespace eld;
 
-TargetFragment::TargetFragment(Kind K, ELFSection *O, ResolveInfo *R,
-                               uint32_t Align, uint32_t Size)
-    : Fragment(Fragment::Target, O, Align), SymInfo(R), TargetKind(K),
-      ThisSize(Size) {}
+TargetFragment::TargetFragment(Kind FragmentKind, ELFSection *Section,
+                               ResolveInfo *Info, uint32_t Align, uint32_t Size)
+    : Fragment(Fragment::Target, Section, Align), SymInfo(Info),
+      TargetKind(FragmentKind), FragmentSize(Size) {}
 
-TargetFragment::~TargetFragment() {}
+TargetFragment::~TargetFragment() = default;
 
-void TargetFragment::setSymInfo(ResolveInfo *PSymInfo) { SymInfo = PSymInfo; }
+void TargetFragment::setSymInfo(ResolveInfo *Info) { SymInfo = Info; }
 
-size_t TargetFragment::size() const { return ThisSize; }
+size_t TargetFragment::size() const { return FragmentSize; }
 
 eld::Expected<void> TargetFragment::emit(MemoryRegion &Mr, Module &M,
                                          const LinkerConfig &Config) {
@@ -40,7 +40,7 @@ eld::Expected<void> TargetFragment::emit(MemoryRegion &Mr, Module &M,
 }
 
 const std::string TargetFragment::name() const {
-  if (!SymInfo)
-    return "";
-  return std::string(SymInfo->name());
+  if (const ResolveInfo *Info = symInfo())
+    return std::string(Info->name());
+  return {};
 }
