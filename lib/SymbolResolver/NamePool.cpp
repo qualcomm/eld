@@ -29,13 +29,12 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // NamePool
 //===----------------------------------------------------------------------===//
-NamePool::NamePool(eld::LinkerConfig &Config, PluginManager &Pm)
-    : ThisConfig(Config), SymbolResolver(make<StaticResolver>()),
-      IsSymbolTracingRequested(
-          ThisConfig.getOptions().isSymbolTracingRequested()),
-      SymbolResInfo(), PM(Pm) {}
+NamePool::NamePool(eld::LinkerConfig &LinkConfig, PluginManager &Pm)
+    : Config(LinkConfig), SymbolResolver(make<StaticResolver>()),
+      IsSymbolTracingRequested(Config.getOptions().isSymbolTracingRequested()),
+      PM(Pm) {}
 
-NamePool::~NamePool() {}
+NamePool::~NamePool() = default;
 
 /// createSymbol - create a symbol
 ResolveInfo *NamePool::createSymbol(
@@ -60,10 +59,10 @@ ResolveInfo *NamePool::createSymbol(
   if (Binding != ResolveInfo::Local)
     return Info;
   if (getSymbolTracingRequested() &&
-      ThisConfig.getOptions().traceSymbol(SymbolName)) {
+      Config.getOptions().traceSymbol(SymbolName)) {
     std::string InputPath =
         Input ? Input->getInput()->decoratedPath() : "(Not applicable)";
-    ThisConfig.raise(Diag::add_new_symbol)
+    Config.raise(Diag::add_new_symbol)
         << SymbolName << InputPath << Info->infoAsString();
   }
   LocalSymbols.push_back(Info);
@@ -76,10 +75,10 @@ ResolveInfo *NamePool::insertLocalSymbol(ResolveInfo InputSymbolResolveInfo,
   ResolveInfo *RI = make<ResolveInfo>(InputSymbolResolveInfo);
   InputFile *IF = InputSymbolResolveInfo.resolvedOrigin();
   if (getSymbolTracingRequested() &&
-      ThisConfig.getOptions().traceSymbol(Sym, InputSymbolResolveInfo)) {
+      Config.getOptions().traceSymbol(Sym, InputSymbolResolveInfo)) {
     std::string InputPath =
         IF ? IF->getInput()->decoratedPath() : "(Not applicable)";
-    ThisConfig.raise(Diag::add_new_symbol)
+    Config.raise(Diag::add_new_symbol)
         << getDecoratedName(Sym, InputSymbolResolveInfo) << InputPath
         << RI->infoAsString();
   }
@@ -101,17 +100,18 @@ ResolveInfo *NamePool::insertLocalSymbol(ResolveInfo InputSymbolResolveInfo,
 /// @returns true if symbol resolution is successful; Otherwise returns false.
 /// Symbol resolution fails if the previous symbol and the new symbol are not
 /// compatible.
-/// @returns pResult: a tuple of {resolveInfo, existent, overridden}.
+/// @param Resolution Receives the resolved symbol and its status.
 bool NamePool::insertSymbol(
     InputFile *Input, std::string SymbolName, bool IsSymbolInDynamicLibrary,
     ResolveInfo::Type Type, ResolveInfo::Desc Desc,
     ResolveInfo::Binding Binding, ResolveInfo::SizeType Size,
     LDSymbol::ValueType Value, ResolveInfo::Visibility Visibility,
-    ResolveInfo *pOldInfo, Resolver::Result &PResult, bool IsPostLtoPhase,
-    bool IsBitCode, unsigned int PSymIdx, DiagnosticPrinter *Printer) {
+    ResolveInfo *PreviousInfo, Resolver::Result &Resolution,
+    bool IsPostLtoPhase, bool IsBitCode, unsigned int SymbolIndex,
+    DiagnosticPrinter *Printer) {
   bool Exist = false;
   ResolveInfo *NewSymbol = nullptr;
-  ResolveInfo *old_symbol = nullptr;
+  ResolveInfo *ExistingSymbol = nullptr;
   auto I = GlobalSymbols.find(SymbolName);
 
   // Setup the New symbol.
@@ -121,7 +121,7 @@ bool NamePool::insertSymbol(
   if (I == GlobalSymbols.end()) {
     GlobalSymbols[SymbolName] = NewSymbol;
   } else {
-    old_symbol = I->getValue();
+    ExistingSymbol = I->getValue();
     Exist = true;
   }
 
@@ -140,7 +140,7 @@ bool NamePool::insertSymbol(
   SymbolInfo SymInfo(SymName, Input, Size, Binding, Type, Visibility, Desc,
                      IsBitCode);
   // We do not create input symbols for non object file symbols!
-  DiagnosticPrinter *DP = ThisConfig.getPrinter();
+  DiagnosticPrinter *DP = Config.getPrinter();
   auto OldErrorCount = DP->getNumErrors() + DP->getNumFatalErrors();
   PM.callVisitSymbolHook(/*sym=*/nullptr, SymName, SymInfo);
   auto NewErrorCount = DP->getNumErrors() + DP->getNumFatalErrors();
@@ -150,27 +150,27 @@ bool NamePool::insertSymbol(
   bool Traceme = false;
 
   if (getSymbolTracingRequested() &&
-      ThisConfig.getOptions().traceSymbol(SymbolName)) {
+      Config.getOptions().traceSymbol(SymbolName)) {
     Traceme = true;
     std::string InputPath =
         Input ? Input->getInput()->decoratedPath() : "(Not applicable)";
-    ThisConfig.raise(Diag::add_new_symbol)
+    Config.raise(Diag::add_new_symbol)
         << SymbolName << InputPath << NewSymbol->infoAsString();
   }
 
   if (!Exist) {
-    // old_symbol is neither existed nor a symbol.
-    PResult.Info = NewSymbol;
-    PResult.Existent = false;
-    PResult.Overriden = true;
+    // ExistingSymbol is neither existed nor a symbol.
+    Resolution.Info = NewSymbol;
+    Resolution.Existent = false;
+    Resolution.Overriden = true;
     return true;
   }
-  if (nullptr != pOldInfo) {
+  if (nullptr != PreviousInfo) {
     // existent, remember its attribute
-    pOldInfo->override(*old_symbol);
+    PreviousInfo->override(*ExistingSymbol);
   }
 
-  if (!canSymbolsBeResolved(old_symbol, NewSymbol))
+  if (!canSymbolsBeResolved(ExistingSymbol, NewSymbol))
     return false;
 
   // exist and is a symbol
@@ -178,47 +178,48 @@ bool NamePool::insertSymbol(
   bool Override = false;
 
   bool OverrideByLto =
-      IsPostLtoPhase && old_symbol->isBitCode() && !NewSymbol->isBitCode();
-  if (IsPostLtoPhase && !old_symbol->isBitCode() && !NewSymbol->isBitCode() &&
-      !old_symbol->isUndef() && !old_symbol->isDyn() &&
-      !old_symbol->isCommon() && old_symbol->outSymbol()) {
-    if (old_symbol->outSymbol()->hasFragRef() && old_symbol->outSymbol()
-                                                     ->fragRef()
-                                                     ->frag()
-                                                     ->getOwningSection()
-                                                     ->isIgnore())
+      IsPostLtoPhase && ExistingSymbol->isBitCode() && !NewSymbol->isBitCode();
+  if (IsPostLtoPhase && !ExistingSymbol->isBitCode() &&
+      !NewSymbol->isBitCode() && !ExistingSymbol->isUndef() &&
+      !ExistingSymbol->isDyn() && !ExistingSymbol->isCommon() &&
+      ExistingSymbol->outSymbol()) {
+    if (ExistingSymbol->outSymbol()->hasFragRef() && ExistingSymbol->outSymbol()
+                                                         ->fragRef()
+                                                         ->frag()
+                                                         ->getOwningSection()
+                                                         ->isIgnore())
       OverrideByLto = true;
   }
   if (OverrideByLto) {
 
-    old_symbol->override(*NewSymbol, false);
-    old_symbol->setSize(NewSymbol->size());
-    old_symbol->overrideAttributes(*NewSymbol);
-    old_symbol->overrideVisibility(*NewSymbol);
-    old_symbol->setBinding(NewSymbol->binding());
-    old_symbol->setInBitCode(NewSymbol->isBitCode());
+    ExistingSymbol->override(*NewSymbol, false);
+    ExistingSymbol->setSize(NewSymbol->size());
+    ExistingSymbol->overrideAttributes(*NewSymbol);
+    ExistingSymbol->overrideVisibility(*NewSymbol);
+    ExistingSymbol->setBinding(NewSymbol->binding());
+    ExistingSymbol->setInBitCode(NewSymbol->isBitCode());
 
-    PResult.Info = old_symbol;
-    PResult.Existent = true;
-    PResult.Overriden = true;
-  } else if (SymbolResolver->resolve(*old_symbol, *NewSymbol, Override, Value,
-                                     &ThisConfig, IsPostLtoPhase)) {
-    PResult.Info = old_symbol;
-    PResult.Existent = true;
-    PResult.Overriden = Override;
-    if (pOldInfo)
-      PResult.Info->setReserved(pOldInfo->reserved());
+    Resolution.Info = ExistingSymbol;
+    Resolution.Existent = true;
+    Resolution.Overriden = true;
+  } else if (SymbolResolver->resolve(*ExistingSymbol, *NewSymbol, Override,
+                                     Value, &Config, IsPostLtoPhase)) {
+    Resolution.Info = ExistingSymbol;
+    Resolution.Existent = true;
+    Resolution.Overriden = Override;
+    if (PreviousInfo)
+      Resolution.Info->setReserved(PreviousInfo->reserved());
   } else {
     return false;
   }
 
   if (Traceme) {
-    InputFile *ResolvedOrigin = old_symbol->resolvedOrigin();
+    InputFile *ResolvedOrigin = ExistingSymbol->resolvedOrigin();
     std::string InputPath = ResolvedOrigin
                                 ? ResolvedOrigin->getInput()->decoratedPath()
                                 : "(Not applicable)";
-    ThisConfig.raise(Diag::resolve_new_symbol)
-        << SymbolName << InputPath << old_symbol->infoAsString();
+    Config.raise(Diag::resolve_new_symbol)
+        << SymbolName << InputPath << ExistingSymbol->infoAsString();
   }
   return true;
 }
@@ -232,7 +233,7 @@ bool NamePool::resolvePair(ResolveInfo &OldRI, ResolveInfo &NewRI,
   bool Override = false;
   LDSymbol::ValueType Value =
       NewRI.outSymbol() ? NewRI.outSymbol()->value() : NewRI.value();
-  SymbolResolver->resolve(OldRI, NewRI, Override, Value, &ThisConfig,
+  SymbolResolver->resolve(OldRI, NewRI, Override, Value, &Config,
                           IsPostLtoPhase);
   return Override;
 }
@@ -336,7 +337,7 @@ bool NamePool::checkTLSTypes(const ResolveInfo *Old,
   else
     ErrMessage += "reference in ";
   ErrMessage += Old->resolvedOrigin()->getInput()->decoratedPath(false);
-  ThisConfig.raise(Diag::tls_non_tls_symbol_mismatch) << ErrMessage;
+  Config.raise(Diag::tls_non_tls_symbol_mismatch) << ErrMessage;
   return false;
 }
 
@@ -369,7 +370,7 @@ ResolveInfo NamePool::createInputSymbolRI(
 
 bool NamePool::insertNonLocalSymbol(ResolveInfo InputSymbolResolveInfo,
                                     const LDSymbol &Sym, bool IsPostLtoPhase,
-                                    Resolver::Result &PResult) {
+                                    Resolver::Result &Resolution) {
   bool Exist = false;
   llvm::StringRef SymName = InputSymbolResolveInfo.getName();
   auto I = GlobalSymbols.find(SymName);
@@ -383,20 +384,20 @@ bool NamePool::insertNonLocalSymbol(ResolveInfo InputSymbolResolveInfo,
 
   bool Traceme = false;
   if (getSymbolTracingRequested() &&
-      ThisConfig.getOptions().traceSymbol(Sym, InputSymbolResolveInfo)) {
+      Config.getOptions().traceSymbol(Sym, InputSymbolResolveInfo)) {
     Traceme = true;
     InputFile *IF = InputSymbolResolveInfo.resolvedOrigin();
     std::string InputPath =
         IF ? IF->getInput()->decoratedPath() : "(Not applicable)";
-    ThisConfig.raise(Diag::add_new_symbol)
+    Config.raise(Diag::add_new_symbol)
         << getDecoratedName(Sym, InputSymbolResolveInfo) << InputPath
         << InputSymbolResolveInfo.infoAsString();
   }
 
   if (!Exist) {
-    PResult.Info = GlobalSymbols[SymName];
-    PResult.Existent = false;
-    PResult.Overriden = true;
+    Resolution.Info = GlobalSymbols[SymName];
+    Resolution.Existent = false;
+    Resolution.Overriden = true;
     return true;
   }
 
@@ -426,15 +427,15 @@ bool NamePool::insertNonLocalSymbol(ResolveInfo InputSymbolResolveInfo,
     OldSymbol->setBinding(InputSymbolResolveInfo.binding());
     OldSymbol->setInBitCode(InputSymbolResolveInfo.isBitCode());
 
-    PResult.Info = OldSymbol;
-    PResult.Existent = true;
-    PResult.Overriden = true;
+    Resolution.Info = OldSymbol;
+    Resolution.Existent = true;
+    Resolution.Overriden = true;
   } else if (SymbolResolver->resolve(*OldSymbol, InputSymbolResolveInfo,
                                      Override, InputSymbolResolveInfo.value(),
-                                     &ThisConfig, IsPostLtoPhase)) {
-    PResult.Info = OldSymbol;
-    PResult.Existent = true;
-    PResult.Overriden = Override;
+                                     &Config, IsPostLtoPhase)) {
+    Resolution.Info = OldSymbol;
+    Resolution.Existent = true;
+    Resolution.Overriden = Override;
   } else {
     return false;
   }
@@ -443,7 +444,7 @@ bool NamePool::insertNonLocalSymbol(ResolveInfo InputSymbolResolveInfo,
     std::string InputPath = ResolvedOrigin
                                 ? ResolvedOrigin->getInput()->decoratedPath()
                                 : "(Not applicable)";
-    ThisConfig.raise(Diag::resolve_new_symbol)
+    Config.raise(Diag::resolve_new_symbol)
         << getDecoratedName(Sym, InputSymbolResolveInfo) << InputPath
         << OldSymbol->infoAsString();
   }
@@ -455,7 +456,7 @@ std::string NamePool::getDecoratedName(const LDSymbol &Sym,
   ResolveInfo Info(RI);
   LDSymbol S(Sym);
   Info.setOutSymbol(&S);
-  return Info.getDecoratedName(ThisConfig.getOptions().shouldDemangle());
+  return Info.getDecoratedName(Config.getOptions().shouldDemangle());
 }
 
 void NamePool::addUndefinedELFSymbol(InputFile *I, std::string SymbolName,
@@ -466,10 +467,9 @@ void NamePool::addUndefinedELFSymbol(InputFile *I, std::string SymbolName,
   Resolver::Result Result;
   insertSymbol(I, SymbolName, false, ResolveInfo::NoType,
                ResolveInfo::Undefined, ResolveInfo::Global, 0, 0, Vis, nullptr,
-               Result, false /* postLTOPhase*/, false, 0,
-               ThisConfig.getPrinter());
+               Result, false /* postLTOPhase*/, false, 0, Config.getPrinter());
   // create a output LDSymbol
   LDSymbol *OutputSym =
-      make<LDSymbol>(Result.Info, ThisConfig.getOptions().gcSections());
+      make<LDSymbol>(Result.Info, Config.getOptions().gcSections());
   Result.Info->setOutSymbol(OutputSym);
 }

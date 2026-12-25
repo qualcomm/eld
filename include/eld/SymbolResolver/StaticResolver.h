@@ -102,10 +102,11 @@ private:
 public:
   virtual ~StaticResolver();
 
-  /// shouldOverride - Can resolver override the symbol pOld by the symbol pNew?
+  /// shouldOverride - Can resolver override the symbol OldSymbol by the symbol
+  /// NewSymbol?
   /// @return successfully resolved, return true; otherwise, return false.
-  /// @param pOld the symbol which may be overridden.
-  /// @param pNew the symbol which is used to replace pOld
+  /// @param OldSymbol the symbol which may be overridden.
+  /// @param NewSymbol the symbol which is used to replace OldSymbol
   virtual bool resolve(ResolveInfo &OldSymbol, const ResolveInfo &NewSymbol,
                        bool &CurOverride, LDSymbol::ValueType Value,
                        LinkerConfig *Config,
@@ -125,8 +126,8 @@ public:
     return CurInfo.info();
   }
 
-  llvm::StringRef getOrdinateDesc(unsigned int POrdinate) const {
-    switch (POrdinate) {
+  llvm::StringRef getOrdinateDesc(unsigned int Ordinate) const {
+    switch (Ordinate) {
     case U_ORD:
       return "undefined";
     case w_U_ORD:
