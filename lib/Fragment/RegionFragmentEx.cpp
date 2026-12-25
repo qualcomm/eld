@@ -37,9 +37,9 @@ eld::Expected<void> RegionFragmentEx::emit(MemoryRegion &Mr, Module &M,
   return {};
 }
 
-void RegionFragmentEx::copyData(void *PDest, uint32_t PNBytes,
-                                uint64_t POffset) const {
-  std::memcpy(PDest, this->getRegion().begin() + POffset, PNBytes);
+void RegionFragmentEx::copyData(void *Dest, uint32_t NumBytes,
+                                uint64_t SourceOffset) const {
+  std::memcpy(Dest, this->getRegion().begin() + SourceOffset, NumBytes);
 }
 
 void RegionFragmentEx::addSymbol(ResolveInfo *R) { Symbols.push_back(R); }

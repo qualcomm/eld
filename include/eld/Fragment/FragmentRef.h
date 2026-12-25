@@ -42,15 +42,10 @@ public:
 
   FragmentRef();
 
-  FragmentRef(Fragment &PFrag, Offset POffset = 0);
+  FragmentRef(Fragment &Frag, Offset OffsetInFragment = 0);
 
-  /// memcpy - copy memory
-  /// copy memory from the fragment to the pDesc.
-  /// @pDest - the destination address
-  /// @pNBytes - copies pNBytes from the fragment[offset()+pOffset]
-  /// @pOffset - additional offset.
-  ///            the start address offset from fragment[offset()]
-  void memcpy(void *PDest, size_t PNBytes, Offset POffset = 0) const;
+  /// Copy NumBytes from the fragment at offset() + ExtraOffset to Dest.
+  void memcpy(void *Dest, size_t NumBytes, Offset ExtraOffset = 0) const;
 
   uint32_t getWordAtDest() const {
     uint32_t Dest;
@@ -63,22 +58,22 @@ public:
 
   bool isDiscard() const { return this == discard(); }
 
-  Fragment *frag() const { return ThisFragment; }
+  Fragment *frag() const { return ReferencedFragment; }
 
-  void setFragment(Fragment *Frag) { ThisFragment = Frag; }
+  void setFragment(Fragment *Frag) { ReferencedFragment = Frag; }
 
-  Offset offset() const { return ThisOffset; }
+  Offset offset() const { return FragmentOffset; }
 
-  void setOffset(Offset Offset) { ThisOffset = Offset; }
+  void setOffset(Offset OffsetInFragment) { FragmentOffset = OffsetInFragment; }
 
   // Compare two FragmentRefs by underlying (fragment, offset). Each LDSymbol
   // gets its own make<FragmentRef>(...), so pointer-equality is meaningless
   // across symbols of the same definition.
-  bool operator==(const FragmentRef &O) const {
-    return ThisFragment == O.ThisFragment && ThisOffset == O.ThisOffset;
+  bool operator==(const FragmentRef &Other) const {
+    return frag() == Other.frag() && offset() == Other.offset();
   }
 
-  bool operator!=(const FragmentRef &O) const { return !(*this == O); }
+  bool operator!=(const FragmentRef &Other) const { return !(*this == Other); }
 
   Offset getOutputOffset(Module &M, const LinkerConfig &Config) const;
 
@@ -87,8 +82,8 @@ public:
   OutputSectionEntry *getOutputSection() const;
 
 private:
-  Fragment *ThisFragment = nullptr;
-  Offset ThisOffset = 0;
+  Fragment *ReferencedFragment = nullptr;
+  Offset FragmentOffset = 0;
 
   static FragmentRef GNullFragmentRef;
   static FragmentRef GDiscardFragmentRef;

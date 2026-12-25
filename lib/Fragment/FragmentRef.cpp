@@ -38,86 +38,86 @@ FragmentRef FragmentRef::GDiscardFragmentRef;
 //===----------------------------------------------------------------------===//
 FragmentRef::FragmentRef() = default;
 
-FragmentRef::FragmentRef(Fragment &PFrag, FragmentRef::Offset POffset)
-    : ThisFragment(&PFrag), ThisOffset(POffset) {}
+FragmentRef::FragmentRef(Fragment &Frag, FragmentRef::Offset OffsetInFragment)
+    : ReferencedFragment(&Frag), FragmentOffset(OffsetInFragment) {}
 
 FragmentRef *FragmentRef::null() { return &GNullFragmentRef; }
 
 FragmentRef *FragmentRef::discard() { return &GDiscardFragmentRef; }
 
-void FragmentRef::memcpy(void *PDest, size_t PNBytes, Offset POffset) const {
+void FragmentRef::memcpy(void *Dest, size_t NumBytes,
+                         Offset ExtraOffset) const {
   // check if the offset is still in a legal range.
-  if (nullptr == ThisFragment)
+  if (nullptr == frag())
     return;
-  unsigned int TotalOffset = ThisOffset + POffset;
-  switch (ThisFragment->getKind()) {
+  unsigned int TotalOffset = offset() + ExtraOffset;
+  switch (frag()->getKind()) {
   /// FIXME: there is lots of unecessary code duplication here
   case Fragment::MergeString: {
-    auto *Strings = static_cast<MergeStringFragment *>(ThisFragment);
+    auto *Strings = static_cast<MergeStringFragment *>(frag());
     unsigned int TotalLength = Strings->size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
-    Strings->copyData(PDest, PNBytes, TotalOffset);
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
+    Strings->copyData(Dest, NumBytes, TotalOffset);
     return;
   }
   case Fragment::MergeData: {
-    auto *Constants = llvm::cast<MergeDataFragment>(ThisFragment);
+    auto *Constants = llvm::cast<MergeDataFragment>(frag());
     unsigned int TotalLength = Constants->size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
-    Constants->copyData(PDest, PNBytes, TotalOffset);
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
+    Constants->copyData(Dest, NumBytes, TotalOffset);
     return;
   }
   case Fragment::Region: {
-    RegionFragment *RegionFrag = static_cast<RegionFragment *>(ThisFragment);
+    RegionFragment *RegionFrag = static_cast<RegionFragment *>(frag());
     unsigned int TotalLength = RegionFrag->getRegion().size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
 
-    RegionFrag->copyData(PDest, PNBytes, TotalOffset);
+    RegionFrag->copyData(Dest, NumBytes, TotalOffset);
     return;
   }
   case Fragment::RegionFragmentEx: {
-    RegionFragmentEx *RegionFrag =
-        static_cast<RegionFragmentEx *>(ThisFragment);
+    RegionFragmentEx *RegionFrag = static_cast<RegionFragmentEx *>(frag());
     unsigned int TotalLength = RegionFrag->getRegion().size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
 
-    RegionFrag->copyData(PDest, PNBytes, TotalOffset);
+    RegionFrag->copyData(Dest, NumBytes, TotalOffset);
     return;
   }
   case Fragment::String: {
-    StringFragment *StringFrag = static_cast<StringFragment *>(ThisFragment);
+    StringFragment *StringFrag = static_cast<StringFragment *>(frag());
     unsigned int TotalLength = StringFrag->getString().size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
 
-    std::memcpy(PDest, StringFrag->getString().c_str() + TotalOffset, PNBytes);
+    std::memcpy(Dest, StringFrag->getString().c_str() + TotalOffset, NumBytes);
     return;
   }
   case Fragment::Stub: {
-    Stub *StubFrag = static_cast<Stub *>(ThisFragment);
+    Stub *StubFrag = static_cast<Stub *>(frag());
     unsigned int TotalLength = StubFrag->size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
-    std::memcpy(PDest, StubFrag->getContent() + TotalOffset, PNBytes);
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
+    std::memcpy(Dest, StubFrag->getContent() + TotalOffset, NumBytes);
     return;
   }
   case Fragment::Plt: {
-    PLT *P = static_cast<PLT *>(ThisFragment);
+    PLT *P = static_cast<PLT *>(frag());
     unsigned int TotalLength = P->size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
-    std::memcpy(PDest, P->getContent().data() + TotalOffset, PNBytes);
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
+    std::memcpy(Dest, P->getContent().data() + TotalOffset, NumBytes);
     return;
   }
   case Fragment::Got: {
-    GOT *G = static_cast<GOT *>(ThisFragment);
+    GOT *G = static_cast<GOT *>(frag());
     unsigned int TotalLength = G->size();
-    if (TotalLength < (TotalOffset + PNBytes))
-      PNBytes = TotalLength - TotalOffset;
-    std::memcpy(PDest, G->getContent().data() + TotalOffset, PNBytes);
+    if (TotalLength < (TotalOffset + NumBytes))
+      NumBytes = TotalLength - TotalOffset;
+    std::memcpy(Dest, G->getContent().data() + TotalOffset, NumBytes);
     return;
   }
   case Fragment::OutputSectDataFragType:
@@ -130,44 +130,43 @@ void FragmentRef::memcpy(void *PDest, size_t PNBytes, Offset POffset) const {
 
 FragmentRef::Offset
 FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
-  if (ThisFragment->getOwningSection()->getKind() ==
-      LinkerSectionKind::EhFrame) {
+  if (frag()->getOwningSection()->getKind() == LinkerSectionKind::EhFrame) {
     // Find the proper piece
     EhFrameSection *S =
-        llvm::dyn_cast<eld::EhFrameSection>(ThisFragment->getOwningSection());
+        llvm::dyn_cast<eld::EhFrameSection>(frag()->getOwningSection());
     std::vector<EhFramePiece> &Pieces = S->getEhFrameFragment()->getPieces();
     auto Piece = llvm::partition_point(Pieces, [this](const EhFramePiece &P) {
-      return P.getOffset() + P.getSize() <= ThisOffset;
+      return P.getOffset() + P.getSize() <= offset();
     });
     if (Piece == Pieces.end())
-      return ThisOffset + Pieces.back().getOutputOffset() -
+      return offset() + Pieces.back().getOutputOffset() -
              Pieces.back().getOffset();
 
     if (!Piece->hasOutputOffset())
       return -1;
-    return ThisOffset + Piece->getOutputOffset() - Piece->getOffset();
+    return offset() + Piece->getOutputOffset() - Piece->getOffset();
   }
   /// Correct the output offset for merged strings
-  if (ThisFragment->isMergeStr()) {
-    auto *MSF = llvm::cast<MergeStringFragment>(ThisFragment);
+  if (frag()->isMergeStr()) {
+    auto *MSF = llvm::cast<MergeStringFragment>(frag());
     OutputSectionEntry *O = getOutputSection();
     /// A symbol defined in a merge string section may have a value at or beyond
     /// the end of the section (e.g. an end-of-section marker). Match GNU ld:
     /// clamp the offset to the end of the output section and warn if it points
     /// to more than 1-byte past the input merge section.
     uint64_t SectionSize = MSF->getOwningSection()->size();
-    if (ThisOffset >= SectionSize) {
-      if (ThisOffset > SectionSize)
+    if (offset() >= SectionSize) {
+      if (offset() > SectionSize)
         Config.raise(Diag::warn_merge_string_offset_beyond_end)
-            << ThisOffset
+            << offset()
             << MSF->getOwningSection()->getLocation(0, Config.getOptions())
             << SectionSize << O->getSection()->name();
       return O->getSection()->size();
     }
-    const MergeableString *S = MSF->findString(ThisOffset);
+    const MergeableString *S = MSF->findString(offset());
     assert(S);
     /// The target string could be a suffix
-    uint32_t OffsetInString = ThisOffset - S->InputOffset;
+    uint32_t OffsetInString = offset() - S->InputOffset;
     bool GlobalMerge = Config.getOptions().shouldGlobalStringMerge();
     if (const MergeableString *Merged =
             (!S->isAlloc() && GlobalMerge) ? M.getMergedNonAllocString(S)
@@ -181,24 +180,24 @@ FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
     assert(S->hasOutputOffset());
     return S->OutputOffset + OffsetInString;
   }
-  if (ThisFragment->isMergeData()) {
-    auto *MDF = llvm::cast<MergeDataFragment>(ThisFragment);
+  if (frag()->isMergeData()) {
+    auto *MDF = llvm::cast<MergeDataFragment>(frag());
     OutputSectionEntry *O = getOutputSection();
     /// Match merge strings for symbols at or beyond the end of a mergeable
     /// constant section: clamp the offset to the end of the output section and
     /// warn if it points to more than 1-byte past the input section.
     uint64_t SectionSize = MDF->getOwningSection()->size();
-    if (ThisOffset >= SectionSize) {
-      if (ThisOffset > SectionSize)
+    if (offset() >= SectionSize) {
+      if (offset() > SectionSize)
         Config.raise(Diag::warn_merge_string_offset_beyond_end)
-            << ThisOffset
+            << offset()
             << MDF->getOwningSection()->getLocation(0, Config.getOptions())
             << SectionSize << O->getSection()->name();
       return O->getSection()->size();
     }
-    const MergeableConstant *C = MDF->getConstantAtOffset(ThisOffset);
+    const MergeableConstant *C = MDF->getConstantAtOffset(offset());
     assert(C);
-    uint32_t OffsetInConstant = ThisOffset - C->InputOffset;
+    uint32_t OffsetInConstant = offset() - C->InputOffset;
     if (const MergeableConstant *Merged = O->getMergedConstant(C)) {
       assert(C->Exclude);
       assert(!Merged->Exclude);
@@ -211,13 +210,13 @@ FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
   }
   /// Correct the output offset for pending RISC-V relaxation deletions that
   /// haven't been physically applied to the fragment yet.
-  if (auto *RFE = llvm::dyn_cast<RegionFragmentEx>(ThisFragment))
-    return RFE->getOffset(Config.getDiagEngine()) + RFE->mapOffset(ThisOffset);
+  if (auto *RFE = llvm::dyn_cast<RegionFragmentEx>(frag()))
+    return RFE->getOffset(Config.getDiagEngine()) + RFE->mapOffset(offset());
 
   Offset Result = 0;
-  if (nullptr != ThisFragment)
-    Result = ThisFragment->getOffset(Config.getDiagEngine());
-  return (Result + ThisOffset);
+  if (nullptr != frag())
+    Result = frag()->getOffset(Config.getDiagEngine());
+  return (Result + offset());
 }
 
 ELFSection *FragmentRef::getOutputELFSection() const {

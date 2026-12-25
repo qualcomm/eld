@@ -48,7 +48,7 @@ public:
   virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
 
-  void copyData(void *PDest, uint32_t PNBytes, uint64_t POffset) const;
+  void copyData(void *Dest, uint32_t NumBytes, uint64_t SourceOffset) const;
 
   virtual void addSymbol(ResolveInfo *R) override;
 

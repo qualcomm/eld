@@ -26,8 +26,8 @@ class LinkerConfig;
 // Region fragment expression
 class RegionFragment : public Fragment {
 public:
-  RegionFragment(llvm::StringRef PRegion, ELFSection *O, Fragment::Type T,
-                 uint32_t Align = 1);
+  RegionFragment(llvm::StringRef Region, ELFSection *Section,
+                 Fragment::Type RegionKind, uint32_t Align = 1);
 
   ~RegionFragment();
 
@@ -49,7 +49,8 @@ public:
   virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
 
-  virtual void copyData(void *PDest, uint32_t PNBytes, uint64_t POffset) const;
+  virtual void copyData(void *Dest, uint32_t NumBytes,
+                        uint64_t SourceOffset) const;
 
 protected:
   llvm::StringRef FragmentRegion;

@@ -30,11 +30,11 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 Fragment::Fragment() = default;
 
-Fragment::Fragment(Type PKind, ELFSection *CurSection, uint32_t Align)
-    : Kind(PKind), OwningSection(CurSection),
+Fragment::Fragment(Type FragmentKind, ELFSection *Section, uint32_t Align)
+    : Kind(FragmentKind), OwningSection(Section),
       Alignment((Align == 0) ? 1 : Align) {}
 
-Fragment::~Fragment() {}
+Fragment::~Fragment() = default;
 
 uint32_t Fragment::getOffset(DiagnosticEngine *DiagEngine) const {
   if (DiagEngine && !hasOffset()) {
@@ -108,10 +108,10 @@ size_t Fragment::paddingSize() const {
                                  llvm::Align(Alignment));
 }
 
-void Fragment::setOffset(uint32_t POffset) {
+void Fragment::setOffset(uint32_t Offset) {
   if (isNull())
     return;
-  UnalignedOffset = POffset;
+  UnalignedOffset = Offset;
   if (OwningSection) {
     OwningSection->setOffsetAndAddr(UnalignedOffset + paddingSize());
     // Dont count inputs that dont have allocatable sections
@@ -121,8 +121,8 @@ void Fragment::setOffset(uint32_t POffset) {
   }
 }
 
-uint32_t Fragment::getNewOffset(uint32_t POffset) const {
-  return (POffset + llvm::offsetToAlignment(POffset, llvm::Align(Alignment)));
+uint32_t Fragment::getNewOffset(uint32_t Offset) const {
+  return Offset + llvm::offsetToAlignment(Offset, llvm::Align(Alignment));
 }
 
 ELFSection *Fragment::getOutputELFSection() const {

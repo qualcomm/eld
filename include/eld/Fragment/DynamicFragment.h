@@ -18,20 +18,20 @@ class ELFSection;
 /// It delegates size() and emit() to ELFDynamic.
 class DynamicFragment : public Fragment {
 public:
-  DynamicFragment(ELFSection *S, ELFDynamic &Dynamic, uint32_t Align = 1);
+  DynamicFragment(ELFSection *Section, ELFDynamic &Dynamic, uint32_t Align = 1);
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Type::Dynamic;
   }
 
-  ELFDynamic &getDynamic() const { return m_Dynamic; }
+  ELFDynamic &getDynamic() const { return DynamicTable; }
 
   size_t size() const override;
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;
 
 private:
-  ELFDynamic &m_Dynamic;
+  ELFDynamic &DynamicTable;
 };
 
 } // namespace eld

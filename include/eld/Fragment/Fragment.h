@@ -66,7 +66,7 @@ public:
 public:
   Fragment();
 
-  Fragment(Type PKind, ELFSection *CurOwningSection = nullptr,
+  Fragment(Type FragmentKind, ELFSection *Section = nullptr,
            uint32_t Align = 1);
 
   virtual ~Fragment();
@@ -82,7 +82,7 @@ public:
   uint32_t getOffset(DiagnosticEngine * = nullptr) const;
 
   /// offset will be adjusted automatically by alignment
-  virtual void setOffset(uint32_t POffset);
+  virtual void setOffset(uint32_t Offset);
 
   static constexpr uint32_t getPaddingValueSize(uint64_t PaddingValue) {
     return (PaddingValue > 0xFFFFFFFF
@@ -135,7 +135,7 @@ public:
   bool isMergeStr() const;
   bool isMergeData() const;
 
-  bool isNull() const { return Kind == Null; }
+  bool isNull() const { return getKind() == Null; }
 
   bool originatesFromPlugin(const Module &Module) const;
 

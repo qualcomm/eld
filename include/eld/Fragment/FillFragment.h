@@ -22,8 +22,8 @@ class LinkerConfig;
 
 class FillFragment : public Fragment {
 public:
-  FillFragment(Module &M, uint64_t PValue, size_t PSize,
-               ELFSection *O = nullptr, size_t PAlignment = 1);
+  FillFragment(Module &Mod, uint64_t FillValue, size_t ByteCount,
+               ELFSection *Section = nullptr, size_t Align = 1);
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Fillment;
@@ -33,12 +33,12 @@ public:
 
   size_t size() const override;
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &Mod,
                                    const LinkerConfig &Config) override;
 
 private:
-  /// ThisSize - The number of bytes to insert.
-  size_t ThisSize;
+  /// FillSize - The number of bytes to insert.
+  size_t FillSize;
 };
 
 } // namespace eld
