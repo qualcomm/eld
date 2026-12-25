@@ -2246,14 +2246,14 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
 
   for (; phdr != phdrEnd; ++phdr) {
     uint64_t Flags = 0;
-    if ((*phdr)->spec().flags()) {
-      (*phdr)->spec().flags()->evaluateAndRaiseError();
-      Flags = (*phdr)->spec().flags()->result();
+    const PhdrSpec &Spec = (*phdr)->getPhdrSpec();
+    if (Expression *FlagExpression = Spec.flags()) {
+      FlagExpression->evaluateAndRaiseError();
+      Flags = FlagExpression->result();
     }
     ELFSegment *segment =
-        make<ELFSegment>((*phdr)->spec().type(), Flags,
-                         (*phdr)->spec().atAddress(), (*phdr)->getSpec());
-    const std::string name = ((*phdr)->spec().name());
+        make<ELFSegment>(Spec.type(), Flags, Spec.atAddress(), &Spec);
+    const std::string name = Spec.name();
     _segments[name] = segment;
     segment->setName(name);
     elfSegmentTable().addSegment(segment);
@@ -2847,8 +2847,8 @@ static bool isInNonLoadSegment(const OutputSectionEntry *Sec,
   for (const StrToken *Tok : Sec->epilog().phdrs()->tokens()) {
     uint32_t type = llvm::ELF::PT_NULL;
     for (const auto *Phdr : Script.phdrList())
-      if (Phdr->spec().name() == Tok->name()) {
-        type = Phdr->spec().type();
+      if (Phdr->getPhdrSpec().name() == Tok->name()) {
+        type = Phdr->getPhdrSpec().type();
         break;
       }
     if (type == llvm::ELF::PT_LOAD)
@@ -5117,22 +5117,22 @@ bool GNULDBackend::addPhdrsIfNeeded(void) {
 
   // Check if the PHDR command lists FILEHDR/PHDR to be
   for (auto &Phdr : m_Module.getScript().phdrList()) {
-    if (Phdr->spec().hasFileHdr() || Phdr->spec().hasPhdr())
+    if (Phdr->getPhdrSpec().hasFileHdr() || Phdr->getPhdrSpec().hasPhdr())
       hasFileHdrOrPhdr = true;
-    if (Phdr->spec().type() == llvm::ELF::PT_PHDR)
+    if (Phdr->getPhdrSpec().type() == llvm::ELF::PT_PHDR)
       continue;
     // If the PHDR or FILEHDR is part of the following PT_LOAD and not the first
     // PT_LOAD, its an error.
-    if ((Phdr->spec().type() == llvm::ELF::PT_LOAD) &&
-        (Phdr->spec().hasFileHdr() || Phdr->spec().hasPhdr())) {
+    if ((Phdr->getPhdrSpec().type() == llvm::ELF::PT_LOAD) &&
+        (Phdr->getPhdrSpec().hasFileHdr() || Phdr->getPhdrSpec().hasPhdr())) {
       if (firstPTLOAD &&
           (!firstPTLOAD->hasFileHdr() || !firstPTLOAD->hasPhdr())) {
         config().raise(Diag::first_pt_load_doesnot_have_phdr);
         return false;
       }
     }
-    if (!firstPTLOAD && Phdr->spec().type() == llvm::ELF::PT_LOAD)
-      firstPTLOAD = Phdr->spec();
+    if (!firstPTLOAD && Phdr->getPhdrSpec().type() == llvm::ELF::PT_LOAD)
+      firstPTLOAD = Phdr->getPhdrSpec();
   }
 
   if (!hasFileHdrOrPhdr)
@@ -5145,9 +5145,9 @@ bool GNULDBackend::addPhdrsIfNeeded(void) {
   bool hasPhdr = false;
 
   for (auto &Phdr : m_Module.getScript().phdrList()) {
-    if (Phdr->spec().hasFileHdr())
+    if (Phdr->getPhdrSpec().hasFileHdr())
       hasFileHdr = true;
-    if (Phdr->spec().hasPhdr())
+    if (Phdr->getPhdrSpec().hasPhdr())
       hasPhdr = true;
   }
 

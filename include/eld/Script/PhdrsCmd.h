@@ -15,8 +15,6 @@ namespace eld {
 
 class Module;
 
-class PhdrDesc;
-
 /** \class PhdrsCmd
  *  \brief This class defines the interfaces to PHDRS command.
  */
@@ -25,10 +23,9 @@ class PhdrsCmd : public ScriptCommand {
 public:
   PhdrsCmd();
 
+  size_t size() const { return getPhdrDescriptors().size(); }
 
-  size_t size() const { return MPhdrs.size(); }
-
-  bool empty() const { return MPhdrs.empty(); }
+  bool empty() const { return getPhdrDescriptors().empty(); }
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -44,11 +41,11 @@ public:
   void pushBack(ScriptCommand *Cmd) override;
 
   const std::vector<ScriptCommand *> &getPhdrDescriptors() const {
-    return MPhdrs;
+    return Commands;
   }
 
 private:
-  std::vector<ScriptCommand *> MPhdrs;
+  std::vector<ScriptCommand *> Commands;
 };
 
 } // namespace eld

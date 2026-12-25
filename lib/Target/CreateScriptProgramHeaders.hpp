@@ -30,18 +30,18 @@ bool GNULDBackend::createScriptProgramHdrs() {
   auto assign_filehdr = [&] {
     // Assign fileheader / program header to the segment.
     for (auto &Phdr : m_Module.getScript().phdrList()) {
-      if (Phdr->spec().hasFileHdr()) {
+      if (Phdr->getPhdrSpec().hasFileHdr()) {
         _segmentsForSection[m_ehdr->getOutputSection()].push_back(
-            _segments[Phdr->spec().name()]);
+            _segments[Phdr->getPhdrSpec().name()]);
       }
     }
   };
 
   auto assign_phdr = [&] {
     for (auto &Phdr : m_Module.getScript().phdrList()) {
-      if (Phdr->spec().hasPhdr()) {
+      if (Phdr->getPhdrSpec().hasPhdr()) {
         _segmentsForSection[m_phdr->getOutputSection()].push_back(
-            _segments[Phdr->spec().name()]);
+            _segments[Phdr->getPhdrSpec().name()]);
       }
     }
     const ELFSegment *PhdrLoadSegment =

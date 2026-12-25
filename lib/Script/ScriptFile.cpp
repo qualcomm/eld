@@ -616,10 +616,10 @@ void ScriptFile::leavePhdrsCmd() {
   LinkerScriptPHDRSCommand->pushBack(exitScope());
 }
 
-void ScriptFile::addPhdrDesc(const PhdrSpec &PSpec) {
+void ScriptFile::addPhdrDesc(const PhdrSpec &Spec) {
   assert(!LinkerScriptCommandQueue.empty());
   assert(ScriptStateInPHDRSCommand);
-  auto *Cmd = make<PhdrDesc>(PSpec);
+  auto *Cmd = make<PhdrDesc>(Spec);
   setCommandContext(Cmd);
   LinkerScriptPHDRSCommand->pushBack(Cmd);
 }
