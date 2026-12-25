@@ -305,6 +305,32 @@ jobs:
             env -u LD_LIBRARY_PATH "${BIN}" --version
           done
 
+      - name: Run ELD extended tests
+        run: |
+          cd obj
+          ninja -j8 check-eld-extended
+
+      - name: Summarize test results
+        run: |
+          cd obj
+          ninja check-eld-summary
+
+      - name: Pack toolchain tarball
+        run: |
+          tar -C ${{ github.workspace }}/ \
+              -Jcvf "${TOOLCHAIN_ARTIFACT_NAME}" install-nightly-toolchain
+          # Let consumers verify the downloaded SDK archive's integrity.
+          sha256sum "${TOOLCHAIN_ARTIFACT_NAME}" > "${TOOLCHAIN_ARTIFACT_NAME}.sha256"
+
+      - name: Upload toolchain tarball
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
+        with:
+          name: ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
+          path: ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
+          # Keep a fallback copy in case the workflow fails before cleanup.
+          retention-days: 7
+
       - name: Prune ccache before save
         if: always() && steps.build_toolchain.outcome == 'success' && env.ELD_BRANCH == 'main'
         env:
@@ -337,26 +363,10 @@ jobs:
           bash "${SCRIPTS_DIR}/BundleSharedLibDeps.sh" \
             "${{ github.workspace }}/eld-unstable" \
             ld.eld
-      - name: Pack toolchain tarball
-        run: |
-          tar -C ${{ github.workspace }}/ \
-              -Jcvf "${TOOLCHAIN_ARTIFACT_NAME}" install-nightly-toolchain
-          # Let consumers verify the downloaded SDK archive's integrity.
-          sha256sum "${TOOLCHAIN_ARTIFACT_NAME}" > "${TOOLCHAIN_ARTIFACT_NAME}.sha256"
-
       - name: Pack ELD-only tarball
         run: |
           tar -C ${{ github.workspace }}/ \
               -Jcvf eld-unstable.tar.xz eld-unstable
-
-      - name: Upload toolchain tarball
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7.0.2
-        with:
-          name: ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
-          path: ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
-          # Keep a fallback copy in case the workflow fails before cleanup.
-          retention-days: 7
 
       - name: Check if biannual release day (Jan 1 or Jul 1)
         id: release_day
@@ -382,16 +392,6 @@ jobs:
             ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
             ${{ env.TOOLCHAIN_ARTIFACT_NAME }}.sha256
 
-      - name: Run ELD extended tests
-        run: |
-          cd obj
-          ninja -j8 check-eld-extended
-
-      - name: Summarize test results
-        run: |
-          cd obj
-          ninja check-eld-summary
-
       - name: Update build entry
         if: github.event_name == 'schedule'
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
@@ -412,4 +412,3 @@ jobs:
         uses: ./eld-workflow-source/.github/workflows/DeleteOldArtifacts
         with:
           artifact-names: ${{ env.TOOLCHAIN_ARTIFACT_NAME }}
-

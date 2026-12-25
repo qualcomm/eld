@@ -90,7 +90,7 @@ jobs:
           sparse-checkout: .github/workflows
 
       - name: Record pre-build entry
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule')
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
@@ -179,7 +179,7 @@ jobs:
           exit "${test_status}"
 
       - name: Update build entry
-        if: success() && github.event_name == 'schedule'
+        if: success() && (github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule'))
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
