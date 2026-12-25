@@ -16,8 +16,8 @@ namespace eld {
 
 static bool ELDEmulatex86_64ELF(LinkerScript &pScript, LinkerConfig &pConfig) {
   // Set Endianness and BitClass(32/64).
-  pConfig.targets().setEndian(TargetOptions::Little);
-  pConfig.targets().setBitClass(64);
+  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
+  pConfig.getTargetOptions().setBitClass(64);
 
   if (!ELDEmulateELF(pScript, pConfig))
     return false;

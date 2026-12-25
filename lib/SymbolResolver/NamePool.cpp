@@ -31,7 +31,8 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 NamePool::NamePool(eld::LinkerConfig &Config, PluginManager &Pm)
     : ThisConfig(Config), SymbolResolver(make<StaticResolver>()),
-      IsSymbolTracingRequested(ThisConfig.options().isSymbolTracingRequested()),
+      IsSymbolTracingRequested(
+          ThisConfig.getOptions().isSymbolTracingRequested()),
       SymbolResInfo(), PM(Pm) {}
 
 NamePool::~NamePool() {}
@@ -59,7 +60,7 @@ ResolveInfo *NamePool::createSymbol(
   if (Binding != ResolveInfo::Local)
     return Info;
   if (getSymbolTracingRequested() &&
-      ThisConfig.options().traceSymbol(SymbolName)) {
+      ThisConfig.getOptions().traceSymbol(SymbolName)) {
     std::string InputPath =
         Input ? Input->getInput()->decoratedPath() : "(Not applicable)";
     ThisConfig.raise(Diag::add_new_symbol)
@@ -75,7 +76,7 @@ ResolveInfo *NamePool::insertLocalSymbol(ResolveInfo InputSymbolResolveInfo,
   ResolveInfo *RI = make<ResolveInfo>(InputSymbolResolveInfo);
   InputFile *IF = InputSymbolResolveInfo.resolvedOrigin();
   if (getSymbolTracingRequested() &&
-      ThisConfig.options().traceSymbol(Sym, InputSymbolResolveInfo)) {
+      ThisConfig.getOptions().traceSymbol(Sym, InputSymbolResolveInfo)) {
     std::string InputPath =
         IF ? IF->getInput()->decoratedPath() : "(Not applicable)";
     ThisConfig.raise(Diag::add_new_symbol)
@@ -149,7 +150,7 @@ bool NamePool::insertSymbol(
   bool Traceme = false;
 
   if (getSymbolTracingRequested() &&
-      ThisConfig.options().traceSymbol(SymbolName)) {
+      ThisConfig.getOptions().traceSymbol(SymbolName)) {
     Traceme = true;
     std::string InputPath =
         Input ? Input->getInput()->decoratedPath() : "(Not applicable)";
@@ -382,7 +383,7 @@ bool NamePool::insertNonLocalSymbol(ResolveInfo InputSymbolResolveInfo,
 
   bool Traceme = false;
   if (getSymbolTracingRequested() &&
-      ThisConfig.options().traceSymbol(Sym, InputSymbolResolveInfo)) {
+      ThisConfig.getOptions().traceSymbol(Sym, InputSymbolResolveInfo)) {
     Traceme = true;
     InputFile *IF = InputSymbolResolveInfo.resolvedOrigin();
     std::string InputPath =
@@ -454,7 +455,7 @@ std::string NamePool::getDecoratedName(const LDSymbol &Sym,
   ResolveInfo Info(RI);
   LDSymbol S(Sym);
   Info.setOutSymbol(&S);
-  return Info.getDecoratedName(ThisConfig.options().shouldDemangle());
+  return Info.getDecoratedName(ThisConfig.getOptions().shouldDemangle());
 }
 
 void NamePool::addUndefinedELFSymbol(InputFile *I, std::string SymbolName,
@@ -469,6 +470,6 @@ void NamePool::addUndefinedELFSymbol(InputFile *I, std::string SymbolName,
                ThisConfig.getPrinter());
   // create a output LDSymbol
   LDSymbol *OutputSym =
-      make<LDSymbol>(Result.Info, ThisConfig.options().gcSections());
+      make<LDSymbol>(Result.Info, ThisConfig.getOptions().gcSections());
   Result.Info->setOutSymbol(OutputSym);
 }

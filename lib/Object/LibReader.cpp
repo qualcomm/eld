@@ -125,7 +125,7 @@ bool LibReader::readLib(InputBuilder::InputIteratorT &CurNode,
   MemoryArea *MemArea = CachedArchiveArea;
   if (!MemArea) {
     eld::RegisterTimer T("Build --start-lib archive", "Read all Input files",
-                         Config.options().printTimingStats());
+                         Config.getOptions().printTimingStats());
     llvm::Expected<std::unique_ptr<llvm::MemoryBuffer>> ExpArchiveBuf =
         llvm::writeArchiveToBuffer(Members,
                                    llvm::SymtabWritingMode::NormalSymtab,

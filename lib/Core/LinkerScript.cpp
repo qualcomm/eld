@@ -327,7 +327,7 @@ eld::Expected<void> LinkerScript::addChunkOp(plugin::LinkerWrapper *W,
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::err_multiple_chunk_add,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(Config.options()),
+            F->getOwningSection()->getDecoratedName(Config.getOptions()),
             R->getAsString(), FragUnbalancedAdds->second->getAsString()});
   }
 
@@ -371,9 +371,9 @@ eld::Expected<void> LinkerScript::removeChunkOp(plugin::LinkerWrapper *W,
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::error_chunk_not_found,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(Config.options()),
+            F->getOwningSection()->getDecoratedName(Config.getOptions()),
             R->getAsString(),
-            F->getOutputELFSection()->getDecoratedName(Config.options())});
+            F->getOutputELFSection()->getDecoratedName(Config.getOptions())});
 
   if (auto &PluginActLog = M->getPluginActivityLog())
     PluginActLog->addPluginOperation(*Op);

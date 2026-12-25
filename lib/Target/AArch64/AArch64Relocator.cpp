@@ -171,7 +171,7 @@ bool AArch64Relocator::isPICRelocTypeSupported(const Relocation &reloc) const {
   case llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_LO12_NC:
   case llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_LO12:
   case llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_HI12:
-    return config().options().isPIE();
+    return config().getOptions().isPIE();
   default:
     break;
   }
@@ -374,12 +374,12 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
         if (isAuthAbs) {
           config().raise(Diag::non_pic_relocation)
               << getName(pReloc.type()) << pReloc.symInfo()->name()
-              << pReloc.getSourcePath(config().options());
+              << pReloc.getSourcePath(config().getOptions());
           m_Target.getModule().setFailure(true);
           return;
         }
         // check if the option -z nocopyreloc is given
-        if (config().options().hasNoCopyReloc()) {
+        if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
               << rsym->name() << pInput.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
@@ -427,7 +427,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     if (relocNeedsDynRel(pReloc) &&
         getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
       // check if the option -z nocopyreloc is given
-      if (config().options().hasNoCopyReloc()) {
+      if (config().getOptions().hasNoCopyReloc()) {
         config().raise(Diag::copyrelocs_is_error)
             << rsym->name() << pInput.getInput()->decoratedPath()
             << rsym->resolvedOrigin()->getInput()->decoratedPath();
@@ -462,7 +462,7 @@ void AArch64Relocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
     if (relocNeedsDynRel(pReloc)) {
       if (getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
         // check if the option -z nocopyreloc is given
-        if (config().options().hasNoCopyReloc()) {
+        if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
               << rsym->name() << pInput.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
@@ -576,7 +576,7 @@ void AArch64Relocator::scanNonAllocReloc(Relocation &Reloc,
   std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
   config().raise(Diag::reloc_nonalloc_section)
       << getName(Reloc.type()) << Reloc.symInfo()->name()
-      << Section.getDecoratedName(config().options());
+      << Section.getDecoratedName(config().getOptions());
   m_Target.getModule().setFailure(true);
 }
 
@@ -873,7 +873,7 @@ Relocator::Result ld_prel_lo19(Relocation &pReloc, AArch64Relocator &pParent) {
   if (X & 0x3) {
     DiagEngine->raise(Diag::error_reloc_not_aligned)
         << pParent.getName(pReloc.type()) << pReloc.symInfo()->name()
-        << pReloc.getSourcePath(pParent.config().options()) << "4"
+        << pReloc.getSourcePath(pParent.config().getOptions()) << "4"
         << ("PC-relative offset 0x" + llvm::utohexstr(X));
     return Relocator::BadReloc;
   }
@@ -917,7 +917,7 @@ Relocator::Result call(Relocation &pReloc, AArch64Relocator &pParent) {
   if (X & 0x3) {
     DiagEngine->raise(Diag::error_reloc_not_aligned)
         << pParent.getName(pReloc.type()) << pReloc.symInfo()->name()
-        << pReloc.getSourcePath(pParent.config().options()) << "4"
+        << pReloc.getSourcePath(pParent.config().getOptions()) << "4"
         << ("PC-relative offset 0x" + llvm::utohexstr(X));
     return Relocator::BadReloc;
   }
@@ -1350,13 +1350,13 @@ void AArch64Relocator::handleScanForNonPreemptibleIFunc(Relocation &R,
   if (!isValidRelocForIFunc) {
     config().raise(Diag::warn_invalid_reloc_for_ifunc)
         << getName(R.type())
-        << RI->getDecoratedName(config().options().shouldDemangle());
+        << RI->getDecoratedName(config().getOptions().shouldDemangle());
   }
 
   if (isUnsupportedIFuncRelocation(R.type())) {
     config().raise(Diag::warn_unsupported_reloc_for_ifunc)
         << getName(R.type())
-        << RI->getDecoratedName(config().options().shouldDemangle());
+        << RI->getDecoratedName(config().getOptions().shouldDemangle());
   }
   if (isGOTBasedInstrRelocation(R.type()))
     RI->setIFuncNeedsGOT();

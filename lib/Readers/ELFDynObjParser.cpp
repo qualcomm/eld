@@ -89,7 +89,7 @@ eld::Expected<bool> ELFDynObjParser::readSymbols(ELFReaderBase &ELFReader) {
   LinkerConfig &config = m_Config;
   eld::RegisterTimer T("Read symbols from shared libraries",
                        "Symbol Resolution",
-                       config.options().printTimingStats());
+                       config.getOptions().printTimingStats());
   InputFile *inputFile = ELFReader.getInputFile();
   if (m_Module.getPrinter()->traceFiles())
     config.raise(Diag::trace_file) << inputFile->getInput()->decoratedPath();

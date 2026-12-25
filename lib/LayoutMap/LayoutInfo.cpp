@@ -42,7 +42,7 @@ std::string LayoutInfo::infoForFrag(const Fragment *Frag) {
   LayoutFragmentInfo *FragmentInfo = FragmentInfoIter->second;
   std::string Info =
       llvm::Twine(FragmentInfo->getResolvedPath() + "[" +
-                  FragmentInfo->getDecoratedName(ThisConfig.options()) + "]")
+                  FragmentInfo->getDecoratedName(ThisConfig.getOptions()) + "]")
           .str();
   return Info;
 }
@@ -81,8 +81,8 @@ void LayoutInfo::recordSymbol(const Fragment *Frag, LDSymbol *Symbol) {
 }
 
 void LayoutInfo::recordThreadCount() {
-  if (ThisConfig.options().threadsEnabled())
-    LinkStats.NumThreads = ThisConfig.options().numThreads();
+  if (ThisConfig.getOptions().threadsEnabled())
+    LinkStats.NumThreads = ThisConfig.getOptions().getNumThreads();
 }
 
 void LayoutInfo::recordSectionStat(const Section *Sect) {
@@ -210,7 +210,7 @@ LayoutInfo::setLayoutDetail(llvm::StringRef Option,
 }
 
 std::string LayoutInfo::showSymbolName(llvm::StringRef Name) const {
-  if (!ThisConfig.options().shouldDemangle())
+  if (!ThisConfig.getOptions().shouldDemangle())
     return Name.str();
   return eld::string::getDemangledName(Name);
 }
@@ -284,7 +284,7 @@ std::string LayoutInfo::getStringFromLoadSequence(InputSequenceT Ist) {
   std::string suffix;
   if (Input != nullptr) {
     Files = Input->decoratedPath();
-    if (ThisConfig.options().hasMappingFile())
+    if (ThisConfig.getOptions().hasMappingFile())
       Files += "(" + Input->getName() + ")";
     if (Input->wasRemapped())
       appendRemapComment("remapped from " + Input->getOriginalFileName());
@@ -402,7 +402,7 @@ void LayoutInfo::recordLinkerScript(std::string LinkerScriptFile, bool Found,
 }
 
 std::string LayoutInfo::getPath(const std::string &Hash) const {
-  if (!ThisConfig.options().hasMappingFile())
+  if (!ThisConfig.getOptions().hasMappingFile())
     return Hash;
   return ThisConfig.getFileFromHash(Hash);
 }
@@ -546,7 +546,7 @@ void LayoutInfo::buildMergedMaps(Module &M) {
   }
   for (OutputSectionEntry *O : M.getScript().sectionMap().outputSections())
     AddOutputSection(O);
-  bool GlobalMerge = ThisConfig.options().shouldGlobalStringMerge();
+  bool GlobalMerge = ThisConfig.getOptions().shouldGlobalStringMerge();
   auto AddString = [&](OutputSectionEntry *O, MergeableString *S) {
     if (!S->Exclude)
       return;

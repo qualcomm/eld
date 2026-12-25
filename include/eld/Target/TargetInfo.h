@@ -72,7 +72,7 @@ public:
   /// dyld - the name of the default dynamic linker
   /// target may override this function if needed.
   /// @ref gnu ld, bfd/elf32-i386.c:521
-  virtual const char *dyld() const { return "/usr/lib/libc.so.1"; }
+  virtual const char *getDyld() const { return "/usr/lib/libc.so.1"; }
 
   /// commonPageSize - the common page size of the target machine, and we set it
   /// to 4K here. If target favors the different size, please override this
@@ -93,7 +93,7 @@ public:
   /// processNoteGNUSTACK - target will output any GNUSTACK segment based
   /// on .note.GNU-stack or not
   virtual bool processNoteGNUSTACK() {
-    return !m_Config.options().noGnuStack();
+    return !m_Config.getOptions().noGnuStack();
   }
 
   virtual llvm::StringRef getOutputMCPU() const;

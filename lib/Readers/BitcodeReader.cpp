@@ -85,7 +85,7 @@ static size_t getSymSize(const llvm::lto::InputFile::Symbol &Sym) {
 /// constructor
 BitcodeReader::BitcodeReader(LinkerConfig &Config, Module &Mod)
     : m_Config(Config), m_Module(Mod) {
-  m_TraceLTO = m_Config.options().traceLTO();
+  m_TraceLTO = m_Config.getOptions().traceLTO();
 }
 
 BitcodeReader::~BitcodeReader() {}
@@ -205,7 +205,7 @@ bool BitcodeReader::readInput(InputFile &InputFile,
 
   // TODO: Assume locals cannot be wrapped so the code that reads locals is
   // moved later.
-  for (auto &wrapper : m_Config.options().renameMap()) {
+  for (auto &wrapper : m_Config.getOptions().getRenameMap()) {
     llvm::StringRef name = wrapper.first();
     if (!m_Module.hasWrapReference(name) || name.starts_with("__real_"))
       continue;

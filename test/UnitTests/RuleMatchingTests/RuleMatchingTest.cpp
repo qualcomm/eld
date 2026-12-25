@@ -248,10 +248,10 @@ protected:
   void SetUp() override {
     Diag = std::make_unique<DiagnosticEngine>(false);
     Config = std::make_unique<LinkerConfig>(Diag.get());
-    Config->options().disableThreads();
-    Config->targets().setTriple("x86_64-unknown-linux-gnu");
-    Config->targets().setBitClass(64);
-    Config->targets().setEndian(TargetOptions::Little);
+    Config->getOptions().disableThreads();
+    Config->getTargetOptions().setTriple("x86_64-unknown-linux-gnu");
+    Config->getTargetOptions().setBitClass(64);
+    Config->getTargetOptions().setEndian(TargetOptions::Little);
     Script = std::make_unique<LinkerScript>(*Config);
     Mod = std::make_unique<Module>(*Script, *Config, nullptr);
     Builder = std::make_unique<InputBuilder>(*Config);
@@ -466,14 +466,14 @@ TEST_F(RuleMatchingTest, ThinArchiveCompatibilityUsesMemberBasename) {
     EXPECT_EQ(matches(*Rules.back(), *Section), DefaultMatches[Index])
         << Patterns[Index];
   }
-  Config->options().setThinArchiveRuleMatchingCompatibility();
+  Config->getOptions().setThinArchiveRuleMatchingCompatibility();
   for (size_t Index = 0; Index < Patterns.size(); ++Index)
     EXPECT_EQ(matches(*Rules[Index], *Section), CompatibleMatches[Index])
         << Patterns[Index];
 }
 
 TEST_F(RuleMatchingTest, ThinArchiveCompatibilityStillRejectsNonArchiveRules) {
-  Config->options().setThinArchiveRuleMatchingCompatibility();
+  Config->getOptions().setThinArchiveRuleMatchingCompatibility();
   auto Rules = parseRules(":*(.text*) :*file.o(.text*)");
   ASSERT_EQ(Rules.size(), 2u);
   auto *Section =
@@ -483,7 +483,7 @@ TEST_F(RuleMatchingTest, ThinArchiveCompatibilityStillRejectsNonArchiveRules) {
 }
 
 TEST_F(RuleMatchingTest, ThinArchiveCompatibilityDoesNotRewriteExclusions) {
-  Config->options().setThinArchiveRuleMatchingCompatibility();
+  Config->getOptions().setThinArchiveRuleMatchingCompatibility();
   auto Rules = parseRules("*(EXCLUDE_FILE(dir/lib.a:file.o) .text*) "
                           "*(EXCLUDE_FILE(dir/lib.a:members/file.o) .text*)");
   ASSERT_EQ(Rules.size(), 2u);

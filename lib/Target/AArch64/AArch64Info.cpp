@@ -31,7 +31,7 @@ bool AArch64Info::InitializeDefaultMappings(Module &pModule) {
 
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
-  if (m_Config.options().hasNow()) {
+  if (m_Config.getOptions().hasNow()) {
     pScript.sectionMap().insert(".got", ".got");
     pScript.sectionMap().insert(".got.plt", ".got");
   }
@@ -39,10 +39,10 @@ bool AArch64Info::InitializeDefaultMappings(Module &pModule) {
   TargetInfo::InitializeDefaultMappings(pModule);
 
   if (!pScript.linkerScriptHasSectionsCommand()) {
-    m_Config.targets().addEntrySection(
+    m_Config.getTargetOptions().addEntrySection(
         pScript, ".gnu.linkonce.d.rel.ro.local*personality*");
-    m_Config.targets().addEntrySection(pScript,
-                                       ".gnu.linkonce.d.rel.ro*personality*");
+    m_Config.getTargetOptions().addEntrySection(
+        pScript, ".gnu.linkonce.d.rel.ro*personality*");
   }
   return true;
 }

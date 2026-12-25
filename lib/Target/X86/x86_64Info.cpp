@@ -15,7 +15,7 @@ using namespace eld;
 std::string x86_64Info::flagString(uint64_t flag) const { return "x86_64"; }
 
 llvm::StringRef x86_64Info::getOutputMCPU() const {
-  return m_Config.targets().getTargetCPU();
+  return m_Config.getTargetOptions().getTargetCPU();
 }
 
 //===----------------------------------------------------------------------===//
@@ -58,7 +58,7 @@ bool x86_64Info::InitializeDefaultMappings(Module &pModule) {
     return true;
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
-  if (m_Config.options().hasNow() || m_Config.isStaticLink()) {
+  if (m_Config.getOptions().hasNow() || m_Config.isStaticLink()) {
     pScript.sectionMap().insert(".got.plt", ".got");
     pScript.sectionMap().insert(".got", ".got");
   }

@@ -28,7 +28,7 @@ std::string RISCVInfo::flagString(uint64_t flag) const {
 }
 
 llvm::StringRef RISCVInfo::getOutputMCPU() const {
-  return m_Config.targets().getTargetCPU();
+  return m_Config.getTargetOptions().getTargetCPU();
 }
 
 //===----------------------------------------------------------------------===//
@@ -45,7 +45,7 @@ bool RISCVInfo::isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const {
 }
 
 bool RISCVInfo::isCompatible(uint64_t pFlag, const std::string &pFile) const {
-  bool WarnMismatch = m_Config.options().warnMismatch();
+  bool WarnMismatch = m_Config.getOptions().warnMismatch();
   bool Result = true;
   assert(m_OutputFlag);
   if (isABIFlagSet(pFlag, llvm::ELF::EF_RISCV_FLOAT_ABI_SOFT) ^
@@ -111,7 +111,7 @@ bool RISCVInfo::InitializeDefaultMappings(Module &pModule) {
     return true;
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
-  if (m_Config.options().hasNow() || m_Config.isStaticLink()) {
+  if (m_Config.getOptions().hasNow() || m_Config.isStaticLink()) {
     pScript.sectionMap().insert(".got", ".got");
     pScript.sectionMap().insert(".got.plt", ".got");
   }

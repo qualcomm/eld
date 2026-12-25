@@ -140,7 +140,7 @@ bool PluginManager::callActBeforeSectionMergingHook() {
 void PluginManager::enableShowRMSectNameInDiag(LinkerConfig &Config,
                                                const eld::Plugin &P) {
   DE.raise(Diag::trace_show_RM_sect_name_in_diag) << P.getPluginName();
-  Config.options().enableShowRMSectNameInDiag();
+  Config.getOptions().enableShowRMSectNameInDiag();
 }
 
 void PluginManager::setAuxiliarySymbolNameMap(

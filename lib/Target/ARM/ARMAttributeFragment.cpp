@@ -184,7 +184,7 @@ bool ARMAttributeFragment::updateARMVFPArgs(
     // as a clash.
     return true;
 
-  bool WarnMismatch = Config.options().warnMismatch();
+  bool WarnMismatch = Config.getOptions().warnMismatch();
   unsigned vfpArgs = attr.value();
   ARMVFPArgKind arg = ARMVFPArgKind::Default;
   switch (vfpArgs) {
@@ -257,7 +257,7 @@ bool ARMAttributeFragment::updatePCS(const llvm::ARMAttributeParser &attributes,
     DiagEngine->raise(Diag::err_mismatch_r9_use)
         << R9Str(*OutputAttributes.armR9Args) << R9Str(r9args)
         << f->getInput()->decoratedPath();
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().warnMismatch())
       return false;
   }
   return true;
@@ -285,7 +285,7 @@ bool ARMAttributeFragment::updatePCSRO(
     Config.raise(Diag::err_mismatch_r9_use)
         << PCS_ROStr(*OutputAttributes.ABI_PCS_RO_data)
         << PCS_ROStr(ABI_PCS_RO_data_val) << f->getInput()->decoratedPath();
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().warnMismatch())
       return false;
   }
   return true;
@@ -314,7 +314,7 @@ bool ARMAttributeFragment::updatePCSRW(
     DiagEngine->raise(Diag::err_mismatch_r9_use)
         << PCS_RWStr(*OutputAttributes.ABI_PCS_RW_data)
         << PCS_RWStr(ABI_PCS_RW_data_val) << f->getInput()->decoratedPath();
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().warnMismatch())
       return false;
   }
   return true;
@@ -343,7 +343,7 @@ bool ARMAttributeFragment::updateEnumSize(
     DiagEngine->raise(Diag::warn_mismatch_enum_size)
         << f->getInput()->decoratedPath() << enumSize
         << *OutputAttributes.armEnumSize;
-    if (Config.options().warnMismatch())
+    if (Config.getOptions().warnMismatch())
       return false;
   }
   return true;

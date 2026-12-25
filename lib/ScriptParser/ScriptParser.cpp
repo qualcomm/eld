@@ -134,7 +134,7 @@ void ScriptParser::readEntry() {
   expect(")");
   auto *EntryCmd = ThisScriptFile.addEntryPoint(EntrySymbol.str());
   EntryCmd->setLineNumberInContext(PrevTokLine);
-  if (ThisConfig.options().shouldTraceLinkerScript())
+  if (ThisConfig.getOptions().shouldTraceLinkerScript())
     EntryCmd->dump(llvm::outs());
 }
 
@@ -395,7 +395,7 @@ eld::Expression *ScriptParser::readPrimary(bool DeferSegmentStarts) {
     Expression *E = readExpr(DeferSegmentStarts);
     expect(")");
     if (!DeferSegmentStarts)
-      ThisConfig.options().markSegmentStartUsed(Name);
+      ThisConfig.getOptions().markSegmentStartUsed(Name);
     return make<SegmentStart>(Module, ThisConfig, Name.str(), *E);
   }
   if (Tok == "SIZEOF") {
@@ -1505,7 +1505,7 @@ bool ScriptParser::readInclude(llvm::StringRef Tok) {
   // Apply --remap-inputs to the INCLUDE filename before searching.
   std::string RemappedFileName = FileName.str();
   if (auto Replacement =
-          ThisConfig.options().findRemapInput(RemappedFileName)) {
+          ThisConfig.getOptions().findRemapInput(RemappedFileName)) {
     if (ThisConfig.getPrinter()->isVerbose())
       ThisConfig.raise(Diag::verbose_remap_input)
           << RemappedFileName << *Replacement;

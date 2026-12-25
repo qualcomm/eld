@@ -166,11 +166,11 @@ eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &PEngine) const {
 
   if (BaseDiagId ==
           DiagnosticEngine::getBaseDiagID(Diag::multiple_definitions) &&
-      Config.options().isMulDefs())
+      Config.getOptions().isMulDefs())
     Severity = DiagnosticEngine::Ignore;
 
   // If --fatal-warnings is turned on, then switch warnings and errors to fatal
-  if (Config.options().isFatalWarnings()) {
+  if (Config.getOptions().isFatalWarnings()) {
     if (Severity == DiagnosticEngine::Warning ||
         Severity == DiagnosticEngine::CriticalWarning ||
         Severity == DiagnosticEngine::Error ||
@@ -180,7 +180,7 @@ eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &PEngine) const {
   }
 
   // If -Werror is turned on, then switch warnings to errors
-  if (Config.options().isWarningsAsErrors()) {
+  if (Config.getOptions().isWarningsAsErrors()) {
     if (Severity == DiagnosticEngine::Warning ||
         Severity == DiagnosticEngine::CriticalWarning)
       Severity = DiagnosticEngine::Error;
@@ -188,14 +188,14 @@ eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &PEngine) const {
 
   // If --fatal-internal-errors is used, then switch internal errors to fatal
   // errors.
-  if (Config.options().isFatalInternalErrors()) {
+  if (Config.getOptions().isFatalInternalErrors()) {
     if (Severity == DiagnosticEngine::InternalError)
       Severity = DiagnosticEngine::Fatal;
   }
 
   // If --no-warn-mismatch is used, then switch errors and warning affected by
   // --no-warn-mismatch to notes
-  if (!Config.options().warnMismatch() &&
+  if (!Config.getOptions().warnMismatch() &&
       (DiagnosticEngine::isWarnMismatch(ID) ||
        DiagnosticEngine::isErrorMismatch(ID)))
     Severity = DiagnosticEngine::Note;

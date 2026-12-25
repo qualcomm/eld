@@ -125,8 +125,8 @@ private:
 //===----------------------------------------------------------------------===//
 ObjectLinker::ObjectLinker(LinkerConfig &PConfig, Module &M)
     : ThisConfig(PConfig), ThisModule(&M) {
-  MSaveTemps = ThisConfig.options().getSaveTemps();
-  MTraceLTO = ThisConfig.options().traceLTO();
+  MSaveTemps = ThisConfig.getOptions().getSaveTemps();
+  MTraceLTO = ThisConfig.getOptions().traceLTO();
 }
 
 void ObjectLinker::close() {
@@ -289,7 +289,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
     if ((*Begin)->kind() == Node::GroupStart) {
       eld::RegisterTimer T("Read Start Group and End Group",
                            "Input Group Processing (supplemental)",
-                           ThisConfig.options().printTimingStats());
+                           ThisConfig.getOptions().printTimingStats());
       getGroupReader()->readGroup(Begin,
                                   ThisModule->getIRBuilder()->getInputBuilder(),
                                   ThisConfig, MPostLtoPhase);
@@ -299,7 +299,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
     if ((*Begin)->kind() == Node::LibStart) {
       eld::RegisterTimer T("Read Start Lib and End Lib",
                            "Input Group Processing (supplemental)",
-                           ThisConfig.options().printTimingStats());
+                           ThisConfig.getOptions().printTimingStats());
       getLibReader()->readLib(Begin,
                               ThisModule->getIRBuilder()->getInputBuilder(),
                               ThisConfig, MPostLtoPhase);
@@ -365,13 +365,13 @@ bool ObjectLinker::normalize() {
 // FIXME: We should maybe parse version script after reading LTO-generated
 // object files.
 bool ObjectLinker::parseVersionScript() {
-  if (ThisConfig.options().hasDefaultSymver() &&
-      (ThisConfig.isDynamicLink() || ThisConfig.options().forceDynamic()))
+  if (ThisConfig.getOptions().hasDefaultSymver() &&
+      (ThisConfig.isDynamicLink() || ThisConfig.getOptions().forceDynamic()))
     createDefaultSymverNode();
 
-  if (!ThisConfig.options().getVersionScripts().empty()) {
+  if (!ThisConfig.getOptions().getVersionScripts().empty()) {
     LayoutInfo *layoutInfo = ThisModule->getLayoutInfo();
-    for (const auto &List : ThisConfig.options().getVersionScripts()) {
+    for (const auto &List : ThisConfig.getOptions().getVersionScripts()) {
       Input *VersionScriptInput =
           eld::make<Input>(List, ThisConfig.getDiagEngine(), Input::Script);
       if (!VersionScriptInput->resolvePath(ThisConfig))
@@ -421,8 +421,8 @@ void ObjectLinker::createDefaultSymverNode() {
       ThisModule->getInternalInput(Module::InternalInputType::SymbolVersioning);
   VersionScript *VS = eld::make<VersionScript>(Input);
   VersionScriptNode *VSN = VS->createVersionScriptNode();
-  const GeneralOptions &Options = ThisConfig.options();
-  std::string VersionName = Options.soname();
+  const GeneralOptions &Options = ThisConfig.getOptions();
+  std::string VersionName = Options.getSOName();
   if (VersionName.empty())
     VersionName =
         std::string(llvm::sys::path::filename(Options.outputFileName()));
@@ -485,7 +485,7 @@ bool ObjectLinker::registerVersionScriptNodes(const VersionScript *VS,
 
 void ObjectLinker::assignVersionNodesToSymbols() {
   eld::RegisterTimer T("Assign Version Nodes to Symbols", "Version Scripts",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   auto &NP = ThisModule->getNamePool();
   auto &VersionNodes = ThisModule->getVersionScriptNodes();
 
@@ -554,7 +554,7 @@ void ObjectLinker::assignVersionNodesToSymbols() {
     pushFiltered((*It)->getGlobalBlock(), isMatchAllP, MatchAllPatterns);
   }
 
-  bool CheckUndefinedVersion = !ThisConfig.options().allowUndefinedVersion();
+  bool CheckUndefinedVersion = !ThisConfig.getOptions().allowUndefinedVersion();
   if (VSApplicableSymbols.empty() && !CheckUndefinedVersion)
     return;
   std::vector<std::atomic_bool> exactPatternHasMatch;
@@ -632,7 +632,7 @@ void ObjectLinker::assignVersionNodesToSymbols() {
 
   std::vector<VersionSymbol *> Results(VSApplicableSymbols.size(), nullptr);
 
-  bool useThreads = ThisConfig.options().numThreads() > 1 &&
+  bool useThreads = ThisConfig.getOptions().getNumThreads() > 1 &&
                     ThisConfig.isAssignVersionScriptNodesMultiThreaded();
   if (!useThreads) {
     if (ThisModule->getPrinter()->traceThreads())
@@ -642,7 +642,8 @@ void ObjectLinker::assignVersionNodesToSymbols() {
   } else {
     if (ThisModule->getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_enabled)
-          << "AssignVersionScriptNodes" << ThisConfig.options().numThreads();
+          << "AssignVersionScriptNodes"
+          << ThisConfig.getOptions().getNumThreads();
     llvm::parallelFor(0, VSApplicableSymbols.size(), [&](size_t i) {
       Results[i] = assignOneSymbol(VSApplicableSymbols[i]);
     });
@@ -667,8 +668,8 @@ void ObjectLinker::assignVersionNodesToSymbols() {
 }
 
 std::string ObjectLinker::getLTOTempPrefix() const {
-  std::string OutFileName = ThisConfig.options().outputFileName();
-  auto &SaveTempsDir = ThisConfig.options().getSaveTempsDir();
+  std::string OutFileName = ThisConfig.getOptions().outputFileName();
+  auto &SaveTempsDir = ThisConfig.getOptions().getSaveTempsDir();
   if (SaveTempsDir) {
     llvm::SmallString<256> Path(*SaveTempsDir);
     llvm::sys::path::append(Path,
@@ -692,7 +693,7 @@ ObjectLinker::createLTOTempFile(size_t Number, bool Asm,
                  ? getLTOTempPrefix()
                  : MLtoTempPrefix;
   } else {
-    if (auto P = ThisConfig.options().getLTOObjPath()) {
+    if (auto P = ThisConfig.getOptions().getLTOObjPath()) {
       // Do not add suffix to file names created from --lto-obj-path.
       // It may be worth to not add ".0" even without --lto-obj-path,
       // but for now, keep existing convention.
@@ -732,7 +733,7 @@ ObjectLinker::createLTOTempFile(size_t Number, bool Asm,
 std::unique_ptr<llvm::raw_fd_ostream>
 ObjectLinker::createLTOOutputFile() const {
   int FD;
-  std::string FileName = ThisConfig.options().outputFileName();
+  std::string FileName = ThisConfig.getOptions().outputFileName();
   if (std::error_code EC = llvm::sys::fs::openFileForWrite(FileName, FD)) {
     ThisConfig.raise(Diag::fatal_no_codegen_compile)
         << FileName << ": " << EC.message();
@@ -751,10 +752,10 @@ void ObjectLinker::addInputFileToTar(const std::string &Name,
 }
 
 void ObjectLinker::parseDynList() {
-  if (!ThisConfig.options().hasDynamicList())
+  if (!ThisConfig.getOptions().hasDynamicList())
     return;
 
-  for (const auto &DynListEntry : ThisConfig.options().dynamicSymbols()) {
+  for (const auto &DynListEntry : ThisConfig.getOptions().dynamicSymbols()) {
     if (!parseListFile(DynListEntry, ScriptFile::DynamicList))
       return;
   }
@@ -769,7 +770,7 @@ void ObjectLinker::dataStrippingOpt() {
 void ObjectLinker::runGarbageCollection(const std::string &Phase,
                                         bool CommonSectionsOnly) {
   eld::RegisterTimer T("Perform Garbage collection", "Garbage Collection",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   GarbageCollection GC(ThisConfig, getTargetBackend(), *ThisModule);
   GC.run(Phase, CommonSectionsOnly);
   MGcHasRun = true;
@@ -837,7 +838,7 @@ void ObjectLinker::mergeIdenticalStrings() const {
   /// strings would need to be placed in one Module, so threads should
   /// not be used.
   bool UseThreads = ThisConfig.useThreads();
-  bool GlobalMerge = ThisConfig.options().shouldGlobalStringMerge();
+  bool GlobalMerge = ThisConfig.getOptions().shouldGlobalStringMerge();
   eld::plugin::ThreadPool *Pool = ThisModule->getThreadPool();
   auto MergeStrings = [&](OutputSectionEntry *O) {
     for (RuleContainer *RC : *O) {
@@ -916,8 +917,8 @@ void ObjectLinker::mergeIdenticalConstants() const {
 }
 
 void ObjectLinker::fixMergeStringAndConstantRelocations() const {
-  bool MergeStrings = ThisConfig.options().mergeStrings();
-  bool MergeConstants = ThisConfig.options().getMergeConstants();
+  bool MergeStrings = ThisConfig.getOptions().mergeStrings();
+  bool MergeConstants = ThisConfig.getOptions().getMergeConstants();
 
   for (InputFile *I : ThisModule->getObjectList()) {
     if (I->isInternal())
@@ -929,12 +930,12 @@ void ObjectLinker::fixMergeStringAndConstantRelocations() const {
       if (MergeStrings && (ThisModule->getPrinter()->isVerbose() ||
                            ThisModule->getPrinter()->traceMergeStrings()))
         ThisConfig.raise(Diag::handling_merge_strings_for_section)
-            << S->getDecoratedName(ThisConfig.options())
+            << S->getDecoratedName(ThisConfig.getOptions())
             << S->getInputFile()->getInput()->decoratedPath(true);
       if (MergeConstants && (ThisModule->getPrinter()->isVerbose() ||
                              ThisModule->getPrinter()->traceMergeConstants()))
         ThisConfig.raise(Diag::handling_merge_constants_for_section)
-            << S->getDecoratedName(ThisConfig.options())
+            << S->getDecoratedName(ThisConfig.getOptions())
             << S->getInputFile()->getInput()->decoratedPath(true);
       if (MergeStrings)
         getTargetBackend().getRelocator()->doMergeStrings(S);
@@ -947,18 +948,18 @@ void ObjectLinker::fixMergeStringAndConstantRelocations() const {
 void ObjectLinker::doMergeStringsAndConstants() {
   if (ThisConfig.isLinkPartial())
     return;
-  if (ThisConfig.options().mergeStrings()) {
+  if (ThisConfig.getOptions().mergeStrings()) {
     eld::RegisterTimer T("Merge strings", "Link Summary",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     mergeIdenticalStrings();
   }
-  if (ThisConfig.options().getMergeConstants()) {
+  if (ThisConfig.getOptions().getMergeConstants()) {
     eld::RegisterTimer T("Merge constants", "Link Summary",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     mergeIdenticalConstants();
   }
-  if (ThisConfig.options().mergeStrings() ||
-      ThisConfig.options().getMergeConstants())
+  if (ThisConfig.getOptions().mergeStrings() ||
+      ThisConfig.getOptions().getMergeConstants())
     fixMergeStringAndConstantRelocations();
 }
 
@@ -1125,7 +1126,7 @@ void ObjectLinker::sortByInitPriority(RuleContainer *I, bool SortRule) {
 
 bool ObjectLinker::sortSections(RuleContainer *I, bool SortRule) {
   eld::RegisterTimer T("Sort Sections", "Merge Sections",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   if (!SortRule && (!(I->getSection()->hasSectionData())))
     return false;
 
@@ -1146,10 +1147,10 @@ bool ObjectLinker::sortSections(RuleContainer *I, bool SortRule) {
     const WildcardPattern &Pattern = llvm::cast<WildcardPattern>(*E);
     P = Pattern.sortPolicy();
     if (P == WildcardPattern::SortPolicy::SORT_NONE &&
-        ThisConfig.options().isSortSectionEnabled()) {
-      if (ThisConfig.options().isSortSectionByName())
+        ThisConfig.getOptions().isSortSectionEnabled()) {
+      if (ThisConfig.getOptions().isSortSectionByName())
         P = WildcardPattern::SORT_BY_NAME;
-      else if (ThisConfig.options().isSortSectionByAlignment())
+      else if (ThisConfig.getOptions().isSortSectionByAlignment())
         P = WildcardPattern::SORT_BY_ALIGNMENT;
     }
   }
@@ -1267,7 +1268,7 @@ bool ObjectLinker::initializeMerge() {
     return true;
   {
     eld::RegisterTimer T("Prepare Input Files For Merge", "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     // Gather all input sections.
     eld::Module::obj_iterator Obj, ObjEnd = ThisModule->objEnd();
     for (Obj = ThisModule->objBegin(); Obj != ObjEnd; ++Obj) {
@@ -1288,7 +1289,7 @@ bool ObjectLinker::initializeMerge() {
 
 bool ObjectLinker::updateInputSectionMappingsForPlugin() {
   eld::RegisterTimer T("Update Input Rules For Plugin", "Merge Sections",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   // Initialize merging of sections.
   initializeMerge();
 
@@ -1323,7 +1324,7 @@ bool ObjectLinker::updateInputSectionMappingsForPlugin() {
 
 bool ObjectLinker::finishAssignOutputSections() {
   eld::RegisterTimer T("Update Input Rules From Plugin", "Perform Layout",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   ObjectBuilder Builder(ThisConfig, *ThisModule);
   // Override output sections again!!
   Builder.reAssignOutputSections(/*LW=*/nullptr);
@@ -1335,7 +1336,7 @@ bool ObjectLinker::finishAssignOutputSections() {
 
 bool ObjectLinker::finishAssignOutputSections(const plugin::LinkerWrapper *LW) {
   eld::RegisterTimer T("Update Input Rules From Plugin", "Perform Layout",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   ObjectBuilder Builder(ThisConfig, *ThisModule);
   // Update section mapping of pending section overrides associated with the
   // LinkerWrapper LW.
@@ -1407,7 +1408,7 @@ bool ObjectLinker::mergeSections() {
   // Output section iterator plugin.
   {
     eld::RegisterTimer T("Init", "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     // Initialize merging of input sections.
     if (!initializeMerge())
       return false;
@@ -1422,7 +1423,7 @@ bool ObjectLinker::mergeSections() {
 
   {
     eld::RegisterTimer T("Universal Plugin", "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     auto &PM = ThisModule->getPluginManager();
     ThisModule->setLinkState(LinkState::ActBeforeSectionMerging);
     if (!PM.callActBeforeSectionMergingHook())
@@ -1433,7 +1434,7 @@ bool ObjectLinker::mergeSections() {
   {
     eld::RegisterTimer T("Plugin: Output Section Iterator Before Layout",
                          "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     // For backward compatibility
     ThisModule->setLinkState(LinkState::BeforeLayout);
     if (!runOutputSectionIteratorPlugin())
@@ -1444,7 +1445,7 @@ bool ObjectLinker::mergeSections() {
   // Merge all the input sections.
   {
     eld::RegisterTimer T("Merge Input Sections", "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     mergeInputSections(Builder, AllInputSections);
   }
 
@@ -1452,7 +1453,7 @@ bool ObjectLinker::mergeSections() {
   {
     eld::RegisterTimer T("Update Output Sections With Plugins",
                          "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (!ThisModule->updateOutputSectionsWithPlugins()) {
       ThisModule->setFailure(true);
       return false;
@@ -1469,7 +1470,7 @@ bool ObjectLinker::mergeSections() {
   {
     eld::RegisterTimer T("Plugin: Output Section Iterator Creating Sections",
                          "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (!initializeOutputSectionsAndRunPlugin())
       return false;
   }
@@ -1479,7 +1480,7 @@ bool ObjectLinker::mergeSections() {
 
   {
     eld::RegisterTimer T("Create Output Section", "Merge Sections",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     // Prepass: apply SUBALIGN to first fragments per input section per output
     // section serially to avoid races in parallel output creation.
     applySubAlign();
@@ -1494,7 +1495,7 @@ bool ObjectLinker::mergeSections() {
         OutSections.push_back(O);
     }
 
-    if (ThisConfig.options().numThreads() <= 1 ||
+    if (ThisConfig.getOptions().getNumThreads() <= 1 ||
         !ThisConfig.isCreateOutputSectionsMultiThreaded()) {
       for (auto &O : OutSections)
         createOutputSection(Builder, O);
@@ -1512,7 +1513,7 @@ bool ObjectLinker::mergeSections() {
     }
     {
       eld::RegisterTimer T("Assign Group Sections Offset", "Merge Sections",
-                           ThisConfig.options().printTimingStats());
+                           ThisConfig.getOptions().printTimingStats());
       assignOffsetToGroupSections();
     }
   }
@@ -1558,7 +1559,7 @@ void ObjectLinker::applySubAlign() {
               F->alignment() > subAlign) {
             ThisConfig.raise(Diag::warn_subalign_less_than_section_alignment)
                 << utility::toHex(subAlign) << utility::toHex(F->alignment())
-                << owningSect->getLocation(0, ThisConfig.options());
+                << owningSect->getLocation(0, ThisConfig.getOptions());
           }
           F->setAlignment(subAlign);
           inSect->setAddrAlign(std::max(
@@ -1616,7 +1617,7 @@ void ObjectLinker::assignOffsetToGroupSections() {
       continue;
     if (!S->isGroupKind())
       ThisConfig.raise(Diag::expected_group_section)
-          << S->getDecoratedName(ThisConfig.options());
+          << S->getDecoratedName(ThisConfig.getOptions());
     assignOffset(S);
   }
 }
@@ -1676,23 +1677,23 @@ bool ObjectLinker::parseListFile(std::string Filename, uint32_t Type) {
 }
 
 void ObjectLinker::addDuplicateCodeInsteadOfTrampolines() {
-  if (ThisConfig.options().hasNoCopyFarCallsFromFile())
+  if (ThisConfig.getOptions().hasNoCopyFarCallsFromFile())
     return;
-  parseListFile(ThisConfig.options().copyFarCallsFromFile(),
+  parseListFile(ThisConfig.getOptions().getCopyFarCallsFromFile(),
                 ScriptFile::DuplicateCodeList);
 }
 
 void ObjectLinker::addNoReuseOfTrampolines() {
-  if (ThisConfig.options().hasNoReuseOfTrampolinesFile())
+  if (ThisConfig.getOptions().hasNoReuseOfTrampolinesFile())
     return;
-  parseListFile(ThisConfig.options().noReuseOfTrampolinesFile(),
+  parseListFile(ThisConfig.getOptions().getNoReuseOfTrampolinesFile(),
                 ScriptFile::NoReuseTrampolineList);
 }
 
 /// addUndefSymbols - add any symbols specified by the -u flag
 ///   @return true if symbols added
 bool ObjectLinker::addUndefSymbols() {
-  for (const auto &ExternListEntry : ThisConfig.options().externSymbols()) {
+  for (const auto &ExternListEntry : ThisConfig.getOptions().externSymbols()) {
     if (!parseListFile(ExternListEntry, ScriptFile::ExternList))
       return false;
   }
@@ -1700,14 +1701,14 @@ bool ObjectLinker::addUndefSymbols() {
   LDSymbol *OutputSym = nullptr;
   Resolver::Result Result;
   // Add the entry symbol.
-  if (ThisConfig.options().hasEntry()) {
-    if (string::isValidCIdentifier(ThisConfig.options().entry()))
-      ThisConfig.options().getUndefSymList().emplace_back(
-          eld::make<StrToken>(ThisConfig.options().entry()));
+  if (ThisConfig.getOptions().hasEntry()) {
+    if (string::isValidCIdentifier(ThisConfig.getOptions().getEntry()))
+      ThisConfig.getOptions().getUndefSymList().emplace_back(
+          eld::make<StrToken>(ThisConfig.getOptions().getEntry()));
   }
 
-  if (!ThisConfig.options().getUndefSymList().empty()) {
-    for (auto *UndefSym : ThisConfig.options().undefinedSymbols()) {
+  if (!ThisConfig.getOptions().getUndefSymList().empty()) {
+    for (auto *UndefSym : ThisConfig.getOptions().undefinedSymbols()) {
       InputFile *I = ThisModule->getInternalInput(
           eld::Module::InternalInputType::ExternList);
       ThisModule->getNamePool().insertSymbol(
@@ -1724,7 +1725,7 @@ bool ObjectLinker::addUndefSymbols() {
     }
   }
 
-  auto &DynExpSymbols = ThisConfig.options().getExportDynSymList();
+  auto &DynExpSymbols = ThisConfig.getOptions().getExportDynSymList();
   for (const auto &S : DynExpSymbols) {
     InputFile *I = ThisModule->getInternalInput(
         eld::Module::InternalInputType::DynamicExports);
@@ -1797,7 +1798,7 @@ bool ObjectLinker::addSymbolToOutput(const ResolveInfo &PInfo) const {
 
   if ((ResolvedOrigin && ResolvedOrigin->isInternal()) &&
       (!PInfo.isWeak() && PInfo.isUndef() &&
-       (ThisConfig.options().getErrorStyle() == GeneralOptions::llvm))) {
+       (ThisConfig.getOptions().getErrorStyle() == GeneralOptions::llvm))) {
     ThisConfig.raise(Diag::symbol_undefined_by_user)
         << PInfo.name() << ResolvedOrigin->getInput()->decoratedPath();
     return false;
@@ -1890,8 +1891,8 @@ bool ObjectLinker::addSymbolsToOutput() {
   // Note the string version is checked here. This is to make sure the default
   // behavior is not affected by this functionality. The default behavior is
   // really used by so many customers and lets not break it.
-  if (ThisConfig.options().reportUndefPolicy().empty() ||
-      (ThisConfig.options().reportUndefPolicy() == "ignore-all"))
+  if (ThisConfig.getOptions().getReportUndefPolicy().empty() ||
+      (ThisConfig.getOptions().getReportUndefPolicy() == "ignore-all"))
     return true;
 
   bool HasError = false;
@@ -2058,7 +2059,7 @@ bool ObjectLinker::addScriptSymbols() {
 bool ObjectLinker::addDynListSymbols() {
   // Dynamic list is only for non-shared libraries that use dynamic symbol
   // tables
-  if (ThisConfig.isSharedLibraryOrPIE() && !ThisConfig.options().isPIE())
+  if (ThisConfig.isSharedLibraryOrPIE() && !ThisConfig.getOptions().isPIE())
     return true;
   bool NoError = true;
   std::vector<ScriptSymbol *> &DynListSyms = ThisModule->dynListSyms();
@@ -2083,7 +2084,7 @@ bool ObjectLinker::addDynListSymbols() {
       }
     }
   }
-  if (ThisConfig.options().getErrorStyle() == GeneralOptions::llvm) {
+  if (ThisConfig.getOptions().getErrorStyle() == GeneralOptions::llvm) {
     for (const auto &E : DynListSyms)
       if (!UsedPatterns.count(E)) {
         NoError = false;
@@ -2179,7 +2180,7 @@ void ObjectLinker::finalizeEmitRelocSectionSizes(
 }
 
 void ObjectLinker::createEmitRelocationSections() {
-  if (!ThisConfig.options().emitRelocs())
+  if (!ThisConfig.getOptions().emitRelocs())
     return;
 
   struct EmitRelocSectionPlan {
@@ -2326,7 +2327,7 @@ bool ObjectLinker::scanRelocations(bool IsPartialLink) {
 
   const auto &Inputs = ThisModule->getObjectList();
   const bool RunParallel = !IsPartialLink &&
-                           ThisConfig.options().numThreads() > 1 &&
+                           ThisConfig.getOptions().getNumThreads() > 1 &&
                            ThisConfig.isScanRelocationsMultiThreaded();
 
   // Preserve the original serial callback order. Callbacks may change state
@@ -2358,11 +2359,11 @@ bool ObjectLinker::scanRelocations(bool IsPartialLink) {
   } else {
     if (ThisModule->getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_enabled)
-          << "ScanRelocations" << ThisConfig.options().numThreads();
+          << "ScanRelocations" << ThisConfig.getOptions().getNumThreads();
     Reloc->initScanRelocations();
     std::atomic<size_t> NextInput{0};
-    size_t NumWorkers =
-        std::min<size_t>(ThisConfig.options().numThreads(), Inputs.size());
+    size_t NumWorkers = std::min<size_t>(
+        ThisConfig.getOptions().getNumThreads(), Inputs.size());
     llvm::parallelFor(0, NumWorkers, [&](size_t) {
       for (size_t I; (I = NextInput.fetch_add(1, std::memory_order_relaxed)) <
                      Inputs.size();)
@@ -2420,7 +2421,7 @@ bool ObjectLinker::allocateCommonSymbols() {
 
   // Do not allocate common symbols for partial link unless define common
   // option is provided.
-  if (ThisConfig.isLinkPartial() && !ThisConfig.options().isDefineCommon())
+  if (ThisConfig.isLinkPartial() && !ThisConfig.getOptions().isDefineCommon())
     return true;
   if (!ThisModule->sortCommonSymbols())
     return false;
@@ -2555,7 +2556,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
       ThisConfig.raise(Diag::verbose_remapped_internal_reloc)
           << getTargetBackend().getRelocator()->getName(Relocation->type())
           << getTargetBackend().getRelocator()->getName(ExtType)
-          << Relocation->getSourcePath(ThisConfig.options());
+          << Relocation->getSourcePath(ThisConfig.getOptions());
     }
 
     eld::Relocation *R = eld::Relocation::Create(
@@ -2567,7 +2568,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
     if (Info->type() == ResolveInfo::Section) {
       SymInfo = ThisModule->getSectionSymbol(Relocation->outputSection());
       // Get symbol offset from the relocation itself.
-      if (!ThisConfig.options().emitGNUCompatRelocs()) {
+      if (!ThisConfig.getOptions().emitGNUCompatRelocs()) {
         R->setAddend(Relocation->symOffset(*ThisModule, ThisConfig));
       }
     }
@@ -2644,8 +2645,8 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
           if (ThisModule->getPrinter()->isVerbose())
             ThisConfig.raise(Diag::applying_endof_image_address)
                 << Info->name()
-                << Relocation->getTargetPath(ThisConfig.options())
-                << Relocation->getSourcePath(ThisConfig.options());
+                << Relocation->getTargetPath(ThisConfig.getOptions())
+                << Relocation->getSourcePath(ThisConfig.getOptions());
           Relocation->target() =
               getTargetBackend().getTombstoneValue(Relocation);
           return false;
@@ -2668,7 +2669,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
   };
 
   // apply all relocations of all inputs
-  if (ThisConfig.options().numThreads() <= 1 ||
+  if (ThisConfig.getOptions().getNumThreads() <= 1 ||
       !ThisConfig.isApplyRelocationsMultiThreaded()) {
     if (ThisModule->getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_disabled) << "ApplyRelocations";
@@ -2681,7 +2682,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
   } else {
     if (ThisModule->getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_enabled)
-          << "ApplyRelocations" << ThisConfig.options().numThreads();
+          << "ApplyRelocations" << ThisConfig.getOptions().getNumThreads();
     eld::plugin::ThreadPool *Pool = ThisModule->getThreadPool();
     for (auto &Input : ThisModule->getObjectList()) {
       Pool->run([&, Input] {
@@ -2731,13 +2732,13 @@ ObjectLinker::postProcessing(llvm::FileOutputBuffer &POutput) {
 
   {
     eld::RegisterTimer T("Sync Relocations", "Emit Output File",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     syncRelocations(POutput.getBufferStart());
   }
 
   {
     eld::RegisterTimer T("Post Process Output File", "Emit Output File",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     eld::Expected<void> ExpPostProcess =
         getTargetBackend().postProcessing(POutput);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpPostProcess);
@@ -2758,7 +2759,7 @@ void ObjectLinker::syncRelocations(uint8_t *Buffer) {
     }
   };
   // sync relocations created by relaxation
-  if (ThisConfig.options().numThreads() <= 1 ||
+  if (ThisConfig.getOptions().getNumThreads() <= 1 ||
       !ThisConfig.isSyncRelocationsMultiThreaded()) {
     if (ThisModule->getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_disabled) << "SyncRelocations";
@@ -2775,7 +2776,7 @@ void ObjectLinker::syncRelocations(uint8_t *Buffer) {
     eld::plugin::ThreadPool *Pool = ThisModule->getThreadPool();
     if (ThisModule->getPrinter()->traceThreads())
       ThisConfig.raise(Diag::threads_enabled)
-          << "SyncRelocations" << ThisConfig.options().numThreads();
+          << "SyncRelocations" << ThisConfig.getOptions().getNumThreads();
     // QTOOL-112094: When R_AARCH_COPY_INSN is used, it may point to the same
     // target as other input relocations. Since R_AARCH_COPY_INSN is created for
     // a branch island, it may be written from a different thread than the input
@@ -2998,26 +2999,26 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
                                                       bool CompileToAssembly) {
   // Parse codegen options and pre-initialize the config
   eld::RegisterTimer T("Initialize LTO", "LTO",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   if (MTraceLTO) {
-    if (ThisConfig.options().codegenOpts()) {
+    if (ThisConfig.getOptions().codegenOpts()) {
       std::stringstream Ss;
-      for (auto Ai : ThisConfig.options().codeGenOpts())
+      for (auto Ai : ThisConfig.getOptions().codeGenOpts())
         Ss << Ai << " ";
       ThisConfig.raise(Diag::codegen_options)
-          << ThisConfig.targets().triple().str() << Ss.str();
+          << ThisConfig.getTargetOptions().getTriple().str() << Ss.str();
     } else {
       ThisConfig.raise(Diag::codegen_options)
-          << ThisConfig.targets().triple().str() << "none";
+          << ThisConfig.getTargetOptions().getTriple().str() << "none";
     }
   }
 
   Conf.DiagHandler = ltoDiagnosticHandler;
-  if (ThisConfig.options().hasLTOOptRemarksFile()) {
+  if (ThisConfig.getOptions().hasLTOOptRemarksFile()) {
     std::string OptYamlFileName =
-        ThisConfig.options().outputFileName() + std::string("-LTO.opt.yaml");
+        ThisConfig.getOptions().outputFileName() + std::string("-LTO.opt.yaml");
     Conf.RemarksFilename = OptYamlFileName;
-    if (ThisConfig.options().hasLTOOptRemarksDisplayHotness())
+    if (ThisConfig.getOptions().hasLTOOptRemarksDisplayHotness())
       Conf.RemarksWithHotness = true;
   }
   std::string Cpu = getTargetBackend().getInfo().getOutputMCPU().str();
@@ -3027,7 +3028,7 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
       ThisConfig.raise(Diag::set_codegen_mcpu) << Cpu;
   }
 
-  Conf.DefaultTriple = ThisConfig.targets().triple().str();
+  Conf.DefaultTriple = ThisConfig.getTargetOptions().getTriple().str();
 
   if (CompileToAssembly)
     Conf.CGFileType = llvm::CodeGenFileType::AssemblyFile;
@@ -3054,16 +3055,16 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
 
   // Set the number of backend threads to use in ThinLTO
   ThreadPoolStrategy ThinLTOParallelism;
-  if (!ThisConfig.options().getThinLTOJobs().empty()) {
+  if (!ThisConfig.getOptions().getThinLTOJobs().empty()) {
     // --thinlto-jobs= overrides --threads=.
     ThinLTOParallelism =
-        llvm::hardware_concurrency(ThisConfig.options().getThinLTOJobs());
+        llvm::hardware_concurrency(ThisConfig.getOptions().getThinLTOJobs());
     ThisConfig.raise(Diag::note_lto_threads)
-        << ThisConfig.options().getThinLTOJobs();
+        << ThisConfig.getOptions().getThinLTOJobs();
   } else {
     unsigned NumThreads = 1;
-    if (ThisConfig.options().threadsEnabled()) {
-      NumThreads = ThisConfig.options().numThreads();
+    if (ThisConfig.getOptions().threadsEnabled()) {
+      NumThreads = ThisConfig.getOptions().getNumThreads();
       if (!NumThreads)
         NumThreads = std::thread::hardware_concurrency();
       if (!NumThreads)
@@ -3078,16 +3079,16 @@ std::unique_ptr<llvm::lto::LTO> ObjectLinker::ltoInit(llvm::lto::Config Conf,
       llvm::lto::createInProcessThinBackend(ThinLTOParallelism);
   return std::make_unique<llvm::lto::LTO>(
       std::move(Conf), std::move(Backend),
-      ThisConfig.options().getLTOPartitions());
+      ThisConfig.getOptions().getLTOPartitions());
 }
 
 bool ObjectLinker::finalizeLtoSymbolResolution(
     llvm::lto::LTO &LTO, const std::vector<BitcodeFile *> &BitCodeInputs) {
 
   eld::RegisterTimer T("Finalize Symbol Resolution", "LTO",
-                       ThisConfig.options().printTimingStats());
-  bool IsPreserveAllSet = ThisConfig.options().preserveAllLTO();
-  bool IsPreserveGlobals = ThisConfig.options().exportDynamic();
+                       ThisConfig.getOptions().printTimingStats());
+  bool IsPreserveAllSet = ThisConfig.getOptions().preserveAllLTO();
+  bool IsPreserveGlobals = ThisConfig.getOptions().exportDynamic();
 
   bool TraceWrap = ThisModule->getPrinter()->traceWrapSymbols();
 
@@ -3104,7 +3105,7 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
     ResolveInfo *Info = G.getValue();
     // preserve all defined global non-hidden symbol in bitcode when building
     // shared library.
-    if (ThisConfig.options().hasShared()) {
+    if (ThisConfig.getOptions().hasShared()) {
       // Symbols with reduced scope in version script must be skipped
       auto SymbolScopes = getTargetBackend().symbolScopes();
       const auto &Found = SymbolScopes.find(Info);
@@ -3159,10 +3160,10 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
       }
     }
     // Wrapped functions using --wrap need to be preserved as well
-    if (Info->isBitCode() && !ThisConfig.options().renameMap().empty()) {
+    if (Info->isBitCode() && !ThisConfig.getOptions().getRenameMap().empty()) {
       llvm::StringMap<std::string>::iterator RenameSym =
-          ThisConfig.options().renameMap().find(Info->name());
-      if (ThisConfig.options().renameMap().end() != RenameSym) {
+          ThisConfig.getOptions().getRenameMap().find(Info->name());
+      if (ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
         if (MTraceLTO || TraceWrap)
           ThisConfig.raise(Diag::preserve_wrap) << Info->name();
         PreserveSyms.insert(Info);
@@ -3184,8 +3185,8 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
       ResolvedOrigin->setUsed(true);
     SymbolsToPreserve.insert(S->name());
   }
-  if (ThisConfig.options().preserveSymbolsLTO()) {
-    for (auto Sym : ThisConfig.options().getPreserveList())
+  if (ThisConfig.getOptions().preserveSymbolsLTO()) {
+    for (auto Sym : ThisConfig.getOptions().getPreserveList())
       SymbolsToPreserve.insert(Sym);
   }
   /// Prevailing = False
@@ -3246,8 +3247,8 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
             WrapSymbolName.starts_with("__real_"))
           WrapSymbolName = WrapSymbolName.drop_front(7);
         llvm::StringMap<std::string>::iterator RenameSym =
-            ThisConfig.options().renameMap().find(WrapSymbolName);
-        if (ThisConfig.options().renameMap().end() != RenameSym) {
+            ThisConfig.getOptions().getRenameMap().find(WrapSymbolName);
+        if (ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
           LTORes.Prevailing = true;
           LTORes.VisibleToRegularObj = true;
           if (MTraceLTO || TraceWrap)
@@ -3275,7 +3276,8 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
 
         // This copies the behavior of the gold plugin.
         if (!Info->isDyn() && !Info->isUndef() &&
-            (ThisConfig.isNonPIEExecutable() || ThisConfig.options().isPIE() ||
+            (ThisConfig.isNonPIEExecutable() ||
+             ThisConfig.getOptions().isPIE() ||
              Info->visibility() != ResolveInfo::Default))
           LTORes.FinalDefinitionInLinkageUnit = true;
       }
@@ -3311,7 +3313,7 @@ void ObjectLinker::addTempFilesToTar(size_t MaxTasks) {
   std::vector<std::string> Suffix = {".0.preopt.bc",      ".1.promote.bc",
                                      ".2.internalize.bc", ".3.import.bc",
                                      ".4.opt.bc",         ".5.precodegen.bc"};
-  auto Prefix = ThisConfig.options().outputFileName();
+  auto Prefix = ThisConfig.getOptions().outputFileName();
   Prefix += ".llvm-lto.";
   // not a bitcode file but should probably be placed in Bitcode category
   addInputFileToTar(Prefix + "resolution.txt", eld::MappingFile::Kind::Bitcode);
@@ -3335,7 +3337,7 @@ void ObjectLinker::addLTOOutputToTar() {
 
 bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
   eld::RegisterTimer T("Invoke LTO", "LTO",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
   // Run LTO
   std::vector<std::string> Files;
   bool KeepLTOOutput =
@@ -3369,13 +3371,13 @@ bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
 
   llvm::FileCache ThinLTOCache;
   std::string CacheDirectory;
-  if (ThisConfig.options().isLTOCacheEnabled()) {
-    if (ThisConfig.options().getLTOCacheDirectory().empty())
+  if (ThisConfig.getOptions().isLTOCacheEnabled()) {
+    if (ThisConfig.getOptions().getLTOCacheDirectory().empty())
       CacheDirectory =
-          (llvm::Twine(ThisConfig.options().outputFileName() + ".ltocache"))
+          (llvm::Twine(ThisConfig.getOptions().outputFileName() + ".ltocache"))
               .str();
     else
-      CacheDirectory = ThisConfig.options().getLTOCacheDirectory().str();
+      CacheDirectory = ThisConfig.getOptions().getLTOCacheDirectory().str();
 
     llvm::Expected<llvm::FileCache> LC =
         llvm::localCache("ThinLTO", "Thin", CacheDirectory, AddBuffer);
@@ -3392,14 +3394,14 @@ bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
     ThinLTOCache = *LC;
   }
 
-  if (ThisConfig.options().hasLTOOutputFile()) {
-    for (auto &F : ThisConfig.options().ltoOutputFile()) {
+  if (ThisConfig.getOptions().hasLTOOutputFile()) {
+    for (auto &F : ThisConfig.getOptions().ltoOutputFile()) {
       ThisConfig.raise(Diag::using_lto_output_file) << F;
       Files.push_back(F);
     }
   } else {
     std::vector<std::string> LTOAsmInput;
-    if (!ThisConfig.options().hasLTOAsmFile()) {
+    if (!ThisConfig.getOptions().hasLTOAsmFile()) {
       // Create a separate file for each task, which they will access by its
       // index.
       Files.resize(LTO.getMaxTasks());
@@ -3426,7 +3428,7 @@ bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
       // Remove unused file slots.
       llvm::erase_if(Files, [](const std::string &x) { return x.empty(); });
     } else {
-      for (const auto &F : ThisConfig.options().ltoAsmFile()) {
+      for (const auto &F : ThisConfig.getOptions().ltoAsmFile()) {
         ThisConfig.raise(Diag::using_lto_asm_file) << F;
         LTOAsmInput.push_back(F);
       }
@@ -3439,7 +3441,7 @@ bool ObjectLinker::doLto(llvm::lto::LTO &LTO, bool CompileToAssembly) {
         return false;
       }
     }
-    if (!KeepLTOOutput && !ThisConfig.options().getLTOObjPath())
+    if (!KeepLTOOutput && !ThisConfig.getOptions().getLTOObjPath())
       FilesToRemove.insert(FilesToRemove.end(), Files.begin(), Files.end());
   }
   if (!ThisConfig.getDiagEngine()->diagnose()) {
@@ -3538,14 +3540,14 @@ bool ObjectLinker::createLTOObject(void) {
     return true;
   {
     eld::RegisterTimer T("Assign Output sections to Bitcode sections and ELF",
-                         "LTO", ThisConfig.options().printTimingStats());
+                         "LTO", ThisConfig.getOptions().printTimingStats());
     // Centralize assigning output sections.
     assignOutputSections(AllInputs);
   }
 
   llvm::lto::Config Conf;
   std::vector<std::string> Options;
-  processCodegenOptions(ThisConfig.options().codeGenOpts(), Conf, Options);
+  processCodegenOptions(ThisConfig.getOptions().codeGenOpts(), Conf, Options);
 
   if (!ThisModule->getLinker()->getLinkerDriver()->processLTOOptions(Conf,
                                                                      Options))
@@ -3572,8 +3574,8 @@ bool ObjectLinker::createLTOObject(void) {
   }
 
   Conf.LibraryOptions = &libraryOptions;
-  Conf.Options = llvm::codegen::getTargetOptions(libraryOptions,
-                                                 ThisConfig.targets().triple());
+  Conf.Options = llvm::codegen::getTargetOptions(
+      libraryOptions, ThisConfig.getTargetOptions().getTriple());
 
   if (ThisModule->getLinker()->getLinkerDriver()->isRunLTOOnly() &&
       Conf.CGFileType == CodeGenFileType::AssemblyFile)
@@ -3625,7 +3627,7 @@ void ObjectLinker::beginPostLTO() {
     Printer->clearInputRecords();
     Printer->addLayoutMessage("Post-LTO Map records");
   }
-  if (ThisConfig.options().cref())
+  if (ThisConfig.getOptions().cref())
     getTargetBackend().printCref(MPostLtoPhase);
   MPostLtoPhase = true;
 }
@@ -3683,7 +3685,8 @@ bool ObjectLinker::insertPostLTOELF() {
     } else {
       // Issue an error if the object is not recognized.
       ThisConfig.raise(Diag::err_unrecognized_input_file)
-          << In->decoratedPath() << ThisConfig.targets().triple().str();
+          << In->decoratedPath()
+          << ThisConfig.getTargetOptions().getTriple().str();
       ThisModule->setFailure(true);
       return false;
     }
@@ -3747,25 +3750,25 @@ ObjectLinker::ltoCodegenModel() const {
   // Non static builds, Shared library builds or PIE builds will set the LTO
   // Codegen model to be Dynamic.
   if ((!ThisConfig.isStaticLink() && !ThisConfig.isNonPIEExecutable()) ||
-      ThisConfig.isSharedLibraryOrPIE() || ThisConfig.options().isPIE()) {
+      ThisConfig.isSharedLibraryOrPIE() || ThisConfig.getOptions().isPIE()) {
     if (MTraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "Dynamic";
     return std::make_pair(llvm::Reloc::PIC_, "pic");
   }
   // -frwpi, -fropi
-  if (ThisConfig.options().hasRWPI() && ThisConfig.options().hasROPI()) {
+  if (ThisConfig.getOptions().hasRWPI() && ThisConfig.getOptions().hasROPI()) {
     if (MTraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "ROPI, RWPI";
     return std::make_pair(llvm::Reloc::ROPI_RWPI, "ropi-rwpi");
   }
   // -frwpi
-  if (ThisConfig.options().hasRWPI()) {
+  if (ThisConfig.getOptions().hasRWPI()) {
     if (MTraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "RWPI";
     return std::make_pair(llvm::Reloc::RWPI, "rwpi");
   }
   // --fropi
-  if (ThisConfig.options().hasROPI()) {
+  if (ThisConfig.getOptions().hasROPI()) {
     if (MTraceLTO)
       ThisConfig.raise(Diag::lto_code_model) << "ROPI";
     return std::make_pair(llvm::Reloc::ROPI, "ropi");
@@ -3825,7 +3828,8 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
     InputFile *I = InputFile::create(Input, ThisConfig.getDiagEngine());
     if (!I) {
       ThisConfig.raise(Diag::err_unrecognized_input_file)
-          << Input->getResolvedPath() << ThisConfig.targets().triple().str();
+          << Input->getResolvedPath()
+          << ThisConfig.getTargetOptions().getTriple().str();
       ThisModule->setFailure(true);
       return false;
     }
@@ -3840,7 +3844,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
   }
   if (CurInput->isBinaryFile()) {
     eld::RegisterTimer T("Read ELF Executable Files", "Read all Input files",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(InputFile::InputFileKind::BinaryFileKind);
     addInputFileToTar(CurInput, eld::MappingFile::Kind::ObjectFile);
@@ -3862,7 +3866,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
       return false;
     }
     eld::RegisterTimer T("Read ELF Executable Files", "Read all Input files",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
     if (!isBackendInitialized()) {
@@ -3888,7 +3892,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
     addInputFileToTar(CurInput, eld::MappingFile::Kind::ObjectFile);
   } else if (CurInput->getKind() == InputFile::ELFObjFileKind) {
     eld::RegisterTimer T("Read ELF Object Files", "Read all Input files",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
     bool ELFOverridenWithBC = false;
@@ -3929,7 +3933,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
     addInputFileToTar(CurInput, eld::MappingFile::Kind::ObjectFile);
   } else if (CurInput->getKind() == InputFile::BitcodeFileKind) {
     eld::RegisterTimer T("Read Bitcode Object Files", "Read all Input files",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
     if (IsPostLto)
@@ -3951,7 +3955,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
     ThisModule->getObjectList().push_back(CurInput);
   } else if (CurInput->getKind() == InputFile::ELFSymDefFileKind) {
     eld::RegisterTimer T("Read SymDef Object Files", "Read all Input files",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
     if (!ThisConfig.isNonPIEExecutable()) {
@@ -3976,7 +3980,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
       layoutInfo->recordInputActions(LayoutInfo::Load, Input);
   } else if (CurInput->getKind() == InputFile::ELFDynObjFileKind) {
     eld::RegisterTimer T("Read ELF Shared Object Files", "Read all Input files",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
     addInputFileToTar(CurInput, eld::MappingFile::SharedLibrary);
@@ -4022,14 +4026,14 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
   } else if (CurInput->getKind() == InputFile::GNUArchiveFileKind) {
     eld::RegisterTimer T("Read Archive Files",
                          "Archive Processing (supplemental)",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
     std::string NameSpecPath;
     if (Input->getInputType() == Input::Namespec)
       NameSpecPath = "-l" + Input->getFileName();
     ArchiveFile *CurArchive = llvm::dyn_cast<eld::ArchiveFile>(CurInput);
-    if (ThisConfig.options().isInExcludeLIBS(Path, NameSpecPath))
+    if (ThisConfig.getOptions().isInExcludeLIBS(Path, NameSpecPath))
       CurArchive->setNoExport();
     MemoryArea *MemArea = CurInput->getInput()->getMemArea();
     if (const ArchiveFile *AF = getArchiveFileFromMemoryAreaToAFMap(MemArea)) {
@@ -4079,7 +4083,7 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
       return false;
     }
     eld::RegisterTimer T("Read Linker Script", "Read all Input files",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     if (layoutInfo)
       layoutInfo->recordInputKind(CurInput->getKind());
     addInputFileToTar(CurInput, eld::MappingFile::LinkerScript);
@@ -4104,13 +4108,13 @@ bool ObjectLinker::readAndProcessInput(Input *Input, bool IsPostLto) {
 bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
   // If neither -flto nor list-driven selection nor --fat-lto-objects is used,
   // then just move on.
-  if (!ThisConfig.options().hasLTO() && !LTOPatternList.size() &&
-      !ThisConfig.options().hasFatLTOObjects())
+  if (!ThisConfig.getOptions().hasLTO() && !LTOPatternList.size() &&
+      !ThisConfig.getOptions().hasFatLTOObjects())
     return false;
 
   eld::RegisterTimer T("Read Mixed ELF/Bitcode Object Files",
                        "Mixed ELF/Bitcode Processing (supplemental)",
-                       ThisConfig.options().printTimingStats());
+                       ThisConfig.getOptions().printTimingStats());
 
   ELFObjectFile *EObj = llvm::dyn_cast<eld::ELFObjectFile>(CurInputFile);
   if (!EObj)
@@ -4126,7 +4130,7 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
 
   // Fat-LTO payloads are selected only when --fat-lto-objects is enabled.
   if (ELFSection::isFatLTOSection(LLVMBCSection->name()) &&
-      !ThisConfig.options().hasFatLTOObjects())
+      !ThisConfig.getOptions().hasFatLTOObjects())
     return false;
 
   bool MatchedPattern = false;
@@ -4149,7 +4153,7 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
 
   // if -flto is used use --exclude-lto-filelist
   // if -flto is not used, use --include-lto-filelist
-  if (ThisConfig.options().hasLTO()) {
+  if (ThisConfig.getOptions().hasLTO()) {
     if (MatchedPattern)
       return false;
   } else if (LTOPatternList.size()) {
@@ -4157,7 +4161,7 @@ bool ObjectLinker::overrideELFObjectWithBitCode(InputFile *CurInputFile) {
     // -flto option is not used and there is a match.
     if (!MatchedPattern)
       return false;
-  } else if (!(ThisConfig.options().hasFatLTOObjects() &&
+  } else if (!(ThisConfig.getOptions().hasFatLTOObjects() &&
                ELFSection::isFatLTOSection(LLVMBCSection->name()))) {
     // We have to delay this to make sure llvmbc sections are handled using
     // exclude-lto-filelist and include-lto-filelist accordingly.
@@ -4197,10 +4201,10 @@ bool ObjectLinker::parseIncludeOrExcludeLTOfiles() {
   std::set<std::string> ListFiles;
   // if -flto is used use --exclude-lto-filelist
   // if -flto is not used, use --include-lto-filelist
-  if (ThisConfig.options().hasLTO())
-    ListFiles = ThisConfig.options().getExcludeLTOFiles();
+  if (ThisConfig.getOptions().hasLTO())
+    ListFiles = ThisConfig.getOptions().getExcludeLTOFiles();
   else
-    ListFiles = ThisConfig.options().getIncludeLTOFiles();
+    ListFiles = ThisConfig.getOptions().getIncludeLTOFiles();
 
   for (const std::string &Name : ListFiles) {
     std::unique_ptr<MemoryArea> List(new MemoryArea(Name));
@@ -4424,7 +4428,7 @@ void ObjectLinker::collectEntrySections() const {
         continue;
       }
 
-      for (auto *Entry : ThisConfig.targets().getEntrySections()) {
+      for (auto *Entry : ThisConfig.getTargetOptions().getEntrySections()) {
         if (SM.matched(*Entry, ELFSect->name(), ELFSect->getSectionHash())) {
           InputToEntrySections[I].push_back(ELFSect);
           break;

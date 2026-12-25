@@ -19,16 +19,16 @@
 using namespace eld;
 
 bool eld::ELDEmulateELF(LinkerScript &pScript, LinkerConfig &pConfig) {
-  if (pConfig.options().nostdlib())
+  if (pConfig.getOptions().nostdlib())
     return true;
-  auto Sysroot = pConfig.directories().hasSysRoot()
-                     ? pConfig.directories().sysroot().native()
+  auto Sysroot = pConfig.getSearchDirs().hasSysRoot()
+                     ? pConfig.getSearchDirs().sysroot().native()
                      : "";
   auto LibPath = ELDDirectory("=/lib", Sysroot);
   auto UsrLibPath = ELDDirectory("=/usr/lib", Sysroot);
   if (llvm::sys::fs::is_directory(LibPath.name()))
-    pConfig.directories().insert("=/lib");
+    pConfig.getSearchDirs().insert("=/lib");
   if (llvm::sys::fs::is_directory(UsrLibPath.name()))
-    pConfig.directories().insert("=/usr/lib");
+    pConfig.getSearchDirs().insert("=/usr/lib");
   return true;
 }

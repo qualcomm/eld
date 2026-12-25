@@ -85,7 +85,7 @@ static unsigned getCallTableCandidateCount(
 void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
   assert(Sec.isCode() && "table jump scan expects a code section");
 
-  const bool UseXqccmt = ThisConfig.options().getRISCVRelaxTbljalToXqccmt();
+  const bool UseXqccmt = ThisConfig.getOptions().getRISCVRelaxTbljalToXqccmt();
   HasXqccmt |= UseXqccmt;
 
   auto RelocRange = Sec.getRelocations();
@@ -103,10 +103,10 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
       continue;
 
     if (R->type() == eld::ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT &&
-        (!ThisConfig.options().getRISCVRelax() ||
-         !ThisConfig.targets().is32Bits() ||
-         !ThisConfig.options().getRISCVRelaxXqci() ||
-         !ThisConfig.options().getRISCVRelaxToC() ||
+        (!ThisConfig.getOptions().getRISCVRelax() ||
+         !ThisConfig.getTargetOptions().is32Bits() ||
+         !ThisConfig.getOptions().getRISCVRelaxXqci() ||
+         !ThisConfig.getOptions().getRISCVRelaxToC() ||
          !llvm::isUInt<32>(Backend.getSymbolValuePLT(*R) + R->addend())))
       continue;
 
@@ -139,8 +139,9 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
     const int64_t Displace = getCallDisplace(Backend, ThisConfig, *R);
 
     // Skip the jal/j which can be potentially relaxed to c.jal/c.j.
-    if (ThisConfig.options().getRISCVRelaxToC() && llvm::isInt<12>(Displace)) {
-      if ((Rd == 0) || (Rd == 1 && ThisConfig.targets().is32Bits()))
+    if (ThisConfig.getOptions().getRISCVRelaxToC() &&
+        llvm::isInt<12>(Displace)) {
+      if ((Rd == 0) || (Rd == 1 && ThisConfig.getTargetOptions().is32Bits()))
         continue;
     }
 
@@ -149,8 +150,8 @@ void RISCVTableJumpFragment::scanTableJumpEntries(ELFSection &Sec) {
       // For qc.e.j/qc.e.jal, tbljal saves 4 bytes (6->2). If the instruction
       // can already relax to JAL, the incremental saving is only 2 bytes
       // (4->2), matching the profitability model used for CALL/JAL.
-      const bool CanRelaxToJAL = ThisConfig.targets().is32Bits() &&
-                                 ThisConfig.options().getRISCVRelaxXqci() &&
+      const bool CanRelaxToJAL = ThisConfig.getTargetOptions().is32Bits() &&
+                                 ThisConfig.getOptions().getRISCVRelaxXqci() &&
                                  llvm::isInt<21>(Displace);
       Saved = CanRelaxToJAL ? 2 : 4;
     } else {
@@ -254,7 +255,7 @@ static void selectCallEntries(
 }
 
 void RISCVTableJumpFragment::finalizeContents() {
-  const int WordSize = ThisConfig.targets().is32Bits() ? 4 : 8;
+  const int WordSize = ThisConfig.getTargetOptions().is32Bits() ? 4 : 8;
   selectEntries(Backend, WordSize, CMJTCandidates, MaxCMJTEntrySize);
   selectCallEntries(Backend, WordSize, CMJALTCandidates, QCCMJALTTCandidates,
                     MaxCMJALTEntrySize);
@@ -404,7 +405,7 @@ writeCallEntries(RISCVLDBackend &Backend, int WordSize, uint8_t *Buf,
 }
 
 void RISCVTableJumpFragment::writeTo(uint8_t *Buf) {
-  const int WordSize = ThisConfig.targets().is32Bits() ? 4 : 8;
+  const int WordSize = ThisConfig.getTargetOptions().is32Bits() ? 4 : 8;
   if (!CMJTCandidates.empty())
     writeEntries(Backend, WordSize, Buf, CMJTCandidates);
   if (!CMJALTCandidates.empty() || !QCCMJALTTCandidates.empty())

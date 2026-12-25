@@ -551,8 +551,8 @@ ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
   // If there is no wrap option specified we default to the behavior (or
   // If there is no wrap option set for this symbol, lets use the default
   // behavior
-  if (m_Config.options().renameMap().empty() ||
-      !m_Config.options().renameMap().count(SymName))
+  if (m_Config.getOptions().getRenameMap().empty() ||
+      !m_Config.getOptions().getRenameMap().count(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If there is a wrap option specified for that symbol, we only pull from
@@ -611,7 +611,7 @@ ArchiveParser::getMemberData(const ArchiveFile &archiveFile,
   LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemName);
   llvm::StringRef memName = expMemName.get();
   MemoryArea *memberData = nullptr;
-  if (!archiveFile.isThin() || !config.options().hasMappingFile()) {
+  if (!archiveFile.isThin() || !config.getOptions().hasMappingFile()) {
     llvm::Expected<llvm::MemoryBufferRef> expMemberDataRef =
         member.getMemoryBufferRef();
     LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemberDataRef);

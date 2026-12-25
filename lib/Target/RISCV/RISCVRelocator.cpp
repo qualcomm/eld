@@ -239,8 +239,8 @@ RISCVRelocator::RISCVRelocator(RISCVLDBackend &Backend, LinkerConfig &pConfig,
     : Relocator(pConfig, pModule), m_Target(Backend) {
   // Mark force verify bit for specified relcoations
   if (m_Module.getPrinter()->verifyReloc() &&
-      config().options().verifyRelocList().size()) {
-    auto &list = config().options().verifyRelocList();
+      config().getOptions().getVerifyRelocList().size()) {
+    auto &list = config().getOptions().getVerifyRelocList();
     for (auto &[i, desc] : RelocDescs) {
       const auto RelocName = getRISCVRelocName(desc.type);
       if (list.find(RelocName) != list.end())
@@ -288,7 +288,7 @@ RISCVGOT &CreateGOT(ELFObjectFile *Obj, Relocation &pReloc, bool pHasRel,
     return *G;
   }
   uint8_t Reloc = llvm::ELF::R_RISCV_32;
-  if (!B.config().targets().is32Bits())
+  if (!B.config().getTargetOptions().is32Bits())
     Reloc = llvm::ELF::R_RISCV_64;
 
   // A non-default-visibility weak undefined symbol resolves to 0; no dynamic
@@ -393,7 +393,7 @@ bool RISCVRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
   case llvm::ELF::R_RISCV_TPREL_HI20:
   case llvm::ELF::R_RISCV_TPREL_LO12_I:
   case llvm::ELF::R_RISCV_TPREL_LO12_S:
-    return config().options().isPIE();
+    return config().getOptions().isPIE();
   case llvm::ELF::R_RISCV_SET_ULEB128:
   case llvm::ELF::R_RISCV_SUB_ULEB128:
     return !m_Target.isSymbolPreemptible(*reloc.symInfo());
@@ -581,7 +581,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
     RISCVGOT *G = m_Target.createGOT(GOT::TLS_LD, rsym);
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     if (config().isStaticLink()) {
-      if (config().targets().is32Bits())
+      if (config().getTargetOptions().is32Bits())
         G->getFirst()->setReservedValue(static_cast<uint32_t>(1));
       else
         G->getFirst()->setReservedValue(static_cast<uint64_t>(1));
@@ -657,7 +657,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       ResolveInfo *aliasSym = rsym->alias();
       if (ld_backend.symbolNeedsCopyReloc(pReloc, *rsym)) {
         // check if the option -z nocopyreloc is given
-        if (config().options().hasNoCopyReloc()) {
+        if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
               << rsym->name() << pInputFile.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
@@ -823,10 +823,10 @@ VerifyRelocAsNeededHelper(Relocation &pReloc, T Result,
       !verifyRISCVAlignment(RelocInfo, Result))
     config.raise(Diag::not_aligned)
         << RelocInfo.Name << pReloc.symInfo()->name()
-        << pReloc.getTargetPath(config.options())
-        << pReloc.getSourcePath(config.options()) << RelocInfo.Alignment;
+        << pReloc.getTargetPath(config.getOptions())
+        << pReloc.getSourcePath(config.getOptions()) << RelocInfo.Alignment;
 
-  bool is32Bits = config.targets().is32Bits();
+  bool is32Bits = config.getTargetOptions().is32Bits();
   if (RelocInfo.VerifyRange && !verifyRISCVRange(RelocInfo, Result, is32Bits)) {
     unsigned EffectiveBits =
         getEncodingBitWidth(RelocInfo.EncType) + RelocInfo.Shift;
@@ -838,8 +838,8 @@ VerifyRelocAsNeededHelper(Relocation &pReloc, T Result,
   if ((pRelocDesc.forceVerify) && (isTruncatedRISCV(RelocInfo, Result))) {
     config.raise(Diag::reloc_truncated)
         << RelocInfo.Name << pReloc.symInfo()->name()
-        << pReloc.getTargetPath(config.options())
-        << pReloc.getSourcePath(config.options());
+        << pReloc.getTargetPath(config.getOptions())
+        << pReloc.getSourcePath(config.getOptions());
   }
   return R;
 }
@@ -956,7 +956,7 @@ RISCVRelocator::Result applyRel(Relocation &pReloc, RISCVLDBackend &Backend,
       pReloc.setTargetData(instr);
       pReloc.setType(llvm::ELF::R_RISCV_HI20);
     } else {
-      int wordSize = Backend.config().targets().is32Bits() ? 32 : 64;
+      int wordSize = Backend.config().getTargetOptions().is32Bits() ? 32 : 64;
       int64_t ResultSignExend = llvm::SignExtend64(Value + 0x800, wordSize);
       if (!llvm::isInt<32>(ResultSignExend))
         return checkSignedRange(pReloc, Parent, Value, 32);
@@ -1188,7 +1188,7 @@ void RISCVRelocator::handleScanForNonPreemptibleIFunc(Relocation &R,
   if (!isValidRelocForIFunc) {
     config().raise(Diag::warn_invalid_reloc_for_ifunc)
         << getName(relocType)
-        << RI->getDecoratedName(config().options().shouldDemangle());
+        << RI->getDecoratedName(config().getOptions().shouldDemangle());
   }
 
   if (isRegularGOTInstrRelocation(relocType))

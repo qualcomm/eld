@@ -33,7 +33,7 @@ void EntryCmd::dump(llvm::raw_ostream &Outs) const {
 
 eld::Expected<void> EntryCmd::activate(Module &CurModule,
                                        LinkerConfig &Config) {
-  if ((!EntrySymbol.empty()) && (!(Config.options().hasEntry())))
-    Config.options().setEntry(EntrySymbol);
+  if ((!EntrySymbol.empty()) && (!(Config.getOptions().hasEntry())))
+    Config.getOptions().setEntry(EntrySymbol);
   return eld::Expected<void>();
 }

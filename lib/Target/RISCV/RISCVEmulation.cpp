@@ -17,12 +17,12 @@ namespace eld {
 
 static bool ELDEmulateRISCVELF(LinkerScript &pScript, LinkerConfig &pConfig) {
   // RISCV is little endian for now.
-  pConfig.targets().setEndian(TargetOptions::Little);
-  if (pConfig.targets().getArch() == "riscv32")
-    pConfig.targets().setBitClass(32);
+  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
+  if (pConfig.getTargetOptions().getArch() == "riscv32")
+    pConfig.getTargetOptions().setBitClass(32);
 
-  if (pConfig.targets().getArch() == "riscv64")
-    pConfig.targets().setBitClass(64);
+  if (pConfig.getTargetOptions().getArch() == "riscv64")
+    pConfig.getTargetOptions().setBitClass(64);
 
   if (!ELDEmulateELF(pScript, pConfig))
     return false;

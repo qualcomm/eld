@@ -52,7 +52,7 @@ bool ARMInfo::InitializeDefaultMappings(Module &pModule) {
       // Merge .got.plt and .got sections into a .got sections respectively.
       pScript.sectionMap().insert(".got.plt", ".got");
       pScript.sectionMap().insert(".got", ".got");
-    } else if (m_Config.options().hasNow()) {
+    } else if (m_Config.getOptions().hasNow()) {
       pScript.sectionMap().insert(".got", ".got");
       pScript.sectionMap().insert(".got.plt", ".got");
     }
@@ -82,11 +82,11 @@ bool ARMInfo::InitializeDefaultMappings(Module &pModule) {
     pScript.sectionMap().insert(".ARM.extab*", ".ARM.extab");
     pScript.sectionMap().insert(".ARM.attributes*", ".ARM.attributes");
     if (!pScript.linkerScriptHasSectionsCommand()) {
-      m_Config.targets().addEntrySection(
+      m_Config.getTargetOptions().addEntrySection(
           pScript, ".gnu.linkonce.d.rel.ro.local*personality*");
-      m_Config.targets().addEntrySection(pScript,
-                                         ".gnu.linkonce.d.rel.ro*personality*");
-      m_Config.targets().addEntrySection(pScript, ".ARM.attributes*");
+      m_Config.getTargetOptions().addEntrySection(
+          pScript, ".gnu.linkonce.d.rel.ro*personality*");
+      m_Config.getTargetOptions().addEntrySection(pScript, ".ARM.attributes*");
     }
   }
   return true;
@@ -161,7 +161,7 @@ bool ARMInfo::checkFlags(uint64_t Flags, const InputFile *I,
         << getEABIVersionString(Flags) << I->getInput()->decoratedPath()
         << getEABIVersionString(*OutputFlags);
 
-    if (m_Config.options().warnMismatch())
+    if (m_Config.getOptions().warnMismatch())
       return false;
   }
 

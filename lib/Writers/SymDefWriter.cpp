@@ -16,14 +16,15 @@ SymDefWriter::SymDefWriter(LinkerConfig &PConfig) : Config(PConfig) {}
 
 eld::Expected<void> SymDefWriter::init() {
   std::error_code Error;
-  if (!Config.options().symDefFile().empty()) {
-    SymDefFile = new llvm::raw_fd_ostream(Config.options().symDefFile().c_str(),
-                                          Error, llvm::sys::fs::OF_None);
-    if (Error && Config.options().symDefFile().c_str()[0] != '\0') {
+  if (!Config.getOptions().getSymDefFile().empty()) {
+    SymDefFile =
+        new llvm::raw_fd_ostream(Config.getOptions().getSymDefFile().c_str(),
+                                 Error, llvm::sys::fs::OF_None);
+    if (Error && Config.getOptions().getSymDefFile().c_str()[0] != '\0') {
       return std::make_unique<plugin::DiagnosticEntry>(
           plugin::FatalDiagnosticEntry(
               Diag::unable_to_write_symdef,
-              {Config.options().symDefFile().c_str(), Error.message()}));
+              {Config.getOptions().getSymDefFile().c_str(), Error.message()}));
     }
   }
   return {};

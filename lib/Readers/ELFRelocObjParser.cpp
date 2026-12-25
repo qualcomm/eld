@@ -71,7 +71,7 @@ eld::Expected<bool> ELFRelocObjParser::parseFile(InputFile &inputFile,
   {
     LinkerConfig &config = m_Config;
     eld::RegisterTimer T("Read symbols from object files", "Symbol Resolution",
-                         config.options().printTimingStats());
+                         config.getOptions().printTimingStats());
     eld::Expected<bool> expReadSymbols = ELFReader->readSymbols();
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadSymbols)
     if (!expReadSymbols.value())
@@ -96,7 +96,7 @@ ELFRelocObjParser::readSectionHeaders(ELFReaderBase &ELFReader) {
 eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
   LinkerConfig &config = m_Config;
   eld::RegisterTimer T("Read Sections", "Link Summary",
-                       config.options().printTimingStats());
+                       config.getOptions().printTimingStats());
   InputFile *inputFile = ELFReader.getInputFile();
   GNULDBackend &backend = m_Module.getBackend();
 
@@ -183,7 +183,8 @@ eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
     case LinkerSectionKind::GNUProperty:
     case LinkerSectionKind::Target: {
       if (S->isNoteGNUStack() && S->isCode() &&
-          !config.options().hasStackSet() && !config.options().noGnuStack())
+          !config.getOptions().hasStackSet() &&
+          !config.getOptions().noGnuStack())
         config.raise(Diag::warn_execstack)
             << inputFile->getInput()->decoratedPath();
       if (!backend.readSection(*inputFile, S)) {
@@ -212,10 +213,10 @@ eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
       break;
     }
     }
-    if (config.options().isSectionTracingRequested() &&
-        config.options().traceSection(S))
+    if (config.getOptions().isSectionTracingRequested() &&
+        config.getOptions().traceSection(S))
       config.raise(Diag::read_section)
-          << S->getDecoratedName(config.options())
+          << S->getDecoratedName(config.getOptions())
           << inputFile->getInput()->decoratedPath()
           << utility::toHex(S->getAddrAlign()) << utility::toHex(S->size())
           << ELFSection::getELFPermissionsStr(S->getFlags());
@@ -265,7 +266,7 @@ ELFRelocObjParser::readLinkOnceSection(ELFReaderBase &ELFReader,
   if (!exist) {
     if (S->name().starts_with(".gnu.linkonce.wi")) {
       S->setKind(LinkerSectionKind::Debug);
-      if (config.options().stripDebug())
+      if (config.getOptions().stripDebug())
         S->setKind(LinkerSectionKind::Ignore);
       else {
         if (!backend.readSection(*inputFile, S))
@@ -380,7 +381,7 @@ ELFRelocObjParser::readDebugSection(ELFReaderBase &ELFReader, ELFSection *S) {
   GNULDBackend &backend = m_Module.getBackend();
   InputFile *inputFile = ELFReader.getInputFile();
 
-  if (config.options().stripDebug()) {
+  if (config.getOptions().stripDebug()) {
     S->setKind(LinkerSectionKind::Ignore);
   } else {
     // FIXME: Why don't we call GNULDBackend::readSection when S is compressed?

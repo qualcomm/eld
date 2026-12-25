@@ -35,7 +35,7 @@ ScriptAction::ScriptAction(const std::string &PFileName, ScriptFile::Kind PKind,
 bool ScriptAction::activate(InputBuilder &PBuilder,
                             const LinkerConfig &Config) {
   std::string Path = Name;
-  auto &SearchDirs = Config.directories();
+  auto &SearchDirs = Config.getSearchDirs();
   const ReproduceTarReader *TarReader = Config.getReproduceTarReader();
   bool FoundInReplay = TarReader && TarReader->hasFile(Path);
   bool FoundInSearchDirs = false;

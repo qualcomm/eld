@@ -141,7 +141,7 @@ private:
   uint64_t maxBranchOffset() override { return ~(~0U << 12); }
 
   uint64_t getCommonSectionHash(LDSymbol *sym) {
-    int8_t maxGPSize = config().options().getGPSize();
+    int8_t maxGPSize = config().getOptions().getGPSize();
     uint32_t shndx = sym->sectionIndex();
     bool isSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
                         (shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8));
@@ -175,7 +175,7 @@ private:
   }
 
   std::string getCommonSectionName(LDSymbol *sym) {
-    int8_t maxGPSize = config().options().getGPSize();
+    int8_t maxGPSize = config().getOptions().getGPSize();
     uint32_t shndx = sym->sectionIndex();
     bool isSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
                         (shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8));

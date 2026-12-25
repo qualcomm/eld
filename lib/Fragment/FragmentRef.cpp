@@ -160,7 +160,7 @@ FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
       if (ThisOffset > SectionSize)
         Config.raise(Diag::warn_merge_string_offset_beyond_end)
             << ThisOffset
-            << MSF->getOwningSection()->getLocation(0, Config.options())
+            << MSF->getOwningSection()->getLocation(0, Config.getOptions())
             << SectionSize << O->getSection()->name();
       return O->getSection()->size();
     }
@@ -168,7 +168,7 @@ FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
     assert(S);
     /// The target string could be a suffix
     uint32_t OffsetInString = ThisOffset - S->InputOffset;
-    bool GlobalMerge = Config.options().shouldGlobalStringMerge();
+    bool GlobalMerge = Config.getOptions().shouldGlobalStringMerge();
     if (const MergeableString *Merged =
             (!S->isAlloc() && GlobalMerge) ? M.getMergedNonAllocString(S)
                                            : O->getMergedString(S)) {
@@ -192,7 +192,7 @@ FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
       if (ThisOffset > SectionSize)
         Config.raise(Diag::warn_merge_string_offset_beyond_end)
             << ThisOffset
-            << MDF->getOwningSection()->getLocation(0, Config.options())
+            << MDF->getOwningSection()->getLocation(0, Config.getOptions())
             << SectionSize << O->getSection()->name();
       return O->getSection()->size();
     }

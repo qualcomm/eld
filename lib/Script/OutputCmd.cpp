@@ -26,7 +26,7 @@ void OutputCmd::dump(llvm::raw_ostream &Outs) const {
 
 eld::Expected<void> OutputCmd::activate(Module &CurModule,
                                         LinkerConfig &Config) {
-  GeneralOptions &Options = Config.options();
+  GeneralOptions &Options = Config.getOptions();
   // Sets output filename if an output filename is not specified using
   // '-o|--output' linker command-line options.
   if (!Options.hasOutputFileName()) {

@@ -145,16 +145,16 @@ eld::Expected<void> ELFObjectWriter::writeRegion(ELFSection *Section,
   case LinkerSectionKind::DynamicRelocation: {
     // sort relocation for the benefit of the dynamic linker.
     ThisModule.getBackend().sortRelocation(*Section);
-    if (ThisConfig.targets().is32Bits())
+    if (ThisConfig.getTargetOptions().is32Bits())
       emitRelocation<llvm::object::ELF32LE>(Section, Region, true);
-    if (ThisConfig.targets().is64Bits())
+    if (ThisConfig.getTargetOptions().is64Bits())
       emitRelocation<llvm::object::ELF64LE>(Section, Region, true);
     break;
   }
   case LinkerSectionKind::Relocation: {
-    if (ThisConfig.targets().is32Bits())
+    if (ThisConfig.getTargetOptions().is32Bits())
       emitRelocation<llvm::object::ELF32LE>(Section, Region, false);
-    if (ThisConfig.targets().is64Bits())
+    if (ThisConfig.getTargetOptions().is64Bits())
       emitRelocation<llvm::object::ELF64LE>(Section, Region, false);
     break;
   }
@@ -231,7 +231,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
     }
   } else {
     eld::RegisterTimer T("Emit Regular ELF Sections", "Emit Output File",
-                         ThisConfig.options().printTimingStats());
+                         ThisConfig.getOptions().printTimingStats());
     // Write out regular ELF sections
     Module::iterator Sect, SectEnd = ThisModule.end();
     for (Sect = ThisModule.begin(); Sect != SectEnd; ++Sect) {
@@ -261,7 +261,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
 
     emitShStrTab(ThisModule.getBackend().getShStrTab(), CurOutput);
 
-    if (ThisConfig.targets().is32Bits()) {
+    if (ThisConfig.getTargetOptions().is32Bits()) {
       // Write out ELF header
       // Write out section header table
       writeELFHeader<llvm::object::ELF32LE>(CurOutput);
@@ -269,7 +269,7 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
         emitProgramHeader<llvm::object::ELF32LE>(CurOutput);
 
       emitSectionHeader<llvm::object::ELF32LE>(CurOutput);
-    } else if (ThisConfig.targets().is64Bits()) {
+    } else if (ThisConfig.getTargetOptions().is64Bits()) {
       // Write out ELF header
       // Write out section header table
       writeELFHeader<llvm::object::ELF64LE>(CurOutput);
@@ -304,8 +304,9 @@ void ELFObjectWriter::writeELFHeader(llvm::FileOutputBuffer &CurOutput) const {
   memcpy(Header->e_ident, ElfMagic, EI_MAG3 + 1);
 
   Header->e_ident[EI_CLASS] = (!ELFT::Is64Bits) ? ELFCLASS32 : ELFCLASS64;
-  Header->e_ident[EI_DATA] =
-      ThisConfig.targets().isLittleEndian() ? ELFDATA2LSB : ELFDATA2MSB;
+  Header->e_ident[EI_DATA] = ThisConfig.getTargetOptions().isLittleEndian()
+                                 ? ELFDATA2LSB
+                                 : ELFDATA2MSB;
   Header->e_ident[EI_VERSION] = ThisModule.getBackend().getInfo().ELFVersion();
   Header->e_ident[EI_OSABI] = ThisModule.getBackend().getInfo().OSABI();
   Header->e_ident[EI_ABIVERSION] =
@@ -321,7 +322,7 @@ void ELFObjectWriter::writeELFHeader(llvm::FileOutputBuffer &CurOutput) const {
     Header->e_type = ET_EXEC;
   else {
     Config.raise(Diag::unsupported_output_file_type)
-        << static_cast<unsigned>(Config.outputKind());
+        << static_cast<unsigned>(Config.getOutputKind());
     Header->e_type = ET_NONE;
   }
   Header->e_machine = ThisModule.getBackend().getInfo().machine();
@@ -356,7 +357,7 @@ uint64_t ELFObjectWriter::getEntryPoint() const {
   uint64_t Result = 0x0;
 
   bool IssueWarning =
-      (ThisConfig.options().hasEntry() && !ThisConfig.isLinkPartial() &&
+      (ThisConfig.getOptions().hasEntry() && !ThisConfig.isLinkPartial() &&
        !ThisConfig.isSharedLibraryOrPIE());
 
   if (string::isValidCIdentifier(EntryName)) {
@@ -497,8 +498,8 @@ void ELFObjectWriter::emitRel(ELFSection *CurSection, MemoryRegion &CurRegion,
     ElfXX_Word RSym = (ElfXX_Word)0;
     FragRef = R->targetRef();
 
-    if ((isDyn || !ThisConfig.options().emitRelocs() ||
-         ThisConfig.options().emitGNUCompatRelocs()) &&
+    if ((isDyn || !ThisConfig.getOptions().emitRelocs() ||
+         ThisConfig.getOptions().emitGNUCompatRelocs()) &&
         (ThisConfig.isSharedLibraryOrPIE() ||
          ThisConfig.isNonPIEExecutable())) {
       ROffset = static_cast<ElfXX_Addr>(
@@ -582,8 +583,8 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
 
     FragRef = R->targetRef();
 
-    if ((isDyn || !ThisConfig.options().emitRelocs() ||
-         ThisConfig.options().emitGNUCompatRelocs()) &&
+    if ((isDyn || !ThisConfig.getOptions().emitRelocs() ||
+         ThisConfig.getOptions().emitGNUCompatRelocs()) &&
         (ThisConfig.isSharedLibraryOrPIE() ||
          ThisConfig.isNonPIEExecutable())) {
       ROffset = static_cast<ElfXX_Addr>(

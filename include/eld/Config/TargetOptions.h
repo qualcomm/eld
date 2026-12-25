@@ -33,43 +33,43 @@ public:
   typedef std::vector<WildcardPattern *> WildCardVecTy;
   TargetOptions() = default;
 
-  TargetOptions(const std::string &PTriple);
+  TargetOptions(const std::string &TripleName);
 
   ~TargetOptions();
 
-  const llvm::Triple &triple() const { return *Triple; }
+  const llvm::Triple &getTriple() const { return *Triple; }
 
-  void setTriple(const std::string &PTriple);
+  void setTriple(const std::string &TripleName);
 
-  void setTriple(const llvm::Triple &PTriple);
+  void setTriple(const llvm::Triple &TargetTriple);
 
   const std::string &getArch() const { return ArchName; }
 
-  void setArch(const std::string PArchName);
+  void setArch(const std::string Architecture);
 
   bool hasArch() const { return !ArchName.empty(); }
 
   const std::string &getTargetCPU() const { return TargetCPU; }
 
-  void setTargetCPU(const std::string &PCpu);
+  void setTargetCPU(const std::string &CPU);
 
-  Endian endian() const { return Endian; }
+  Endian getEndian() const { return TargetEndianness; }
 
-  void setEndian(Endian PEndian) { Endian = PEndian; }
+  void setEndian(Endian ByteOrder) { TargetEndianness = ByteOrder; }
 
-  bool isLittleEndian() const { return (Little == Endian); }
-  bool isBigEndian() const { return (Big == Endian); }
+  bool isLittleEndian() const { return (Little == TargetEndianness); }
+  bool isBigEndian() const { return (Big == TargetEndianness); }
 
-  unsigned int bitclass() const { return BitClass; }
+  unsigned int getBitClass() const { return BitClass; }
 
-  void setBitClass(unsigned int PBitClass) { BitClass = PBitClass; }
+  void setBitClass(unsigned int Bits) { BitClass = Bits; }
 
   bool is32Bits() const { return (32 == BitClass); }
   bool is64Bits() const { return (64 == BitClass); }
 
   bool hasTriple() const { return !!Triple; }
 
-  void addEntrySection(LinkerScript &PScript, llvm::StringRef PPattern);
+  void addEntrySection(LinkerScript &Script, llvm::StringRef Pattern);
 
   WildCardVecTy &getEntrySections();
 
@@ -78,7 +78,7 @@ private:
   std::string ArchName;
   std::string TargetCPU;
   std::string TargetFS;
-  Endian Endian = Unknown;
+  Endian TargetEndianness = Unknown;
   unsigned int BitClass = 0;
   std::vector<WildcardPattern *> EntrySections;
 };

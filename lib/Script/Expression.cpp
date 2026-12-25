@@ -105,8 +105,8 @@ void Expression::setContextRecursively(const std::string &Context) {
 
 void Expression::recordSegmentStarts() {
   if (auto *Segment = llvm::dyn_cast<SegmentStart>(this)) {
-    ThisConfig.options().markSegmentStartUsed(Segment->getSegmentString());
-    if (ThisConfig.options().segmentAddressMap().contains(
+    ThisConfig.getOptions().markSegmentStartUsed(Segment->getSegmentString());
+    if (ThisConfig.getOptions().getSegmentAddressMap().contains(
             Segment->getSegmentString()))
       return;
   }
@@ -775,18 +775,18 @@ void SegmentStart::dump(llvm::raw_ostream &Outs, bool WithValues) const {
   Outs << ")";
 }
 eld::Expected<uint64_t> SegmentStart::evalImpl() {
-  if (auto Address = ThisConfig.options().segmentStart(SegmentName))
+  if (auto Address = ThisConfig.getOptions().segmentStart(SegmentName))
     return *Address;
   return ExpressionToEvaluate.eval();
 }
 void SegmentStart::getSymbols(std::vector<ResolveInfo *> &Symbols) {
-  if (!ThisConfig.options().segmentAddressMap().contains(SegmentName))
+  if (!ThisConfig.getOptions().getSegmentAddressMap().contains(SegmentName))
     ExpressionToEvaluate.getSymbols(Symbols);
 }
 
 void SegmentStart::getSymbolNames(
     std::unordered_set<std::string> &SymbolTokens) {
-  if (!ThisConfig.options().segmentAddressMap().contains(SegmentName))
+  if (!ThisConfig.getOptions().getSegmentAddressMap().contains(SegmentName))
     ExpressionToEvaluate.getSymbolNames(SymbolTokens);
 }
 

@@ -47,7 +47,7 @@ BranchIsland *BranchIslandFactory::findBranchIsland(Module &PModule,
 
   llvm::StringRef SymName = PReloc.symInfo()->name();
 
-  if (!Config.options().noReuseOfTrampolinesFile().empty() &&
+  if (!Config.getOptions().getNoReuseOfTrampolinesFile().empty() &&
       PModule.findCanReuseTrampolinesForSymbol(SymName))
     return nullptr;
 
@@ -119,7 +119,7 @@ BranchIslandFactory::createBranchIsland(Relocation &PReloc, Stub *S,
   if (CloneFrag && RelocFrag && RelocFrag->getOwningSection()->hasRelocData()) {
     std::lock_guard<std::mutex> Guard(Mutex);
     Config.raise(Diag::unable_to_clone_fragment)
-        << Str << PReloc.getSourcePath(Config.options())
+        << Str << PReloc.getSourcePath(Config.getOptions())
         << OutputElfSection->name() << "\n";
     PBuilder.getModule().removeFromCopyFarCallSet(Str);
     CloneFrag = false;
@@ -303,8 +303,10 @@ BranchIslandFactory::createBranchIsland(Relocation &PReloc, Stub *S,
       std::lock_guard<std::mutex> Guard(Mutex);
       Config.raise(Diag::unable_to_insert_trampoline)
           << Str
-          << Relocation::getFragmentPath(nullptr, TargetFrag, Config.options())
-          << Relocation::getFragmentPath(nullptr, RelocFrag, Config.options())
+          << Relocation::getFragmentPath(nullptr, TargetFrag,
+                                         Config.getOptions())
+          << Relocation::getFragmentPath(nullptr, RelocFrag,
+                                         Config.getOptions())
           << std::string(
                  PModule.getBackend().getRelocator()->getName(PReloc.type()));
       PBuilder.getModule().setFailure(true);

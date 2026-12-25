@@ -20,8 +20,8 @@ namespace eld {
 
 static bool ELDEmulateARMELF(LinkerScript &pScript, LinkerConfig &pConfig) {
   // set up bitclass and endian
-  pConfig.targets().setEndian(TargetOptions::Little);
-  pConfig.targets().setBitClass(32);
+  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
+  pConfig.getTargetOptions().setBitClass(32);
 
   return (ELDEmulateELF(pScript, pConfig));
 }

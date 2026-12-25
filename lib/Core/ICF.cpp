@@ -91,7 +91,7 @@ void retargetSymbols(SectionSymbolDefinitions &Definitions, ELFSection &Folded,
 
 // Discover and fold each equivalence class in input order.
 void ICF::run() {
-  if (!ThisConfig.options().icfEnabled())
+  if (!ThisConfig.getOptions().icfEnabled())
     return;
 
   // Plugins can replace symbol contents after ICF and folding could make a
@@ -146,13 +146,13 @@ void ICF::run() {
       Folded->setKind(LinkerSectionKind::Discard);
       Canonical->addSectionAnnotation(
           "ICF folded " + Folded->originalInput()->getInput()->decoratedPath() +
-          ":" + Folded->getDecoratedName(ThisConfig.options()));
-      if (ThisConfig.options().printICFSections())
+          ":" + Folded->getDecoratedName(ThisConfig.getOptions()));
+      if (ThisConfig.getOptions().printICFSections())
         ThisConfig.raise(Diag::trace_icf_section)
             << Folded->originalInput()->getInput()->decoratedPath()
-            << Folded->getDecoratedName(ThisConfig.options())
+            << Folded->getDecoratedName(ThisConfig.getOptions())
             << Canonical->originalInput()->getInput()->decoratedPath()
-            << Canonical->getDecoratedName(ThisConfig.options());
+            << Canonical->getDecoratedName(ThisConfig.getOptions());
     }
   }
 }

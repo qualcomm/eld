@@ -130,7 +130,7 @@ uint64_t THMToARMStub::initSymValue() const { return 0x1; }
 Stub *THMToARMStub::clone(InputFile *F, Relocation *R, eld::IRBuilder *pBuilder,
                           const LinkerConfig &Config) {
   if (R && m_Target->isMicroController()) {
-    const GeneralOptions &options = Config.options();
+    const GeneralOptions &options = Config.getOptions();
     Config.getDiagEngine()->raise(Diag::branch_to_arm_code_not_allowed)
         << R->symInfo()->name()
         << Relocation::getFragmentPath(nullptr, R->targetRef()->frag(),

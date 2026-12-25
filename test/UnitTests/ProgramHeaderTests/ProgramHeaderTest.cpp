@@ -78,9 +78,9 @@ static Harness createHarness() {
   Harness H;
   H.Diag = make<DiagnosticEngine>(/*useColor=*/false);
   H.Config = make<LinkerConfig>(H.Diag);
-  H.Config->targets().setTriple("x86_64-unknown-linux-gnu");
-  H.Config->targets().setBitClass(64);
-  H.Config->targets().setEndian(TargetOptions::Little);
+  H.Config->getTargetOptions().setTriple("x86_64-unknown-linux-gnu");
+  H.Config->getTargetOptions().setBitClass(64);
+  H.Config->getTargetOptions().setEndian(TargetOptions::Little);
   H.Config->setOutputKind(LinkerConfig::OutputKind::Executable);
   H.Script = make<LinkerScript>(*H.Config);
   H.Mod = make<Module>(*H.Script, *H.Config, /*layoutInfo=*/nullptr);
@@ -256,8 +256,8 @@ TEST(CreateProgramHeaders, DoesNotLoadProgramHeadersWhenUnneeded) {
 TEST(CreateProgramHeaders, DynamicEhFrameSFrameAndRelroSegments) {
   Harness H = createHarness();
 
-  EXPECT_TRUE(H.Config->options().addZOption(ZOption(ZOption::Relro, 0)));
-  H.Config->options().setSFrameHdr(true);
+  EXPECT_TRUE(H.Config->getOptions().addZOption(ZOption(ZOption::Relro, 0)));
+  H.Config->getOptions().setSFrameHdr(true);
 
   ELFSection *Dynamic =
       addOutputSection(*H.Mod, ".dynamic", llvm::ELF::SHT_DYNAMIC,
@@ -290,7 +290,8 @@ TEST(CreateProgramHeaders, DynamicEhFrameSFrameAndRelroSegments) {
 TEST(CreateProgramHeaders, GnuStackFromZExecStack) {
   Harness H = createHarness();
 
-  EXPECT_TRUE(H.Config->options().addZOption(ZOption(ZOption::ExecStack, 0)));
+  EXPECT_TRUE(
+      H.Config->getOptions().addZOption(ZOption(ZOption::ExecStack, 0)));
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
                    /*Size=*/16, /*Align=*/16);
@@ -643,8 +644,8 @@ TEST(CreateProgramHeaders, MemoryRegionExplicitLMAExpressionOverridesRegion) {
 TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
 
   ScriptMemoryRegion *Mem =
       createMemoryRegion(*H.Mod, *H.Config, "MEM", "rwx", 0x10000, 0x10000);
@@ -681,7 +682,7 @@ TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
 TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
   Harness H = createHarness();
 
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setAlignSegments(false);
 
   ScriptMemoryRegion *Vma =
       createMemoryRegion(*H.Mod, *H.Config, "VMA", "rw", 0x20000, 0x2000);
@@ -723,7 +724,7 @@ TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
 TEST(CreateProgramHeaders, MemoryRegionSharedLMARegionUsesSequentialPhysAddrs) {
   Harness H = createHarness();
 
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setAlignSegments(false);
 
   ScriptMemoryRegion *Vma =
       createMemoryRegion(*H.Mod, *H.Config, "VMA", "rw", 0x30000, 0x2000);
@@ -978,8 +979,8 @@ TEST(CreateProgramHeaders, MemoryRegionWithInterpLoadsProgramHeaders) {
 TEST(CreateProgramHeaders, RoSegmentSplitsRXAndRIntoSeparateLoadSegments) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
 
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
@@ -1008,8 +1009,8 @@ TEST(CreateProgramHeaders, RoSegmentSplitsRXAndRIntoSeparateLoadSegments) {
 TEST(CreateProgramHeaders, NoRoSegmentMergesRODataIntoTextLoadSegment) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(false);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(false);
+  H.Config->getOptions().setAlignSegments(false);
 
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
@@ -1036,10 +1037,10 @@ TEST(CreateProgramHeaders,
      SeparateCodePageAlignsBoundaryWhenAlignSegmentsDisabled) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
   EXPECT_TRUE(
-      H.Config->options().addZOption(ZOption(ZOption::SeparateCode, 0)));
+      H.Config->getOptions().addZOption(ZOption(ZOption::SeparateCode, 0)));
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -1062,10 +1063,10 @@ TEST(CreateProgramHeaders,
      NoSeparateCodeAvoidsPageAlignWhenAlignSegmentsDisabled) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
   EXPECT_TRUE(
-      H.Config->options().addZOption(ZOption(ZOption::NoSeparateCode, 0)));
+      H.Config->getOptions().addZOption(ZOption(ZOption::NoSeparateCode, 0)));
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,

@@ -42,7 +42,7 @@ public:
 
   Size getSize(Relocation::Type pType) const override;
 
-  bool is32bit() const { return config().targets().is32Bits(); }
+  bool is32bit() const { return config().getTargetOptions().is32Bits(); }
 
 protected:
   bool isRelocSupported(const Relocation &Reloc) const override;

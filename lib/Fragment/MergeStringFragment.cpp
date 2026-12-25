@@ -23,7 +23,7 @@ MergeableString &MergeStringFragment::mergeStrings(MergeableString *S,
                                                    Module &Module,
                                                    const LinkerConfig &Config) {
   bool GlobalMerge =
-      Config.options().shouldGlobalStringMerge() && !S->isAlloc();
+      Config.getOptions().shouldGlobalStringMerge() && !S->isAlloc();
   MergeableString *MergedString =
       GlobalMerge ? Module.getMergedNonAllocString(S) : O->getMergedString(S);
   GlobalMerge ? Module.addNonAllocString(S) : O->addString(S);
@@ -43,7 +43,7 @@ bool MergeStringFragment::readStrings(LinkerConfig &Config) {
     size_t End = Contents.find('\0');
     if (End == llvm::StringRef::npos) {
       Config.raise(Diag::string_not_null_terminated)
-          << S->getLocation(Offset, Config.options());
+          << S->getLocation(Offset, Config.getOptions());
       return false;
     }
     // account for the null character
@@ -54,7 +54,7 @@ bool MergeStringFragment::readStrings(LinkerConfig &Config) {
     Contents = Contents.drop_front(Size);
     if (Config.getPrinter()->isVerbose()) {
       Config.raise(Diag::splitting_merge_string_section)
-          << S->getLocation(Offset, Config.options()) << String.data() << 1;
+          << S->getLocation(Offset, Config.getOptions()) << String.data() << 1;
     }
     Offset += Size;
   }

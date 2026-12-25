@@ -55,7 +55,7 @@ bool InputFileAction::activate(InputBuilder &PBuilder,
     return true;
 
   std::string ExpandedName = Input::expandSysrootMarkers(
-      Name, Config.directories(), *Config.getDiagEngine());
+      Name, Config.getSearchDirs(), *Config.getDiagEngine());
 
   std::string CheckPath = Config.applyChroot(ExpandedName);
   auto File = llvm::sys::fs::openNativeFileForRead(CheckPath);

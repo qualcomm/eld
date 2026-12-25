@@ -303,7 +303,7 @@ bool ARMRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
   case llvm::ELF::R_ARM_TLS_IE12GP:
     return false;
   case llvm::ELF::R_ARM_TLS_LE32:
-    return config().options().isPIE();
+    return config().getOptions().isPIE();
   default:
     return true;
   }
@@ -390,7 +390,7 @@ void ARMRelocator::scanLocalReloc(InputFile &pInput, Relocation::Type Type,
     if (config().isSharedLibraryOrPIE()) {
       config().raise(Diag::non_pic_relocation)
           << (int)pReloc.type() << pReloc.symInfo()->name()
-          << pReloc.getSourcePath(config().options());
+          << pReloc.getSourcePath(config().getOptions());
     }
     return;
 
@@ -531,7 +531,7 @@ void ARMRelocator::scanGlobalReloc(InputFile &pInput, Relocation::Type Type,
                                       true)) {
       if (getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
         // check if the option -z nocopyreloc is given
-        if (config().options().hasNoCopyReloc()) {
+        if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
               << rsym->name() << pInput.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
@@ -783,12 +783,12 @@ void ARMRelocator::handleScanForNonPreemptibleIFunc(Relocation &R,
   if (!isValidRelocForIFunc)
     config().raise(Diag::warn_invalid_reloc_for_ifunc)
         << getName(RType)
-        << RI->getDecoratedName(config().options().shouldDemangle());
+        << RI->getDecoratedName(config().getOptions().shouldDemangle());
 
   if (isUnsupportedIFuncRelocation(RType))
     config().raise(Diag::warn_unsupported_reloc_for_ifunc)
         << getName(RType)
-        << RI->getDecoratedName(config().options().shouldDemangle());
+        << RI->getDecoratedName(config().getOptions().shouldDemangle());
 
   if (isRegularGOTInstrRelocation(RType))
     RI->setIFuncNeedsGOT();
@@ -848,7 +848,7 @@ ARMRelocator::getRelocationScanKind(Relocation::Type Type) const {
   if (Type == llvm::ELF::R_ARM_TARGET1)
     return RelocationScanKind::NormalizeTarget1;
   if (Type == llvm::ELF::R_ARM_TARGET2) {
-    switch (config().options().getTarget2Policy()) {
+    switch (config().getOptions().getTarget2Policy()) {
     case GeneralOptions::Target2Policy::Abs:
       Type = llvm::ELF::R_ARM_ABS32;
       break;
@@ -969,7 +969,7 @@ void ARMRelocator::scanDeferredRelocation(InputFile &Input, Relocation &Reloc,
 
   // Set R_ARM_TARGET2 to R_ARM_ABS32/R_ARM_REL32/R_ARM_GOT_PREL.
   if (Type == llvm::ELF::R_ARM_TARGET2) {
-    switch (config().options().getTarget2Policy()) {
+    switch (config().getOptions().getTarget2Policy()) {
     case GeneralOptions::Target2Policy::Abs:
       Type = llvm::ELF::R_ARM_ABS32;
       break;
@@ -1191,7 +1191,7 @@ static Relocator::Result getSBRelBase(Relocation &pReloc, ARMRelocator &pParent,
   if (RSeg && RSeg != SBRelSeg) {
     DiagEngine->raise(Diag::sbrel_reloc_different_seg)
         << pReloc.symInfo()->name()
-        << pReloc.getSourcePath(pParent.config().options());
+        << pReloc.getSourcePath(pParent.config().getOptions());
     return Relocator::BadReloc;
   }
 
@@ -1988,7 +1988,7 @@ Relocator::Result thm_movt_prel(Relocation &pReloc, ARMRelocator &pParent) {
 }
 
 Relocator::Result target2(Relocation &R, ARMRelocator &Parent) {
-  switch (Parent.config().options().getTarget2Policy()) {
+  switch (Parent.config().getOptions().getTarget2Policy()) {
   case GeneralOptions::Target2Policy::Abs:
     return abs32(R, Parent);
   case GeneralOptions::Target2Policy::Rel:

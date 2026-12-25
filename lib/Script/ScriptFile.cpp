@@ -226,7 +226,8 @@ bool ScriptFile::searchIncludeFile(llvm::StringRef Name,
 
 InputToken *ScriptFile::findResolvedFilename(InputToken *input) {
   // Namespecs are resolved later by Input::resolvePath.
-  if (!ThisConfig.options().hasMappingFile() || llvm::isa<eld::NameSpec>(input))
+  if (!ThisConfig.getOptions().hasMappingFile() ||
+      llvm::isa<eld::NameSpec>(input))
     return input;
 
   std::string ResolvedFilename = ThisConfig.getHashFromFile(input->name());
@@ -238,7 +239,7 @@ InputToken *ScriptFile::findResolvedFilename(InputToken *input) {
 std::string ScriptFile::findIncludeFile(const std::string &Filename,
                                         bool &Result, bool State) {
   LinkerConfig &Config = ThisConfig;
-  bool HasMapping = Config.options().hasMappingFile();
+  bool HasMapping = Config.getOptions().hasMappingFile();
   Result = true;
 
   // Add INCLUDE Command
@@ -273,7 +274,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
     return ResolvedFilePath;
   }
 
-  for (auto *Dir : Config.directories().getDirectories()) {
+  for (auto *Dir : Config.getSearchDirs().getDirectories()) {
     std::string Path = Dir->name();
     Path += "/";
     Path += Filename;
@@ -715,7 +716,7 @@ void ScriptFile::addOutputSectData(OutputSectData::OSDKind DataKind,
 void ScriptFile::addLinkerVersionData() {
   assert(ScriptStateInSectionsCommmand);
 
-  if (!ThisConfig.options().isLinkerVersionDirectiveEnabled())
+  if (!ThisConfig.getOptions().isLinkerVersionDirectiveEnabled())
     return;
 
   LayoutInfo *layoutInfo = ThisModule.getLayoutInfo();

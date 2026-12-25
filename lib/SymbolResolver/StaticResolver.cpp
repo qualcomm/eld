@@ -36,7 +36,7 @@ bool StaticResolver::resolve(ResolveInfo &pOld, const ResolveInfo &pNew,
                              bool &CurOverride, LDSymbol::ValueType pValue,
                              LinkerConfig *Config, bool IsPostLtoPhase) const {
   bool AmITracing = Config->getPrinter()->traceSymbols();
-  bool WarnCommon = Config->options().warnCommon();
+  bool WarnCommon = Config->getOptions().warnCommon();
 
   /* The state table itself.
    * The first index is a link_row and the second index is a bfd_link_hash_type.

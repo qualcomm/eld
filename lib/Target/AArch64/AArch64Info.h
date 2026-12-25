@@ -48,13 +48,15 @@ public:
 
     // Handle non-shared library executables & Linux.
     if (m_Config.isNonPIEExecutable() &&
-        m_Config.targets().triple().isOSLinux())
+        m_Config.getTargetOptions().getTriple().isOSLinux())
       return 0x400000;
 
     return 0;
   }
 
-  bool isAndroid() const { return (m_Config.targets().triple().isAndroid()); }
+  bool isAndroid() const {
+    return (m_Config.getTargetOptions().getTriple().isAndroid());
+  }
 
   bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
                 bool isPhdr) override;

@@ -140,8 +140,8 @@ void ARMGNULDBackend::initTargetSymbols() {
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Hidden);
-    if (config().options().isSymbolTracingRequested() &&
-        config().options().traceSymbol(SymbolName))
+    if (config().getOptions().isSymbolTracingRequested() &&
+        config().getOptions().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
     if (m_pGOTSymbol)
       m_pGOTSymbol->setShouldIgnore(false);
@@ -165,8 +165,8 @@ void ARMGNULDBackend::initTargetSymbols() {
                 FragmentRef::null(), ResolveInfo::Visibility::Hidden);
     if (m_pEXIDXStart) {
       m_pEXIDXStart->setShouldIgnore(false);
-      if (config().options().isSymbolTracingRequested() &&
-          config().options().traceSymbol(SymbolName))
+      if (config().getOptions().isSymbolTracingRequested() &&
+          config().getOptions().traceSymbol(SymbolName))
         config().raise(Diag::target_specific_symbol) << SymbolName;
     }
   }
@@ -184,8 +184,8 @@ void ARMGNULDBackend::initTargetSymbols() {
 
     if (m_pEXIDXEnd) {
       m_pEXIDXEnd->setShouldIgnore(false);
-      if (config().options().isSymbolTracingRequested() &&
-          config().options().traceSymbol(SymbolName))
+      if (config().getOptions().isSymbolTracingRequested() &&
+          config().getOptions().traceSymbol(SymbolName))
         config().raise(Diag::target_specific_symbol) << SymbolName;
     }
   }
@@ -197,8 +197,8 @@ void ARMGNULDBackend::initTargetSymbols() {
           0x0, // size
           0x0, // value
           FragmentRef::null());
-  if (config().options().isSymbolTracingRequested() &&
-      config().options().traceSymbol(SymbolName))
+  if (config().getOptions().isSymbolTracingRequested() &&
+      config().getOptions().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
   if (m_pRWPIBase)
     m_pRWPIBase->setShouldIgnore(false);
@@ -218,7 +218,7 @@ Relocator *ARMGNULDBackend::getRelocator() const {
 
 void ARMGNULDBackend::doPreLayout() {
   if (isMicroController() &&
-      (config().isSharedLibraryOrPIE() || (config().options().isPIE()))) {
+      (config().isSharedLibraryOrPIE() || (config().getOptions().isPIE()))) {
     config().raise(Diag::not_supported) << "SharedLibrary/PIE"
                                         << "Cortex-M";
     m_Module.setFailure(true);
@@ -457,7 +457,7 @@ bool ARMGNULDBackend::sortEXIDX() {
   const EXIDXFragment *PrevEXIDXFragment = nullptr;
   uint32_t PrevEXIDXInputOffset = 0;
   const bool ShouldMerge =
-      !config().isLinkPartial() && config().options().mergeEXIDXEntries();
+      !config().isLinkPartial() && config().getOptions().mergeEXIDXEntries();
   const bool RecordLastLinkedSection = !EXIDXLastLinkedSection;
   for (auto &In : *O) {
     ELFSection *S = In->getSection();
@@ -638,7 +638,7 @@ void ARMGNULDBackend::updateFloatABIFlag() {
 void ARMGNULDBackend::doPostLayout() {
   if (config().isLinkPartial()) {
     eld::RegisterTimer T("Sort EXIDX Fragments if Present", "Do Post Layout",
-                         config().options().printTimingStats());
+                         config().getOptions().printTimingStats());
     sortEXIDX();
   }
 
@@ -718,8 +718,8 @@ void ARMGNULDBackend::defineGOTSymbol(Fragment &pFrag) {
                 0x0, // value
                 make<FragmentRef>(pFrag, 0x0), ResolveInfo::Hidden);
   }
-  if (config().options().isSymbolTracingRequested() &&
-      config().options().traceSymbol(SymbolName))
+  if (config().getOptions().isSymbolTracingRequested() &&
+      config().getOptions().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
   m_pGOTSymbol->setShouldIgnore(false);
 }
@@ -895,13 +895,13 @@ void ARMGNULDBackend::setUpReachedSectionsForGC(
 unsigned int
 ARMGNULDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
   if (pSectHdr.name() == ".got") {
-    if (config().options().hasNow())
+    if (config().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
 
   if (pSectHdr.name() == ".got.plt") {
-    if (config().options().hasNow())
+    if (config().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
@@ -930,7 +930,7 @@ Stub *ARMGNULDBackend::getBranchIslandStub(Relocation *pReloc,
 }
 
 void ARMGNULDBackend::mayBeRelax(int, bool &pFinished) {
-  if (config().options().noTrampolines()) {
+  if (config().getOptions().noTrampolines()) {
     pFinished = true;
     return;
   }
@@ -971,7 +971,7 @@ void ARMGNULDBackend::mayBeRelax(int, bool &pFinished) {
                                        *m_Module.getIRBuilder(),
                                        *getBRIslandFactory(), *this, config());
           if (branchIsland.first && !branchIsland.second) {
-            switch (config().options().getStripSymbolMode()) {
+            switch (config().getOptions().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:
             case GeneralOptions::StripLocals:
               break;
@@ -1004,9 +1004,9 @@ bool ARMGNULDBackend::initTargetStubs() {
   StubFactory *factory = getStubFactory();
   if (nullptr != factory) {
     uint32_t type = VENEER_ABS;
-    if (config().isSharedLibraryOrPIE() || config().options().getPicVeneer())
+    if (config().isSharedLibraryOrPIE() || config().getOptions().getPicVeneer())
       type = VENEER_PIC;
-    else if (config().options().getUseMovVeneer())
+    else if (config().getOptions().getUseMovVeneer())
       type = VENEER_MOV;
 
     factory->registerStub(make<ARMToARMStub>(type, this));
@@ -1074,7 +1074,7 @@ Relocation::Type ARMGNULDBackend::getCopyRelType() const {
 bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
                                                std::string RelocModel,
                                                const std::string &Output) {
-  bool traceLTO = config().options().traceLTO();
+  bool traceLTO = config().getOptions().traceLTO();
 
   // Invoke assembler.
   std::string assembler = "clang";
@@ -1084,14 +1084,14 @@ bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
       llvm::sys::findProgramByName(assembler);
   if (!assemblerPath) {
     // Look for the assembler within the folder where the linker is
-    std::string apath = config().options().linkerPath();
+    std::string apath = config().getOptions().getLinkerPath();
     apath += "/" + assembler;
     if (!llvm::sys::fs::exists(apath))
       return false;
     else
       assemblerPath = apath;
   }
-  std::string cpu = "-mcpu=" + config().targets().getTargetCPU();
+  std::string cpu = "-mcpu=" + config().getTargetOptions().getTargetCPU();
   assemblerArgs.push_back(assemblerPath->c_str());
   assemblerArgs.push_back("-cc1as");
   assemblerArgs.push_back("-triple");
@@ -1105,8 +1105,8 @@ bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
   }
   // Do target feature
   std::vector<std::string> featureStrings;
-  if (config().options().codegenOpts()) {
-    for (auto ai : config().options().codeGenOpts()) {
+  if (config().getOptions().codegenOpts()) {
+    for (auto ai : config().getOptions().codeGenOpts()) {
       if (ai.compare(0, 7, "-mattr=") != 0)
         continue;
 
@@ -1213,7 +1213,7 @@ int64_t ARMGNULDBackend::getPLTAddr(ResolveInfo *pInfo) const {
 
 // Create PLT entry.
 ARMPLT *ARMGNULDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
-  bool hasNow = config().options().hasNow();
+  bool hasNow = config().getOptions().hasNow();
   tracePLTCreation(R);
 
   reportErrorIfPLTIsDiscarded(R);
@@ -1257,7 +1257,7 @@ bool ARMGNULDBackend::canRewriteToBLX() const {
 }
 
 bool ARMGNULDBackend::isMicroController() const {
-  llvm::StringRef CPUName = config().targets().getTargetCPU();
+  llvm::StringRef CPUName = config().getTargetOptions().getTargetCPU();
   return CPUName.equals_insensitive("cortex-m0") ||
          (AttributeFragment &&
           AttributeFragment->isCPUProfileMicroController());
@@ -1292,7 +1292,7 @@ bool ARMGNULDBackend::handleRelocation(ELFSection *Section,
 
 void ARMGNULDBackend::setDefaultConfigs() {
   GNULDBackend::setDefaultConfigs();
-  if (config().options().threadsEnabled() &&
+  if (config().getOptions().threadsEnabled() &&
       !config().isGlobalThreadingEnabled()) {
     config().disableThreadOptions(
         LinkerConfig::EnableThreadsOpt::ApplyRelocations |

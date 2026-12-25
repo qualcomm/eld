@@ -19,28 +19,32 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // TargetOptions
 //===----------------------------------------------------------------------===//
-TargetOptions::TargetOptions(const std::string &PTriple) { setTriple(PTriple); }
+TargetOptions::TargetOptions(const std::string &TripleName) {
+  setTriple(TripleName);
+}
 
 TargetOptions::~TargetOptions() {}
 
-void TargetOptions::setTriple(const llvm::Triple &PTriple) { Triple = PTriple; }
-
-void TargetOptions::setTriple(const std::string &PTriple) {
-  llvm::Triple triple(PTriple);
-  Triple = triple;
+void TargetOptions::setTriple(const llvm::Triple &TargetTriple) {
+  Triple = TargetTriple;
 }
 
-void TargetOptions::setArch(const std::string PArchName) {
-  ArchName = PArchName;
+void TargetOptions::setTriple(const std::string &TripleName) {
+  llvm::Triple ParsedTriple(TripleName);
+  Triple = ParsedTriple;
 }
 
-void TargetOptions::setTargetCPU(const std::string &PCpu) { TargetCPU = PCpu; }
+void TargetOptions::setArch(const std::string Architecture) {
+  ArchName = Architecture;
+}
 
-void TargetOptions::addEntrySection(LinkerScript &PScript,
-                                    llvm::StringRef PPattern) {
-  WildcardPattern *Pat = make<WildcardPattern>(PPattern);
+void TargetOptions::setTargetCPU(const std::string &CPU) { TargetCPU = CPU; }
+
+void TargetOptions::addEntrySection(LinkerScript &Script,
+                                    llvm::StringRef Pattern) {
+  WildcardPattern *Pat = make<WildcardPattern>(Pattern);
   EntrySections.emplace_back(Pat);
-  PScript.registerWildCardPattern(Pat);
+  Script.registerWildCardPattern(Pat);
 }
 
 TargetOptions::WildCardVecTy &TargetOptions::getEntrySections() {

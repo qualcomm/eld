@@ -61,8 +61,8 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
       true /* isPostLTOPhase */);
   symbol->setShouldIgnore(false);
   pBuilder.getModule().addSymbol(symbol->resolveInfo());
-  if (Config.options().isSymbolTracingRequested() &&
-      Config.options().traceSymbol(name))
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(name))
     DiagEngine->raise(Diag::target_specific_symbol) << name;
 
   clone->setSymInfo(symbol->resolveInfo());
@@ -82,8 +82,8 @@ BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
           true /* isPostLTOPhase */);
   returnSymbol->setShouldIgnore(false);
   pBuilder.getModule().addSymbol(returnSymbol->resolveInfo());
-  if (Config.options().isSymbolTracingRequested() &&
-      Config.options().traceSymbol(returnName))
+  if (Config.getOptions().isSymbolTracingRequested() &&
+      Config.getOptions().traceSymbol(returnName))
     DiagEngine->raise(Diag::target_specific_symbol) << returnName;
   // Set the branch target of this cloned stub.
   for (auto *Fixup : clone->fixups()) {
