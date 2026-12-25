@@ -405,12 +405,7 @@ bool GNULDBackend::createProgramHdrs() {
     bool CurIsExec = cur_flag & llvm::ELF::PF_X;
 
     if (linkerScriptHasMemoryCommand && (*out)->epilog().hasRegion())
-      cur_mem_region = (*out)
-                           ->epilog()
-                           .region()
-                           .getMemoryDesc()
-                           ->getMemorySpec()
-                           ->getMemoryDescriptor();
+      cur_mem_region = (*out)->epilog().region().getName();
 
     // If the user specifies the linker to create a separate rosegment, do that.
     if (!config().getOptions().rosegment() || config().getOptions().isOMagic())

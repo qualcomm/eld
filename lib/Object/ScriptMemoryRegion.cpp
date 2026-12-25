@@ -52,8 +52,7 @@ void ScriptMemoryRegion::verifyMemoryUsage(LinkerConfig &Config) {
   auto ExpectedLength = getLength();
   if (ExpectedLength && !ExpectedLength.value() &&
       Config.showLinkerScriptWarnings()) {
-    const MemorySpec *Spec = getMemoryDesc()->getMemorySpec();
-    Expression *Length = Spec->getLength();
+    Expression *Length = getMemoryDesc()->getMemorySpec().getLength();
     Config.raise(Diag::warn_memory_region_has_zero_size)
         << Length->getContext() << getName();
   }
@@ -68,14 +67,12 @@ void ScriptMemoryRegion::verifyMemoryUsage(LinkerConfig &Config) {
 }
 
 eld::Expected<uint64_t> ScriptMemoryRegion::getOrigin() const {
-  const MemorySpec *Spec = getMemoryDesc()->getMemorySpec();
-  Expression *Origin = Spec->getOrigin();
+  Expression *Origin = getMemoryDesc()->getMemorySpec().getOrigin();
   return Origin->evaluateAndReturnError();
 }
 
 eld::Expected<uint64_t> ScriptMemoryRegion::getLength() const {
-  const MemorySpec *Spec = getMemoryDesc()->getMemorySpec();
-  Expression *Length = Spec->getLength();
+  Expression *Length = getMemoryDesc()->getMemorySpec().getLength();
   return Length->evaluateAndReturnError();
 }
 
@@ -121,8 +118,8 @@ ScriptMemoryRegion::getPhysicalAddr(OutputSectionEntry *OutputSection) {
 // flags when placing output sections in a memory region. These flags
 // are only used when an explicit memory region name is not used.
 eld::Expected<void> ScriptMemoryRegion::parseMemoryAttributes() {
-  const MemorySpec *Spec = getMemoryDesc()->getMemorySpec();
-  std::string Attributes = Spec->getMemoryAttributes();
+  std::string Attributes =
+      getMemoryDesc()->getMemorySpec().getMemoryAttributes();
   // Nothing to do
   if (Attributes.empty())
     return eld::Expected<void>();
@@ -201,12 +198,12 @@ bool ScriptMemoryRegion::checkCompatibilityAndAssignMemorySpecToOutputSection(
     return true;
   if (!isCompatible(Section))
     return false;
-  const MemorySpec *Spec = getMemoryDesc()->getMemorySpec();
-  OutputSection->epilog().setRegion(this, Spec->getMemoryDescriptorToken());
+  const StrToken *RegionToken =
+      getMemoryDesc()->getMemorySpec().getMemoryDescriptorToken();
+  OutputSection->epilog().setRegion(this, RegionToken);
   if (!OutputSection->epilog().hasLMARegion() &&
       !OutputSection->prolog().hasLMA())
-    OutputSection->epilog().setLMARegion(this,
-                                         Spec->getMemoryDescriptorToken());
+    OutputSection->epilog().setLMARegion(this, RegionToken);
   return true;
 }
 
@@ -243,11 +240,11 @@ void ScriptMemoryRegion::printHeaderForMemoryUsage(llvm::raw_ostream &Os) {
 }
 
 std::string ScriptMemoryRegion::getName() const {
-  return getMemoryDesc()->getMemorySpec()->getMemoryDescriptor();
+  return getMemoryDesc()->getMemorySpec().getMemoryDescriptor();
 }
 
 std::string ScriptMemoryRegion::getDecoratedName() const {
-  return getMemoryDesc()->getMemorySpec()->getDecoratedMemoryDescriptor();
+  return getMemoryDesc()->getMemorySpec().getDecoratedMemoryDescriptor();
 }
 
 bool ScriptMemoryRegion::containsVMA(uint64_t Addr) const {

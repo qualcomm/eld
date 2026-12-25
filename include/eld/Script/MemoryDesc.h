@@ -22,8 +22,8 @@ struct MemorySpec {
 
   MemorySpec(const StrToken *Name, const StrToken *Attributes,
              Expression *Origin, Expression *Length)
-      : Name(Name), MemoryAttributesString(Attributes),
-        OriginExpression(Origin), LengthExpression(Length) {}
+      : Name(Name), AttributeToken(Attributes), OriginExpression(Origin),
+        LengthExpression(Length) {}
 
   const std::string getMemoryDescriptor() const { return Name->name(); }
 
@@ -34,8 +34,8 @@ struct MemorySpec {
   }
 
   const std::string getMemoryAttributes() const {
-    if (MemoryAttributesString)
-      return MemoryAttributesString->name();
+    if (AttributeToken)
+      return AttributeToken->name();
     return std::string();
   }
 
@@ -46,10 +46,10 @@ struct MemorySpec {
   Expression *getLength() const { return LengthExpression; }
 
 private:
-  const StrToken *Name = nullptr;
-  const StrToken *MemoryAttributesString = nullptr;
-  Expression *OriginExpression = nullptr;
-  Expression *LengthExpression = nullptr;
+  const StrToken *Name;
+  const StrToken *AttributeToken;
+  Expression *OriginExpression;
+  Expression *LengthExpression;
 };
 
 /** \class MemoryDesc
@@ -59,17 +59,13 @@ private:
 
 class MemoryDesc : public ScriptCommand {
 public:
-  MemoryDesc(const MemorySpec &PSpec);
-
-
+  MemoryDesc(const MemorySpec &Spec);
 
   static bool classof(const ScriptCommand *LinkerScriptCommand) {
     return LinkerScriptCommand->isMemoryDesc();
   }
 
-  MemorySpec *getMemorySpec() { return &InputSpec; }
-
-  const MemorySpec *getMemorySpec() const { return &InputSpec; }
+  const MemorySpec &getMemorySpec() const { return RegionSpec; }
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -77,7 +73,7 @@ public:
                                LinkerConfig &Config) override;
 
 private:
-  MemorySpec InputSpec;
+  MemorySpec RegionSpec;
 };
 
 } // namespace eld

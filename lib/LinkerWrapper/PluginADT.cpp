@@ -889,9 +889,9 @@ std::string plugin::MemoryRegion::getAttributes() const {
   if (!m_MemoryRegion)
     return "";
   const auto *Desc = m_MemoryRegion->getMemoryDesc();
-  if (!Desc || !Desc->getMemorySpec())
+  if (!Desc)
     return "";
-  return Desc->getMemorySpec()->getMemoryAttributes();
+  return Desc->getMemorySpec().getMemoryAttributes();
 }
 
 eld::Expected<uint64_t> plugin::MemoryRegion::getOrigin() const {

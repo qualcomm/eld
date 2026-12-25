@@ -15,13 +15,11 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 MemoryCmd::MemoryCmd() : ScriptCommand(ScriptCommand::MEMORY) {}
 
-
-
 void MemoryCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "MEMORY\n{\n";
-  for (const auto &Elem : MemoryDescriptors) {
+  for (const MemoryDesc *Descriptor : getMemoryDescriptors()) {
     Outs << "\t";
-    Elem->dump(Outs);
+    Descriptor->dump(Outs);
   }
   Outs << "}\n";
 }
@@ -30,15 +28,15 @@ void MemoryCmd::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << "MEMORY";
 }
 
-void MemoryCmd::pushBack(ScriptCommand *Desc) {
-  MemoryDescriptors.push_back(llvm::cast<MemoryDesc>(Desc));
+void MemoryCmd::pushBack(ScriptCommand *Command) {
+  MemoryDescriptors.push_back(llvm::cast<MemoryDesc>(Command));
 }
 
 eld::Expected<void> MemoryCmd::activate(Module &CurModule,
                                         LinkerConfig &Config) {
-  for (auto &Elem : MemoryDescriptors) {
-    eld::Expected<void> E = Elem->activate(CurModule, Config);
-    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
+  for (MemoryDesc *Descriptor : getMemoryDescriptors()) {
+    auto Result = Descriptor->activate(CurModule, Config);
+    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Result);
   }
   CurModule.getScript().setMemoryCommand(this);
   return eld::Expected<void>();
