@@ -290,9 +290,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
       eld::RegisterTimer T("Read Start Group and End Group",
                            "Input Group Processing (supplemental)",
                            ThisConfig.getOptions().printTimingStats());
-      getGroupReader()->readGroup(Begin,
-                                  ThisModule->getIRBuilder()->getInputBuilder(),
-                                  ThisConfig, MPostLtoPhase);
+      getGroupReader()->readGroup(Begin, ThisConfig, isPostLTOPhase());
       continue;
     }
 
@@ -300,9 +298,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
       eld::RegisterTimer T("Read Start Lib and End Lib",
                            "Input Group Processing (supplemental)",
                            ThisConfig.getOptions().printTimingStats());
-      getLibReader()->readLib(Begin,
-                              ThisModule->getIRBuilder()->getInputBuilder(),
-                              ThisConfig, MPostLtoPhase);
+      getLibReader()->readLib(Begin, ThisConfig, isPostLTOPhase());
       continue;
     }
 
