@@ -32,21 +32,21 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // x86_64LDBackend
 //===----------------------------------------------------------------------===//
-x86_64LDBackend::x86_64LDBackend(LinkerConfig &Config, Module &pModule,
-                                 x86_64Info *pInfo)
-    : GNULDBackend(Config, pModule, pInfo) {}
+x86_64LDBackend::x86_64LDBackend(LinkerConfig &Config, Module &LinkModule,
+                                 x86_64Info *Info)
+    : GNULDBackend(Config, LinkModule, Info) {}
 
-x86_64LDBackend::~x86_64LDBackend() {}
+x86_64LDBackend::~x86_64LDBackend() = default;
 
 bool x86_64LDBackend::initRelocator() {
-  if (nullptr == m_pRelocator)
-    m_pRelocator = make<x86_64Relocator>(*this, config(), m_Module);
+  if (nullptr == TargetRelocator)
+    TargetRelocator = make<x86_64Relocator>(*this, config(), getModule());
   return true;
 }
 
 Relocator *x86_64LDBackend::getRelocator() const {
-  assert(nullptr != m_pRelocator);
-  return m_pRelocator;
+  assert(nullptr != TargetRelocator);
+  return TargetRelocator;
 }
 
 Relocation::Type x86_64LDBackend::getCopyRelType() const {
@@ -54,11 +54,11 @@ Relocation::Type x86_64LDBackend::getCopyRelType() const {
 }
 
 unsigned int
-x86_64LDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
+x86_64LDBackend::getTargetSectionOrder(const ELFSection &Section) const {
   return SHO_UNDEFINED;
 }
 
-void x86_64LDBackend::initTargetSections(ObjectBuilder &pBuilder) {}
+void x86_64LDBackend::initTargetSections(ObjectBuilder &Builder) {}
 
 void x86_64LDBackend::initDynamicSections(InputFile &InputFile) {
   GNULDBackend::initDynamicSections(InputFile,
@@ -69,15 +69,18 @@ void x86_64LDBackend::initTargetSymbols() {
   if (config().isLinkPartial())
     return;
 
-  m_pEndOfImage =
-      m_Module.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          m_Module.getInternalInput(Module::Script), "___end",
-          ResolveInfo::NoType, ResolveInfo::Define, ResolveInfo::Absolute,
-          0x0, // size
-          0x0, // value
-          FragmentRef::null());
-  if (m_pEndOfImage)
-    m_pEndOfImage->setShouldIgnore(false);
+  LDSymbol *Symbol =
+      getModule()
+          .getIRBuilder()
+          ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+              getModule().getInternalInput(Module::Script), "___end",
+              ResolveInfo::NoType, ResolveInfo::Define, ResolveInfo::Absolute,
+              0x0, // size
+              0x0, // value
+              FragmentRef::null());
+  setEndOfImageSymbol(Symbol);
+  if (Symbol)
+    Symbol->setShouldIgnore(false);
 }
 
 bool x86_64LDBackend::initBRIslandFactory() { return true; }
@@ -138,25 +141,25 @@ bool x86_64LDBackend::shouldIgnoreRelocSync(Relocation *reloc) const {
 }
 
 eld::Expected<void>
-x86_64LDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
-  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(GNULDBackend::postProcessing(pOutput));
+x86_64LDBackend::postProcessing(llvm::FileOutputBuffer &Output) {
+  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(GNULDBackend::postProcessing(Output));
 
   // Relaxation rewrites bytes in the laid-out output image; it is not
   // applicable to partial links, which have no final layout.
   if (config().getOptions().getRelax() && !config().isLinkPartial())
-    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(doRelax(pOutput));
+    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(doRelax(Output));
 
   return {};
 }
 
-eld::Expected<void> x86_64LDBackend::doRelax(llvm::FileOutputBuffer &pOutput) {
-  uint8_t *buf = pOutput.getBufferStart();
+eld::Expected<void> x86_64LDBackend::doRelax(llvm::FileOutputBuffer &Output) {
+  uint8_t *buf = Output.getBufferStart();
   // The scan phase already identified every relaxation candidate (skipping
   // debug relocations and internal files, which never carry a relaxable
   // relocation). Iterate that cached set instead of re-walking all
   // relocations, and dispatch on the relocation type. Future relaxable types
   // (e.g. R_X86_64_REX_GOTPCRELX, TLS relaxations) add a case here.
-  for (Relocation *reloc : m_GOTPCRELXRelaxCandidates) {
+  for (Relocation *reloc : GOTPCRELXRelaxCandidates) {
     switch (reloc->type()) {
     case llvm::ELF::R_X86_64_GOTPCRELX:
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(relaxGOTPCRELXReloc(reloc, buf));
@@ -186,9 +189,9 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
       reinterpret_cast<const uint8_t *>(RF->getRegion().data()) + offset;
 
   ResolveInfo *rsym = reloc->symInfo();
-  Relocator::Address S = reloc->symValue(m_Module, config());
+  Relocator::Address S = reloc->symValue(getModule(), config());
   Relocator::DWord A = reloc->addend();
-  Relocator::DWord P = reloc->place(m_Module, config());
+  Relocator::DWord P = reloc->place(getModule(), config());
   // Relaxed form is a direct PC-relative access: displacement = S + A - P.
   int64_t val = static_cast<int64_t>(S) + static_cast<int64_t>(A) -
                 static_cast<int64_t>(P);
@@ -212,7 +215,7 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
   }
 
   FragmentRef::Offset off =
-      reloc->targetRef()->getOutputOffset(m_Module, config());
+      reloc->targetRef()->getOutputOffset(getModule(), config());
   if (off == (FragmentRef::Offset)-1)
     return {};
   size_t out_off = reloc->targetRef()->getOutputELFSection()->offset() + off;
@@ -256,7 +259,7 @@ eld::Expected<void> x86_64LDBackend::relaxGOTPCRELXReloc(Relocation *reloc,
     break;
   }
 
-  if (m_Module.getPrinter()->traceRelax()) {
+  if (getModule().getPrinter()->traceRelax()) {
     std::string location;
     ELFSection *traceSect = RF->getOwningSection();
     assert(traceSect &&
@@ -275,7 +278,8 @@ bool x86_64LDBackend::finalizeTargetSymbols() {
     return true;
 
   // Get the pointer to the real end of the image.
-  if (m_pEndOfImage && !m_pEndOfImage->scriptDefined()) {
+  if (LDSymbol *Symbol = getEndOfImageSymbol();
+      Symbol && !Symbol->scriptDefined()) {
     uint64_t imageEnd = 0;
     for (auto *seg : elfSegmentTable().getSegmentRange()) {
       if (seg->getType() != llvm::ELF::PT_LOAD)
@@ -285,7 +289,7 @@ bool x86_64LDBackend::finalizeTargetSymbols() {
         imageEnd = segSz;
     }
     alignAddress(imageEnd, 8);
-    m_pEndOfImage->setValue(imageEnd + 1);
+    Symbol->setValue(imageEnd + 1);
   }
 
   return true;
@@ -297,13 +301,13 @@ void x86_64LDBackend::doPreLayout() {
                           getRelaEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
                           getRelaEntrySize());
-    m_Module.addOutputSection(getRelaPLT());
-    m_Module.addOutputSection(getRelaDyn());
+    getModule().addOutputSection(getRelaPLT());
+    getModule().addOutputSection(getRelaDyn());
   }
 }
 
 void x86_64LDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
+  dynamic()->reserveOne(llvm::ELF::DT_RELACOUNT);
 }
 
 void x86_64LDBackend::applyTargetDynamicEntries() {
@@ -312,7 +316,7 @@ void x86_64LDBackend::applyTargetDynamicEntries() {
     if (R->type() == llvm::ELF::R_X86_64_RELATIVE)
       relaCount++;
   }
-  m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
+  dynamic()->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
 }
 
 // Create GOT entry.
@@ -322,7 +326,7 @@ x86_64GOT *x86_64LDBackend::createGOT(GOT::GOTType T, ResolveInfo *R) {
   // If we are creating a GOT, always create a .got.plt.
   if (!getGOTPLT()->hasFragments()) {
     // GOTPLT0 will populate its first 8 bytes with .dynamic address.
-    x86_64GOTPLT0::Create(getGOTPLT(), &m_Module);
+    x86_64GOTPLT0::Create(getGOTPLT(), &getModule());
   }
 
   x86_64GOT *G = nullptr;
@@ -366,18 +370,18 @@ x86_64GOT *x86_64LDBackend::createGOT(GOT::GOTType T, ResolveInfo *R) {
 
 // Record GOT entry.
 void x86_64LDBackend::recordGOT(ResolveInfo *I, x86_64GOT *G) {
-  m_GOTMap[I] = G;
+  GOTEntries[I] = G;
 }
 
 // Record GOTPLT entry.
 void x86_64LDBackend::recordGOTPLT(ResolveInfo *I, x86_64GOT *G) {
-  m_GOTPLTMap[I] = G;
+  GOTPLTEntries[I] = G;
 }
 
 // Find an entry in the GOT.
 x86_64GOT *x86_64LDBackend::findEntryInGOT(ResolveInfo *I) const {
-  auto Entry = m_GOTMap.find(I);
-  if (Entry == m_GOTMap.end())
+  auto Entry = GOTEntries.find(I);
+  if (Entry == GOTEntries.end())
     return nullptr;
   return Entry->second;
 }
@@ -392,18 +396,18 @@ x86_64PLT *x86_64LDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
   // Create PLT0 if this is the first PLT entry. PLT0 is the common
   // trampoline that all PLTN entries jump to for symbol resolution.
   if (!hasNow && !isIRelative && !getPLT()->hasFragments()) {
-    x86_64PLT0::Create(*m_Module.getIRBuilder(),
+    x86_64PLT0::Create(*getModule().getIRBuilder(),
                        createGOT(GOT::GOTPLT0, nullptr), getPLT(), nullptr,
                        hasNow);
   }
-  x86_64PLT *P = x86_64PLTN::Create(*m_Module.getIRBuilder(),
+  x86_64PLT *P = x86_64PLTN::Create(*getModule().getIRBuilder(),
                                     createGOT(GOT::GOTPLTN, R), getPLT(), R,
                                     /*BindNow*/ (hasNow || isIRelative));
 
   // The relocation index is set before getContent() is called during
   // layout, as it is embedded directly in the PLT entry's instruction bytes.
   x86_64PLTN *pltn = llvm::cast<x86_64PLTN>(P);
-  pltn->setRelocIndex(m_RelaPLTIndex);
+  pltn->setRelocIndex(RelaPLTIndex);
 
   Relocation &rela_entry = *getRelaPLT()->createOneReloc();
   rela_entry.setType(isIRelative ? llvm::ELF::R_X86_64_IRELATIVE
@@ -416,7 +420,7 @@ x86_64PLT *x86_64LDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
   }
   rela_entry.setSymInfo(R);
 
-  m_RelaPLTIndex++;
+  RelaPLTIndex++;
 
   if (R)
     recordPLT(R, P);
@@ -425,25 +429,25 @@ x86_64PLT *x86_64LDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
 
 // Record GOT entry.
 void x86_64LDBackend::recordPLT(ResolveInfo *I, x86_64PLT *P) {
-  m_PLTMap[I] = P;
+  PLTEntries[I] = P;
 }
 
 // Find an entry in the GOT.
 x86_64PLT *x86_64LDBackend::findEntryInPLT(ResolveInfo *I) const {
-  auto Entry = m_PLTMap.find(I);
-  if (Entry == m_PLTMap.end())
+  auto Entry = PLTEntries.find(I);
+  if (Entry == PLTEntries.end())
     return nullptr;
   return Entry->second;
 }
 
 uint64_t x86_64LDBackend::getDefaultTombstoneValue(const Relocation *R) const {
-  if (!m_pEndOfImage)
-    return GNULDBackend::getDefaultTombstoneValue(R);
-  return m_pEndOfImage->value();
+  if (const LDSymbol *Symbol = getEndOfImageSymbol())
+    return Symbol->value();
+  return GNULDBackend::getDefaultTombstoneValue(R);
 }
 
 void x86_64LDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
 void x86_64LDBackend::setDefaultConfigs() {
@@ -458,8 +462,8 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createx86_64LDBackend - the help function to create corresponding
 /// x86_64LDBackend
-GNULDBackend *createx86_64LDBackend(LinkerConfig &Config, Module &pModule) {
-  return make<x86_64LDBackend>(Config, pModule,
+GNULDBackend *createx86_64LDBackend(LinkerConfig &Config, Module &LinkModule) {
+  return make<x86_64LDBackend>(Config, LinkModule,
                                make<x86_64StandaloneInfo>(Config));
 }
 

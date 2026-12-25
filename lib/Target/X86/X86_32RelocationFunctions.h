@@ -11,21 +11,21 @@
 namespace eld {
 namespace x86_32 {
 
-using RelocationHandler = Relocator::Result (*)(Relocation &pReloc,
-                                                X86_32Relocator &pParent);
+using RelocationHandler = Relocator::Result (*)(Relocation &Reloc,
+                                                X86_32Relocator &Parent);
 
 // R_386_NONE.
-Relocator::Result none(Relocation &pReloc, X86_32Relocator &pParent);
+Relocator::Result none(Relocation &Reloc, X86_32Relocator &Parent);
 // R_386_8, R_386_16, and R_386_32: S + A.
-Relocator::Result relocAbs(Relocation &pReloc, X86_32Relocator &pParent);
+Relocator::Result relocAbs(Relocation &Reloc, X86_32Relocator &Parent);
 // R_386_PC8, R_386_PC16, and R_386_PC32: S + A - P.
-Relocator::Result relocPCRel(Relocation &pReloc, X86_32Relocator &pParent);
+Relocator::Result relocPCRel(Relocation &Reloc, X86_32Relocator &Parent);
 // R_386_GOTOFF: S + A - GOT.
-Relocator::Result relocGOTOFF(Relocation &pReloc, X86_32Relocator &pParent);
+Relocator::Result relocGOTOFF(Relocation &Reloc, X86_32Relocator &Parent);
 // R_386_GOTPC: GOT + A - P.
-Relocator::Result relocGOTPC(Relocation &pReloc, X86_32Relocator &pParent);
+Relocator::Result relocGOTPC(Relocation &Reloc, X86_32Relocator &Parent);
 // Any relocation not implemented by the current i386 backend.
-Relocator::Result unsupported(Relocation &pReloc, X86_32Relocator &pParent);
+Relocator::Result unsupported(Relocation &Reloc, X86_32Relocator &Parent);
 
 } // namespace x86_32
 } // namespace eld

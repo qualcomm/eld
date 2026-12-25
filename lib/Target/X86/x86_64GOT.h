@@ -34,7 +34,7 @@ public:
       O->addFragmentAndUpdateSize(this);
   }
 
-  virtual ~x86_64GOT() {}
+  ~x86_64GOT() override = default;
 
   virtual x86_64GOT *getFirst() { return this; }
 
@@ -116,29 +116,28 @@ private:
 class x86_64GOTPLTN : public x86_64GOT {
 public:
   x86_64GOTPLTN(ELFSection *O, ResolveInfo *R)
-      : x86_64GOT(GOT::GOTPLTN, O, R, /*Align=*/8, /*Size=*/8),
-        m_PLTEntry(nullptr), m_NoInit(false) {}
+      : x86_64GOT(GOT::GOTPLTN, O, R, /*Align=*/8, /*Size=*/8) {}
 
   x86_64GOT *getFirst() override { return this; }
 
   x86_64GOT *getNext() override { return nullptr; }
 
   // Link to corresponding PLT entry for address calculation
-  void setPLTEntry(Fragment *plt) { m_PLTEntry = plt; }
+  void setPLTEntry(Fragment *Entry) { PLTEntry = Entry; }
 
   // For IFUNC/IRELATIVE, do not pre-fill the GOTPLT entry; startup will set it.
-  void setNoInit(bool v) { m_NoInit = v; }
+  void setNoInit(bool SkipInit) { NoInit = SkipInit; }
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override {
     Value = 0;
-    if (m_NoInit)
+    if (shouldSkipInit())
       return llvm::ArrayRef(reinterpret_cast<uint8_t *>(&Value), sizeof(Value));
-    ELFSection *pltSection =
-        m_PLTEntry->getOwningSection()->getOutputELFSection();
+    Fragment *Entry = getPLTEntry();
+    ELFSection *pltSection = Entry->getOwningSection()->getOutputELFSection();
 
     // Point to PLT entry + 6 (pushq instruction)
 
-    Value = pltSection->addr() + m_PLTEntry->getOffset() + 6;
+    Value = pltSection->addr() + Entry->getOffset() + 6;
 
     return llvm::ArrayRef(reinterpret_cast<uint8_t *>(&Value), sizeof(Value));
   }
@@ -146,9 +145,12 @@ public:
   static x86_64GOTPLTN *Create(ELFSection *O, ResolveInfo *R);
 
 private:
-  Fragment *m_PLTEntry;
+  Fragment *getPLTEntry() const { return PLTEntry; }
+  bool shouldSkipInit() const { return NoInit; }
+
+  Fragment *PLTEntry = nullptr;
   mutable uint64_t Value;
-  bool m_NoInit;
+  bool NoInit = false;
 };
 
 class x86_64GDGOT : public x86_64GOT {

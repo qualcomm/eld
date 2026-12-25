@@ -13,18 +13,17 @@ namespace eld {
 namespace x86_64 {
 
 // Signature shared by every x86-64 relocation handler.
-using RelocationHandler = Relocator::Result (*)(Relocation &pReloc,
-                                                x86_64Relocator &pParent);
+using RelocationHandler = Relocator::Result (*)(Relocation &Reloc,
+                                                x86_64Relocator &Parent);
 
-Relocator::Result none(Relocation &pReloc, x86_64Relocator &pParent);
-Relocator::Result relocAbs(Relocation &pReloc, x86_64Relocator &pParent);
-Relocator::Result relocPCRel(Relocation &pReloc, x86_64Relocator &pParent);
-Relocator::Result relocPLT32(Relocation &pReloc, x86_64Relocator &pParent);
-Relocator::Result relocGOTRelative(Relocation &pReloc,
-                                   x86_64Relocator &pParent);
-Relocator::Result relocTPOFF(Relocation &pReloc, x86_64Relocator &pParent);
-Relocator::Result relocDTPOFF(Relocation &pReloc, x86_64Relocator &pParent);
-Relocator::Result unsupported(Relocation &pReloc, x86_64Relocator &pParent);
+Relocator::Result none(Relocation &Reloc, x86_64Relocator &Parent);
+Relocator::Result relocAbs(Relocation &Reloc, x86_64Relocator &Parent);
+Relocator::Result relocPCRel(Relocation &Reloc, x86_64Relocator &Parent);
+Relocator::Result relocPLT32(Relocation &Reloc, x86_64Relocator &Parent);
+Relocator::Result relocGOTRelative(Relocation &Reloc, x86_64Relocator &Parent);
+Relocator::Result relocTPOFF(Relocation &Reloc, x86_64Relocator &Parent);
+Relocator::Result relocDTPOFF(Relocation &Reloc, x86_64Relocator &Parent);
+Relocator::Result unsupported(Relocation &Reloc, x86_64Relocator &Parent);
 
 struct RelocationDescriptor {
   const char *Name = "";

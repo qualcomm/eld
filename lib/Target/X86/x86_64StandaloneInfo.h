@@ -15,7 +15,7 @@ namespace eld {
 
 class x86_64StandaloneInfo : public x86_64Info {
 public:
-  x86_64StandaloneInfo(LinkerConfig &pConfig) : x86_64Info(pConfig) {}
+  x86_64StandaloneInfo(LinkerConfig &Config) : x86_64Info(Config) {}
 
   uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
                      bool loadPhdr) const override {
@@ -27,9 +27,9 @@ public:
     }
     return 0;
   }
-  void initializeAttributes(InputBuilder &pBuilder) override {
+  void initializeAttributes(InputBuilder &Builder) override {
     if (m_Config.isLinkPartial() || m_Config.isStaticLink())
-      pBuilder.makeBStatic();
+      Builder.makeBStatic();
   }
 };
 

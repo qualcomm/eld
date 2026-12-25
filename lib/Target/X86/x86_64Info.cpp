@@ -21,57 +21,54 @@ llvm::StringRef x86_64Info::getOutputMCPU() const {
 //===----------------------------------------------------------------------===//
 // x86_64Info
 //===----------------------------------------------------------------------===//
-x86_64Info::x86_64Info(LinkerConfig &pConfig) : TargetInfo(pConfig) {
-  m_OutputFlag = 0;
-}
+x86_64Info::x86_64Info(LinkerConfig &Config) : TargetInfo(Config) {}
 
-uint64_t x86_64Info::translateFlag(uint64_t pFlag) const { return pFlag; }
+uint64_t x86_64Info::translateFlag(uint64_t Flag) const { return Flag; }
 
 bool x86_64Info::isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const {
   return (inputFlag & ABIFlag) == ABIFlag;
 }
 
-bool x86_64Info::checkFlags(uint64_t pFlag, const InputFile *pInputFile,
-                            bool) {
+bool x86_64Info::checkFlags(uint64_t Flag, const InputFile *Input, bool) {
   // Choose the default architecture from the input files, only if mcpu option
   // is not specified on the command line.
-  if (!m_OutputFlag) {
-    m_OutputFlag = pFlag;
+  if (!OutputELFFlag) {
+    OutputELFFlag = Flag;
   }
 
   // FIXME: Check for compatibility about other versions.
-  if (m_OutputFlag < (int64_t)pFlag)
-    m_OutputFlag = pFlag;
+  if (OutputELFFlag < (int64_t)Flag)
+    OutputELFFlag = Flag;
 
   return true;
 }
 
 /// flags - the value of ElfXX_Ehdr::e_flags
-uint64_t x86_64Info::flags() const { return m_OutputFlag; }
+uint64_t x86_64Info::flags() const { return OutputELFFlag; }
 
 uint8_t x86_64Info::OSABI() const { return llvm::ELF::ELFOSABI_NONE; }
 
-bool x86_64Info::InitializeDefaultMappings(Module &pModule) {
-  LinkerScript &pScript = pModule.getScript();
+bool x86_64Info::InitializeDefaultMappings(Module &LinkModule) {
+  LinkerScript &Script = LinkModule.getScript();
   // FIXME
-  if (pScript.linkerScriptHasSectionsCommand() || m_Config.isLinkPartial())
+  if (Script.linkerScriptHasSectionsCommand() || m_Config.isLinkPartial())
     return true;
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
   if (m_Config.getOptions().hasNow() || m_Config.isStaticLink()) {
-    pScript.sectionMap().insert(".got.plt", ".got");
-    pScript.sectionMap().insert(".got", ".got");
+    Script.sectionMap().insert(".got.plt", ".got");
+    Script.sectionMap().insert(".got", ".got");
   }
-  TargetInfo::InitializeDefaultMappings(pModule);
-  pScript.sectionMap().insert(".sdata.1", ".sdata");
-  pScript.sectionMap().insert(".sdata.2", ".sdata");
-  pScript.sectionMap().insert(".sdata.4", ".sdata");
-  pScript.sectionMap().insert(".sdata.8", ".sdata");
-  pScript.sectionMap().insert(".sdata*", ".sdata");
-  pScript.sectionMap().insert(".sbss.1", ".sbss");
-  pScript.sectionMap().insert(".sbss.2", ".sbss");
-  pScript.sectionMap().insert(".sbss.4", ".sbss");
-  pScript.sectionMap().insert(".sbss.8", ".sbss");
-  pScript.sectionMap().insert(".sbss*", ".sbss");
+  TargetInfo::InitializeDefaultMappings(LinkModule);
+  Script.sectionMap().insert(".sdata.1", ".sdata");
+  Script.sectionMap().insert(".sdata.2", ".sdata");
+  Script.sectionMap().insert(".sdata.4", ".sdata");
+  Script.sectionMap().insert(".sdata.8", ".sdata");
+  Script.sectionMap().insert(".sdata*", ".sdata");
+  Script.sectionMap().insert(".sbss.1", ".sbss");
+  Script.sectionMap().insert(".sbss.2", ".sbss");
+  Script.sectionMap().insert(".sbss.4", ".sbss");
+  Script.sectionMap().insert(".sbss.8", ".sbss");
+  Script.sectionMap().insert(".sbss*", ".sbss");
   return true;
 }

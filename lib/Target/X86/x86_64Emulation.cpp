@@ -14,12 +14,12 @@ using namespace llvm;
 
 namespace eld {
 
-static bool ELDEmulatex86_64ELF(LinkerScript &pScript, LinkerConfig &pConfig) {
+static bool ELDEmulatex86_64ELF(LinkerScript &Script, LinkerConfig &Config) {
   // Set Endianness and BitClass(32/64).
-  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
-  pConfig.getTargetOptions().setBitClass(64);
+  Config.getTargetOptions().setEndian(TargetOptions::Little);
+  Config.getTargetOptions().setBitClass(64);
 
-  if (!ELDEmulateELF(pScript, pConfig))
+  if (!ELDEmulateELF(Script, Config))
     return false;
 
   return true;
@@ -28,8 +28,8 @@ static bool ELDEmulatex86_64ELF(LinkerScript &pScript, LinkerConfig &pConfig) {
 //===----------------------------------------------------------------------===//
 // emulatex86_64LD - the help function to emulate x86_64 ld
 //===----------------------------------------------------------------------===//
-bool emulatex86_64LD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  return ELDEmulatex86_64ELF(pScript, pConfig);
+bool emulatex86_64LD(LinkerScript &Script, LinkerConfig &Config) {
+  return ELDEmulatex86_64ELF(Script, Config);
 }
 
 } // namespace eld
