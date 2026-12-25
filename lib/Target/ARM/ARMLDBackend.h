@@ -44,15 +44,15 @@ public:
   enum VENEER_TYPE { VENEER_ABS, VENEER_PIC, VENEER_MOV, VENEER_THUMB1 };
 
 public:
-  ARMGNULDBackend(LinkerConfig &Config, Module &pModule, TargetInfo *pInfo);
-  ~ARMGNULDBackend();
+  ARMGNULDBackend(LinkerConfig &Config, Module &LinkModule, TargetInfo *Info);
+  ~ARMGNULDBackend() override;
 
 public:
   typedef std::vector<llvm::ELF::Elf32_Dyn *> ELF32DynList;
 
 public:
   /// initTargetSections - initialize target dependent sections in output.
-  void initTargetSections(ObjectBuilder &pBuilder) override;
+  void initTargetSections(ObjectBuilder &Builder) override;
 
   /// Create dynamic input sections in an input file.
   void initDynamicSections(InputFile &) override;
@@ -82,31 +82,32 @@ public:
   void reserveTargetDynamicEntries() override;
   void applyTargetDynamicEntries() override;
 
-  eld::Expected<uint64_t> emitSection(ELFSection *pSection,
-                                      MemoryRegion &pRegion) const override;
+  eld::Expected<uint64_t> emitSection(ELFSection *RelocSection,
+                                      MemoryRegion &Region) const override;
 
   /// getTargetSectionOrder - compute the layout order of ARM target sections
-  unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const override;
+  unsigned int
+  getTargetSectionOrder(const ELFSection &SectionHeader) const override;
 
   bool finalizeScanRelocations() override;
 
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
 
-  bool DoesOverrideMerge(ELFSection *pSection) const override;
+  bool DoesOverrideMerge(ELFSection *RelocSection) const override;
 
   /// mergeSection - merge target dependent sections
-  ELFSection *mergeSection(ELFSection *pSection) override;
+  ELFSection *mergeSection(ELFSection *RelocSection) override;
 
   /// readSection - read target dependent sections
-  bool readSection(InputFile &pInput, ELFSection *S) override;
+  bool readSection(InputFile &LinkInput, ELFSection *S) override;
 
   /// setUpReachedSectionsForGC - set the reference from section XXX to
   /// .ARM.exidx.XXX to make sure GC correctly handle section exidx
   void setUpReachedSectionsForGC(GarbageCollection::SectionReachedListMap
-                                     &pSectReachedListMap) const override;
+                                     &SectReachedListMap) const override;
 
-  void initSegmentFromLinkerScript(ELFSegment *pSegment) override;
+  void initSegmentFromLinkerScript(ELFSegment *Segment) override;
 
   int numReservedSegments() const override;
 
@@ -135,7 +136,7 @@ public:
 
   ARMPLT *findEntryInPLT(ResolveInfo *) const;
 
-  int64_t getPLTAddr(ResolveInfo *pInfo) const override;
+  int64_t getPLTAddr(ResolveInfo *Info) const override;
 
   bool hasSymInfo(const Relocation *X) const override {
     if (X->type() == llvm::ELF::R_ARM_IRELATIVE)
@@ -179,15 +180,15 @@ public:
     return DynRelocType::DEFAULT;
   }
 
-  void setSBRELSegment(ELFSegment *E) { m_pSBRELSegment = E; }
+  void setSBRELSegment(ELFSegment *E) { SBRELSegment = E; }
 
-  ELFSegment *getSBRELSegment() const { return m_pSBRELSegment; }
+  ELFSegment *getSBRELSegment() const { return SBRELSegment; }
 
   virtual void finalizeBeforeWrite() override;
 
   void defineGOTSymbol(Fragment &F);
 
-  void mayBeRelax(int pass, bool &pFinished) override;
+  void mayBeRelax(int pass, bool &Finished) override;
 
   /// initTargetStubs
   bool initTargetStubs() override;
@@ -213,7 +214,7 @@ public:
   /// Add Target specific segments.
   void addTargetSpecificSegments() override;
 
-  Stub *getBranchIslandStub(Relocation *pReloc,
+  Stub *getBranchIslandStub(Relocation *Reloc,
                             int64_t targetValue) const override;
 
   bool canRewriteToBLX() const;
@@ -230,9 +231,9 @@ public:
                         LDSymbol &Sym, uint32_t Offset,
                         Relocation::Address Addend) override;
 
-  std::size_t PLTEntriesCount() const override { return m_PLTMap.size(); }
+  std::size_t PLTEntriesCount() const override { return PLTEntries.size(); }
 
-  std::size_t GOTEntriesCount() const override { return m_GOTMap.size(); }
+  std::size_t GOTEntriesCount() const override { return GOTEntries.size(); }
 
   void setDefaultConfigs() override;
 
@@ -244,28 +245,28 @@ private:
   void createAttributeSection(uint32_t Flag, uint32_t Align);
 
 private:
-  Relocator *m_pRelocator = nullptr;
+  Relocator *TargetRelocator = nullptr;
 
-  LDSymbol *m_pEXIDXStart = nullptr;
-  LDSymbol *m_pEXIDXEnd = nullptr;
+  LDSymbol *EXIDXStartSymbol = nullptr;
+  LDSymbol *EXIDXEndSymbol = nullptr;
 
   //     variable name           :  ELF
-  ELFSection *m_pEXIDX = nullptr;        // .ARM.exidx
-  LDSymbol *m_pRWPIBase = nullptr;       // _RWPI_BASE__
-  ELFSegment *m_pSBRELSegment = nullptr; // SBREL segment.
+  ELFSection *EXIDXSection = nullptr; // .ARM.exidx
+  LDSymbol *RWPIBaseSymbol = nullptr; // _RWPI_BASE__
+  ELFSegment *SBRELSegment = nullptr; // SBREL segment.
   /// ARM Attribute Section
-  ELFSection *m_pARMAttributeSection = nullptr;
+  ELFSection *ARMAttributeSection = nullptr;
   /// ARM Attribute Fragment
   ARMAttributeFragment *AttributeFragment = nullptr;
   /// Maps each .ARM.exidx input section to its EXIDXFragment.  Populated in
   /// readSection; used by handleRelocation and sortEXIDX.
-  llvm::DenseMap<ELFSection *, EXIDXFragment *> m_EXIDXFragments;
-  ELFSection *m_pEXIDXSentinel = nullptr;
+  llvm::DenseMap<ELFSection *, EXIDXFragment *> EXIDXFragments;
+  ELFSection *EXIDXSentinelSection = nullptr;
   EXIDXSentinelFragment *SentinelFrag = nullptr;
   ELFSection *EXIDXLastLinkedSection = nullptr;
-  llvm::DenseMap<ResolveInfo *, ARMGOT *> m_GOTMap;
-  llvm::DenseMap<ResolveInfo *, ARMGOT *> m_GOTPLTMap;
-  llvm::DenseMap<ResolveInfo *, ARMPLT *> m_PLTMap;
+  llvm::DenseMap<ResolveInfo *, ARMGOT *> GOTEntries;
+  llvm::DenseMap<ResolveInfo *, ARMGOT *> GOTPLTEntries;
+  llvm::DenseMap<ResolveInfo *, ARMPLT *> PLTEntries;
 };
 } // namespace eld
 

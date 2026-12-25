@@ -89,7 +89,7 @@ ARMAttributeFragment::ARMAttributeFragment(ELFSection *O)
     : TargetFragment(TargetFragment::Kind::Attributes, O, nullptr,
                      O->getAddrAlign(), 0) {}
 
-ARMAttributeFragment::~ARMAttributeFragment() {}
+ARMAttributeFragment::~ARMAttributeFragment() = default;
 
 const std::string ARMAttributeFragment::name() const {
   return "Fragment for ARM Attributes";

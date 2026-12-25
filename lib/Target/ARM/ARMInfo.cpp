@@ -42,51 +42,51 @@ std::string getEABIVersionString(uint64_t Flags) {
 
 } // namespace
 
-bool ARMInfo::InitializeDefaultMappings(Module &pModule) {
-  LinkerScript &pScript = pModule.getScript();
+bool ARMInfo::InitializeDefaultMappings(Module &LinkModule) {
+  LinkerScript &Script = LinkModule.getScript();
 
   if (!m_Config.isLinkPartial()) {
     // These entries will take precedence over platform-independent ones defined
     // later in TargetInfo::InitializeDefaultMappings.
     if (isAndroid()) {
       // Merge .got.plt and .got sections into a .got sections respectively.
-      pScript.sectionMap().insert(".got.plt", ".got");
-      pScript.sectionMap().insert(".got", ".got");
+      Script.sectionMap().insert(".got.plt", ".got");
+      Script.sectionMap().insert(".got", ".got");
     } else if (m_Config.getOptions().hasNow()) {
-      pScript.sectionMap().insert(".got", ".got");
-      pScript.sectionMap().insert(".got.plt", ".got");
+      Script.sectionMap().insert(".got", ".got");
+      Script.sectionMap().insert(".got.plt", ".got");
     }
   }
 
-  TargetInfo::InitializeDefaultMappings(pModule);
+  TargetInfo::InitializeDefaultMappings(LinkModule);
 
   // set up section map
   if (!m_Config.isLinkPartial()) {
-    pScript.sectionMap().insert(".ARM.exidx.text.unlikely", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.unlikely.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.cold", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.cold.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.exit", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.exit.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.hot", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.hot.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx*", ".ARM.exidx");
-    pScript.sectionMap().insert(".ARM.extab.text.unlikely", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.unlikely.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.cold", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.cold.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.exit", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.exit.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.hot", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.hot.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab*", ".ARM.extab");
-    pScript.sectionMap().insert(".ARM.attributes*", ".ARM.attributes");
-    if (!pScript.linkerScriptHasSectionsCommand()) {
+    Script.sectionMap().insert(".ARM.exidx.text.unlikely", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx.text.unlikely.*", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx.text.cold", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx.text.cold.*", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx.text.exit", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx.text.exit.*", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx.text.hot", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx.text.hot.*", "ARM.exidx");
+    Script.sectionMap().insert(".ARM.exidx*", ".ARM.exidx");
+    Script.sectionMap().insert(".ARM.extab.text.unlikely", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab.text.unlikely.*", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab.text.cold", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab.text.cold.*", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab.text.exit", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab.text.exit.*", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab.text.hot", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab.text.hot.*", "ARM.extab");
+    Script.sectionMap().insert(".ARM.extab*", ".ARM.extab");
+    Script.sectionMap().insert(".ARM.attributes*", ".ARM.attributes");
+    if (!Script.linkerScriptHasSectionsCommand()) {
       m_Config.getTargetOptions().addEntrySection(
-          pScript, ".gnu.linkonce.d.rel.ro.local*personality*");
+          Script, ".gnu.linkonce.d.rel.ro.local*personality*");
       m_Config.getTargetOptions().addEntrySection(
-          pScript, ".gnu.linkonce.d.rel.ro*personality*");
-      m_Config.getTargetOptions().addEntrySection(pScript, ".ARM.attributes*");
+          Script, ".gnu.linkonce.d.rel.ro*personality*");
+      m_Config.getTargetOptions().addEntrySection(Script, ".ARM.attributes*");
     }
   }
   return true;

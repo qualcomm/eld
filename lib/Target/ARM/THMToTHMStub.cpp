@@ -44,72 +44,69 @@ const uint32_t THMToTHMStub::TEMPLATE_THUMB1[] = {
     0x0         // dcd R_ARM_ABS32(X)
 };
 
-ARMGNULDBackend *THMToTHMStub::m_Target = nullptr;
+ARMGNULDBackend *THMToTHMStub::TargetBackend = nullptr;
 
-THMToTHMStub::THMToTHMStub(uint32_t type, ARMGNULDBackend *Target)
-    : Stub(), m_Name("T2T_veneer"), m_pData(nullptr), m_NumStub(0),
-      m_Type(type) {
-  if (type == ARMGNULDBackend::VENEER_PIC) {
-    m_pData = PIC_TEMPLATE;
+THMToTHMStub::THMToTHMStub(uint32_t Type, ARMGNULDBackend *Target)
+    : VeneerType(Type) {
+  if (Type == ARMGNULDBackend::VENEER_PIC) {
+    Instructions = PIC_TEMPLATE;
     ThisSize = sizeof(PIC_TEMPLATE);
     addFixup(16u, 0x0, llvm::ELF::R_ARM_REL32);
-  } else if (type == ARMGNULDBackend::VENEER_MOV) {
-    m_pData = TEMPLATE_MOV;
+  } else if (Type == ARMGNULDBackend::VENEER_MOV) {
+    Instructions = TEMPLATE_MOV;
     ThisSize = sizeof(TEMPLATE_MOV);
     addFixup(0u, 0x0, llvm::ELF::R_ARM_THM_MOVW_ABS_NC);
     addFixup(4u, 0x0, llvm::ELF::R_ARM_THM_MOVT_ABS);
-  } else if (type == ARMGNULDBackend::VENEER_THUMB1) {
-    m_pData = TEMPLATE_THUMB1;
+  } else if (Type == ARMGNULDBackend::VENEER_THUMB1) {
+    Instructions = TEMPLATE_THUMB1;
     ThisSize = sizeof(TEMPLATE_THUMB1);
     addFixup(8u, 0x0, llvm::ELF::R_ARM_ABS32);
   } else {
-    m_pData = TEMPLATE;
+    Instructions = TEMPLATE;
     ThisSize = sizeof(TEMPLATE);
     addFixup(12u, 0x0, llvm::ELF::R_ARM_ABS32);
   }
   Alignment = alignment();
-  m_Target = Target;
+  TargetBackend = Target;
 }
 
 /// for doClone
-THMToTHMStub::THMToTHMStub(const uint32_t *pData, size_t pSize,
-                           const_fixup_iterator pBegin,
-                           const_fixup_iterator pEnd, size_t align,
-                           uint32_t pNumStub)
-    : Stub(), m_Name("T2T_veneer"), m_pData(pData), m_NumStub(pNumStub) {
-  ThisSize = pSize;
+THMToTHMStub::THMToTHMStub(const uint32_t *Data, size_t Size,
+                           const_fixup_iterator Begin, const_fixup_iterator End,
+                           size_t align, uint32_t NumStub)
+    : Instructions(Data), StubCount(NumStub) {
+  ThisSize = Size;
   Alignment = align;
-  for (auto it = pBegin, ie = pEnd; it != ie; ++it)
+  for (auto it = Begin, ie = End; it != ie; ++it)
     addFixup(**it);
 }
 
-THMToTHMStub::~THMToTHMStub() {}
+THMToTHMStub::~THMToTHMStub() = default;
 
 // Find out if this stub is the appropriate
 // stub for the StubFactory to use when creating
 // a branch island.
-bool THMToTHMStub::isNeeded(const Relocation *pReloc, int64_t pTargetValue,
+bool THMToTHMStub::isNeeded(const Relocation *Reloc, int64_t TargetValue,
                             Module &Module, const LinkerConfig &Config) const {
   int64_t Offset = 0;
   // This stub cannot be used for ARM target.
-  if ((pTargetValue & 0x1) == 0)
+  if ((TargetValue & 0x1) == 0)
     return false;
   // The stub is needed only if the target is unreachable
-  return !isRelocInRange(pReloc, pTargetValue, Offset, Module, Config);
+  return !isRelocInRange(Reloc, TargetValue, Offset, Module, Config);
 }
 
-bool THMToTHMStub::isRelocInRange(const Relocation *pReloc,
-                                  int64_t pTargetValue, int64_t &Offset,
-                                  Module &Module,
+bool THMToTHMStub::isRelocInRange(const Relocation *Reloc, int64_t TargetValue,
+                                  int64_t &Offset, Module &Module,
                                   const LinkerConfig &Config) const {
   // TODO: find addend stored in opcode
   //  is the bias addend for branch target
-  int addend = pReloc->addend() + 4;
-  Offset = pTargetValue + addend - pReloc->place(Module, Config);
-  switch (pReloc->type()) {
+  int addend = Reloc->addend() + 4;
+  Offset = TargetValue + addend - Reloc->place(Module, Config);
+  switch (Reloc->type()) {
   case llvm::ELF::R_ARM_THM_JUMP24:
   case llvm::ELF::R_ARM_THM_CALL: {
-    if (m_Target->isJ1J2BranchEncoding())
+    if (TargetBackend->isJ1J2BranchEncoding())
       return llvm::isInt<THM2_MAX_BRANCH_BITS>(Offset);
     return llvm::isInt<THM_MAX_BRANCH_BITS>(Offset);
   }
@@ -119,57 +116,57 @@ bool THMToTHMStub::isRelocInRange(const Relocation *pReloc,
   return true;
 }
 
-const std::string &THMToTHMStub::name() const { return m_Name; }
+const std::string &THMToTHMStub::name() const { return StubName; }
 
 const uint8_t *THMToTHMStub::getContent() const {
-  return reinterpret_cast<const uint8_t *>(m_pData);
+  return reinterpret_cast<const uint8_t *>(Instructions);
 }
 
 size_t THMToTHMStub::alignment() const { return 4u; }
 
 uint64_t THMToTHMStub::initSymValue() const { return 0x1; }
 
-Stub *THMToTHMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *pBuilder,
+Stub *THMToTHMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *Builder,
                           const LinkerConfig &Config) {
-  Stub *S = make<THMToTHMStub>(m_pData, ThisSize, fixups().begin(),
-                               fixups().end(), Alignment, m_NumStub++);
+  Stub *S = make<THMToTHMStub>(Instructions, ThisSize, fixups().begin(),
+                               fixups().end(), Alignment, StubCount++);
   uint32_t DataOffset = 0;
-  if (m_Type == ARMGNULDBackend::VENEER_PIC) {
-    pBuilder->addLinkerInternalLocalSymbol(
-        F, "$t.t2t." + std::to_string(m_NumStub), eld::make<FragmentRef>(*S, 0),
-        0);
-    pBuilder->addLinkerInternalLocalSymbol(
-        F, "$a.t2t." + std::to_string(m_NumStub), eld::make<FragmentRef>(*S, 4),
-        0);
+  if (VeneerType == ARMGNULDBackend::VENEER_PIC) {
+    Builder->addLinkerInternalLocalSymbol(F,
+                                          "$t.t2t." + std::to_string(StubCount),
+                                          eld::make<FragmentRef>(*S, 0), 0);
+    Builder->addLinkerInternalLocalSymbol(F,
+                                          "$a.t2t." + std::to_string(StubCount),
+                                          eld::make<FragmentRef>(*S, 4), 0);
     DataOffset = 16;
-  } else if (m_Type == ARMGNULDBackend::VENEER_MOV) {
-    pBuilder->addLinkerInternalLocalSymbol(
-        F, "$t.t2t." + std::to_string(m_NumStub), eld::make<FragmentRef>(*S, 0),
-        0);
+  } else if (VeneerType == ARMGNULDBackend::VENEER_MOV) {
+    Builder->addLinkerInternalLocalSymbol(F,
+                                          "$t.t2t." + std::to_string(StubCount),
+                                          eld::make<FragmentRef>(*S, 0), 0);
     DataOffset = 0;
-  } else if (m_Type == ARMGNULDBackend::VENEER_THUMB1) {
-    pBuilder->addLinkerInternalLocalSymbol(
-        F, "$t.t2t." + std::to_string(m_NumStub), eld::make<FragmentRef>(*S, 0),
-        0);
+  } else if (VeneerType == ARMGNULDBackend::VENEER_THUMB1) {
+    Builder->addLinkerInternalLocalSymbol(F,
+                                          "$t.t2t." + std::to_string(StubCount),
+                                          eld::make<FragmentRef>(*S, 0), 0);
     DataOffset = 8;
   } else {
-    pBuilder->addLinkerInternalLocalSymbol(
-        F, "$t.t2t." + std::to_string(m_NumStub), eld::make<FragmentRef>(*S, 0),
-        0);
-    pBuilder->addLinkerInternalLocalSymbol(
-        F, "$a.t2t." + std::to_string(m_NumStub), eld::make<FragmentRef>(*S, 4),
-        0);
+    Builder->addLinkerInternalLocalSymbol(F,
+                                          "$t.t2t." + std::to_string(StubCount),
+                                          eld::make<FragmentRef>(*S, 0), 0);
+    Builder->addLinkerInternalLocalSymbol(F,
+                                          "$a.t2t." + std::to_string(StubCount),
+                                          eld::make<FragmentRef>(*S, 4), 0);
     DataOffset = 12;
   }
 
   if (DataOffset)
-    pBuilder->addLinkerInternalLocalSymbol(
-        F, "$d.t2t." + std::to_string(m_NumStub),
+    Builder->addLinkerInternalLocalSymbol(
+        F, "$d.t2t." + std::to_string(StubCount),
         eld::make<FragmentRef>(*S, DataOffset), 0);
   return S;
 }
 
-std::string THMToTHMStub::getStubName(const Relocation &pReloc, bool isClone,
+std::string THMToTHMStub::getStubName(const Relocation &Reloc, bool isClone,
                                       bool isSectionRelative,
                                       int64_t numBranchIsland, int64_t numClone,
                                       uint32_t relocAddend,
@@ -180,8 +177,8 @@ std::string THMToTHMStub::getStubName(const Relocation &pReloc, bool isClone,
   (void)numClone;
   (void)relocAddend;
   std::string name("__");
-  const ResolveInfo *pInfo = pReloc.symInfo();
-  name += pInfo->name() + std::string("_") + m_Name + std::string("@island-") +
-          std::to_string(m_NumStub);
+  const ResolveInfo *Info = Reloc.symInfo();
+  name += Info->name() + std::string("_") + StubName + std::string("@island-") +
+          std::to_string(StubCount);
   return name;
 }

@@ -50,7 +50,7 @@ class ARMAttributeFragment : public TargetFragment {
 public:
   ARMAttributeFragment(ELFSection *O);
 
-  virtual ~ARMAttributeFragment();
+  ~ARMAttributeFragment() override;
 
   /// name - name of this stub
   virtual const std::string name() const override;

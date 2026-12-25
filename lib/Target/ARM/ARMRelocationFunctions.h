@@ -21,7 +21,7 @@
 #define R_ARM_LDR_PREL_12 0x8c
 
 #define DECL_ARM_APPLY_RELOC_FUNC(Name)                                        \
-  static ARMRelocator::Result Name(Relocation &pEntry, ARMRelocator &pParent);
+  static ARMRelocator::Result Name(Relocation &Entry, ARMRelocator &Parent);
 
 #define DECL_ARM_APPLY_RELOC_FUNCS                                             \
   DECL_ARM_APPLY_RELOC_FUNC(none)                                              \
