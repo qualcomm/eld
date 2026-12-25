@@ -156,3 +156,12 @@
     objects (GNU ld overflows by 7372 bytes on Zephyr fd3e8135dc0a).
     Twister skips GNU ld's overflow diagnostic but reports ELD's different
     wording as a build error.
+
+- scenarios:
+  - arch\.common\.ramfunc
+  platforms:
+  - qemu_riscv32_xip/fe310_g002
+  comment: >-
+    Overflow with both ELD and GNU ld using the same cpullvm 23.1.0
+    Twister skips GNU ld's overflow diagnostic but reports ELD's different
+    wording as a build error.
