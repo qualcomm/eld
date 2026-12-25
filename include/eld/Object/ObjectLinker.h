@@ -358,7 +358,7 @@ public:
                                       uint32_t Alignment);
 
   // --------------------Export LTO Phase --------------------------
-  bool isPostLTOPhase() const { return MPostLtoPhase; }
+  bool isPostLTOPhase() const { return PostLTOPhase; }
 
   struct SymbolStats {
     uint64_t Global = 0;
@@ -379,15 +379,15 @@ public:
 
   const ArchiveFile *
   getArchiveFileFromMemoryAreaToAFMap(const MemoryArea *MemArea) const {
-    auto Iter = MMemoryAreaToArchiveFileMap.find(MemArea);
-    if (Iter == MMemoryAreaToArchiveFileMap.end())
+    auto Iter = ArchivesByMemoryArea.find(MemArea);
+    if (Iter == ArchivesByMemoryArea.end())
       return nullptr;
     return Iter->second;
   }
 
   void addToMemoryAreaToAFMap(const ArchiveFile &AF) {
     const MemoryArea *MemArea = AF.getInput()->getMemArea();
-    MMemoryAreaToArchiveFileMap[MemArea] = &AF;
+    ArchivesByMemoryArea[MemArea] = &AF;
   }
 
   void recordArchiveMemberForReport(Input *Origin, InputFile *Referrer,
@@ -564,22 +564,22 @@ private:
   ELFObjectWriter *ObjWriter = nullptr;
   BitcodeReader *MPBitcodeReader = nullptr;
   ObjectReader *symDefReader = nullptr;
-  llvm::StringSet<> MDynlistExports;
+  llvm::StringSet<> DynamicListExports;
   // Maps each output section to its emit-relocs output relocation section.
   llvm::DenseMap<ELFSection *, ELFSection *> EmitRelocSectionMap;
 
   // Is this the second phase of normalize for LTO
-  bool MPostLtoPhase = false;
+  bool PostLTOPhase = false;
 
   // Set to true once any GC pass has run. Used to know if shouldIgnore() on
   // a symbol is meaningful.
-  bool MGcHasRun = false;
+  bool GCHasRun = false;
 
-  bool MSaveTemps = false;
+  bool SaveTemps = false;
 
-  bool MTraceLTO = false;
+  bool TraceLTO = false;
 
-  std::optional<std::string> MLtoTempPrefix;
+  std::optional<std::string> LTOTempPrefix;
 
   // Paths of all generated LTO objects
   std::vector<std::string> LtoObjects;
@@ -597,14 +597,14 @@ private:
 
   std::mutex Mutex;
 
-  SymbolStats MTotalSymStats;
+  SymbolStats TotalSymbolStats;
 
-  SymbolStats MDiscardedSymStats;
+  SymbolStats DiscardedSymbolStats;
 
   /// It is used to reuse ArchiveFileInfo when an archive is read multiple
   /// times. ArchiveFileInfo is obtained as 'archiveFile->getArchiveFileInfo()'.
   std::unordered_map<const MemoryArea *, const ArchiveFile *>
-      MMemoryAreaToArchiveFileMap;
+      ArchivesByMemoryArea;
 
   std::vector<ArchiveMemberReportRecord> ArchiveRecordsForReport;
 };

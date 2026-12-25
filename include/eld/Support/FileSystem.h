@@ -18,8 +18,8 @@ namespace sys {
 namespace fs {
 
 std::error_code loadFileContents(llvm::StringRef filePath,
-                                 std::vector<std::string> &Lines,
-                                 const ReproduceTarReader *TarReader = nullptr);
+                                 std::vector<std::string> &lines,
+                                 const ReproduceTarReader *tarReader = nullptr);
 
 } // namespace fs
 } // namespace sys

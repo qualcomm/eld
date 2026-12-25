@@ -25,7 +25,7 @@ public:
   /// name - name of this stub
   virtual const std::string name() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Target;
@@ -33,7 +33,8 @@ public:
 
   static bool classof(const SysVHashFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
 protected:
   std::vector<ResolveInfo *> &DynamicSymbols;

@@ -25,53 +25,54 @@ class Module;
  */
 class ARMToTHMStub : public Stub {
 public:
-  ARMToTHMStub(uint32_t type, ARMGNULDBackend *Target);
+  ARMToTHMStub(uint32_t Type, ARMGNULDBackend *Target);
 
-  ~ARMToTHMStub();
+  ~ARMToTHMStub() override;
 
   // observers
   const std::string &name() const override;
 
   const uint8_t *getContent() const override;
 
-  size_t alignment() const override;
+  size_t getAlignment() const override;
 
   ARMToTHMStub(const ARMToTHMStub &);
 
   ARMToTHMStub &operator=(const ARMToTHMStub &);
 
   /// for doClone
-  ARMToTHMStub(const uint32_t *pData, size_t pSize, const_fixup_iterator pBegin,
-               const_fixup_iterator pEnd, size_t align, uint32_t pNumStub);
+  ARMToTHMStub(const uint32_t *Data, size_t Size, const_fixup_iterator Begin,
+               const_fixup_iterator End, size_t align, uint32_t NumStub);
 
   /// doClone
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
-              DiagnosticEngine *) override;
+              const LinkerConfig &Config) override;
 
-  bool isNeeded(const Relocation *pReloc, int64_t pTargetValue,
-                Module &Module) const override;
+  bool isNeeded(const Relocation *Reloc, int64_t TargetValue, Module &Module,
+                const LinkerConfig &Config) const override;
 
   bool supportsPIC() const override { return true; }
 
-  bool isRelocInRange(const Relocation *pReloc, int64_t targetAddr,
-                      int64_t &Offset, Module &Module) const override;
+  bool isRelocInRange(const Relocation *Reloc, int64_t targetAddr,
+                      int64_t &Offset, Module &Module,
+                      const LinkerConfig &Config) const override;
 
-  std::string getStubName(const Relocation &pReloc, bool isClone,
+  std::string getStubName(const Relocation &Reloc, bool isClone,
                           bool isSectionRelative, int64_t numBranchIsland,
                           int64_t numClone, uint32_t relocAddend,
                           bool useOldStyleTrampolineName) const override;
 
-  bool isCompatible(Stub *S) const override { return S->name() == m_Name; }
+  bool isCompatible(Stub *S) const override { return S->name() == name(); }
 
 private:
-  std::string m_Name;
+  std::string StubName = "A2T_veneer";
   static const uint32_t PIC_TEMPLATE[];
   static const uint32_t TEMPLATE[];
   static const uint32_t TEMPLATE_MOV[];
-  const uint32_t *m_pData;
-  static ARMGNULDBackend *m_Target;
-  uint32_t m_NumStub;
-  uint32_t m_Type;
+  const uint32_t *Instructions = nullptr;
+  static ARMGNULDBackend *TargetBackend;
+  uint32_t StubCount = 0;
+  uint32_t VeneerType;
 };
 
 } // namespace eld

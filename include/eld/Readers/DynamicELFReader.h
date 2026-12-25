@@ -25,7 +25,7 @@ template <class ELFT> class DynamicELFReader : public ELFReader<ELFT> {
 public:
   /// Creates and returns an instance of DynamicELFReader<ELFT>.
   static eld::Expected<std::unique_ptr<DynamicELFReader<ELFT>>>
-  Create(Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
 
   /// defaulted copy-constructor.
   DynamicELFReader(const DynamicELFReader &) = default;
@@ -62,7 +62,8 @@ public:
 #endif
 
 protected:
-  explicit DynamicELFReader(Module &module, InputFile &inputFile,
+  explicit DynamicELFReader(LinkerConfig &Config, Module &module,
+                            InputFile &inputFile,
                             plugin::DiagnosticEntry &diagEntry);
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
 private:

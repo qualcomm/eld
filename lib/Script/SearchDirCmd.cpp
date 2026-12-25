@@ -20,16 +20,14 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // SearchDirCmd
 //===----------------------------------------------------------------------===//
-SearchDirCmd::SearchDirCmd(const std::string &PPath)
-    : ScriptCommand(ScriptCommand::SEARCH_DIR), MPath(PPath) {}
-
-
+SearchDirCmd::SearchDirCmd(const std::string &Directory)
+    : ScriptCommand(ScriptCommand::SEARCH_DIR), Directory(Directory) {}
 
 void SearchDirCmd::dump(llvm::raw_ostream &Outs) const {
-  Outs << "SEARCH_DIR(\"" << MPath << "\");\n";
+  Outs << "SEARCH_DIR(\"" << Directory << "\");\n";
 }
 
-eld::Expected<void> SearchDirCmd::activate(Module &CurModule) {
-  CurModule.getConfig().directories().insert(MPath);
+eld::Expected<void> SearchDirCmd::activate(Module &, LinkerConfig &Config) {
+  Config.getSearchDirs().insert(Directory);
   return eld::Expected<void>();
 }

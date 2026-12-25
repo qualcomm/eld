@@ -25,25 +25,24 @@ public:
   uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
                      bool loadPhdr) const override {
     // When linker script present, the start address is 0x0
-    if (linkerScriptHasSectionsCommand ||
-        (m_Config.codeGenType() == LinkerConfig::DynObj))
+    if (linkerScriptHasSectionsCommand || getConfig().isSharedLibraryOrPIE())
       return 0x0;
 
     // Handle non-shared library executables & Linux.
-    if (m_Config.codeGenType() == LinkerConfig::Exec &&
-        m_Config.targets().triple().isOSLinux())
+    if (getConfig().isNonPIEExecutable() &&
+        getConfig().getTargetOptions().getTriple().isOSLinux())
       return 0x400000;
 
     // Everything that loads the program headers, returns 4MB as the initial
     // start address. (This is only on Hexagon Linux to trap on accessing NULL).
-    if (m_Config.options().isPIE() || loadPhdr || isDynExec)
+    if (getConfig().getOptions().isPIE() || loadPhdr || isDynExec)
       return 0;
     return 0;
   }
 
   bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCommand,
                 bool isPhdr) override {
-    if (m_Config.targets().triple().isOSLinux()) {
+    if (getConfig().getTargetOptions().getTriple().isOSLinux()) {
       if (linkerScriptHasSectionsCommand)
         return false;
       return true;

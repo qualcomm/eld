@@ -21,10 +21,11 @@ GNUVerSymFragment::GNUVerSymFragment(ELFSection *S,
                                      uint32_t Align)
     : Fragment(Fragment::Type::GNUVerSym, S, Align), DynamicSymbols(DynSyms) {}
 
-size_t GNUVerSymFragment::size() const { return DynamicSymbols.size() * 2; }
+size_t GNUVerSymFragment::getSize() const { return DynamicSymbols.size() * 2; }
 
-eld::Expected<void> GNUVerSymFragment::emit(MemoryRegion &MR, Module &M) {
-  uint8_t *Buf = MR.begin() + getOffset(M.getConfig().getDiagEngine());
+eld::Expected<void> GNUVerSymFragment::emit(MemoryRegion &MR, Module &M,
+                                            const LinkerConfig &Config) {
+  uint8_t *Buf = MR.begin() + getOffset(Config.getDiagEngine());
   GNULDBackend &Backend = M.getBackend();
   for (const auto *DynSym : DynamicSymbols) {
     auto optVerID = Backend.getSymbolVersionID(DynSym);

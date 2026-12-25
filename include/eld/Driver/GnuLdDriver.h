@@ -139,14 +139,14 @@ public:
 
   // Supported Targets
   void setSupportedTargets(std::vector<std::string> &Targets) {
-    m_SupportedTargets = Targets;
+    SupportedTargets = Targets;
   }
 
   std::vector<const char *>
   getAllArgs(const std::vector<const char *> &allArgs,
              const std::vector<llvm::StringRef> &ELDFlagsArgs) const;
 
-  bool isRunLTOOnly() const { return m_RunLTOOnly; }
+  bool isRunLTOOnly() const { return RunLTOOnly; }
 
   std::string getOutputFileName() const;
 
@@ -181,14 +181,14 @@ protected:
   const std::string &getProgramName() const { return LinkerProgramName; }
 
   bool isDriverFlavorValid() const {
-    return m_DriverFlavor != DriverFlavor::Invalid;
+    return SelectedFlavor != DriverFlavor::Invalid;
   }
 
   bool isDriverFlavorUnknown() const {
-    return m_DriverFlavor == DriverFlavor::Unknown;
+    return SelectedFlavor == DriverFlavor::Unknown;
   }
 
-  void setDriverFlavor(DriverFlavor F) { m_DriverFlavor = F; }
+  void setDriverFlavor(DriverFlavor F) { SelectedFlavor = F; }
 
 private:
   // Raise diag entry for trace.
@@ -197,17 +197,18 @@ private:
 protected:
   eld::LinkerConfig &Config;
   eld::DiagnosticEngine *DiagEngine;
-  eld::LinkerScript m_Script;
-  static eld::Module *ThisModule;
+  eld::LinkerScript DriverScript;
+  eld::Module *ThisModule = nullptr;
+  static GnuLdDriver *SignalDriver;
   llvm::opt::OptTable *Table;
   std::once_flag once_flag;
-  DriverFlavor m_DriverFlavor;
-  std::vector<std::string> m_SupportedTargets;
+  DriverFlavor SelectedFlavor;
+  std::vector<std::string> SupportedTargets;
   std::string LinkerProgramName;
 
   // In LTO, only invoke compiler to generate the output file, but do not link
   // it. This option is used by --lto-emit-llvm and --lto-emit-asm options.
-  bool m_RunLTOOnly = false;
+  bool RunLTOOnly = false;
 };
 
 #endif

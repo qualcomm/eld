@@ -8,3 +8,7 @@ RUN: %clang %clangopts -c %p/Inputs/c.s -o %t1.3.o -ffunction-sections -mcpu=cor
 RUN: %link %linkopts %t1.1.o %t1.2.o %t1.3.o -T %p/Inputs/script.t -o %t2.out --trace=trampolines 2>&1 | %filecheck %s
 
 #CHECK-NOT: Reusing
+#CHECK: Creating Stub __foo_T2T_veneer
+#CHECK-NOT: Reusing
+#CHECK: Creating Stub __foo_A2T_veneer
+#CHECK-NOT: Reusing

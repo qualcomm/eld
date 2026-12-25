@@ -27,7 +27,7 @@ class PhdrsCmd;
 
 class TextLayoutPrinter {
 public:
-  TextLayoutPrinter(LayoutInfo *ThisLayoutInfo);
+  TextLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout);
 
   eld::Expected<void> init();
 
@@ -179,6 +179,7 @@ private:
   std::string Storage;
   std::unique_ptr<llvm::raw_string_ostream> Buffer = nullptr;
   std::unique_ptr<llvm::raw_fd_ostream> LayoutFile = nullptr;
+  LinkerConfig &ThisConfig;
   LayoutInfo *ThisLayoutInfo = nullptr;
 };
 

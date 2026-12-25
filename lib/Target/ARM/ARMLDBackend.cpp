@@ -66,33 +66,31 @@ static bool isExtabRef(uint32_t unwind) {
 //===----------------------------------------------------------------------===//
 // ARMGNULDBackend
 //===----------------------------------------------------------------------===//
-ARMGNULDBackend::ARMGNULDBackend(eld::Module &pModule, TargetInfo *pInfo)
-    : GNULDBackend(pModule, pInfo), m_pRelocator(nullptr),
-      m_pEXIDXStart(nullptr), m_pEXIDXEnd(nullptr), m_pEXIDX(nullptr),
-      m_pRWPIBase(nullptr), m_pSBRELSegment(nullptr),
-      m_pARMAttributeSection(nullptr), AttributeFragment(nullptr) {}
+ARMGNULDBackend::ARMGNULDBackend(LinkerConfig &Config, eld::Module &LinkModule,
+                                 TargetInfo *Info)
+    : GNULDBackend(Config, LinkModule, Info) {}
 
-ARMGNULDBackend::~ARMGNULDBackend() {}
+ARMGNULDBackend::~ARMGNULDBackend() = default;
 
 bool ARMGNULDBackend::initBRIslandFactory() {
-  if (nullptr == m_pBRIslandFactory) {
-    m_pBRIslandFactory = make<BranchIslandFactory>(false, config());
+  if (!getBRIslandFactory()) {
+    IslandFactory = make<BranchIslandFactory>(false, getConfig());
   }
   return true;
 }
 
 bool ARMGNULDBackend::initStubFactory() {
-  if (nullptr == m_pStubFactory)
-    m_pStubFactory = make<StubFactory>();
+  if (!getStubFactory())
+    StubFactoryInstance = make<StubFactory>();
   return true;
 }
 
 void ARMGNULDBackend::createAttributeSection(uint32_t Flag, uint32_t Align) {
-  if (m_pARMAttributeSection)
+  if (getARMAttributeSection())
     return;
-  m_pARMAttributeSection = m_Module.createInternalSection(
+  setARMAttributeSection(getModule().createInternalSection(
       Module::InternalInputType::Attributes, LinkerSectionKind::Internal,
-      ".ARM.attributes", llvm::ELF::SHT_ARM_ATTRIBUTES, Flag, Align);
+      ".ARM.attributes", llvm::ELF::SHT_ARM_ATTRIBUTES, Flag, Align));
 }
 
 void ARMGNULDBackend::initDynamicSections(InputFile &InputFile) {
@@ -100,32 +98,32 @@ void ARMGNULDBackend::initDynamicSections(InputFile &InputFile) {
                                     {llvm::ELF::SHT_REL, 4, 4, 4, 4});
 }
 
-void ARMGNULDBackend::initTargetSections(ObjectBuilder &pBuilder) {
+void ARMGNULDBackend::initTargetSections(ObjectBuilder &Builder) {
   // Create an .ARM.attribute section, if not already created
   createAttributeSection(0, 1);
 
   // FIXME: Currently we set exidx and extab to "Exception" and directly emit
   // them from input
-  m_pEXIDX = m_Module.createInternalSection(
+  setEXIDXSection(getModule().createInternalSection(
       Module::InternalInputType::Exception, LinkerSectionKind::Internal,
       ".ARM.exidx", llvm::ELF::SHT_ARM_EXIDX,
-      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_LINK_ORDER, 4);
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_LINK_ORDER, 4));
 
   // For final links (executables and shared libraries), create a separate
   // internal sentinel section that holds the 8-byte CANTUNWIND terminator.
   // Its section type and name match *(.ARM.exidx*) linker script rules so it
   // is always placed last.  Partial links (-r) do not get a sentinel.
-  if (!config().isLinkPartial()) {
-    m_pEXIDXSentinel = m_Module.createInternalSection(
+  if (!getConfig().isLinkPartial()) {
+    EXIDXSentinelSection = getModule().createInternalSection(
         Module::InternalInputType::Exception, LinkerSectionKind::Internal,
         ".ARM.exidx", llvm::ELF::SHT_ARM_EXIDX,
         llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_LINK_ORDER, 4);
-    SentinelFrag = make<EXIDXSentinelFragment>(m_pEXIDXSentinel);
-    m_pEXIDXSentinel->addFragment(SentinelFrag);
+    SentinelFrag = make<EXIDXSentinelFragment>(EXIDXSentinelSection);
+    EXIDXSentinelSection->addFragment(SentinelFrag);
     LayoutInfo *LI = getModule().getLayoutInfo();
     if (LI)
-      LI->recordFragment(m_pEXIDXSentinel->getInputFile(), m_pEXIDXSentinel,
-                         SentinelFrag);
+      LI->recordFragment(EXIDXSentinelSection->getInputFile(),
+                         EXIDXSentinelSection, SentinelFrag);
   }
 }
 
@@ -133,110 +131,114 @@ void ARMGNULDBackend::initTargetSymbols() {
   // Define the symbol _GLOBAL_OFFSET_TABLE_ if there is a symbol with the
   // same name in input
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (!config().isLinkPartial()) {
-    m_pGOTSymbol =
-        m_Module.getIRBuilder()
+  if (!getConfig().isLinkPartial()) {
+    GOTSymbol =
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
-                m_Module.getInternalInput(Module::Script), SymbolName,
+                getModule().getInternalInput(Module::Script), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Local,
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Hidden);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
-      config().raise(Diag::target_specific_symbol) << SymbolName;
-    if (m_pGOTSymbol)
-      m_pGOTSymbol->setShouldIgnore(false);
+    if (getConfig().getOptions().isSymbolTracingRequested() &&
+        getConfig().getOptions().traceSymbol(SymbolName))
+      getConfig().raise(Diag::target_specific_symbol) << SymbolName;
+    if (LDSymbol *GOTSymbol = getGOTSymbol())
+      GOTSymbol->setShouldIgnore(false);
   }
 
   // If linker script, lets not add this symbol.
-  if (m_Module.getScript().linkerScriptHasSectionsCommand())
+  if (getModule().getScript().getLinkerScriptHasSectionsCommand())
     return;
 
-  const NamePool& NP = m_Module.getNamePool();
+  const NamePool &NP = getModule().getNamePool();
   SymbolName = "__exidx_start";
   const ResolveInfo *EXIDXStartInfo = NP.findInfo(SymbolName);
   if (EXIDXStartInfo && EXIDXStartInfo->isUndef()) {
-    m_pEXIDXStart =
-        m_Module.getIRBuilder()
+    EXIDXStartSymbol =
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
-                m_Module.getInternalInput(Module::Script), SymbolName,
+                getModule().getInternalInput(Module::Script), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Global,
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Visibility::Hidden);
-    if (m_pEXIDXStart) {
-      m_pEXIDXStart->setShouldIgnore(false);
-      if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-          m_Module.getConfig().options().traceSymbol(SymbolName))
-        config().raise(Diag::target_specific_symbol) << SymbolName;
+    if (EXIDXStartSymbol) {
+      EXIDXStartSymbol->setShouldIgnore(false);
+      if (getConfig().getOptions().isSymbolTracingRequested() &&
+          getConfig().getOptions().traceSymbol(SymbolName))
+        getConfig().raise(Diag::target_specific_symbol) << SymbolName;
     }
   }
   SymbolName = "__exidx_end";
   const ResolveInfo *EXIDXEndInfo = NP.findInfo(SymbolName);
   if (EXIDXEndInfo && EXIDXEndInfo->isUndef()) {
-    m_pEXIDXEnd =
-        m_Module.getIRBuilder()
+    EXIDXEndSymbol =
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
-                m_Module.getInternalInput(Module::Script), SymbolName,
+                getModule().getInternalInput(Module::Script), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Global,
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Visibility::Hidden);
 
-    if (m_pEXIDXEnd) {
-      m_pEXIDXEnd->setShouldIgnore(false);
-      if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-          m_Module.getConfig().options().traceSymbol(SymbolName))
-        config().raise(Diag::target_specific_symbol) << SymbolName;
+    if (EXIDXEndSymbol) {
+      EXIDXEndSymbol->setShouldIgnore(false);
+      if (getConfig().getOptions().isSymbolTracingRequested() &&
+          getConfig().getOptions().traceSymbol(SymbolName))
+        getConfig().raise(Diag::target_specific_symbol) << SymbolName;
     }
   }
   SymbolName = "__RWPI_BASE__";
-  m_pRWPIBase =
-      m_Module.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          m_Module.getInternalInput(Module::Script), SymbolName,
-          ResolveInfo::NoType, ResolveInfo::Define, ResolveInfo::Absolute,
-          0x0, // size
-          0x0, // value
-          FragmentRef::null());
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
-    config().raise(Diag::target_specific_symbol) << SymbolName;
-  if (m_pRWPIBase)
-    m_pRWPIBase->setShouldIgnore(false);
+  RWPIBaseSymbol =
+      getModule()
+          .getIRBuilder()
+          ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+              getModule().getInternalInput(Module::Script), SymbolName,
+              ResolveInfo::NoType, ResolveInfo::Define, ResolveInfo::Absolute,
+              0x0, // size
+              0x0, // value
+              FragmentRef::null());
+  if (getConfig().getOptions().isSymbolTracingRequested() &&
+      getConfig().getOptions().traceSymbol(SymbolName))
+    getConfig().raise(Diag::target_specific_symbol) << SymbolName;
+  if (RWPIBaseSymbol)
+    RWPIBaseSymbol->setShouldIgnore(false);
 }
 
 bool ARMGNULDBackend::initRelocator() {
-  if (nullptr == m_pRelocator) {
-    m_pRelocator = make<ARMRelocator>(*this, config(), m_Module);
+  if (nullptr == TargetRelocator) {
+    TargetRelocator = make<ARMRelocator>(*this, getConfig(), getModule());
   }
   return true;
 }
 
 Relocator *ARMGNULDBackend::getRelocator() const {
-  assert(nullptr != m_pRelocator);
-  return m_pRelocator;
+  assert(nullptr != TargetRelocator);
+  return TargetRelocator;
 }
 
 void ARMGNULDBackend::doPreLayout() {
-  if (isMicroController() &&
-      ((config().codeGenType() == LinkerConfig::DynObj) ||
-       (config().options().isPIE()))) {
-    config().raise(Diag::not_supported) << "SharedLibrary/PIE"
-                                        << "Cortex-M";
-    m_Module.setFailure(true);
+  if (isMicroController() && (getConfig().isSharedLibraryOrPIE() ||
+                              (getConfig().getOptions().isPIE()))) {
+    getConfig().raise(Diag::not_supported) << "SharedLibrary/PIE"
+                                           << "Cortex-M";
+    getModule().setFailure(true);
     return;
   }
 
   // set .got size
   // when building shared object, the .got section is must
-  if (!config().isLinkPartial()) {
+  if (!getConfig().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
                           getRelEntrySize());
-    m_Module.addOutputSection(getRelaPLT());
-    m_Module.addOutputSection(getRelaDyn());
+    getModule().addOutputSection(getRelaPLT());
+    getModule().addOutputSection(getRelaDyn());
   }
 
   // For each EXIDX input section, ensure its output section's sh_link points
@@ -244,7 +246,7 @@ void ARMGNULDBackend::doPreLayout() {
   // because ObjectBuilder stores the input-section link on the output section;
   // getSectLink must return an output section index. Final links select the
   // link for a merged .ARM.exidx section after sorting below.
-  for (const auto &KV : m_EXIDXFragments) {
+  for (const auto &KV : EXIDXFragments) {
     EXIDXFragment *Frag = KV.second;
     ELFSection *InputExidx = Frag->getOwningSection();
     if (!InputExidx)
@@ -265,7 +267,7 @@ bool ARMGNULDBackend::sortEXIDX() {
   // ARM EHABI requires .ARM.exidx entries to be sorted by the address of
   // the function each entry describes.
   ELFSection *E =
-      m_Module.getScript().sectionMap().find(llvm::ELF::SHT_ARM_EXIDX);
+      getModule().getScript().getSectionMap().find(llvm::ELF::SHT_ARM_EXIDX);
 
   if (!E)
     return false;
@@ -274,7 +276,7 @@ bool ARMGNULDBackend::sortEXIDX() {
   if (!O)
     return false;
 
-  const uint64_t OriginalSize = O->getSection()->size();
+  const uint64_t OriginalSize = O->getSection()->getSize();
 
   const uint64_t MaxSortKey = std::numeric_limits<uint64_t>::max();
 
@@ -282,11 +284,11 @@ bool ARMGNULDBackend::sortEXIDX() {
   // readSection(). Used to distinguish EXIDX fragments from other fragments
   // (e.g. non-EXIDX fragments that may share the same output section rule).
   llvm::DenseSet<Fragment *> EXIDXFragSet;
-  EXIDXFragSet.reserve(m_EXIDXFragments.size());
-  for (const auto &KV : m_EXIDXFragments)
+  EXIDXFragSet.reserve(EXIDXFragments.size());
+  for (const auto &KV : EXIDXFragments)
     EXIDXFragSet.insert(KV.second);
 
-  DiagnosticEngine *Diag = config().getDiagEngine();
+  DiagnosticEngine *Diag = getConfig().getDiagEngine();
 
   // Setup RuleKeys for linker script rule container sorting
   llvm::DenseMap<RuleContainer *, uint64_t> RuleKey;
@@ -344,14 +346,14 @@ bool ARMGNULDBackend::sortEXIDX() {
 
       // The first word of an EXIDX entry anchors the described function.
       for (Relocation *R : Owning->getRelocations()) {
-        if (!R || !R->targetRef() || R->targetRef()->isNull())
+        if (!R || !R->getTargetRef() || R->getTargetRef()->isNull())
           continue;
-        if (R->targetRef()->frag() != EXIDX)
+        if (R->getTargetRef()->getFragment() != EXIDX)
           continue;
         // R_ARM_NONE (type 0) is a personality-function hint with no address
         // contribution; skip it to avoid using the personality routine address
         // as a sort key.
-        if (R->type() == llvm::ELF::R_ARM_NONE)
+        if (R->getType() == llvm::ELF::R_ARM_NONE)
           continue;
 
         const uint32_t RelocOffset = EXIDX->getRelocationInputOffset(R);
@@ -359,14 +361,15 @@ bool ARMGNULDBackend::sortEXIDX() {
         if (RelocOffset != Piece.InputOffset)
           continue;
 
-        int64_t Candidate = static_cast<int64_t>(R->symValue(m_Module)) +
-                            static_cast<int64_t>(R->addend());
+        int64_t Candidate =
+            static_cast<int64_t>(R->symValue(getModule(), getConfig())) +
+            static_cast<int64_t>(R->getAddend());
         uint64_t &Key = SortKeys[Piece.InputOffset];
         Key = std::min(Key, static_cast<uint64_t>(Candidate));
       }
 
       const ELFSection *Linked = Owning->getLink();
-      const uint64_t FallbackKey = Linked ? Linked->addr() : MaxSortKey;
+      const uint64_t FallbackKey = Linked ? Linked->getAddr() : MaxSortKey;
       std::stable_sort(Pieces.begin(), Pieces.end(),
                        [&](const EXIDXPiece &A, const EXIDXPiece &B) {
                          uint64_t KeyA = SortKeys.lookup(A.InputOffset);
@@ -386,7 +389,7 @@ bool ARMGNULDBackend::sortEXIDX() {
         FragKey = std::min(FragKey, SortKeys.lookup(P.InputOffset));
       if (FragKey == MaxSortKey) {
         const ELFSection *Linked = Owning->getLink();
-        FragKey = Linked ? Linked->addr() : MaxSortKey;
+        FragKey = Linked ? Linked->getAddr() : MaxSortKey;
       }
       FragSortKeys[F] = FragKey;
     }
@@ -435,7 +438,7 @@ bool ARMGNULDBackend::sortEXIDX() {
       if (std::any_of(Section->getFragmentList().begin(),
                       Section->getFragmentList().end(), [&](Fragment *F) {
                         return EXIDXFragSet.contains(F) && !F->isNull() &&
-                               F->size();
+                               F->getSize();
                       })) {
         TargetSection = Section;
         break;
@@ -458,8 +461,8 @@ bool ARMGNULDBackend::sortEXIDX() {
   uint32_t PrevUnwind = 0;
   const EXIDXFragment *PrevEXIDXFragment = nullptr;
   uint32_t PrevEXIDXInputOffset = 0;
-  const bool ShouldMerge =
-      !config().isLinkPartial() && config().options().mergeEXIDXEntries();
+  const bool ShouldMerge = !getConfig().isLinkPartial() &&
+                           getConfig().getOptions().getMergeEXIDXEntries();
   const bool RecordLastLinkedSection = !EXIDXLastLinkedSection;
   for (auto &In : *O) {
     ELFSection *S = In->getSection();
@@ -468,7 +471,7 @@ bool ARMGNULDBackend::sortEXIDX() {
     const bool IsLive = !S->isIgnore() && !S->isDiscard();
     for (Fragment *F : S->getFragmentList()) {
       if (!EXIDXFragSet.contains(F)) {
-        if (IsLive && ShouldMerge && F->size()) {
+        if (IsLive && ShouldMerge && F->getSize()) {
           PrevUnwind = 0;
           PrevEXIDXFragment = nullptr;
         }
@@ -489,9 +492,9 @@ bool ARMGNULDBackend::sortEXIDX() {
       if (IsLive && ShouldMerge) {
         llvm::DenseMap<uint32_t, Relocation *> EntryRelocations;
         for (Relocation *R : Owning->getRelocations()) {
-          if (!R || !R->targetRef() || R->targetRef()->isNull() ||
-              R->targetRef()->frag() != EXIDX ||
-              R->type() == llvm::ELF::R_ARM_NONE)
+          if (!R || !R->getTargetRef() || R->getTargetRef()->isNull() ||
+              R->getTargetRef()->getFragment() != EXIDX ||
+              R->getType() == llvm::ELF::R_ARM_NONE)
             continue;
           EntryRelocations.try_emplace(EXIDX->getRelocationInputOffset(R), R);
         }
@@ -508,11 +511,11 @@ bool ARMGNULDBackend::sortEXIDX() {
             Relocation *EntryRelocation =
                 EntryRelocations.lookup(Piece.InputOffset);
             ResolveInfo *Sym =
-                EntryRelocation ? EntryRelocation->symInfo() : nullptr;
-            int64_t addend = EntryRelocation ? EntryRelocation->addend() : 0;
+                EntryRelocation ? EntryRelocation->getSymInfo() : nullptr;
+            int64_t addend = EntryRelocation ? EntryRelocation->getAddend() : 0;
             if (EntryRelocation &&
-                EntryRelocation->type() == llvm::ELF::R_ARM_PREL31)
-              addend += llvm::SignExtend64<31>(EntryRelocation->target());
+                EntryRelocation->getType() == llvm::ELF::R_ARM_PREL31)
+              addend += llvm::SignExtend64<31>(EntryRelocation->getTarget());
             EXIDX->addDeduplicatedPiece(Piece, PrevEXIDXFragment,
                                         PrevEXIDXInputOffset, Unwind, Sym,
                                         addend);
@@ -527,7 +530,7 @@ bool ARMGNULDBackend::sortEXIDX() {
           EXIDX->removePieces(RemovedOffsets);
       }
 
-      if (IsLive && !F->isNull() && F->size()) {
+      if (IsLive && !F->isNull() && F->getSize()) {
         if (!FirstEXIDXFrag)
           FirstEXIDXFrag = F;
         LastEXIDXFrag = F;
@@ -538,12 +541,12 @@ bool ARMGNULDBackend::sortEXIDX() {
       if (!Owning)
         continue;
       for (Relocation *R : Owning->getRelocations()) {
-        if (!R || !R->targetRef() || R->targetRef()->isNull() ||
-            R->targetRef()->frag() != EXIDX)
+        if (!R || !R->getTargetRef() || R->getTargetRef()->isNull() ||
+            R->getTargetRef()->getFragment() != EXIDX)
           continue;
         uint32_t NewOffset =
             EXIDX->translateInputOffset(EXIDX->getRelocationInputOffset(R));
-        R->targetRef()->setOffset(NewOffset);
+        R->getTargetRef()->setOffset(NewOffset);
       }
     }
   }
@@ -551,7 +554,7 @@ bool ARMGNULDBackend::sortEXIDX() {
   // All input .ARM.exidx sections in this output section share one sh_link.
   // Select it from the first fragment after EXIDX sorting, rather than from
   // the iteration order of m_EXIDXFragments (an unordered DenseMap).
-  if (!config().isLinkPartial() && FirstEXIDXFrag) {
+  if (!getConfig().isLinkPartial() && FirstEXIDXFrag) {
     auto *FirstEXIDX = dyn_cast<EXIDXFragment>(FirstEXIDXFrag);
     ELFSection *OwningSection = FirstEXIDX->getOwningSection();
     ELFSection *InputLink = OwningSection ? OwningSection->getLink() : nullptr;
@@ -576,57 +579,60 @@ bool ARMGNULDBackend::sortEXIDX() {
 
   evaluateAssignments(O);
 
-  if (SentinelFrag && SentinelFrag->size() && EXIDXLastLinkedSection)
-    SentinelFrag->setTargetAddr(EXIDXLastLinkedSection->addr() +
-                                EXIDXLastLinkedSection->size());
+  if (SentinelFrag && SentinelFrag->getSize() && EXIDXLastLinkedSection)
+    SentinelFrag->setTargetAddr(EXIDXLastLinkedSection->getAddr() +
+                                EXIDXLastLinkedSection->getSize());
 
-  if (m_pEXIDXStart && FirstEXIDXFrag)
-    m_pEXIDXStart->setFragmentRef(make<FragmentRef>(*FirstEXIDXFrag, 0));
+  if (EXIDXStartSymbol && FirstEXIDXFrag)
+    EXIDXStartSymbol->setFragmentRef(make<FragmentRef>(*FirstEXIDXFrag, 0));
   // __exidx_end points past the sentinel (the true end of the EXIDX table).
-  if (m_pEXIDXEnd && SentinelFrag && SentinelFrag->size()) {
-    m_pEXIDXEnd->setFragmentRef(
-        make<FragmentRef>(*SentinelFrag, SentinelFrag->size()));
-  } else if (m_pEXIDXEnd && LastEXIDXFrag) {
-    m_pEXIDXEnd->setFragmentRef(
-        make<FragmentRef>(*LastEXIDXFrag, LastEXIDXFrag->size()));
+  if (EXIDXEndSymbol && SentinelFrag && SentinelFrag->getSize()) {
+    EXIDXEndSymbol->setFragmentRef(
+        make<FragmentRef>(*SentinelFrag, SentinelFrag->getSize()));
+  } else if (EXIDXEndSymbol && LastEXIDXFrag) {
+    EXIDXEndSymbol->setFragmentRef(
+        make<FragmentRef>(*LastEXIDXFrag, LastEXIDXFrag->getSize()));
   }
 
-  return O->getSection()->size() != OriginalSize;
+  return O->getSection()->getSize() != OriginalSize;
 }
 
-bool ARMGNULDBackend::readSection(InputFile &pInput, ELFSection *S) {
+bool ARMGNULDBackend::readSection(InputFile &LinkInput, ELFSection *S) {
   // Keep one EXIDX fragment per section and track entry offsets as pieces.
   if (S->isEXIDX()) {
-    llvm::StringRef Region = pInput.getSlice(S->offset(), S->size());
+    llvm::StringRef Region = LinkInput.getSlice(S->getOffset(), S->getSize());
     EXIDXFragment *EXIDX = make<EXIDXFragment>(Region, S, S->getAddrAlign());
-    m_EXIDXFragments[S] = EXIDX;
+    EXIDXFragments[S] = EXIDX;
     LayoutInfo *layoutInfo = getModule().getLayoutInfo();
     S->addFragment(EXIDX);
-    for (uint32_t i = 0; i < S->size(); i += 8) {
-      const uint32_t PieceSize = (S->size() - i >= 8) ? 8 : (S->size() - i);
+    for (uint32_t i = 0; i < S->getSize(); i += 8) {
+      const uint32_t PieceSize =
+          (S->getSize() - i >= 8) ? 8 : (S->getSize() - i);
       EXIDX->addPiece({i, PieceSize});
     }
     if (layoutInfo)
-      layoutInfo->recordFragment(&pInput, S, EXIDX);
+      layoutInfo->recordFragment(&LinkInput, S, EXIDX);
     return true;
   }
   if (S->getType() == llvm::ELF::SHT_ARM_ATTRIBUTES) {
-    llvm::StringRef Region = pInput.getSlice(S->offset(), S->size());
+    llvm::StringRef Region = LinkInput.getSlice(S->getOffset(), S->getSize());
     if (!AttributeFragment) {
       createAttributeSection(S->getFlags(), S->getAddrAlign());
-      AttributeFragment = make<ARMAttributeFragment>(m_pARMAttributeSection);
-      m_pARMAttributeSection->addFragment(AttributeFragment);
+      ELFSection *Section = getARMAttributeSection();
+      AttributeFragment = make<ARMAttributeFragment>(Section);
+      Section->addFragment(AttributeFragment);
       LayoutInfo *layoutInfo = getModule().getLayoutInfo();
       if (layoutInfo)
-        layoutInfo->recordFragment(m_pARMAttributeSection->getInputFile(),
-                                m_pARMAttributeSection, AttributeFragment);
+        layoutInfo->recordFragment(Section->getInputFile(), Section,
+                                   AttributeFragment);
     }
-    AttributeFragment->updateAttributes(
-        Region, m_Module, llvm::dyn_cast<ObjectFile>(&pInput), config());
+    AttributeFragment->updateAttributes(Region, getModule(),
+                                        llvm::dyn_cast<ObjectFile>(&LinkInput),
+                                        getConfig());
     updateFloatABIFlag();
-    return m_pARMAttributeSection;
+    return getARMAttributeSection() != nullptr;
   }
-  return GNULDBackend::readSection(pInput, S);
+  return GNULDBackend::readSection(LinkInput, S);
 }
 
 void ARMGNULDBackend::updateFloatABIFlag() {
@@ -638,9 +644,9 @@ void ARMGNULDBackend::updateFloatABIFlag() {
 }
 
 void ARMGNULDBackend::doPostLayout() {
-  if (config().isLinkPartial()) {
+  if (getConfig().isLinkPartial()) {
     eld::RegisterTimer T("Sort EXIDX Fragments if Present", "Do Post Layout",
-                         m_Module.getConfig().options().printTimingStats());
+                         getConfig().getOptions().printTimingStats());
     sortEXIDX();
   }
 
@@ -649,13 +655,13 @@ void ARMGNULDBackend::doPostLayout() {
 
 bool ARMGNULDBackend::updateTargetSections() { return sortEXIDX(); }
 
-void ARMGNULDBackend::initSegmentFromLinkerScript(ELFSegment *pSegment) {
-  ELFSegment::iterator sect = pSegment->begin(), sectEnd = pSegment->end();
+void ARMGNULDBackend::initSegmentFromLinkerScript(ELFSegment *Segment) {
+  ELFSegment::iterator sect = Segment->begin(), sectEnd = Segment->end();
   bool isPrevBSS = false;
   bool hasMixedBSS = false;
   ELFSection *lastMixedNonBSSSection = nullptr;
 
-  for (sect = pSegment->begin(); sect != sectEnd; ++sect) {
+  for (sect = Segment->begin(); sect != sectEnd; ++sect) {
     ELFSection *cur = (*sect)->getSection();
     if (isPrevBSS && !cur->isNoBits()) {
       hasMixedBSS = true;
@@ -668,7 +674,7 @@ void ARMGNULDBackend::initSegmentFromLinkerScript(ELFSegment *pSegment) {
     hasMixedBSS = true;
 
   if (hasMixedBSS) {
-    for (sect = pSegment->begin(); sect != sectEnd; ++sect) {
+    for (sect = Segment->begin(); sect != sectEnd; ++sect) {
       ELFSection *cur = (*sect)->getSection();
 
       if (cur == lastMixedNonBSSSection)
@@ -680,50 +686,52 @@ void ARMGNULDBackend::initSegmentFromLinkerScript(ELFSegment *pSegment) {
       // Convert to PROBIT
       cur->setType(llvm::ELF::SHT_PROGBITS);
       cur->setKind(LinkerSectionKind::Regular);
-      config().raise(Diag::warn_mix_bss_section)
-          << lastMixedNonBSSSection->name() << cur->name();
+      getConfig().raise(Diag::warn_mix_bss_section)
+          << lastMixedNonBSSSection->getName() << cur->getName();
     }
   }
 }
 
 void ARMGNULDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELCOUNT);
+  getDynamicTable()->reserveOne(llvm::ELF::DT_RELCOUNT);
 }
 
 void ARMGNULDBackend::applyTargetDynamicEntries() {
   uint32_t relaCount = 0;
   for (auto &R : getRelaDyn()->getRelocations())
-    if (R->type() == llvm::ELF::R_ARM_RELATIVE)
+    if (R->getType() == llvm::ELF::R_ARM_RELATIVE)
       relaCount++;
-  m_pDynamic->applyOne(llvm::ELF::DT_RELCOUNT, relaCount);
+  getDynamicTable()->applyOne(llvm::ELF::DT_RELCOUNT, relaCount);
 }
 
-void ARMGNULDBackend::defineGOTSymbol(Fragment &pFrag) {
+void ARMGNULDBackend::defineGOTSymbol(Fragment &InputFragment) {
   // define symbol _GLOBAL_OFFSET_TABLE_
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (m_pGOTSymbol != nullptr) {
-    m_pGOTSymbol =
-        m_Module.getIRBuilder()
+  if (getGOTSymbol()) {
+    GOTSymbol =
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
-                m_Module.getInternalInput(Module::Script), SymbolName,
+                getModule().getInternalInput(Module::Script), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Local,
                 0x0, // size
                 0x0, // value
-                make<FragmentRef>(pFrag, 0x0), ResolveInfo::Hidden);
+                make<FragmentRef>(InputFragment, 0x0), ResolveInfo::Hidden);
   } else {
-    m_pGOTSymbol =
-        m_Module.getIRBuilder()
+    GOTSymbol =
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-                pFrag.getOwningSection()->getInputFile(), SymbolName,
+                InputFragment.getOwningSection()->getInputFile(), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Local,
                 0x0, // size
                 0x0, // value
-                make<FragmentRef>(pFrag, 0x0), ResolveInfo::Hidden);
+                make<FragmentRef>(InputFragment, 0x0), ResolveInfo::Hidden);
   }
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(SymbolName))
-    config().raise(Diag::target_specific_symbol) << SymbolName;
-  m_pGOTSymbol->setShouldIgnore(false);
+  if (getConfig().getOptions().isSymbolTracingRequested() &&
+      getConfig().getOptions().traceSymbol(SymbolName))
+    getConfig().raise(Diag::target_specific_symbol) << SymbolName;
+  getGOTSymbol()->setShouldIgnore(false);
 }
 
 bool ARMGNULDBackend::finalizeScanRelocations() {
@@ -734,7 +742,7 @@ bool ARMGNULDBackend::finalizeScanRelocations() {
   if (frag)
     defineGOTSymbol(*frag);
 
-  if (!config().isStaticLink())
+  if (!getConfig().isStaticLink())
     return true;
 
   // For an IFunc symbol that is both referenced directly (its address is
@@ -750,7 +758,7 @@ bool ARMGNULDBackend::finalizeScanRelocations() {
     auto *plt = llvm::dyn_cast<ARMPLT>(F);
     if (!plt)
       continue;
-    ResolveInfo *symInfo = plt->symInfo();
+    ResolveInfo *symInfo = plt->getSymInfo();
     if (!symInfo || !symInfo->isIFunc() || !symInfo->hasIFuncDirectRef() ||
         !symInfo->hasIFuncNeedsGOT())
       continue;
@@ -767,9 +775,9 @@ bool ARMGNULDBackend::finalizeScanRelocations() {
 }
 
 eld::Expected<uint64_t>
-ARMGNULDBackend::emitSection(ELFSection *pSection,
+ARMGNULDBackend::emitSection(ELFSection *RelocSection,
                              MemoryRegion &pRegion) const {
-  return GNULDBackend::emitSection(pSection, pRegion);
+  return GNULDBackend::emitSection(RelocSection, pRegion);
 }
 
 /// finalizeSymbol - finalize the symbol value
@@ -777,21 +785,21 @@ bool ARMGNULDBackend::finalizeTargetSymbols() { return true; }
 
 void ARMGNULDBackend::finalizeBeforeWrite() {
   // Update __RWPI_BASE__
-  if (m_pRWPIBase && m_pSBRELSegment)
-    m_pRWPIBase->setValue(m_pSBRELSegment->vaddr());
+  if (RWPIBaseSymbol && SBRELSegment)
+    RWPIBaseSymbol->setValue(SBRELSegment->getVaddr());
   GNULDBackend::finalizeBeforeWrite();
 }
 
-bool ARMGNULDBackend::DoesOverrideMerge(ELFSection *pSection) const {
-  if (pSection->getKind() == LinkerSectionKind::Internal)
+bool ARMGNULDBackend::DoesOverrideMerge(ELFSection *RelocSection) const {
+  if (RelocSection->getKind() == LinkerSectionKind::Internal)
     return false;
-  if (pSection->getType() == llvm::ELF::SHT_ARM_ATTRIBUTES)
+  if (RelocSection->getType() == llvm::ELF::SHT_ARM_ATTRIBUTES)
     return true;
-  if (m_Module.getScript().linkerScriptHasSectionsCommand())
+  if (getModule().getScript().getLinkerScriptHasSectionsCommand())
     return false;
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return false;
-  switch (pSection->getType()) {
+  switch (RelocSection->getType()) {
   case llvm::ELF::SHT_ARM_ATTRIBUTES:
   case llvm::ELF::SHT_ARM_EXIDX:
     return true;
@@ -799,43 +807,44 @@ bool ARMGNULDBackend::DoesOverrideMerge(ELFSection *pSection) const {
   return false;
 }
 
-ELFSection *ARMGNULDBackend::mergeSection(ELFSection *pSection) {
-  switch (pSection->getType()) {
+ELFSection *ARMGNULDBackend::mergeSection(ELFSection *RelocSection) {
+  switch (RelocSection->getType()) {
   case llvm::ELF::SHT_ARM_ATTRIBUTES:
-    return m_pARMAttributeSection;
+    return getARMAttributeSection();
   case llvm::ELF::SHT_ARM_EXIDX: {
-    const InputFile *inputFile = pSection->getInputFile();
+    const InputFile *inputFile = RelocSection->getInputFile();
     if (inputFile && inputFile->getInput()->getAttribute().isJustSymbols())
       return nullptr;
-    if (!pSection->getLink() && pSection->getInputFile())
-      config().raise(Diag::warn_armexidx_no_link)
-          << pSection->getInputFile()->getInput()->getName()
-          << pSection->name();
-    else if (pSection->getLink()->isIgnore()) {
+    if (!RelocSection->getLink() && RelocSection->getInputFile())
+      getConfig().raise(Diag::warn_armexidx_no_link)
+          << RelocSection->getInputFile()->getInput()->getName()
+          << RelocSection->getName();
+    else if (RelocSection->getLink()->isIgnore()) {
       // if the target section of the .ARM.exidx is Ignore, then it should be
       // ignored as well
-      pSection->setKind(LinkerSectionKind::Ignore);
+      RelocSection->setKind(LinkerSectionKind::Ignore);
       return nullptr;
     }
-    ObjectBuilder builder(config(), m_Module);
-    if (builder.moveSection(pSection, m_pEXIDX)) {
-      pSection->setMatchedLinkerScriptRule(
-          m_pEXIDX->getMatchedLinkerScriptRule());
-      pSection->setOutputSection(m_pEXIDX->getOutputSection());
-      builder.updateSectionFlags(m_pEXIDX, pSection);
+    ObjectBuilder builder(getConfig(), getModule());
+    ELFSection *Section = getEXIDXSection();
+    if (builder.moveSection(RelocSection, Section)) {
+      RelocSection->setMatchedLinkerScriptRule(
+          Section->getMatchedLinkerScriptRule());
+      RelocSection->setOutputSection(Section->getOutputSection());
+      builder.updateSectionFlags(Section, RelocSection);
     }
-    return m_pEXIDX;
+    return Section;
   }
   }
   return nullptr;
 }
 
 void ARMGNULDBackend::setUpReachedSectionsForGC(
-    GarbageCollection::SectionReachedListMap &pSectReachedListMap) const {
+    GarbageCollection::SectionReachedListMap &SectReachedListMap) const {
   // traverse all the input relocations to find the relocation sections applying
   // .ARM.exidx sections
-  Module::const_obj_iterator input, inEnd = m_Module.objEnd();
-  for (input = m_Module.objBegin(); input != inEnd; ++input) {
+  Module::const_obj_iterator input, inEnd = getModule().objEnd();
+  for (input = getModule().objBegin(); input != inEnd; ++input) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(*input);
     if (!ObjFile)
       continue;
@@ -861,12 +870,12 @@ void ARMGNULDBackend::setUpReachedSectionsForGC(
         bool add_first = false;
         GarbageCollection::SectionListTy *reached_sects = nullptr;
         for (auto &reloc : reloc_sect->getLink()->getRelocations()) {
-          ResolveInfo *sym = reloc->symInfo();
+          ResolveInfo *sym = reloc->getSymInfo();
           // only the target symbols defined in the input fragments can make the
           // reference
           if (nullptr == sym)
             continue;
-          if (!sym->isDefine() || !sym->outSymbol()->hasFragRef())
+          if (!sym->isDefine() || !sym->getOutputSymbol()->hasFragRef())
             continue;
 
           // only the target symbols defined in the concerned sections can make
@@ -879,7 +888,7 @@ void ARMGNULDBackend::setUpReachedSectionsForGC(
           // setup the reached list, if we first add the element to reached list
           // of this section, create an entry in ReachedSections map
           if (!add_first) {
-            reached_sects = &pSectReachedListMap.getReachedList(*apply_sect);
+            reached_sects = &SectReachedListMap.getReachedList(*apply_sect);
             add_first = true;
           }
           reached_sects->insert(target_sect);
@@ -888,60 +897,60 @@ void ARMGNULDBackend::setUpReachedSectionsForGC(
         add_first = false;
         // 2. set up the reference from XXX to .ARM.exidx.XXX
         assert(apply_sect->getLink() != nullptr);
-        pSectReachedListMap.addReference(*apply_sect->getLink(), *apply_sect);
+        SectReachedListMap.addReference(*apply_sect->getLink(), *apply_sect);
       }
     }
   }
 }
 
 unsigned int
-ARMGNULDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
-  if (pSectHdr.name() == ".got") {
-    if (config().options().hasNow())
+ARMGNULDBackend::getTargetSectionOrder(const ELFSection &SectionHeader) const {
+  if (SectionHeader.getName() == ".got") {
+    if (getConfig().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
 
-  if (pSectHdr.name() == ".got.plt") {
-    if (config().options().hasNow())
+  if (SectionHeader.getName() == ".got.plt") {
+    if (getConfig().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
 
-  if (pSectHdr.name() == ".plt")
+  if (SectionHeader.getName() == ".plt")
     return SHO_PLT;
 
-  if (pSectHdr.isEXIDX() || pSectHdr.name() == ".ARM.extab")
+  if (SectionHeader.isEXIDX() || SectionHeader.getName() == ".ARM.extab")
     // put ARM.exidx and ARM.extab in the same order of .eh_frame
     return SHO_EXCEPTION;
 
   return SHO_UNDEFINED;
 }
 
-Stub *ARMGNULDBackend::getBranchIslandStub(Relocation *pReloc,
-                                           int64_t pTargetValue) const {
+Stub *ARMGNULDBackend::getBranchIslandStub(Relocation *Reloc,
+                                           int64_t TargetValue) const {
 
   assert(getStubFactory() != nullptr);
-  if (pReloc->shouldUsePLTAddr())
-    pTargetValue = getPLTAddr(pReloc->symInfo());
+  if (Reloc->shouldUsePLTAddr())
+    TargetValue = getPLTAddr(Reloc->getSymInfo());
   for (auto &i : getStubFactory()->getAllStubs()) {
-    if (i->isNeeded(pReloc, pTargetValue, m_Module))
+    if (i->isNeeded(Reloc, TargetValue, getModule(), getConfig()))
       return i;
   }
   return nullptr;
 }
 
-void ARMGNULDBackend::mayBeRelax(int, bool &pFinished) {
-  if (config().options().noTrampolines()) {
-    pFinished = true;
+void ARMGNULDBackend::mayBeRelax(int, bool &Finished) {
+  if (getConfig().getOptions().getNoTrampolines()) {
+    Finished = true;
     return;
   }
   assert(nullptr != getStubFactory() && nullptr != getBRIslandFactory());
-  pFinished = true;
+  Finished = true;
 
   // check branch relocs and create the related stubs if needed
-  Module::obj_iterator input, inEnd = m_Module.objEnd();
-  for (input = m_Module.objBegin(); input != inEnd; ++input) {
+  Module::obj_iterator input, inEnd = getModule().objEnd();
+  for (input = getModule().objBegin(); input != inEnd; ++input) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(*input);
     if (!ObjFile)
       continue;
@@ -950,12 +959,12 @@ void ARMGNULDBackend::mayBeRelax(int, bool &pFinished) {
         continue;
       for (auto &reloc : rs->getLink()->getRelocations()) {
         // Undef weak call is converted to NOP, no need for any stubs
-        if (reloc->symInfo()->isWeak() && reloc->symInfo()->isUndef() &&
-            !reloc->symInfo()->isDyn() &&
-            !(reloc->symInfo()->reserved() & Relocator::ReservePLT))
+        if (reloc->getSymInfo()->isWeak() && reloc->getSymInfo()->isUndef() &&
+            !reloc->getSymInfo()->isDyn() &&
+            !(reloc->getSymInfo()->reserved() & Relocator::ReservePLT))
           continue;
 
-        switch (reloc->type()) {
+        switch (reloc->getType()) {
         case llvm::ELF::R_ARM_PC24:
         case llvm::ELF::R_ARM_CALL:
         case llvm::ELF::R_ARM_JUMP24:
@@ -965,15 +974,17 @@ void ARMGNULDBackend::mayBeRelax(int, bool &pFinished) {
         case llvm::ELF::R_ARM_THM_XPC22:
         case llvm::ELF::R_ARM_THM_JUMP19: {
           Relocation *relocation = llvm::cast<Relocation>(reloc);
-          if (relocation->symInfo()->isUndef() &&
-              (relocation->symInfo()->reserved() & Relocator::ReservePLT) == 0)
+          if (relocation->getSymInfo()->isUndef() &&
+              (relocation->getSymInfo()->reserved() & Relocator::ReservePLT) ==
+                  0)
             continue;
           std::pair<BranchIsland *, bool> branchIsland =
               getStubFactory()->create(*relocation, // relocation
-                                       *m_Module.getIRBuilder(),
-                                       *getBRIslandFactory(), *this);
+                                       *getModule().getIRBuilder(),
+                                       *getBRIslandFactory(), *this,
+                                       getConfig());
           if (branchIsland.first && !branchIsland.second) {
-            switch (config().options().getStripSymbolMode()) {
+            switch (getConfig().getOptions().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:
             case GeneralOptions::StripLocals:
               break;
@@ -983,13 +994,14 @@ void ARMGNULDBackend::mayBeRelax(int, bool &pFinished) {
               ELFSection &strtab = *getStrTab();
 
               // increase the size of .symtab and .strtab if needed
-              symtab.setSize(symtab.size() + sizeof(llvm::ELF::Elf32_Sym));
+              symtab.setSize(symtab.getSize() + sizeof(llvm::ELF::Elf32_Sym));
               symtab.setInfo(symtab.getInfo() + 1);
-              strtab.setSize(strtab.size() +
-                             branchIsland.first->symInfo()->nameSize() + 1);
+              strtab.setSize(strtab.getSize() +
+                             branchIsland.first->getSymInfo()->getNameSize() +
+                             1);
             }
             } // end of switch
-            pFinished = false;
+            Finished = false;
           }
         } break;
 
@@ -1006,9 +1018,10 @@ bool ARMGNULDBackend::initTargetStubs() {
   StubFactory *factory = getStubFactory();
   if (nullptr != factory) {
     uint32_t type = VENEER_ABS;
-    if (config().isCodeIndep() || config().options().getPicVeneer())
+    if (getConfig().isSharedLibraryOrPIE() ||
+        getConfig().getOptions().getPicVeneer())
       type = VENEER_PIC;
-    else if (config().options().getUseMovVeneer())
+    else if (getConfig().getOptions().getUseMovVeneer())
       type = VENEER_MOV;
 
     factory->registerStub(make<ARMToARMStub>(type, this));
@@ -1033,31 +1046,33 @@ bool ARMGNULDBackend::initTargetStubs() {
 /// target-dependent segments
 void ARMGNULDBackend::doCreateProgramHdrs() {
   ELFSection *exidx =
-      m_Module.getScript().sectionMap().find(llvm::ELF::SHT_ARM_EXIDX);
-  if (nullptr != exidx && 0x0 != exidx->size()) {
+      getModule().getScript().getSectionMap().find(llvm::ELF::SHT_ARM_EXIDX);
+  if (nullptr != exidx && 0x0 != exidx->getSize()) {
     // make PT_ARM_EXIDX
     ELFSegment *exidx_seg =
         make<ELFSegment>(llvm::ELF::PT_ARM_EXIDX, llvm::ELF::PF_R);
-    elfSegmentTable().addSegment(exidx_seg);
+    getELFSegmentTable().addSegment(exidx_seg);
     exidx_seg->setAlign(exidx->getAddrAlign());
     exidx_seg->append(exidx->getOutputSection());
   }
 }
 
-int ARMGNULDBackend::numReservedSegments() const {
-  ELFSegment *exidx_segment = elfSegmentTable().find(llvm::ELF::PT_ARM_EXIDX);
+int ARMGNULDBackend::getNumReservedSegments() const {
+  ELFSegment *exidx_segment =
+      getELFSegmentTable().find(llvm::ELF::PT_ARM_EXIDX);
   if (exidx_segment)
-    return GNULDBackend::numReservedSegments();
+    return GNULDBackend::getNumReservedSegments();
   int numReservedSegments = 0;
   ELFSection *exidx =
-      m_Module.getScript().sectionMap().find(llvm::ELF::SHT_ARM_EXIDX);
-  if (nullptr != exidx && 0x0 != exidx->size())
+      getModule().getScript().getSectionMap().find(llvm::ELF::SHT_ARM_EXIDX);
+  if (nullptr != exidx && 0x0 != exidx->getSize())
     ++numReservedSegments;
-  return numReservedSegments + GNULDBackend::numReservedSegments();
+  return numReservedSegments + GNULDBackend::getNumReservedSegments();
 }
 
 void ARMGNULDBackend::addTargetSpecificSegments() {
-  ELFSegment *exidx_segment = elfSegmentTable().find(llvm::ELF::PT_ARM_EXIDX);
+  ELFSegment *exidx_segment =
+      getELFSegmentTable().find(llvm::ELF::PT_ARM_EXIDX);
   if (exidx_segment)
     return;
   doCreateProgramHdrs();
@@ -1076,7 +1091,7 @@ Relocation::Type ARMGNULDBackend::getCopyRelType() const {
 bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
                                                std::string RelocModel,
                                                const std::string &Output) {
-  bool traceLTO = config().options().traceLTO();
+  bool traceLTO = getConfig().getOptions().traceLTO();
 
   // Invoke assembler.
   std::string assembler = "clang";
@@ -1086,14 +1101,14 @@ bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
       llvm::sys::findProgramByName(assembler);
   if (!assemblerPath) {
     // Look for the assembler within the folder where the linker is
-    std::string apath = config().options().linkerPath();
+    std::string apath = getConfig().getOptions().getLinkerPath();
     apath += "/" + assembler;
     if (!llvm::sys::fs::exists(apath))
       return false;
     else
       assemblerPath = apath;
   }
-  std::string cpu = "-mcpu=" + config().targets().getTargetCPU();
+  std::string cpu = "-mcpu=" + getConfig().getTargetOptions().getTargetCPU();
   assemblerArgs.push_back(assemblerPath->c_str());
   assemblerArgs.push_back("-cc1as");
   assemblerArgs.push_back("-triple");
@@ -1107,8 +1122,8 @@ bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
   }
   // Do target feature
   std::vector<std::string> featureStrings;
-  if (config().options().codegenOpts()) {
-    for (auto ai : config().options().codeGenOpts()) {
+  if (getConfig().getOptions().codegenOpts()) {
+    for (auto ai : getConfig().getOptions().getCodeGenOptionRange()) {
       if (ai.compare(0, 7, "-mattr=") != 0)
         continue;
 
@@ -1129,7 +1144,7 @@ bool ARMGNULDBackend::ltoCallExternalAssembler(const std::string &Input,
       if (s.data())
         ss << s.data() << " ";
     }
-    config().raise(Diag::process_launch) << ss.str();
+    getConfig().raise(Diag::process_launch) << ss.str();
   }
 
   return !(llvm::sys::ExecuteAndWait(assemblerPath->c_str(), assemblerArgs));
@@ -1142,8 +1157,9 @@ ARMGOT *ARMGNULDBackend::createGOT(GOT::GOTType T, ResolveInfo *R,
   // If we are creating a GOT, always create a .got.plt.
   if (!getGOTPLT()->hasFragments()) {
     // TODO: This should be GOT0, not GOTPLT0.
-    LDSymbol *Dynamic = m_Module.getNamePool().findSymbol("_DYNAMIC");
-    ARMGOTPLT0::Create(getGOTPLT(), Dynamic ? Dynamic->resolveInfo() : nullptr);
+    LDSymbol *Dynamic = getModule().getNamePool().findSymbol("_DYNAMIC");
+    ARMGOTPLT0::Create(getGOTPLT(),
+                       Dynamic ? Dynamic->getResolveInfo() : nullptr);
   }
 
   ARMGOT *G = nullptr;
@@ -1192,40 +1208,42 @@ ARMGOT *ARMGNULDBackend::createGOT(GOT::GOTType T, ResolveInfo *R,
 }
 
 // Record GOT entry.
-void ARMGNULDBackend::recordGOT(ResolveInfo *I, ARMGOT *G) { m_GOTMap[I] = G; }
+void ARMGNULDBackend::recordGOT(ResolveInfo *I, ARMGOT *G) {
+  GOTEntries[I] = G;
+}
 
 // Record GOTPLT entry.
 void ARMGNULDBackend::recordGOTPLT(ResolveInfo *I, ARMGOT *G) {
-  m_GOTPLTMap[I] = G;
+  GOTPLTEntries[I] = G;
 }
 
 // Find an entry in the GOT.
 ARMGOT *ARMGNULDBackend::findEntryInGOT(ResolveInfo *I) const {
-  auto Entry = m_GOTMap.find(I);
-  if (Entry == m_GOTMap.end())
+  auto Entry = GOTEntries.find(I);
+  if (Entry == GOTEntries.end())
     return nullptr;
   return Entry->second;
 }
 
-int64_t ARMGNULDBackend::getPLTAddr(ResolveInfo *pInfo) const {
-  auto slot = findEntryInPLT(pInfo);
+int64_t ARMGNULDBackend::getPLTAddr(ResolveInfo *Info) const {
+  auto slot = findEntryInPLT(Info);
   assert(slot != nullptr && "Requested PLT for unreserved slot");
-  return slot->getAddr(config().getDiagEngine());
+  return slot->getAddr(getConfig().getDiagEngine());
 }
 
 // Create PLT entry.
 ARMPLT *ARMGNULDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
-  bool hasNow = config().options().hasNow();
+  bool hasNow = getConfig().getOptions().hasNow();
   tracePLTCreation(R);
 
   reportErrorIfPLTIsDiscarded(R);
 
   // If there is no entries GOTPLT and PLT, we dont have a PLT0.
   if (!getPLT()->hasFragments()) {
-    ARMPLT0::Create(*m_Module.getIRBuilder(), createGOT(GOT::GOTPLT0, nullptr),
-                    getPLT(), nullptr);
+    ARMPLT0::Create(*getModule().getIRBuilder(),
+                    createGOT(GOT::GOTPLT0, nullptr), getPLT(), nullptr);
   }
-  ARMPLT *P = ARMPLTN::Create(*m_Module.getIRBuilder(),
+  ARMPLT *P = ARMPLTN::Create(*getModule().getIRBuilder(),
                               createGOT(GOT::GOTPLTN, R, hasNow || isIRelative),
                               getPLT(), R);
   // init the corresponding rel entry in .rel.plt
@@ -1242,12 +1260,14 @@ ARMPLT *ARMGNULDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
 }
 
 // Record GOT entry.
-void ARMGNULDBackend::recordPLT(ResolveInfo *I, ARMPLT *P) { m_PLTMap[I] = P; }
+void ARMGNULDBackend::recordPLT(ResolveInfo *I, ARMPLT *P) {
+  PLTEntries[I] = P;
+}
 
 // Find an entry in the GOT.
 ARMPLT *ARMGNULDBackend::findEntryInPLT(ResolveInfo *I) const {
-  auto Entry = m_PLTMap.find(I);
-  if (Entry == m_PLTMap.end())
+  auto Entry = PLTEntries.find(I);
+  if (Entry == PLTEntries.end())
     return nullptr;
   return Entry->second;
 }
@@ -1259,7 +1279,7 @@ bool ARMGNULDBackend::canRewriteToBLX() const {
 }
 
 bool ARMGNULDBackend::isMicroController() const {
-  llvm::StringRef CPUName = config().targets().getTargetCPU();
+  llvm::StringRef CPUName = getConfig().getTargetOptions().getTargetCPU();
   return CPUName.equals_insensitive("cortex-m0") ||
          (AttributeFragment &&
           AttributeFragment->isCPUProfileMicroController());
@@ -1274,15 +1294,15 @@ bool ARMGNULDBackend::canUseMovTMovW() const {
 }
 
 void ARMGNULDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
 bool ARMGNULDBackend::handleRelocation(ELFSection *Section,
                                        Relocation::Type Type, LDSymbol &Sym,
                                        uint32_t Offset,
                                        Relocation::Address Addend) {
-  auto It = m_EXIDXFragments.find(Section);
-  if (It != m_EXIDXFragments.end()) {
+  auto It = EXIDXFragments.find(Section);
+  if (It != EXIDXFragments.end()) {
     (void)It->second->getPiece(Offset);
     Relocation *R = eld::IRBuilder::addRelocation(getRelocator(), *It->second,
                                                   Type, Sym, Offset);
@@ -1294,9 +1314,9 @@ bool ARMGNULDBackend::handleRelocation(ELFSection *Section,
 
 void ARMGNULDBackend::setDefaultConfigs() {
   GNULDBackend::setDefaultConfigs();
-  if (config().options().threadsEnabled() &&
-      !config().isGlobalThreadingEnabled()) {
-    config().disableThreadOptions(
+  if (getConfig().getOptions().getThreadsEnabled() &&
+      !getConfig().isGlobalThreadingEnabled()) {
+    getConfig().disableThreadOptions(
         LinkerConfig::EnableThreadsOpt::ApplyRelocations |
         LinkerConfig::EnableThreadsOpt::LinkerRelaxation);
   }
@@ -1307,8 +1327,8 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createARMLDBackend - the help function to create corresponding ARMLDBackend
 ///
-GNULDBackend *createARMLDBackend(Module &pModule) {
-  return make<ARMGNULDBackend>(pModule, make<ARMInfo>(pModule.getConfig()));
+GNULDBackend *createARMLDBackend(LinkerConfig &Config, Module &LinkModule) {
+  return make<ARMGNULDBackend>(Config, LinkModule, make<ARMInfo>(Config));
 }
 
 } // namespace eld

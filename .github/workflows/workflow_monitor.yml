@@ -4,6 +4,11 @@ name: Monitor workflow failures
 on:
   # A workflow_run trigger lets this workflow inspect the completed run without
   # checking out or executing code from the monitored workflow.
+  # zizmor: ignore[dangerous-triggers] -- no checkout and no code from the
+  # monitored run is executed; run metadata is only read via the event payload.
+  # The only write (report-failure, issues: write) is gated on this repo and on
+  # a failed schedule run, or a failed push-triggered docs build -- never on PR
+  # runs -- and only opens/labels/assigns a tracking issue.
   workflow_run:
     workflows:
       - Build multi-version docs

@@ -16,33 +16,33 @@
 using namespace eld;
 
 // -----------------------VersionScript -------------------------------
-VersionScript::VersionScript(InputFile *Inp) : MInputFile(Inp) {}
+VersionScript::VersionScript(InputFile *Inp) : SourceFile(Inp) {}
 
 VersionScriptNode *VersionScript::createVersionScriptNode() {
-  MCurrentNode = eld::make<VersionScriptNode>(*this);
-  VersionScriptNodes.push_back(MCurrentNode);
-  return MCurrentNode;
+  CurrentNode = eld::make<VersionScriptNode>(*this);
+  VersionScriptNodes.push_back(CurrentNode);
+  return CurrentNode;
 }
 
 void VersionScript::setExternLanguage(eld::StrToken *Language) {
-  MCurrentNode->setExternLanguage(Language);
+  CurrentNode->setExternLanguage(Language);
 }
 
 void VersionScript::resetExternLanguage() {
-  MCurrentNode->resetExternLanguage();
+  CurrentNode->resetExternLanguage();
 }
 
 void VersionScript::addSymbol(eld::ScriptSymbol *S) {
-  MCurrentNode->addSymbol(S);
+  CurrentNode->addSymbol(S);
 }
 
 void VersionScript::dump(
     llvm::raw_ostream &Ostream,
     std::function<std::string(const Input *)> GetDecoratedPath) const {
-  if (VersionScriptNodes.empty() || !MInputFile)
+  if (VersionScriptNodes.empty() || !SourceFile)
     return;
   Ostream << "\nVersion Script file\n";
-  Ostream << GetDecoratedPath(MInputFile->getInput());
+  Ostream << GetDecoratedPath(SourceFile->getInput());
   for (const VersionScriptNode *VersionNodes : VersionScriptNodes)
     VersionNodes->dump(Ostream, GetDecoratedPath);
 }
@@ -51,17 +51,17 @@ void VersionScript::dump(
 VersionScriptNode::VersionScriptNode(const VersionScript &pVS) : VS(pVS) {}
 
 VersionScriptBlock *VersionScriptNode::switchToGlobal() {
-  if (MLocal && !MGlobal) {
-    MHasErrorDuringParsing = true;
+  if (LocalBlock && !GlobalBlock) {
+    HasParseError = true;
     return nullptr;
   }
-  if (MHasErrorDuringParsing)
+  if (hasError())
     return nullptr;
-  if (MGlobal)
-    return MCurrentBlock = MGlobal;
-  MGlobal = eld::make<GlobalVersionScriptBlock>(this);
-  MCurrentBlock = MGlobal;
-  return MGlobal;
+  if (GlobalBlock)
+    return CurrentBlock = GlobalBlock;
+  GlobalBlock = eld::make<GlobalVersionScriptBlock>(this);
+  CurrentBlock = GlobalBlock;
+  return GlobalBlock;
 }
 
 void VersionScriptNode::dump(
@@ -72,33 +72,33 @@ void VersionScriptNode::dump(
     if (hasDependency())
       Ostream << "\nDependency: " << getDependency();
   }
-  if (MGlobal)
-    MGlobal->dump(Ostream, GetDecoratedPath);
-  if (MLocal)
-    MLocal->dump(Ostream, GetDecoratedPath);
+  if (GlobalBlock)
+    GlobalBlock->dump(Ostream, GetDecoratedPath);
+  if (LocalBlock)
+    LocalBlock->dump(Ostream, GetDecoratedPath);
 }
 
 VersionScriptBlock *VersionScriptNode::switchToLocal() {
-  if (MLocal)
-    return MCurrentBlock = MLocal;
-  MLocal = eld::make<LocalVersionScriptBlock>(this);
-  MCurrentBlock = MLocal;
-  return MLocal;
+  if (LocalBlock)
+    return CurrentBlock = LocalBlock;
+  LocalBlock = eld::make<LocalVersionScriptBlock>(this);
+  CurrentBlock = LocalBlock;
+  return LocalBlock;
 }
 
 void VersionScriptNode::addSymbol(eld::ScriptSymbol *S) {
-  if (MHasErrorDuringParsing)
+  if (hasError())
     return;
-  if (!MCurrentBlock)
+  if (!CurrentBlock)
     switchToGlobal();
-  MCurrentBlock->addSymbol(S, VersionScriptLanguage);
+  CurrentBlock->addSymbol(S, VersionScriptLanguage);
   S->activate();
 }
 
 bool VersionScriptNode::isAnonymous() const { return (Name == nullptr); }
 
 bool VersionScriptNode::hasDependency() const {
-  return (MDependency != nullptr);
+  return (DependencyToken != nullptr);
 }
 // --------------------------------VersionScriptBlock -------------------
 
@@ -147,7 +147,7 @@ bool VersionSymbol::isLocal() const { return Block->isLocal(); }
 bool VersionSymbol::isExternCpp() const {
   if (ScriptFileKind != Extern || !VersionScriptLanguage)
     return false;
-  llvm::StringRef Lang = VersionScriptLanguage->name();
+  llvm::StringRef Lang = VersionScriptLanguage->getName();
   return Lang == "\"C++\"";
 }
 

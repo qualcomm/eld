@@ -1,0 +1,49 @@
+#---NonDebugAndPartialLink.test---------------- Executable ----------------#
+#BEGIN_COMMENT
+# A non-debug nonalloc source survives GC while its named target is collected.
+# Preserve the existing silent baseline and change only matched dead bytes.
+# Partial links retain relocations and do not persist the rule for final linking.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.o -c %p/Inputs/refs.S -DNONDEBUG
+RUN: %link %linkopts -o %t.base.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections
+RUN: %readelf -x .metadata %t.base.out | %filecheck %s --check-prefix=META_BASE
+RUN: %link %linkopts -o %t.nomatch.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z dead-reloc-in-nonalloc=.no_match=0
+RUN: %readelf -x .metadata %t.nomatch.out | %filecheck %s --check-prefix=META_BASE
+RUN: %link %linkopts -o %t.match.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z 'dead-reloc-in-nonalloc=[.]metadata=0x33333333'
+RUN: %readelf -x .metadata %t.match.out | %filecheck %s --check-prefix=META
+
+RUN: %clang %clangopts -o %t2.o -c %p/Inputs/refs.S
+RUN: %link %linkopts -o %t.partial.o %t2.o -r --no-emit-relocs -z 'dead-reloc-in-nonalloc=*=0x22222222' 2>&1 | %filecheck %s --check-prefix=QUIET --allow-empty
+RUN: %readelf -r %t.partial.o | %filecheck %s --check-prefix=RELOCS
+RUN: %link %linkopts -o %t.partial.base.out %t.partial.o -T %p/Inputs/layout.t -e _start --gc-sections
+RUN: %readelf -x .debug_renamed -x .debug_ranges -x .debug_other %t.partial.base.out | %filecheck %s --check-prefixes=BASE,REST
+RUN: %link %linkopts -o %t.partial.match.out %t.partial.o -T %p/Inputs/layout.t -e _start --gc-sections -z dead-reloc-in-nonalloc=.debug_loc=0x22222222
+RUN: %readelf -x .debug_renamed %t.partial.match.out | %filecheck %s --check-prefix=EXACT
+#END_TEST
+
+META_BASE: Hex dump of section '.metadata':
+META_BASE-NEXT: 0x00000000 04000000 0c000000 01000000 454c4400
+META_BASE-NEXT: 0x00000010 {{00000000|11111111}} 03100000 05200000
+
+META: Hex dump of section '.metadata':
+META-NEXT: 0x00000000 04000000 0c000000 01000000 454c4400
+META-NEXT: 0x00000010 33333333 03100000 05200000
+
+QUIET-NOT: {{[Ww]arning}}
+
+RELOCS: Relocation section '{{\.rela?}}.debug_loc' {{.*}} contains 4 entries:
+RELOCS: {{R_[A-Z0-9_]+}} {{.*}} dead
+RELOCS: {{R_[A-Z0-9_]+}} {{.*}} dead
+RELOCS: {{R_[A-Z0-9_]+}} {{.*}} _start
+RELOCS: {{R_[A-Z0-9_]+}} {{.*}} absolute
+
+BASE: Hex dump of section '.debug_renamed':
+BASE-NEXT: 0x00000000 {{01000000|11111111}} {{01000000|11111111}} 03100000 05200000
+REST: Hex dump of section '.debug_ranges':
+REST-NEXT: 0x00000000 {{01000000|11111111}} {{01000000|11111111}}
+REST: Hex dump of section '.debug_other':
+REST-NEXT: 0x00000000 {{00000000|11111111}}
+
+EXACT: Hex dump of section '.debug_renamed':
+EXACT-NEXT: 0x00000000 22222222 22222222 03100000 05200000

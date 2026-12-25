@@ -11,24 +11,24 @@
 
 using namespace eld;
 
-SymbolContainer::SymbolContainer(StrToken &Token) : MStrToken(Token) {}
+SymbolContainer::SymbolContainer(StrToken &Token) : PatternToken(Token) {}
 
 void SymbolContainer::addResolveInfo(const ResolveInfo *Info) {
-  MMatchedSymbols.push_back(Info);
+  MatchedSymbols.push_back(Info);
 }
 
 void SymbolContainer::dump(
     llvm::raw_ostream &Ostream,
     std::function<std::string(const Input *)> GetDecoratedPath) const {
-  for (const ResolveInfo *Sym : MMatchedSymbols)
-    Ostream << "#\t" << Sym->name() << "\t"
-            << GetDecoratedPath(Sym->resolvedOrigin()->getInput()) << "\n";
+  for (const ResolveInfo *Sym : MatchedSymbols)
+    Ostream << "#\t" << Sym->getNameData() << "\t"
+            << GetDecoratedPath(Sym->getResolvedOrigin()->getInput()) << "\n";
 }
 
 llvm::StringRef SymbolContainer::getWildcardPatternAsString() const {
-  return MStrToken.name();
+  return PatternToken.getName();
 }
 
 std::string SymbolContainer::getDecoratedWildcardPattern() const {
-  return MStrToken.getDecoratedName();
+  return PatternToken.getDecoratedName();
 }

@@ -27,14 +27,14 @@ SectionsCmd::SectionsCmd() : ScriptCommand(ScriptCommand::SECTIONS) {}
 void SectionsCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "SECTIONS\n{\n";
 
-  for (auto *Elem : commands()) {
-    switch (Elem->getKind()) {
+  for (const ScriptCommand *Command : getCommands()) {
+    switch (Command->getKind()) {
     case ScriptCommand::ENTRY:
     case ScriptCommand::ASSIGNMENT:
     case ScriptCommand::OUTPUT_SECT_DESC:
     case ScriptCommand::ASSERT:
       Outs << "\t";
-      Elem->dump(Outs);
+      Command->dump(Outs);
       break;
     case ScriptCommand::INCLUDE:
     case ScriptCommand::ENTER_SCOPE:
@@ -53,8 +53,8 @@ void SectionsCmd::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << "SECTIONS";
 }
 
-void SectionsCmd::pushBack(ScriptCommand *PCommand) {
-  switch (PCommand->getKind()) {
+void SectionsCmd::pushBack(ScriptCommand *Command) {
+  switch (Command->getKind()) {
   case ScriptCommand::ENTRY:
   case ScriptCommand::ENTER_SCOPE:
   case ScriptCommand::EXIT_SCOPE:
@@ -62,37 +62,39 @@ void SectionsCmd::pushBack(ScriptCommand *PCommand) {
   case ScriptCommand::OUTPUT_SECT_DESC:
   case ScriptCommand::ASSERT:
   case ScriptCommand::INCLUDE:
-    ThisSectionCommands.push_back(PCommand);
+    Commands.push_back(Command);
     break;
   default:
     break;
   }
 }
 
-eld::Expected<void> SectionsCmd::activate(Module &CurModule) {
+eld::Expected<void> SectionsCmd::activate(Module &CurModule,
+                                          LinkerConfig &Config) {
   CurModule.getScript().setSeenSectionsForAssignmentLevels();
   // Assignment between output sections
   SectionCommands Assignments;
 
-  for (auto *Cmd : commands()) {
+  for (ScriptCommand *Cmd : getCommands()) {
     switch (Cmd->getKind()) {
     case ScriptCommand::ENTRY:
-      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule));
+      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule, Config));
       break;
     case ScriptCommand::ASSIGNMENT:
       Assignments.push_back(Cmd);
       break;
     case ScriptCommand::ASSERT:
-      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule));
+      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule, Config));
       break;
     case ScriptCommand::OUTPUT_SECT_DESC: {
       if (!Assignments.empty()) {
         for (auto *Assign : Assignments)
-          ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Assign->activateOnce(CurModule));
+          ELDEXP_RETURN_DIAGENTRY_IF_ERROR(
+              Assign->activateOnce(CurModule, Config));
         Assignments.clear();
       }
-      eld::Expected<void> E = Cmd->activateOnce(CurModule);
-      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
+      auto Result = Cmd->activateOnce(CurModule, Config);
+      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Result);
       break;
     }
     case ScriptCommand::INCLUDE:
@@ -106,8 +108,8 @@ eld::Expected<void> SectionsCmd::activate(Module &CurModule) {
   }
   if (!Assignments.empty()) {
     for (auto *Assign : Assignments) {
-      eld::Expected<void> E = Assign->activateOnce(CurModule);
-      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
+      auto Result = Assign->activateOnce(CurModule, Config);
+      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Result);
     }
     Assignments.clear();
   }

@@ -82,8 +82,8 @@ public:
     return "unknown";
   }
 
-  static bool isMyArch(llvm::StringRef MArch) {
-    return MArch == "riscv32" || MArch == "riscv64";
+  static bool isMyArch(llvm::StringRef Arch) {
+    return Arch == "riscv32" || Arch == "riscv64";
   }
 };
 

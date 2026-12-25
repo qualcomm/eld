@@ -18,19 +18,19 @@
 
 namespace eld {
 
-static bool ELDEmulateARMELF(LinkerScript &pScript, LinkerConfig &pConfig) {
+static bool ELDEmulateARMELF(LinkerScript &Script, LinkerConfig &Config) {
   // set up bitclass and endian
-  pConfig.targets().setEndian(TargetOptions::Little);
-  pConfig.targets().setBitClass(32);
+  Config.getTargetOptions().setEndian(TargetOptions::Little);
+  Config.getTargetOptions().setBitClass(32);
 
-  return (ELDEmulateELF(pScript, pConfig));
+  return (ELDEmulateELF(Script, Config));
 }
 
 //===----------------------------------------------------------------------===//
 // emulateARMLD - the help function to emulate ARM ld
 //===----------------------------------------------------------------------===//
-bool emulateARMLD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  return ELDEmulateARMELF(pScript, pConfig);
+bool emulateARMLD(LinkerScript &Script, LinkerConfig &Config) {
+  return ELDEmulateARMELF(Script, Config);
 }
 
 } // namespace eld

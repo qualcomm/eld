@@ -33,7 +33,7 @@ public:
       O->addFragmentAndUpdateSize(this);
   }
 
-  virtual ~HexagonGOT() {}
+  ~HexagonGOT() override = default;
 
   virtual HexagonGOT *getFirst() { return this; }
 
@@ -50,10 +50,10 @@ public:
     // If the GOT contents needs to reflect a symbol value, then we use the
     // symbol value.
     if (getValueType() == GOT::SymbolValue)
-      Content.a = symInfo()->outSymbol()->value();
+      Content.a = getSymInfo()->getOutputSymbol()->getValue();
     if (getValueType() == GOT::TLSStaticSymbolValue)
-      Content.a =
-          symInfo()->outSymbol()->value() - GNULDBackend::getTLSTemplateSize();
+      Content.a = getSymInfo()->getOutputSymbol()->getValue() -
+                  GNULDBackend::getTLSTemplateSize();
     std::memcpy((void *)Value, (void *)&Content.a, sizeof(Value));
     return llvm::ArrayRef(Value);
   }

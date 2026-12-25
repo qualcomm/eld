@@ -30,9 +30,8 @@ static LDSymbol GNullSymbol;
 // LDSymbol
 //===----------------------------------------------------------------------===//
 LDSymbol::LDSymbol(ResolveInfo *R, bool IsGc)
-    : ThisResolveInfo(R), ThisFragRef(FragmentRef::null()), ThisShndx(0),
-      ThisSymIdx(0), ThisSymbolsIsScriptDefined(false),
-      ThisSymbolHasScriptValue(false), ThisSymbolGarbageCollected(IsGc) {}
+    : ThisResolveInfo(R), ThisFragRef(FragmentRef::null()),
+      ThisSymbolGarbageCollected(IsGc) {}
 
 LDSymbol::~LDSymbol() {}
 
@@ -40,7 +39,7 @@ LDSymbol *LDSymbol::null() { return &GNullSymbol; }
 
 void LDSymbol::setFragmentRef(FragmentRef *CurFragmentRef) {
   ThisFragRef = CurFragmentRef;
-  Fragment *Frag = CurFragmentRef->frag();
+  Fragment *Frag = CurFragmentRef->getFragment();
   // Set zero-sized section as wanted if they have any associated symbol.
   if (!Frag || !Frag->isZeroSizedFrag())
     return;
@@ -63,10 +62,10 @@ bool LDSymbol::hasFragRefSection() const {
   if (!hasFragRef())
     return false;
 
-  if (!ThisFragRef->frag())
+  if (!ThisFragRef->getFragment())
     return false;
 
-  if (!ThisFragRef->frag()->getOwningSection())
+  if (!ThisFragRef->getFragment()->getOwningSection())
     return false;
 
   return true;
@@ -74,6 +73,6 @@ bool LDSymbol::hasFragRefSection() const {
 
 uint64_t LDSymbol::getSymbolHash() const {
   return llvm::hash_combine(
-      llvm::StringRef(name()), value(),
-      resolveInfo()->resolvedOrigin()->getInput()->decoratedPath());
+      llvm::StringRef(getNameData()), getValue(),
+      getResolveInfo()->getResolvedOrigin()->getInput()->decoratedPath());
 }

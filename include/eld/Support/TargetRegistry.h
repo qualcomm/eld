@@ -29,12 +29,12 @@ public:
   using TargetRange =
       llvm::iterator_range<std::vector<eld::Target *>::iterator>;
 
-  static TargetRange targets() {
+  static TargetRange getTargets() {
     return llvm::make_range(TargetList.begin(), TargetList.end());
   }
 
-  static void RegisterTarget(Target &pTarget, llvm::StringRef Name,
-                             uint16_t Machine, bool is64bit = false);
+  static void RegisterTarget(Target &Target, llvm::StringRef Name,
+                             uint16_t Machine, bool Is64Bit = false);
 
   /// RegisterEmulation - Register a emulation function for the target.
   /// target.
@@ -51,18 +51,19 @@ public:
       T.GNULDBackendCtorFn = Fn;
   }
 
-  static const eld::Target *
-  lookupTarget(llvm::StringRef Name, llvm::Triple &pTriple, std::string &Error);
+  static const eld::Target *lookupTarget(llvm::StringRef ArchName,
+                                         llvm::Triple &Triple,
+                                         std::string &Error);
 
   // Find a target for a machine
-  static Target *findTarget(uint16_t Machine, bool is64bit);
+  static Target *findTarget(uint16_t Machine, bool Is64Bit);
 };
 
 struct RegisterTarget {
 public:
-  RegisterTarget(eld::Target &pTarget, llvm::StringRef Name, uint16_t Machine,
-                 bool is64bit = false) {
-    TargetRegistry::RegisterTarget(pTarget, Name, Machine, is64bit);
+  RegisterTarget(eld::Target &Target, llvm::StringRef Name, uint16_t Machine,
+                 bool Is64Bit = false) {
+    TargetRegistry::RegisterTarget(Target, Name, Machine, Is64Bit);
   }
 };
 } // end namespace eld

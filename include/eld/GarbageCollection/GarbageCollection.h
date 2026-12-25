@@ -42,47 +42,46 @@ public:
    */
   class SectionReachedListMap {
   public:
-    SectionReachedListMap() {}
+    SectionReachedListMap() = default;
 
-    /// addReference - add a reference from pFrom to pTo
-    void addReference(Section &From, Section &To);
+    /// Add a reference from one section to another.
+    void addReference(Section &Source, Section &Destination);
 
-    /// getReachedList - get the list of sections which can be reached by
-    /// pSection, create one if the list has not existed
-    SectionListTy &getReachedList(Section &CurSection);
-
-    // Like wise for symbols (commons)
-    SymbolListTy &getReachedSymbolList(Section &CurSection);
-
-    /// findReachedList - find the list of sections which can be reached by
-    /// pSection, return nullptr if the list not exists
-    SectionListTy *findReachedList(Section &CurSection);
+    /// Get or create the list of sections reachable from Source.
+    SectionListTy &getReachedList(Section &Source);
 
     // Like wise for symbols (commons)
-    SymbolListTy *findReachedSymbolList(Section &CurSection);
+    SymbolListTy &getReachedSymbolList(Section &Source);
+
+    /// Find the list of sections reachable from Source, if present.
+    SectionListTy *findReachedList(Section &Source);
+
+    // Like wise for symbols (commons)
+    SymbolListTy *findReachedSymbolList(Section &Source);
 
     // For bit code sections
-    void findReachedBitCodeSectionsAndSymbols(Module &CurModule);
+    void findReachedBitCodeSectionsAndSymbols(Module &LinkModule);
 
-    void addToWorkQ(Section *W) { InputBitcodeSections.push(W); }
+    void enqueueBitcodeSection(Section *InputSection) {
+      PendingBitcodeSections.push(InputSection);
+    }
 
   private:
     typedef llvm::DenseMap<Section *, SectionListTy> ReachedSectionsTy;
     typedef llvm::DenseMap<Section *, SymbolListTy> ReachedSymbolsTy;
 
   private:
-    /// m_ReachedSections - map a section to the reachable sections list
     ReachedSectionsTy ReachedSections;
     // Common symbols dot reside in any sections, hence we need to have
     // a reachibility map for them too
     ReachedSymbolsTy ReachedSymbols;
     // A queue of sections that needs to be postprocessed.
-    std::queue<Section *> InputBitcodeSections;
+    std::queue<Section *> PendingBitcodeSections;
   };
 
 public:
-  GarbageCollection(LinkerConfig &PConfig, const GNULDBackend &PBackend,
-                    Module &CurModule);
+  GarbageCollection(LinkerConfig &LinkConfig, const GNULDBackend &TargetBackend,
+                    Module &LinkModule);
   ~GarbageCollection();
 
   /// run - do garbage collection
@@ -93,11 +92,18 @@ public:
 
 private:
   void setUpReachedSectionsAndSymbols();
-  void findReferencedSectionsAndSymbols(SectionSetTy &PEntry,
+  void findReferencedSectionsAndSymbols(SectionSetTy &EntrySections,
                                         SectionSetTy &LiveSet);
-  bool getEntrySections(SectionSetTy &PEntry);
+  bool getEntrySections(SectionSetTy &EntrySections);
   void stripSections(SectionSetTy &S, bool CommonSectionsOnly);
   bool treatSymbolAsEntry(ResolveInfo *R) const;
+
+  bool markSectionReferenced(Section *InputSection) {
+    return ReferencedSections.insert(InputSection).second;
+  }
+  bool isSectionReferenced(Section *InputSection) const {
+    return ReferencedSections.contains(InputSection);
+  }
 
   // Add sections marked with SHF_GNU_RETAIN flag to entrySections.
   // Sections marked with SHF_GNU_RETAIN flag should be treated
@@ -105,16 +111,15 @@ private:
   void addRetainSections(SectionSetTy &EntrySections);
 
 private:
-  /// m_SectionReachedListMap - map the section to the list of sections which it
-  /// can reach directly
-  SectionReachedListMap MSectionReachedListMap;
+  /// Maps each section to the sections it can reach directly.
+  SectionReachedListMap Reachability;
 
-  /// m_ReferencedSections - a list of sections which can be reached from entry
-  SectionListTy MReferencedSections;
+  /// Sections reachable from the entry sections.
+  SectionListTy ReferencedSections;
 
-  LinkerConfig &ThisConfig;
-  const GNULDBackend &MBackend;
-  Module &ThisModule;
+  LinkerConfig &Config;
+  const GNULDBackend &Backend;
+  Module &LinkModule;
 };
 
 } // namespace eld

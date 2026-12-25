@@ -36,13 +36,14 @@ public:
 
   uint32_t machine() const override { return llvm::ELF::EM_NONE; }
   std::string getMachineStr() const override { return "fake"; }
-  uint64_t flags() const override { return 0; }
+  uint64_t getELFFlags() const override { return 0; }
   uint64_t startAddr(bool, bool, bool) const override { return 0; }
 };
 
 class FakeBackend final : public GNULDBackend {
 public:
-  FakeBackend(Module &M, TargetInfo *Info) : GNULDBackend(M, Info) {}
+  FakeBackend(LinkerConfig &Config, Module &M, TargetInfo *Info)
+      : GNULDBackend(Config, M, Info) {}
 
   bool finalizeTargetSymbols() override { return true; }
   Relocator *getRelocator() const override { return nullptr; }
@@ -54,13 +55,13 @@ public:
   void initTargetSymbols() override {}
   size_t getRelEntrySize() override { return 0; }
   size_t getRelaEntrySize() override { return 0; }
-  ELFDynamic *dynamic() override { return nullptr; }
+  ELFDynamic *getDynamicTable() override { return nullptr; }
   std::size_t PLTEntriesCount() const override { return 0; }
   std::size_t GOTEntriesCount() const override { return 0; }
 };
 
-GNULDBackend *createFakeBackend(Module &M) {
-  return make<FakeBackend>(M, make<FakeTargetInfo>(M.getConfig()));
+GNULDBackend *createFakeBackend(LinkerConfig &Config, Module &M) {
+  return make<FakeBackend>(Config, M, make<FakeTargetInfo>(Config));
 }
 
 class VersionedSymbolsSymbolResolutionTest : public SymbolResolutionTest {
@@ -112,7 +113,7 @@ protected:
 
   LDSymbol *findInfo(llvm::StringRef Name) {
     ResolveInfo *Info = m_Module->getNamePool().findInfo(Name.str());
-    return Info ? Info->outSymbol() : nullptr;
+    return Info ? Info->getOutputSymbol() : nullptr;
   }
 
   void normalizeSymbols() { m_IRBuilder->normalizeSymbols(); }
@@ -132,8 +133,8 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   normalizeSymbols();
   ASSERT_NE(FooDefault, nullptr);
   ASSERT_NE(FooRef, nullptr);
-  EXPECT_EQ(FooRef->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_TRUE(FooDefault->resolveInfo()->isDefaultVersion());
+  EXPECT_EQ(FooRef->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_TRUE(FooDefault->getResolveInfo()->isDefaultVersion());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -148,8 +149,8 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   normalizeSymbols();
   ASSERT_NE(FooDefault, nullptr);
   ASSERT_NE(FooV1Ref, nullptr);
-  EXPECT_EQ(FooV1Ref->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_EQ(FooV1Ref->resolveInfo(), FooDefault->resolveInfo());
+  EXPECT_EQ(FooV1Ref->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_EQ(FooV1Ref->getResolveInfo(), FooDefault->getResolveInfo());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -164,9 +165,9 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   normalizeSymbols();
   ASSERT_NE(FooV1, nullptr);
   ASSERT_NE(FooV1Ref, nullptr);
-  EXPECT_EQ(FooV1Ref->resolveInfo()->outSymbol(), FooV1);
-  EXPECT_EQ(FooV1Ref->resolveInfo(), FooV1->resolveInfo());
-  EXPECT_FALSE(FooV1->resolveInfo()->isDefaultVersion());
+  EXPECT_EQ(FooV1Ref->getResolveInfo()->getOutputSymbol(), FooV1);
+  EXPECT_EQ(FooV1Ref->getResolveInfo(), FooV1->getResolveInfo());
+  EXPECT_FALSE(FooV1->getResolveInfo()->isDefaultVersion());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -186,9 +187,9 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   ASSERT_NE(FooDefault, nullptr);
   ASSERT_NE(FooWeakV1, nullptr);
   ASSERT_NE(FooV1Ref, nullptr);
-  EXPECT_EQ(FooV1Ref->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_EQ(FooWeakV1->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_EQ(FooV1Ref->resolveInfo(), FooDefault->resolveInfo());
+  EXPECT_EQ(FooV1Ref->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_EQ(FooWeakV1->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_EQ(FooV1Ref->getResolveInfo(), FooDefault->getResolveInfo());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -210,11 +211,11 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   ASSERT_NE(FooV1, nullptr);
   ASSERT_NE(FooRef, nullptr);
   ASSERT_NE(FooV1Ref, nullptr);
-  EXPECT_EQ(FooRef->resolveInfo()->outSymbol(), FooV1);
-  EXPECT_EQ(FooV1Ref->resolveInfo()->outSymbol(), FooV1);
-  EXPECT_EQ(FooRef->resolveInfo(), FooV1->resolveInfo());
-  EXPECT_EQ(FooRef->resolveInfo(), FooV1->resolveInfo());
-  EXPECT_TRUE(FooV1->resolveInfo()->isDefaultVersion());
+  EXPECT_EQ(FooRef->getResolveInfo()->getOutputSymbol(), FooV1);
+  EXPECT_EQ(FooV1Ref->getResolveInfo()->getOutputSymbol(), FooV1);
+  EXPECT_EQ(FooRef->getResolveInfo(), FooV1->getResolveInfo());
+  EXPECT_EQ(FooRef->getResolveInfo(), FooV1->getResolveInfo());
+  EXPECT_TRUE(FooV1->getResolveInfo()->isDefaultVersion());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -236,11 +237,11 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   ASSERT_NE(Foo, nullptr);
   ASSERT_NE(FooRef, nullptr);
   ASSERT_NE(FooV1Ref, nullptr);
-  EXPECT_EQ(FooRef->resolveInfo()->outSymbol(), Foo);
-  EXPECT_EQ(FooV1Ref->resolveInfo()->outSymbol(), Foo);
-  EXPECT_EQ(FooWeakDefault->resolveInfo()->outSymbol(), Foo);
-  EXPECT_EQ(FooRef->resolveInfo(), Foo->resolveInfo());
-  EXPECT_EQ(FooV1Ref->resolveInfo(), FooWeakDefault->resolveInfo());
+  EXPECT_EQ(FooRef->getResolveInfo()->getOutputSymbol(), Foo);
+  EXPECT_EQ(FooV1Ref->getResolveInfo()->getOutputSymbol(), Foo);
+  EXPECT_EQ(FooWeakDefault->getResolveInfo()->getOutputSymbol(), Foo);
+  EXPECT_EQ(FooRef->getResolveInfo(), Foo->getResolveInfo());
+  EXPECT_EQ(FooV1Ref->getResolveInfo(), FooWeakDefault->getResolveInfo());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -267,13 +268,13 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   ASSERT_NE(FooWeak, nullptr);
   ASSERT_NE(FooRef, nullptr);
   ASSERT_NE(FooV1Ref, nullptr);
-  EXPECT_EQ(FooRef->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_EQ(FooV1Ref->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_EQ(FooWeakV1->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_EQ(FooWeak->resolveInfo()->outSymbol(), FooDefault);
-  EXPECT_EQ(FooWeakV1->resolveInfo(), FooDefault->resolveInfo());
-  EXPECT_EQ(FooWeak->resolveInfo(), FooRef->resolveInfo());
-  EXPECT_EQ(FooV1Ref->resolveInfo(), FooDefault->resolveInfo());
+  EXPECT_EQ(FooRef->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_EQ(FooV1Ref->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_EQ(FooWeakV1->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_EQ(FooWeak->getResolveInfo()->getOutputSymbol(), FooDefault);
+  EXPECT_EQ(FooWeakV1->getResolveInfo(), FooDefault->getResolveInfo());
+  EXPECT_EQ(FooWeak->getResolveInfo(), FooRef->getResolveInfo());
+  EXPECT_EQ(FooV1Ref->getResolveInfo(), FooDefault->getResolveInfo());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -320,12 +321,12 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   EXPECT_NE(Output.find("Error: multiple definition of symbol `foo@V2' in "
                         "file 2.o and 1.o\n"),
             std::string::npos);
-  EXPECT_EQ(findInfo("foo")->resolveInfo()->value(),
+  EXPECT_EQ(findInfo("foo")->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x20));
   EXPECT_EQ(findInfo("foo@V1"), FooDefaultV1);
   EXPECT_EQ(findInfo("foo@V2"), FooDefaultV2);
-  EXPECT_TRUE(FooDefaultV1->resolveInfo()->isDefaultVersion());
-  EXPECT_TRUE(FooDefaultV2->resolveInfo()->isDefaultVersion());
+  EXPECT_TRUE(FooDefaultV1->getResolveInfo()->isDefaultVersion());
+  EXPECT_TRUE(FooDefaultV2->getResolveInfo()->isDefaultVersion());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -354,7 +355,7 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
             std::string::npos);
   EXPECT_EQ(findInfo("foo@V1"), FooV1);
   EXPECT_EQ(findInfo("foo"), Foo);
-  EXPECT_TRUE(FooV1->resolveInfo()->isDefaultVersion());
+  EXPECT_TRUE(FooV1->getResolveInfo()->isDefaultVersion());
 }
 
 TEST_F(VersionedSymbolsSymbolResolutionTest,
@@ -381,11 +382,11 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   ASSERT_NE(FooV1, nullptr);
   ASSERT_NE(FooRef, nullptr);
   ASSERT_NE(FooV1Ref, nullptr);
-  EXPECT_EQ(FooRef->resolveInfo()->outSymbol(), FooV1);
-  EXPECT_EQ(FooV1Ref->resolveInfo()->outSymbol(), FooV1);
-  EXPECT_EQ(FooWeak->resolveInfo()->outSymbol(), FooV1);
-  EXPECT_EQ(FooWeakDefault->resolveInfo()->outSymbol(), FooV1);
-  EXPECT_TRUE(FooV1->resolveInfo()->isDefaultVersion());
+  EXPECT_EQ(FooRef->getResolveInfo()->getOutputSymbol(), FooV1);
+  EXPECT_EQ(FooV1Ref->getResolveInfo()->getOutputSymbol(), FooV1);
+  EXPECT_EQ(FooWeak->getResolveInfo()->getOutputSymbol(), FooV1);
+  EXPECT_EQ(FooWeakDefault->getResolveInfo()->getOutputSymbol(), FooV1);
+  EXPECT_TRUE(FooV1->getResolveInfo()->isDefaultVersion());
 }
 
 #else

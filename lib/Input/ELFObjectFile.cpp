@@ -23,36 +23,36 @@ ELFObjectFile::ELFObjectFile(Input *I, DiagnosticEngine *DiagEngine)
     Contents = I->getFileContents();
 }
 
-void ELFObjectFile::createDWARFContext(bool Is32) {
+void ELFObjectFile::createDWARFContext(bool is32Bit) {
   if (DebugSections.empty())
     return;
 
-  llvm::StringMap<std::unique_ptr<llvm::MemoryBuffer>> DebugSectMap;
-  uint32_t DebugSectionNo = 0;
-  for (Section *S : getSections()) {
-    llvm::StringRef SectionName = S->name();
-    SectionName = SectionName.substr(SectionName.find_first_not_of("._z"));
-    if (!SectionName.starts_with("debug"))
+  llvm::StringMap<std::unique_ptr<llvm::MemoryBuffer>> sectionsByName;
+  uint32_t debugSectionIndex = 0;
+  for (Section *section : getSections()) {
+    llvm::StringRef sectionName = section->getName();
+    sectionName = sectionName.substr(sectionName.find_first_not_of("._z"));
+    if (!sectionName.starts_with("debug"))
       continue;
-    DebugSectMap[SectionName] = std::move(DebugSections[DebugSectionNo++]);
+    sectionsByName[sectionName] = std::move(DebugSections[debugSectionIndex++]);
   }
 
-  ASSERT(DebugSectionNo == DebugSections.size(),
+  ASSERT(debugSectionIndex == DebugSections.size(),
          "Debug Sections size mismatch");
 
-  llvm::Expected<std::unique_ptr<llvm::DWARFContext>> DC =
-      llvm::DWARFContext::create(DebugSectMap, Is32 ? 4 : 8);
+  llvm::Expected<std::unique_ptr<llvm::DWARFContext>> context =
+      llvm::DWARFContext::create(sectionsByName, is32Bit ? 4 : 8);
 
-  if (!DC) {
-    llvm::consumeError(DC.takeError());
+  if (!context) {
+    llvm::consumeError(context.takeError());
     return;
   }
-  DWARFContext = std::move(*DC);
+  DWARFContext = std::move(*context);
 }
 
 void ELFObjectFile::populateDebugSections() {
   for (const Section *S : getSections()) {
-    llvm::StringRef SectionName = S->name();
+    llvm::StringRef SectionName = S->getName();
     SectionName = SectionName.substr(SectionName.find_first_not_of("._z"));
     if (!SectionName.starts_with("debug"))
       continue;
@@ -62,20 +62,20 @@ void ELFObjectFile::populateDebugSections() {
   }
 }
 
-void ELFObjectFile::addSectionAnnotation(const ELFSection &S,
-                                        const std::string &Annotation) {
-  SectionAnnotationsBySection[&S].push_back(Annotation);
+void ELFObjectFile::addSectionAnnotation(const ELFSection &section,
+                                         const std::string &annotation) {
+  SectionAnnotationsBySection[&section].push_back(annotation);
 }
 
-bool ELFObjectFile::hasSectionAnnotations(const ELFSection &S) const {
-  auto It = SectionAnnotationsBySection.find(&S);
-  return It != SectionAnnotationsBySection.end() && !It->second.empty();
+bool ELFObjectFile::hasSectionAnnotations(const ELFSection &section) const {
+  auto entry = SectionAnnotationsBySection.find(&section);
+  return entry != SectionAnnotationsBySection.end() && !entry->second.empty();
 }
 
 llvm::ArrayRef<std::string>
-ELFObjectFile::getSectionAnnotations(const ELFSection &S) const {
-  auto It = SectionAnnotationsBySection.find(&S);
-  if (It == SectionAnnotationsBySection.end())
+ELFObjectFile::getSectionAnnotations(const ELFSection &section) const {
+  auto entry = SectionAnnotationsBySection.find(&section);
+  if (entry == SectionAnnotationsBySection.end())
     return {};
-  return It->second;
+  return entry->second;
 }

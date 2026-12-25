@@ -96,7 +96,7 @@ ScriptLexer::ScriptLexer(eld::LinkerConfig &Config, ScriptFile &ScriptFile)
 
 bool ScriptLexer::diagnose() const {
   DiagnosticPrinter *DP = ThisConfig.getPrinter();
-  if (DP->getNumFatalErrors() == 0 && DP->getNumErrors() == MNonFatalErrors) {
+  if (DP->getNumFatalErrors() == 0 && DP->getNumErrors() == NonFatalErrors) {
     return true;
   }
   return ThisConfig.getDiagEngine()->diagnose();
@@ -150,7 +150,7 @@ void ScriptLexer::lex() {
       ActiveFilenames.erase(CurBuf.Filename);
       ThisScriptFile.popScriptStack();
       CurBuf = Buffers.pop_back_val();
-      LayoutInfo *layoutInfo = ThisScriptFile.module().getLayoutInfo();
+      LayoutInfo *layoutInfo = ThisScriptFile.getModule().getLayoutInfo();
       if (layoutInfo)
         layoutInfo->closeLinkerScript();
       continue;
@@ -317,7 +317,7 @@ void ScriptLexer::expectButContinue(StringRef Expect) {
       setError("unexpected EOF");
     else {
       setError(Expect + " expected, but got " + Tok);
-      ++MNonFatalErrors;
+      ++NonFatalErrors;
     }
   } else {
     next();

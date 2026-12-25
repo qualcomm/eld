@@ -28,20 +28,18 @@ public:
   // Going to be used by GOTPLT0
   ARMGOT(GOTType T, ELFSection *O, ResolveInfo *R, uint32_t Align,
          uint32_t Size)
-      : GOT(T, O, R, Align, Size), m_ReservedValue(UINT32_MAX),
-        Value{0, 0, 0, 0} {
+      : GOT(T, O, R, Align, Size), Value{0, 0, 0, 0} {
     if (O)
       O->addFragmentAndUpdateSize(this);
   }
 
   // Helper constructor for GOT.
-  ARMGOT(GOTType T, ELFSection *O, ResolveInfo *R)
-      : GOT(T, O, R, 4, 4), m_ReservedValue(UINT32_MAX) {
+  ARMGOT(GOTType T, ELFSection *O, ResolveInfo *R) : GOT(T, O, R, 4, 4) {
     if (O)
       O->addFragmentAndUpdateSize(this);
   }
 
-  virtual ~ARMGOT() {}
+  ~ARMGOT() override = default;
 
   virtual ARMGOT *getFirst() { return this; }
 
@@ -58,36 +56,38 @@ public:
     // If the GOT contents needs to reflect a symbol value, then we use the
     // symbol value.
     if (getValueType() == GOT::SymbolValue)
-      Content.a = symInfo()->outSymbol()->value();
+      Content.a = getSymInfo()->getOutputSymbol()->getValue();
     if (getValueType() == GOT::TLSStaticSymbolValue) {
-      if (m_ReservedValue != UINT32_MAX)
-        Content.a = m_ReservedValue;
-      else if (symInfo()) {
+      if (uint32_t Value = getReservedValue(); Value != UINT32_MAX)
+        Content.a = Value;
+      else if (getSymInfo()) {
         if ((GotType == GOT::TLS_GD) || (GotType == GOT::TLS_LD))
-          Content.a = symInfo()->outSymbol()->value();
+          Content.a = getSymInfo()->getOutputSymbol()->getValue();
         else
-          Content.a = 0x8 + symInfo()->outSymbol()->value();
+          Content.a = 0x8 + getSymInfo()->getOutputSymbol()->getValue();
       }
     }
     std::memcpy((void *)Value, (void *)&Content.a, sizeof(Value));
     return llvm::ArrayRef(Value);
   }
 
-  void setReservedValue(uint32_t val) { m_ReservedValue = val; }
+  void setReservedValue(uint32_t Value) { ReservedValue = Value; }
 
   static ARMGOT *Create(ELFSection *O, ResolveInfo *R) {
     return make<ARMGOT>(GOT::Regular, O, R);
   }
 
 private:
-  uint32_t m_ReservedValue;
+  uint32_t getReservedValue() const { return ReservedValue; }
+
+  uint32_t ReservedValue = UINT32_MAX;
   uint8_t Value[4];
 };
 
 class ARMGOTPLT0 : public ARMGOT {
 public:
   ARMGOTPLT0(ELFSection *O, ResolveInfo *R)
-      : ARMGOT(GOT::GOTPLT0, O, R, 4, 12), Value() {
+      : ARMGOT(GOT::GOTPLT0, O, R, 4, 12) {
     std::memset(Value, 0, sizeof(Value));
   }
 
@@ -103,7 +103,7 @@ public:
   static ARMGOTPLT0 *Create(ELFSection *O, ResolveInfo *R);
 
 private:
-  uint8_t Value[12];
+  uint8_t Value[12] = {};
 };
 
 class ARMGOTPLTN : public ARMGOT {
@@ -115,7 +115,7 @@ public:
     uint32_t Val = 0;
     // Fill the value for IFUNC symbols.
     if (getValueType() == GOT::SymbolValue)
-      Val = symInfo()->outSymbol()->value();
+      Val = getSymInfo()->getOutputSymbol()->getValue();
     std::memcpy((void *)Value, (void *)&Val, sizeof(Value));
     return llvm::ArrayRef(Value);
   }

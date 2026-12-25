@@ -21,8 +21,8 @@ namespace eld {
 
 static bool ELDEmulateAArch64ELF(LinkerScript &pScript, LinkerConfig &pConfig) {
   // set up bitclass and endian
-  pConfig.targets().setEndian(TargetOptions::Little);
-  pConfig.targets().setBitClass(64);
+  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
+  pConfig.getTargetOptions().setBitClass(64);
 
   return (ELDEmulateELF(pScript, pConfig));
 }

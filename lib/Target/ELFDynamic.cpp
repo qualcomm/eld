@@ -34,11 +34,12 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // ELFDynamic
 //===----------------------------------------------------------------------===//
-ELFDynamic::ELFDynamic(LinkerConfig &pConfig, ELFSection &pDynSection)
-    : m_Config(pConfig), m_DynamicSection(pDynSection) {
-  if (!m_Config.targets().is32Bits() && !m_Config.targets().is64Bits()) {
-    m_Config.raise(Diag::unsupported_bitclass)
-        << m_Config.targets().triple().str() << m_Config.targets().bitclass();
+ELFDynamic::ELFDynamic(LinkerConfig &Config, ELFSection &DynamicSection)
+    : LinkConfig(Config), DynamicSection(DynamicSection) {
+  const auto &Options = getConfig().getTargetOptions();
+  if (!Options.is32Bits() && !Options.is64Bits()) {
+    getConfig().raise(Diag::unsupported_bitclass)
+        << Options.getTriple().str() << Options.getBitClass();
   }
   // Seed one entry so the section has non-zero size and survives
   // placeOutputSections. reserveEntries() clears this before the real entries
@@ -46,20 +47,22 @@ ELFDynamic::ELFDynamic(LinkerConfig &pConfig, ELFSection &pDynSection)
   reserveOne(llvm::ELF::DT_NULL);
 }
 
-bool ELFDynamic::is32Bits() const { return m_Config.targets().is32Bits(); }
-
-size_t ELFDynamic::size() const {
-  return (m_NeedList.size() + m_EntryList.size());
+bool ELFDynamic::is32Bits() const {
+  return getConfig().getTargetOptions().is32Bits();
 }
 
-size_t ELFDynamic::numOfBytes() const { return size() * entrySize(); }
+size_t ELFDynamic::size() const {
+  return (NeededEntries.size() + DynamicEntries.size());
+}
 
-size_t ELFDynamic::entrySize() const {
+size_t ELFDynamic::getNumBytes() const { return size() * getEntrySize(); }
+
+size_t ELFDynamic::getEntrySize() const {
   return is32Bits() ? sizeof(llvm::ELF::Elf32_Dyn)
                     : sizeof(llvm::ELF::Elf64_Dyn);
 }
 
-size_t ELFDynamic::symbolSize() const {
+size_t ELFDynamic::getSymbolSize() const {
   return is32Bits() ? sizeof(llvm::ELF::Elf32_Sym)
                     : sizeof(llvm::ELF::Elf64_Sym);
 }
@@ -113,64 +116,64 @@ std::string ELFDynamic::TagToString(uint64_t Tag) {
   return "";
 }
 
-void ELFDynamic::reserveOne(uint64_t pTag) {
-  m_EntryList.push_back({pTag, 0});
-  m_DynamicSection.setSize(numOfBytes());
+void ELFDynamic::reserveOne(uint64_t Tag) {
+  DynamicEntries.push_back({Tag, 0});
+  DynamicSection.setSize(getNumBytes());
 }
 
-void ELFDynamic::applyOne(uint64_t pTag, uint64_t pValue) {
-  assert(m_Idx < m_EntryList.size());
-  m_EntryList[m_Idx].tag = pTag;
-  m_EntryList[m_Idx].value = pValue;
-  ++m_Idx;
+void ELFDynamic::applyOne(uint64_t Tag, uint64_t Value) {
+  assert(NextEntryIndex < DynamicEntries.size());
+  DynamicEntries[NextEntryIndex++] = {Tag, Value};
 }
 
 /// reserveEntries - reserve entries
-void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
-                                Module &pModule) {
+void ELFDynamic::reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
+                                Module &LinkModule) {
   // Clear entries from any prior reservation (e.g. the seed in the
   // constructor).
-  m_EntryList.clear();
-  m_Idx = 0;
-  if (LinkerConfig::DynObj == m_Config.codeGenType()) {
+  DynamicEntries.clear();
+  NextEntryIndex = 0;
+  if (LinkConfig.isSharedLibraryOrPIE()) {
     // DT_SONAME is the 0th entry in the dynamic section.
-    if (DynStr && !m_Config.options().soname().empty()) {
+    if (DynStr && !LinkConfig.getOptions().getSOName().empty()) {
       reserveOne(llvm::ELF::DT_SONAME); // DT_SONAME
-      applySoname(DynStr->addString(m_Config.options().soname()));
+      applySoname(DynStr->addString(LinkConfig.getOptions().getSOName()));
     }
 
-    if (m_Config.options().bsymbolic())
+    if (LinkConfig.getOptions().getBsymbolic())
       reserveOne(llvm::ELF::DT_SYMBOLIC); // DT_SYMBOLIC
   }
 
-  if (pModule.getSection(".init") || m_Config.options().dtinit().size())
+  if (LinkModule.getSection(".init") ||
+      LinkConfig.getOptions().getDtInit().size())
     reserveOne(llvm::ELF::DT_INIT); // DT_INIT
 
-  if (pModule.getSection(".fini") || m_Config.options().dtfini().size())
+  if (LinkModule.getSection(".fini") ||
+      LinkConfig.getOptions().getDtFini().size())
     reserveOne(llvm::ELF::DT_FINI); // DT_FINI
 
-  if (pModule.getSection(".preinit_array")) {
+  if (LinkModule.getSection(".preinit_array")) {
     reserveOne(llvm::ELF::DT_PREINIT_ARRAY);   // DT_PREINIT_ARRAY
     reserveOne(llvm::ELF::DT_PREINIT_ARRAYSZ); // DT_PREINIT_ARRAYSZ
   }
 
-  if (pModule.getSection(".init_array")) {
+  if (LinkModule.getSection(".init_array")) {
     reserveOne(llvm::ELF::DT_INIT_ARRAY);   // DT_INIT_ARRAY
     reserveOne(llvm::ELF::DT_INIT_ARRAYSZ); // DT_INIT_ARRAYSZ
   }
 
-  if (pModule.getSection(".fini_array")) {
+  if (LinkModule.getSection(".fini_array")) {
     reserveOne(llvm::ELF::DT_FINI_ARRAY);   // DT_FINI_ARRAY
     reserveOne(llvm::ELF::DT_FINI_ARRAYSZ); // DT_FINI_ARRAYSZ
   }
 
-  if (pModule.getSection(".hash"))
+  if (LinkModule.getSection(".hash"))
     reserveOne(llvm::ELF::DT_HASH); // DT_HASH
 
-  if (pModule.getSection(".gnu.hash"))
+  if (LinkModule.getSection(".gnu.hash"))
     reserveOne(llvm::ELF::DT_GNU_HASH);
 
-  if (pBackend.getDynSymSection()) {
+  if (Backend.getDynSymSection()) {
     reserveOne(llvm::ELF::DT_SYMTAB); // DT_SYMTAB
     reserveOne(llvm::ELF::DT_SYMENT); // DT_SYMENT
   }
@@ -180,58 +183,59 @@ void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
     reserveOne(llvm::ELF::DT_STRSZ);  // DT_STRSZ
   }
 
-  if (pBackend.getGOTPLT() && pBackend.getGOTPLT()->size() != 0) {
-    assert(pBackend.getGOTPLT()->hasVMA());
+  if (Backend.getGOTPLT() && Backend.getGOTPLT()->getSize() != 0) {
+    assert(Backend.getGOTPLT()->hasVMA());
     reserveOne(llvm::ELF::DT_PLTGOT);
   }
 
-  pBackend.reserveTargetDynamicEntries();
+  Backend.reserveTargetDynamicEntries();
 
-  if (pModule.getSection(".rel.plt") || pModule.getSection(".rela.plt")) {
+  if (LinkModule.getSection(".rel.plt") || LinkModule.getSection(".rela.plt")) {
     reserveOne(llvm::ELF::DT_PLTREL);   // DT_PLTREL
     reserveOne(llvm::ELF::DT_JMPREL);   // DT_JMPREL
     reserveOne(llvm::ELF::DT_PLTRELSZ); // DT_PLTRELSZ
   }
 
-  if (pModule.getSection(".rel.dyn")) {
+  if (LinkModule.getSection(".rel.dyn")) {
     reserveOne(llvm::ELF::DT_REL);    // DT_REL
     reserveOne(llvm::ELF::DT_RELSZ);  // DT_RELSZ
     reserveOne(llvm::ELF::DT_RELENT); // DT_RELENT
   }
 
-  if (pModule.getSection(".rela.dyn")) {
+  if (LinkModule.getSection(".rela.dyn")) {
     reserveOne(llvm::ELF::DT_RELA);    // DT_RELA
     reserveOne(llvm::ELF::DT_RELASZ);  // DT_RELASZ
     reserveOne(llvm::ELF::DT_RELAENT); // DT_RELAENT
   }
 
-  if (m_Config.options().hasNow() && !m_Config.options().hasNewDTags())
+  if (LinkConfig.getOptions().hasNow() &&
+      !LinkConfig.getOptions().hasNewDTags())
     reserveOne(llvm::ELF::DT_BIND_NOW);
 
   const bool ShouldEmitTextRel =
-      pBackend.hasTextRel() || m_Config.options().textRelocsAllowed();
+      Backend.hasTextRel() || LinkConfig.getOptions().getTextRelocsAllowed();
 
   // All values for new flags go here.
   uint64_t dt_flags = 0x0;
-  if (m_Config.options().hasNow())
+  if (LinkConfig.getOptions().hasNow())
     dt_flags |= llvm::ELF::DF_BIND_NOW;
-  if (m_Config.options().bsymbolic())
+  if (LinkConfig.getOptions().getBsymbolic())
     dt_flags |= llvm::ELF::DF_SYMBOLIC;
   if (ShouldEmitTextRel)
     dt_flags |= llvm::ELF::DF_TEXTREL;
-  if (pBackend.hasStaticTLS() &&
-      (LinkerConfig::DynObj == m_Config.codeGenType()))
+  if (Backend.hasStaticTLS() && LinkConfig.isSharedLibraryOrPIE())
     dt_flags |= llvm::ELF::DF_STATIC_TLS;
 
-  if ((m_Config.options().hasNewDTags() && dt_flags != 0x0) ||
+  if ((LinkConfig.getOptions().hasNewDTags() && dt_flags != 0x0) ||
       (dt_flags & llvm::ELF::DF_STATIC_TLS) != 0x0)
     reserveOne(llvm::ELF::DT_FLAGS);
 
   if (ShouldEmitTextRel)
     reserveOne(llvm::ELF::DT_TEXTREL);
 
-  if (m_Config.options().hasNow() || m_Config.options().hasNoDelete() ||
-      m_Config.options().hasGlobal() || m_Config.options().isPIE())
+  if (LinkConfig.getOptions().hasNow() ||
+      LinkConfig.getOptions().hasNoDelete() ||
+      LinkConfig.getOptions().hasGlobal() || LinkConfig.getOptions().isPIE())
     reserveOne(llvm::ELF::DT_FLAGS_1);
 
   if (ShouldEmitTextRel)
@@ -239,20 +243,20 @@ void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
 
   // Reserve versioning dynamic tags only when symbol versioning is enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (auto verSym = pBackend.getGNUVerSymSection()) {
-    if (verSym->size())
+  if (auto verSym = Backend.getGNUVerSymSection()) {
+    if (verSym->getSize())
       reserveOne(llvm::ELF::DT_VERSYM);
   }
 
-  if (auto verDef = pBackend.getGNUVerDefSection()) {
-    if (verDef->size()) {
+  if (auto verDef = Backend.getGNUVerDefSection()) {
+    if (verDef->getSize()) {
       reserveOne(llvm::ELF::DT_VERDEF);
       reserveOne(llvm::ELF::DT_VERDEFNUM);
     }
   }
 
-  if (auto verNeed = pBackend.getGNUVerNeedSection()) {
-    if (verNeed->size()) {
+  if (auto verNeed = Backend.getGNUVerNeedSection()) {
+    if (verNeed->getSize()) {
       reserveOne(llvm::ELF::DT_VERNEED);
       reserveOne(llvm::ELF::DT_VERNEEDNUM);
     }
@@ -263,7 +267,7 @@ void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
   reserveOne(llvm::ELF::DT_NULL);  // for DT_NULL
 
   if (DynStr)
-    pBackend.getDynStrSection()->setSize(DynStr->size());
+    Backend.getDynStrSection()->setSize(DynStr->getSize());
 }
 
 /// Find the reserved GOTPLT0 slot in an output section
@@ -279,191 +283,196 @@ static const GOT *findGOTPLT0(OutputSectionEntry *Out) {
 }
 
 /// applyEntries - apply entries
-void ELFDynamic::applyEntries(GNULDBackend &pBackend,
+void ELFDynamic::applyEntries(GNULDBackend &Backend,
                               const ELFSection *DynStrSect,
-                              const Module &pModule) {
-  if (LinkerConfig::DynObj == m_Config.codeGenType() &&
-      m_Config.options().bsymbolic()) {
+                              const Module &LinkModule) {
+  if (LinkConfig.isSharedLibraryOrPIE() &&
+      LinkConfig.getOptions().getBsymbolic()) {
     applyOne(llvm::ELF::DT_SYMBOLIC, 0x0); // DT_SYMBOLIC
   }
 
-  if (pModule.getSection(".init") && !m_Config.options().dtinit().size())
+  if (LinkModule.getSection(".init") &&
+      !LinkConfig.getOptions().getDtInit().size())
     applyOne(llvm::ELF::DT_INIT,
-             pModule.getSection(".init")->addr()); // DT_INIT
-  else if (m_Config.options().dtinit().size()) {
-    const LDSymbol *symbol =
-        pModule.getNamePool().findSymbol(m_Config.options().dtinit());
+             LinkModule.getSection(".init")->getAddr()); // DT_INIT
+  else if (LinkConfig.getOptions().getDtInit().size()) {
+    const LDSymbol *symbol = LinkModule.getNamePool().findSymbol(
+        LinkConfig.getOptions().getDtInit());
     assert(nullptr != symbol);
-    applyOne(llvm::ELF::DT_INIT, symbol->value());
+    applyOne(llvm::ELF::DT_INIT, symbol->getValue());
   }
 
-  if (pModule.getSection(".fini") && !m_Config.options().dtfini().size())
+  if (LinkModule.getSection(".fini") &&
+      !LinkConfig.getOptions().getDtFini().size())
     applyOne(llvm::ELF::DT_FINI,
-             pModule.getSection(".fini")->addr()); // DT_FINI
-  else if (m_Config.options().dtfini().size()) {
-    const LDSymbol *symbol =
-        pModule.getNamePool().findSymbol(m_Config.options().dtfini());
+             LinkModule.getSection(".fini")->getAddr()); // DT_FINI
+  else if (LinkConfig.getOptions().getDtFini().size()) {
+    const LDSymbol *symbol = LinkModule.getNamePool().findSymbol(
+        LinkConfig.getOptions().getDtFini());
     assert(nullptr != symbol);
-    applyOne(llvm::ELF::DT_FINI, symbol->value()); // DT_FINI
+    applyOne(llvm::ELF::DT_FINI, symbol->getValue()); // DT_FINI
   }
 
-  if (pModule.getSection(".preinit_array")) {
+  if (LinkModule.getSection(".preinit_array")) {
     // DT_PREINIT_ARRAY
     applyOne(llvm::ELF::DT_PREINIT_ARRAY,
-             pModule.getSection(".preinit_array")->addr());
+             LinkModule.getSection(".preinit_array")->getAddr());
     // DT_PREINIT_ARRAYSZ
     applyOne(llvm::ELF::DT_PREINIT_ARRAYSZ,
-             pModule.getSection(".preinit_array")->size());
+             LinkModule.getSection(".preinit_array")->getSize());
   }
 
-  if (pModule.getSection(".init_array")) {
+  if (LinkModule.getSection(".init_array")) {
     // DT_INIT_ARRAY
     applyOne(llvm::ELF::DT_INIT_ARRAY,
-             pModule.getSection(".init_array")->addr());
+             LinkModule.getSection(".init_array")->getAddr());
     // DT_INIT_ARRAYSZ
     applyOne(llvm::ELF::DT_INIT_ARRAYSZ,
-             pModule.getSection(".init_array")->size());
+             LinkModule.getSection(".init_array")->getSize());
   }
 
-  if (pModule.getSection(".fini_array")) {
+  if (LinkModule.getSection(".fini_array")) {
     // DT_FINI_ARRAY
     applyOne(llvm::ELF::DT_FINI_ARRAY,
-             pModule.getSection(".fini_array")->addr());
+             LinkModule.getSection(".fini_array")->getAddr());
     // DT_FINI_ARRAYSZ
     applyOne(llvm::ELF::DT_FINI_ARRAYSZ,
-             pModule.getSection(".fini_array")->size());
+             LinkModule.getSection(".fini_array")->getSize());
   }
 
-  if (pModule.getSection(".hash"))
+  if (LinkModule.getSection(".hash"))
     applyOne(llvm::ELF::DT_HASH,
-             pModule.getSection(".hash")->addr()); // DT_HASH
+             LinkModule.getSection(".hash")->getAddr()); // DT_HASH
 
-  if (pModule.getSection(".gnu.hash"))
-    applyOne(llvm::ELF::DT_GNU_HASH, pModule.getSection(".gnu.hash")->addr());
+  if (LinkModule.getSection(".gnu.hash"))
+    applyOne(llvm::ELF::DT_GNU_HASH,
+             LinkModule.getSection(".gnu.hash")->getAddr());
 
-  if (const ELFSection *DynSymSect = pBackend.getDynSymSection()) {
+  if (const ELFSection *DynSymSect = Backend.getDynSymSection()) {
     ELFSection *DynSymOut = DynSymSect->getOutputELFSection();
-    uint64_t DynSymAddr = DynSymOut ? (DynSymOut->addr() + DynSymSect->offset())
-                                    : DynSymSect->addr();
+    uint64_t DynSymAddr = DynSymOut
+                              ? (DynSymOut->getAddr() + DynSymSect->getOffset())
+                              : DynSymSect->getAddr();
     applyOne(llvm::ELF::DT_SYMTAB, DynSymAddr);   // DT_SYMTAB
-    applyOne(llvm::ELF::DT_SYMENT, symbolSize()); // DT_SYMENT
+    applyOne(llvm::ELF::DT_SYMENT, getSymbolSize()); // DT_SYMENT
   }
 
   if (DynStrSect) {
     ELFSection *DynStrOut = DynStrSect->getOutputELFSection();
-    uint64_t DynStrAddr = DynStrOut ? (DynStrOut->addr() + DynStrSect->offset())
-                                    : DynStrSect->addr();
-    uint64_t DynStrSize = DynStrSect->size();
+    uint64_t DynStrAddr = DynStrOut
+                              ? (DynStrOut->getAddr() + DynStrSect->getOffset())
+                              : DynStrSect->getAddr();
+    uint64_t DynStrSize = DynStrSect->getSize();
     applyOne(llvm::ELF::DT_STRTAB, DynStrAddr); // DT_STRTAB
     applyOne(llvm::ELF::DT_STRSZ, DynStrSize);  // DT_STRSZ
   }
 
-  if (ELFSection *GOTPLT = pBackend.getGOTPLT())
-    if (GOTPLT->size() != 0) {
+  if (ELFSection *GOTPLT = Backend.getGOTPLT())
+    if (GOTPLT->getSize() != 0) {
       // DT_PLTGOT points at the reserved GOTPLT0 slot. The section's own
       // fragment list is empty after merge and its addr field is stale, so find
       // the slot by walking the output section.
-      uint64_t PLTGOTAddr = GOTPLT->addr();
+      uint64_t PLTGOTAddr = GOTPLT->getAddr();
       if (const GOT *G = findGOTPLT0(GOTPLT->getOutputSection()))
-        PLTGOTAddr = G->getAddr(m_Config.getDiagEngine());
+        PLTGOTAddr = G->getAddr(LinkConfig.getDiagEngine());
       applyOne(llvm::ELF::DT_PLTGOT, PLTGOTAddr);
     }
 
-  pBackend.applyTargetDynamicEntries();
+  Backend.applyTargetDynamicEntries();
 
-  if (pModule.getSection(".rel.plt")) {
+  if (LinkModule.getSection(".rel.plt")) {
     applyOne(llvm::ELF::DT_PLTREL, llvm::ELF::DT_REL); // DT_PLTREL
     applyOne(llvm::ELF::DT_JMPREL,
-             pModule.getSection(".rel.plt")->addr()); // DT_JMPREL
+             LinkModule.getSection(".rel.plt")->getAddr()); // DT_JMPREL
     applyOne(llvm::ELF::DT_PLTRELSZ,
-             pModule.getSection(".rel.plt")->size()); // DT_PLTRELSZ
-  } else if (pModule.getSection(".rela.plt")) {
+             LinkModule.getSection(".rel.plt")->getSize()); // DT_PLTRELSZ
+  } else if (LinkModule.getSection(".rela.plt")) {
     applyOne(llvm::ELF::DT_PLTREL, llvm::ELF::DT_RELA); // DT_PLTREL
     applyOne(llvm::ELF::DT_JMPREL,
-             pModule.getSection(".rela.plt")->addr()); // DT_JMPREL
+             LinkModule.getSection(".rela.plt")->getAddr()); // DT_JMPREL
     applyOne(llvm::ELF::DT_PLTRELSZ,
-             pModule.getSection(".rela.plt")->size()); // DT_PLTRELSZ
+             LinkModule.getSection(".rela.plt")->getSize()); // DT_PLTRELSZ
   }
 
-  if (pModule.getSection(".rel.dyn")) {
+  if (LinkModule.getSection(".rel.dyn")) {
     applyOne(llvm::ELF::DT_REL,
-             pModule.getSection(".rel.dyn")->addr()); // DT_REL
+             LinkModule.getSection(".rel.dyn")->getAddr()); // DT_REL
     applyOne(llvm::ELF::DT_RELSZ,
-             pModule.getSection(".rel.dyn")->size()); // DT_RELSZ
+             LinkModule.getSection(".rel.dyn")->getSize()); // DT_RELSZ
     applyOne(llvm::ELF::DT_RELENT, relSize());        // DT_RELENT
   }
 
-  if (pModule.getSection(".rela.dyn")) {
+  if (LinkModule.getSection(".rela.dyn")) {
     applyOne(llvm::ELF::DT_RELA,
-             pModule.getSection(".rela.dyn")->addr()); // DT_RELA
+             LinkModule.getSection(".rela.dyn")->getAddr()); // DT_RELA
     applyOne(llvm::ELF::DT_RELASZ,
-             pModule.getSection(".rela.dyn")->size()); // DT_RELASZ
+             LinkModule.getSection(".rela.dyn")->getSize()); // DT_RELASZ
     applyOne(llvm::ELF::DT_RELAENT, relaSize());       // DT_RELAENT
   }
 
   const bool ShouldEmitTextRel =
-      pBackend.hasTextRel() || m_Config.options().textRelocsAllowed();
+      Backend.hasTextRel() || LinkConfig.getOptions().getTextRelocsAllowed();
 
   if (ShouldEmitTextRel) {
     applyOne(llvm::ELF::DT_TEXTREL, 0x0); // DT_TEXTREL
 
-    if (m_Config.options().warnSharedTextrel() &&
-        LinkerConfig::DynObj == m_Config.codeGenType())
-      m_Config.raise(Diag::warn_shared_textrel);
+    if (LinkConfig.getOptions().getWarnSharedTextrel() &&
+        LinkConfig.isSharedLibraryOrPIE())
+      LinkConfig.raise(Diag::warn_shared_textrel);
   }
 
-  if (m_Config.options().hasNow() && !m_Config.options().hasNewDTags())
+  if (LinkConfig.getOptions().hasNow() &&
+      !LinkConfig.getOptions().hasNewDTags())
     applyOne(llvm::ELF::DT_BIND_NOW, 1);
 
   // All values for new flags go here.
   uint64_t dt_flags = 0x0;
-  if (m_Config.options().bsymbolic())
+  if (LinkConfig.getOptions().getBsymbolic())
     dt_flags |= llvm::ELF::DF_SYMBOLIC;
-  if (m_Config.options().hasNow())
+  if (LinkConfig.getOptions().hasNow())
     dt_flags |= llvm::ELF::DF_BIND_NOW;
   if (ShouldEmitTextRel)
     dt_flags |= llvm::ELF::DF_TEXTREL;
-  if (pBackend.hasStaticTLS() &&
-      (LinkerConfig::DynObj == m_Config.codeGenType()))
+  if (Backend.hasStaticTLS() && LinkConfig.isSharedLibraryOrPIE())
     dt_flags |= llvm::ELF::DF_STATIC_TLS;
 
-  if ((m_Config.options().hasNewDTags() && dt_flags != 0x0) ||
+  if ((LinkConfig.getOptions().hasNewDTags() && dt_flags != 0x0) ||
       (dt_flags & llvm::ELF::DF_STATIC_TLS) != 0)
     applyOne(llvm::ELF::DT_FLAGS, dt_flags);
 
   uint64_t dt_flags_1 = 0x0;
-  if (m_Config.options().isPIE())
+  if (LinkConfig.getOptions().isPIE())
     dt_flags_1 |= llvm::ELF::DF_1_PIE;
-  if (m_Config.options().hasNow())
+  if (LinkConfig.getOptions().hasNow())
     dt_flags_1 |= llvm::ELF::DF_1_NOW;
-  if (LinkerConfig::DynObj == m_Config.codeGenType()) {
-    if (m_Config.options().hasNoDelete())
+  if (LinkConfig.isSharedLibraryOrPIE()) {
+    if (LinkConfig.getOptions().hasNoDelete())
       dt_flags_1 |= llvm::ELF::DF_1_NODELETE;
   }
-  if (m_Config.options().hasGlobal())
+  if (LinkConfig.getOptions().hasGlobal())
     dt_flags_1 |= llvm::ELF::DF_1_GLOBAL;
   if (dt_flags_1 != 0x0)
     applyOne(llvm::ELF::DT_FLAGS_1, dt_flags_1);
 
   // Apply versioning dynamic tags only when symbol versioning is enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (ELFSection *S = pBackend.getGNUVerSymSection()) {
-    if (S->size())
-      applyOne(llvm::ELF::DT_VERSYM, S->addr());
+  if (ELFSection *S = Backend.getGNUVerSymSection()) {
+    if (S->getSize())
+      applyOne(llvm::ELF::DT_VERSYM, S->getAddr());
   }
 
-  if (ELFSection *S = pBackend.getGNUVerDefSection()) {
-    if (S->size()) {
-      applyOne(llvm::ELF::DT_VERDEF, S->addr());
+  if (ELFSection *S = Backend.getGNUVerDefSection()) {
+    if (S->getSize()) {
+      applyOne(llvm::ELF::DT_VERDEF, S->getAddr());
       // Def count equals section sh_info
       applyOne(llvm::ELF::DT_VERDEFNUM, S->getInfo());
     }
   }
 
-  if (ELFSection *S = pBackend.getGNUVerNeedSection()) {
-    if (S->size()) {
-      applyOne(llvm::ELF::DT_VERNEED, S->addr());
-      GNUVerNeedFragment *F = pBackend.getGNUVerNeedFragment();
+  if (ELFSection *S = Backend.getGNUVerNeedSection()) {
+    if (S->getSize()) {
+      applyOne(llvm::ELF::DT_VERNEED, S->getAddr());
+      GNUVerNeedFragment *F = Backend.getGNUVerNeedFragment();
       ASSERT(F, "Must not be null!");
       applyOne(llvm::ELF::DT_VERNEEDNUM, F->getNeedCount());
     }
@@ -477,18 +486,18 @@ void ELFDynamic::applyEntries(GNULDBackend &pBackend,
 
 /// reserveNeedEntry - reserve one DT_NEEDED/DT_RUNPATH entry.
 ELFDynamic::DynEntry *ELFDynamic::reserveNeedEntry() {
-  m_NeedList.push_back({0, 0});
-  return &m_NeedList.back();
+  NeededEntries.push_back({0, 0});
+  return &NeededEntries.back();
 }
 
 /// emit
-void ELFDynamic::emit(const ELFSection &pSection, MemoryRegion &pRegion) const {
-  if (pRegion.size() < pSection.size()) {
+void ELFDynamic::emit(const ELFSection &Section, MemoryRegion &Region) const {
+  if (Region.size() < Section.getSize()) {
     llvm::report_fatal_error(llvm::Twine("the given memory is smaller") +
                              llvm::Twine(" than the section's demand.\n"));
   }
 
-  uint8_t *address = pRegion.begin();
+  uint8_t *address = Region.begin();
 
   auto writeEntry = [&](const DynEntry &E) {
     if (is32Bits()) {
@@ -506,14 +515,15 @@ void ELFDynamic::emit(const ELFSection &pSection, MemoryRegion &pRegion) const {
     }
   };
 
-  for (const DynEntry &E : m_NeedList)
+  for (const DynEntry &E : NeededEntries)
     writeEntry(E);
-  for (const DynEntry &E : m_EntryList)
+  for (const DynEntry &E : DynamicEntries)
     writeEntry(E);
 }
 
-void ELFDynamic::applySoname(uint64_t pStrTabIdx) {
-  if (m_Config.getPrinter()->traceDynamicLinking())
-    m_Config.raise(Diag::trace_set_soname) << m_Config.options().soname();
-  applyOne(llvm::ELF::DT_SONAME, pStrTabIdx); // DT_SONAME
+void ELFDynamic::applySoname(uint64_t StringTableIndex) {
+  if (LinkConfig.getPrinter()->traceDynamicLinking())
+    LinkConfig.raise(Diag::trace_set_soname)
+        << LinkConfig.getOptions().getSOName();
+  applyOne(llvm::ELF::DT_SONAME, StringTableIndex); // DT_SONAME
 }

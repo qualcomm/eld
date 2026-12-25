@@ -20,9 +20,10 @@ MergeStringFragment::MergeStringFragment(ELFSection *O)
 
 MergeableString &MergeStringFragment::mergeStrings(MergeableString *S,
                                                    OutputSectionEntry *O,
-                                                   Module &Module) {
+                                                   Module &Module,
+                                                   const LinkerConfig &Config) {
   bool GlobalMerge =
-      Module.getConfig().options().shouldGlobalStringMerge() && !S->isAlloc();
+      Config.getOptions().shouldGlobalStringMerge() && !S->isAlloc();
   MergeableString *MergedString =
       GlobalMerge ? Module.getMergedNonAllocString(S) : O->getMergedString(S);
   GlobalMerge ? Module.addNonAllocString(S) : O->addString(S);
@@ -42,7 +43,7 @@ bool MergeStringFragment::readStrings(LinkerConfig &Config) {
     size_t End = Contents.find('\0');
     if (End == llvm::StringRef::npos) {
       Config.raise(Diag::string_not_null_terminated)
-          << S->getLocation(Offset, Config.options());
+          << S->getLocation(Offset, Config.getOptions());
       return false;
     }
     // account for the null character
@@ -53,40 +54,41 @@ bool MergeStringFragment::readStrings(LinkerConfig &Config) {
     Contents = Contents.drop_front(Size);
     if (Config.getPrinter()->isVerbose()) {
       Config.raise(Diag::splitting_merge_string_section)
-          << S->getLocation(Offset, Config.options()) << String.data() << 1;
+          << S->getLocation(Offset, Config.getOptions()) << String.data() << 1;
     }
     Offset += Size;
   }
-  assert(size() == getOwningSection()->size());
+  assert(getSize() == getOwningSection()->getSize());
   return true;
 }
 
-size_t MergeStringFragment::size() const {
+size_t MergeStringFragment::getSize() const {
   size_t Size = 0;
   for (const MergeableString &S : Strings)
-    Size += S.Exclude ? 0 : S.size();
+    Size += S.Exclude ? 0 : S.getSize();
   return Size;
 }
 
 const MergeableString *MergeStringFragment::findString(uint64_t Offset) const {
-  assert(Offset < getOwningSection()->size());
+  assert(Offset < getOwningSection()->getSize());
   return &llvm::partition_point(Strings, [Offset](const MergeableString &S) {
             return S.InputOffset <= Offset;
           })[-1];
 }
 
-eld::Expected<void> MergeStringFragment::emit(MemoryRegion &Region, Module &M) {
-  uint64_t Size = size();
+eld::Expected<void> MergeStringFragment::emit(MemoryRegion &Region, Module &M,
+                                              const LinkerConfig &Config) {
+  uint64_t Size = getSize();
   if (!Size)
     return {};
   [[maybe_unused]] uint64_t Emitted = 0;
-  uint8_t *Buf = Region.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Buf = Region.begin() + getOffset(Config.getDiagEngine());
   for (const MergeableString &S : Strings) {
     if (S.Exclude)
       continue;
-    std::memcpy(Buf, S.String.begin(), S.size());
-    Emitted += S.size();
-    Buf += S.size();
+    std::memcpy(Buf, S.String.begin(), S.getSize());
+    Emitted += S.getSize();
+    Buf += S.getSize();
   }
   assert(Emitted == Size);
   return {};
@@ -97,7 +99,7 @@ void MergeStringFragment::copyData(void *Dest, uint64_t Bytes,
   const MergeableString *S = findString(Offset);
   assert(S);
   uint64_t OffsetInString = Offset - S->InputOffset;
-  uint64_t Size = std::min((uint64_t)Bytes, S->size() - OffsetInString);
+  uint64_t Size = std::min((uint64_t)Bytes, S->getSize() - OffsetInString);
   std::memcpy(Dest, S->String.begin() + OffsetInString, Size);
 }
 
@@ -113,7 +115,7 @@ void MergeStringFragment::assignOutputOffsets() {
     if (S.Exclude)
       continue;
     S.OutputOffset = Offset;
-    Offset += S.size();
+    Offset += S.getSize();
   }
 }
 
@@ -152,7 +154,7 @@ Expected<void> eld::readMergeStringSections(
       continue;
     auto *s = frag->getOwningSection();
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
-        Diag::err_cannot_read_section, {s->name().str()}));
+        Diag::err_cannot_read_section, {s->getName().str()}));
   }
 
   auto *layoutInfo = m.getLayoutInfo();

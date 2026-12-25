@@ -12,19 +12,18 @@
 using namespace llvm;
 using namespace eld;
 
-SymDefWriter::SymDefWriter(LinkerConfig &PConfig)
-    : Config(PConfig), SymDefFile(nullptr) {}
+SymDefWriter::SymDefWriter(LinkerConfig &Config) : Config(Config) {}
 
 eld::Expected<void> SymDefWriter::init() {
   std::error_code Error;
-  if (!Config.options().symDefFile().empty()) {
-    SymDefFile = new llvm::raw_fd_ostream(Config.options().symDefFile().c_str(),
-                                          Error, llvm::sys::fs::OF_None);
-    if (Error && Config.options().symDefFile().c_str()[0] != '\0') {
+  const std::string Path = getConfig().getOptions().getSymDefFile();
+  if (!Path.empty()) {
+    SymDefFile =
+        new llvm::raw_fd_ostream(Path.c_str(), Error, llvm::sys::fs::OF_None);
+    if (Error && Path.c_str()[0] != '\0') {
       return std::make_unique<plugin::DiagnosticEntry>(
-          plugin::FatalDiagnosticEntry(
-              Diag::unable_to_write_symdef,
-              {Config.options().symDefFile().c_str(), Error.message()}));
+          plugin::FatalDiagnosticEntry(Diag::unable_to_write_symdef,
+                                       {Path.c_str(), Error.message()}));
     }
   }
   return {};
@@ -48,17 +47,17 @@ llvm::raw_ostream &SymDefWriter::outputStream() const {
 void SymDefWriter::addHeader() {
   outputStream() << "#<"
                  << "SYMDEFS";
-  if (Config.isSymDefStyleValid() && !Config.isSymDefStyleDefault())
-    outputStream() << "-" << Config.getSymDefString();
+  if (getConfig().isSymDefStyleValid() && !getConfig().isSymDefStyleDefault())
+    outputStream() << "-" << getConfig().getSymDefString();
   outputStream() << ">#"
                  << "\n";
   outputStream() << "#DO NOT EDIT#"
                  << "\n";
 }
 
-std::error_code SymDefWriter::writeSymDef(Module &CurModule) {
+std::error_code SymDefWriter::writeSymDef(Module &LinkModule) {
   addHeader();
-  std::vector<ResolveInfo *> &Symbols = CurModule.getSymbols();
+  std::vector<ResolveInfo *> &Symbols = LinkModule.getSymbols();
   for (auto &S : Symbols) {
     if (S->isDyn())
       continue;
@@ -66,9 +65,10 @@ std::error_code SymDefWriter::writeSymDef(Module &CurModule) {
       continue;
     if (S->isLocal())
       continue;
-    if ((S->type() == ResolveInfo::Section) || (S->type() == ResolveInfo::File))
+    if ((S->getType() == ResolveInfo::Section) ||
+        (S->getType() == ResolveInfo::File))
       continue;
-    uint32_t Type = S->type();
+    uint32_t Type = S->getType();
     StringRef TypeAsStr;
     switch (Type) {
     case ResolveInfo::NoType:
@@ -84,11 +84,11 @@ std::error_code SymDefWriter::writeSymDef(Module &CurModule) {
       continue;
     }
     outputStream() << "0x";
-    outputStream().write_hex(S->outSymbol()->value());
+    outputStream().write_hex(S->getOutputSymbol()->getValue());
     outputStream() << "\t";
     outputStream() << TypeAsStr;
     outputStream() << "\t";
-    outputStream() << S->name();
+    outputStream() << S->getNameData();
     outputStream() << "\n";
   }
   return std::error_code();

@@ -58,40 +58,39 @@ std::string HexagonInfo::flagString(uint64_t flag) const {
 }
 
 llvm::StringRef HexagonInfo::getOutputMCPU() const {
-  return MCPUs[translateFlag(flags())];
+  return MCPUs[translateFlag(getELFFlags())];
 }
 
 //===----------------------------------------------------------------------===//
 // HexagonInfo
 //===----------------------------------------------------------------------===//
-HexagonInfo::HexagonInfo(LinkerConfig &pConfig)
-    : TargetInfo(pConfig), m_OutputFlag(LINK_UNKNOWN) {}
+HexagonInfo::HexagonInfo(LinkerConfig &Config) : TargetInfo(Config) {}
 
 bool HexagonInfo::initialize() {
-  m_CmdLineFlag = LINK_UNKNOWN;
+  CmdLineFlag = LINK_UNKNOWN;
   if (targetOptions().getTargetCPU().empty())
     return true;
 
   // No support for deprecated architectures in the command line.
-  m_CmdLineFlag = llvm::StringSwitch<uint64_t>(targetOptions().getTargetCPU())
-                      .Case("hexagonv68", llvm::ELF::EF_HEXAGON_MACH_V68)
-                      .Case("hexagonv69", llvm::ELF::EF_HEXAGON_MACH_V69)
-                      .Case("hexagonv71", llvm::ELF::EF_HEXAGON_MACH_V71)
-                      .Case("hexagonv71t", llvm::ELF::EF_HEXAGON_MACH_V71T)
-                      .Case("hexagonv73", llvm::ELF::EF_HEXAGON_MACH_V73)
-                      .Case("hexagonv75", llvm::ELF::EF_HEXAGON_MACH_V75)
-                      .Case("hexagonv77", llvm::ELF::EF_HEXAGON_MACH_V77)
-                      .Case("hexagonv79", llvm::ELF::EF_HEXAGON_MACH_V79)
-                      .Case("hexagonv81", llvm::ELF::EF_HEXAGON_MACH_V81)
-                      .Case("hexagonv83", llvm::ELF::EF_HEXAGON_MACH_V83)
-                      .Case("hexagonv85", llvm::ELF::EF_HEXAGON_MACH_V85)
-                      .Case("hexagonv87", llvm::ELF::EF_HEXAGON_MACH_V87)
-                      .Case("hexagonv89", llvm::ELF::EF_HEXAGON_MACH_V89)
-                      .Case("hexagonv91", llvm::ELF::EF_HEXAGON_MACH_V91)
-                      .Case("hexagonv93", llvm::ELF::EF_HEXAGON_MACH_V93)
-                      .Default(LINK_UNKNOWN);
-  if (m_CmdLineFlag == -1) {
-    m_Config.raise(Diag::fatal_unsupported_emulation)
+  CmdLineFlag = llvm::StringSwitch<uint64_t>(targetOptions().getTargetCPU())
+                    .Case("hexagonv68", llvm::ELF::EF_HEXAGON_MACH_V68)
+                    .Case("hexagonv69", llvm::ELF::EF_HEXAGON_MACH_V69)
+                    .Case("hexagonv71", llvm::ELF::EF_HEXAGON_MACH_V71)
+                    .Case("hexagonv71t", llvm::ELF::EF_HEXAGON_MACH_V71T)
+                    .Case("hexagonv73", llvm::ELF::EF_HEXAGON_MACH_V73)
+                    .Case("hexagonv75", llvm::ELF::EF_HEXAGON_MACH_V75)
+                    .Case("hexagonv77", llvm::ELF::EF_HEXAGON_MACH_V77)
+                    .Case("hexagonv79", llvm::ELF::EF_HEXAGON_MACH_V79)
+                    .Case("hexagonv81", llvm::ELF::EF_HEXAGON_MACH_V81)
+                    .Case("hexagonv83", llvm::ELF::EF_HEXAGON_MACH_V83)
+                    .Case("hexagonv85", llvm::ELF::EF_HEXAGON_MACH_V85)
+                    .Case("hexagonv87", llvm::ELF::EF_HEXAGON_MACH_V87)
+                    .Case("hexagonv89", llvm::ELF::EF_HEXAGON_MACH_V89)
+                    .Case("hexagonv91", llvm::ELF::EF_HEXAGON_MACH_V91)
+                    .Case("hexagonv93", llvm::ELF::EF_HEXAGON_MACH_V93)
+                    .Default(LINK_UNKNOWN);
+  if (CmdLineFlag == -1) {
+    getConfig().raise(Diag::fatal_unsupported_emulation)
         << targetOptions().getTargetCPU();
     return false;
   }
@@ -99,11 +98,11 @@ bool HexagonInfo::initialize() {
   return true;
 }
 
-uint64_t HexagonInfo::translateFlag(uint64_t pFlag) const {
+uint64_t HexagonInfo::translateFlag(uint64_t Flag) const {
   // Only bits [11:0] are used for flags.
-  pFlag &= 0xFFFF;
-  std::string pflagStr = getArchStr(pFlag);
-  switch (pFlag) {
+  Flag &= 0xFFFF;
+  std::string pflagStr = getArchStr(Flag);
+  switch (Flag) {
   /// FIXME: why do we check both, until v77 where we start only checking for
   /// the machine?
   case LINK_V68:
@@ -147,9 +146,9 @@ uint64_t HexagonInfo::translateFlag(uint64_t pFlag) const {
   }
 }
 
-std::string HexagonInfo::getArchStr(uint64_t pFlag) const {
-  pFlag &= 0XFFFF;
-  switch (pFlag) {
+std::string HexagonInfo::getArchStr(uint64_t Flag) const {
+  Flag &= 0XFFFF;
+  switch (Flag) {
   case llvm::ELF::EF_HEXAGON_MACH_V2:
     return "hexagonv2";
   case llvm::ELF::EF_HEXAGON_MACH_V3:
@@ -211,9 +210,9 @@ std::string HexagonInfo::getArchStr(uint64_t pFlag) const {
 }
 
 // Is this a deprecated architecture and the linker removed support for it.
-HexagonInfo::ArchSupport HexagonInfo::getArchSupport(uint64_t pFlag) const {
-  pFlag &= 0XFFFF;
-  switch (pFlag) {
+HexagonInfo::ArchSupport HexagonInfo::getArchSupport(uint64_t Flag) const {
+  Flag &= 0XFFFF;
+  switch (Flag) {
   case llvm::ELF::EF_HEXAGON_MACH_V2:
   case llvm::ELF::EF_HEXAGON_MACH_V3:
   case llvm::ELF::EF_HEXAGON_MACH_V4:
@@ -251,60 +250,58 @@ HexagonInfo::ArchSupport HexagonInfo::getArchSupport(uint64_t pFlag) const {
   return HexagonInfo::ArchSupport::NotSupported;
 }
 
-bool HexagonInfo::checkFlags(uint64_t pFlag, const InputFile *pInputFile,
-                             bool) {
-  if (!pFlag) {
-    if (pInputFile->isBinaryFile())
+bool HexagonInfo::checkFlags(uint64_t Flag, const InputFile *Input, bool) {
+  if (!Flag) {
+    if (Input->isBinaryFile())
       ZeroFlagsOK = true;
     return true;
   }
 
-  if (m_CmdLineFlag != LINK_UNKNOWN)
-    m_OutputFlag = m_CmdLineFlag;
+  if (CmdLineFlag != LINK_UNKNOWN)
+    OutputELFFlag = CmdLineFlag;
 
-  HexagonInfo::ArchSupport archSupport = getArchSupport(pFlag);
+  HexagonInfo::ArchSupport archSupport = getArchSupport(Flag);
 
   if (archSupport == ArchSupport::NotSupported) {
-    m_Config.raise(Diag::not_supported_isa)
-        << getArchStr(pFlag) << pInputFile->getInput()->decoratedPath();
+    getConfig().raise(Diag::not_supported_isa)
+        << getArchStr(Flag) << Input->getInput()->decoratedPath();
     return false;
   }
 
   if (archSupport == ArchSupport::DeprecatedAndNoSupportExists) {
-    m_Config.raise(Diag::deprecated_and_no_support_exists)
-        << getArchStr(pFlag) << pInputFile->getInput()->decoratedPath();
+    getConfig().raise(Diag::deprecated_and_no_support_exists)
+        << getArchStr(Flag) << Input->getInput()->decoratedPath();
     return false;
   }
 
   if (archSupport == ArchSupport::Deprecated) {
-    m_Config.raise(Diag::deprecated_isa)
-        << getArchStr(pFlag) << pInputFile->getInput()->decoratedPath();
+    getConfig().raise(Diag::deprecated_isa)
+        << getArchStr(Flag) << Input->getInput()->decoratedPath();
     // Reset Flag to the architecture that is supported by the toolchain.
-    pFlag = getLowestSupportedArch();
+    Flag = getLowestSupportedArch();
   }
 
-  if (m_OutputFlag == LINK_UNKNOWN) {
-    if (m_OutputFlag < (int64_t)pFlag)
-      m_OutputFlag = pFlag;
+  if (OutputELFFlag == LINK_UNKNOWN) {
+    if (OutputELFFlag < (int64_t)Flag)
+      OutputELFFlag = Flag;
   }
 
   CompatibilityAction action =
-      getCompatibilityAction(translateFlag(m_OutputFlag), translateFlag(pFlag));
+      getCompatibilityAction(translateFlag(OutputELFFlag), translateFlag(Flag));
   switch (action) {
   case NS:
   case ER:
-    m_Config.raise(Diag::fatal_unsupported_ISA)
-        << pInputFile->getInput()->decoratedPath()
-        << ISAs[translateFlag(pFlag)];
+    getConfig().raise(Diag::fatal_unsupported_ISA)
+        << Input->getInput()->decoratedPath() << ISAs[translateFlag(Flag)];
     return false;
   case WA:
-    m_Config.raise(Diag::incompatible_input_architecture)
-        << pInputFile->getInput()->decoratedPath() << getArchStr(pFlag)
-        << getArchStr(m_OutputFlag);
+    getConfig().raise(Diag::incompatible_input_architecture)
+        << Input->getInput()->decoratedPath() << getArchStr(Flag)
+        << getArchStr(OutputELFFlag);
     LLVM_FALLTHROUGH;
   case OK:
-    if (m_OutputFlag < (int64_t)pFlag)
-      m_OutputFlag = pFlag;
+    if (OutputELFFlag < (int64_t)Flag)
+      OutputELFFlag = Flag;
     break;
   }
 
@@ -312,28 +309,28 @@ bool HexagonInfo::checkFlags(uint64_t pFlag, const InputFile *pInputFile,
 }
 
 /// flags - the value of ElfXX_Ehdr::e_flags
-uint64_t HexagonInfo::flags() const {
-  if (m_OutputFlag == LINK_UNKNOWN && ZeroFlagsOK)
+uint64_t HexagonInfo::getELFFlags() const {
+  if (OutputELFFlag == LINK_UNKNOWN && ZeroFlagsOK)
     return 0;
-  int32_t OutputFlag = m_OutputFlag;
-  if (m_CmdLineFlag != LINK_UNKNOWN) {
+  int32_t OutputFlag = OutputELFFlag;
+  if (CmdLineFlag != LINK_UNKNOWN) {
     if (OutputFlag == LINK_UNKNOWN)
-      OutputFlag = m_CmdLineFlag;
+      OutputFlag = CmdLineFlag;
     CompatibilityAction action = getCompatibilityAction(
-        translateFlag(m_CmdLineFlag), translateFlag(OutputFlag));
+        translateFlag(CmdLineFlag), translateFlag(OutputFlag));
     switch (action) {
     case NS:
     case ER:
-      m_Config.raise(Diag::fatal_unsupported_ISA)
+      getConfig().raise(Diag::fatal_unsupported_ISA)
           << targetOptions().getTargetCPU() << ISAs[translateFlag(OutputFlag)];
       LLVM_FALLTHROUGH;
     case WA:
-      m_Config.raise(Diag::incompatible_architecture)
+      getConfig().raise(Diag::incompatible_architecture)
           << targetOptions().getTargetCPU();
       LLVM_FALLTHROUGH;
     case OK:
-      if (OutputFlag < m_CmdLineFlag)
-        OutputFlag = m_CmdLineFlag;
+      if (OutputFlag < CmdLineFlag)
+        OutputFlag = CmdLineFlag;
       break;
     }
   }
@@ -349,55 +346,56 @@ uint64_t HexagonInfo::getLowestSupportedArch() const {
 
 uint8_t HexagonInfo::OSABI() const { return llvm::ELF::ELFOSABI_NONE; }
 
-uint64_t HexagonInfo::abiPageSize(bool linkerScriptHasSectionsCommand) const {
-  if (targetOptions().triple().isOSLinux())
+uint64_t
+HexagonInfo::getABIPageSize(bool linkerScriptHasSectionsCommand) const {
+  if (targetOptions().getTriple().isOSLinux())
     return 0x10000;
-  return TargetInfo::abiPageSize(linkerScriptHasSectionsCommand);
+  return TargetInfo::getABIPageSize(linkerScriptHasSectionsCommand);
 }
 
-bool HexagonInfo::InitializeDefaultMappings(Module &pModule) {
-  LinkerScript &pScript = pModule.getScript();
-  if (pScript.linkerScriptHasSectionsCommand())
+bool HexagonInfo::InitializeDefaultMappings(Module &LinkModule) {
+  LinkerScript &Script = LinkModule.getScript();
+  if (Script.getLinkerScriptHasSectionsCommand())
     return true;
-  if (m_Config.isLinkPartial())
+  if (getConfig().isLinkPartial())
     return true;
-  pScript.sectionMap().insert(".sdata.1", ".sdata");
-  pScript.sectionMap().insert(".sdata.2", ".sdata");
-  pScript.sectionMap().insert(".sdata.4", ".sdata");
-  pScript.sectionMap().insert(".sdata.8", ".sdata");
-  pScript.sectionMap().insert(".sdata*", ".sdata");
-  pScript.sectionMap().insert(".sdata", ".sdata");
-  pScript.sectionMap().insert(".sbss.1", ".sdata");
-  pScript.sectionMap().insert(".sbss.2", ".sdata");
-  pScript.sectionMap().insert(".sbss.4", ".sdata");
-  pScript.sectionMap().insert(".sbss.8", ".sdata");
-  pScript.sectionMap().insert(".sbss*", ".sdata");
-  pScript.sectionMap().insert(".sbss", ".sdata");
-  pScript.sectionMap().insert(".scommon.1", ".sdata");
-  pScript.sectionMap().insert(".scommon.1.*", ".sdata");
-  pScript.sectionMap().insert(".scommon.2", ".sdata");
-  pScript.sectionMap().insert(".scommon.2.*", ".sdata");
-  pScript.sectionMap().insert(".scommon.4", ".sdata");
-  pScript.sectionMap().insert(".scommon.4.*", ".sdata");
-  pScript.sectionMap().insert(".scommon.8", ".sdata");
-  pScript.sectionMap().insert(".scommon.8.*", ".sdata");
-  pScript.sectionMap().insert(".scommon*", ".sdata");
-  pScript.sectionMap().insert(".lita", ".sdata");
-  pScript.sectionMap().insert(".lit4", ".sdata");
-  pScript.sectionMap().insert(".lit8", ".sdata");
-  pScript.sectionMap().insert(".gnu.linkonce.s.*", ".sdata");
-  pScript.sectionMap().insert(".gnu.linkonce.sb.*", ".sdata");
-  pScript.sectionMap().insert(".gnu.linkonce.sb.*", ".sdata");
-  pScript.sectionMap().insert(".gnu.linkonce.la*", ".sdata");
-  pScript.sectionMap().insert(".gnu.linkonce.l4*", ".sdata");
-  pScript.sectionMap().insert(".gnu.linkonce.l8*", ".sdata");
-  pScript.sectionMap().insert(".hexagon.attributes*", ".hexagon.attributes");
+  Script.getSectionMap().insert(".sdata.1", ".sdata");
+  Script.getSectionMap().insert(".sdata.2", ".sdata");
+  Script.getSectionMap().insert(".sdata.4", ".sdata");
+  Script.getSectionMap().insert(".sdata.8", ".sdata");
+  Script.getSectionMap().insert(".sdata*", ".sdata");
+  Script.getSectionMap().insert(".sdata", ".sdata");
+  Script.getSectionMap().insert(".sbss.1", ".sdata");
+  Script.getSectionMap().insert(".sbss.2", ".sdata");
+  Script.getSectionMap().insert(".sbss.4", ".sdata");
+  Script.getSectionMap().insert(".sbss.8", ".sdata");
+  Script.getSectionMap().insert(".sbss*", ".sdata");
+  Script.getSectionMap().insert(".sbss", ".sdata");
+  Script.getSectionMap().insert(".scommon.1", ".sdata");
+  Script.getSectionMap().insert(".scommon.1.*", ".sdata");
+  Script.getSectionMap().insert(".scommon.2", ".sdata");
+  Script.getSectionMap().insert(".scommon.2.*", ".sdata");
+  Script.getSectionMap().insert(".scommon.4", ".sdata");
+  Script.getSectionMap().insert(".scommon.4.*", ".sdata");
+  Script.getSectionMap().insert(".scommon.8", ".sdata");
+  Script.getSectionMap().insert(".scommon.8.*", ".sdata");
+  Script.getSectionMap().insert(".scommon*", ".sdata");
+  Script.getSectionMap().insert(".lita", ".sdata");
+  Script.getSectionMap().insert(".lit4", ".sdata");
+  Script.getSectionMap().insert(".lit8", ".sdata");
+  Script.getSectionMap().insert(".gnu.linkonce.s.*", ".sdata");
+  Script.getSectionMap().insert(".gnu.linkonce.sb.*", ".sdata");
+  Script.getSectionMap().insert(".gnu.linkonce.sb.*", ".sdata");
+  Script.getSectionMap().insert(".gnu.linkonce.la*", ".sdata");
+  Script.getSectionMap().insert(".gnu.linkonce.l4*", ".sdata");
+  Script.getSectionMap().insert(".gnu.linkonce.l8*", ".sdata");
+  Script.getSectionMap().insert(".hexagon.attributes*", ".hexagon.attributes");
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
-  if (m_Config.options().hasNow()) {
-    pScript.sectionMap().insert(".got", ".got");
-    pScript.sectionMap().insert(".got.plt", ".got");
+  if (getConfig().getOptions().hasNow()) {
+    Script.getSectionMap().insert(".got", ".got");
+    Script.getSectionMap().insert(".got.plt", ".got");
   }
-  pScript.sectionMap().insert(".gnu.linkonce.l8*", ".sdata");
-  return TargetInfo::InitializeDefaultMappings(pModule);
+  Script.getSectionMap().insert(".gnu.linkonce.l8*", ".sdata");
+  return TargetInfo::InitializeDefaultMappings(LinkModule);
 }

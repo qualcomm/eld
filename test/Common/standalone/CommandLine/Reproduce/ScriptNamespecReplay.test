@@ -1,0 +1,32 @@
+#---ScriptNamespecReplay.test--------------------- Executable -----------------#
+#BEGIN_COMMENT
+# Verify that extracted response files resolve ordinary and literal archive
+# namespecs in linker scripts.
+#END_COMMENT
+
+#START_TEST
+RUN: %clang %clangopts -fPIC -c %p/Inputs/1.c -o %t.foo.o
+RUN: %clang %clangopts -fPIC -c %p/Inputs/2.c -o %t.main.o
+RUN: %mkdir %t.lib
+RUN: %ar -cr %t.lib/libfoo.a %t.foo.o
+
+RUN: %echo 'INPUT(-lfoo)' > %t.input.t
+RUN: %link %linkopts -shared %t.main.o -L %t.lib -T %t.input.t \
+RUN:   -o %t.input.out --reproduce %t.input.tar
+RUN: %mkdir %t.input.rep
+RUN: cd %t.input.rep
+RUN: %tar %gnutaropts -xf %t.input.tar --strip-components=1
+RUN: %link @response.txt -o %t.input.replay.out
+RUN: %readelf --dyn-symbols %t.input.replay.out | %filecheck %s
+
+RUN: %echo 'GROUP("-l:libfoo.a")' > %t.group.t
+RUN: %link %linkopts -shared %t.main.o -L %t.lib -T %t.group.t \
+RUN:   -o %t.group.out --reproduce %t.group.tar
+RUN: %mkdir %t.group.rep
+RUN: cd %t.group.rep
+RUN: %tar %gnutaropts -xf %t.group.tar --strip-components=1
+RUN: %link @response.txt -o %t.group.replay.out
+RUN: %readelf --dyn-symbols %t.group.replay.out | %filecheck %s
+#END_TEST
+
+#CHECK: FUNC GLOBAL DEFAULT {{[0-9]+}} foo{{$}}

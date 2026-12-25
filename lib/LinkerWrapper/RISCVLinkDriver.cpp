@@ -44,7 +44,7 @@ RISCVLinkDriver *RISCVLinkDriver::Create(eld::LinkerConfig &C,
 
 RISCVLinkDriver::RISCVLinkDriver(eld::LinkerConfig &C, std::string InferredArch)
     : GnuLdDriver(C, DriverFlavor::RISCV32_RISCV64) {
-  Config.targets().setArch(InferredArch);
+  Config.getTargetOptions().setArch(InferredArch);
 }
 
 RISCVLinkDriver *RISCVLinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
@@ -54,9 +54,9 @@ RISCVLinkDriver *RISCVLinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
 RISCVLinkDriver::RISCVLinkDriver(eld::LinkerConfig &C, bool is64bit)
     : GnuLdDriver(C, DriverFlavor::RISCV32_RISCV64) {
   if (!is64bit)
-    Config.targets().setArch("riscv32");
+    Config.getTargetOptions().setArch("riscv32");
   else
-    Config.targets().setArch("riscv64");
+    Config.getTargetOptions().setArch("riscv64");
 }
 
 std::optional<int>
@@ -85,30 +85,30 @@ RISCVLinkDriver::parseOptions(ArrayRef<const char *> Args,
   }
 
   // --[no-]relax
-  Config.options().setRISCVRelax(
+  Config.getOptions().setRISCVRelax(
       ArgList.hasFlag(OPT_RISCVLinkOptTable::relax,
                       OPT_RISCVLinkOptTable::no_relax, /*default=*/true));
 
   // --no-relax-zero
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::no_relax_zero))
-    Config.options().setRISCVZeroRelax(false);
+    Config.getOptions().setRISCVZeroRelax(false);
 
   // --no-relax-gp
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::no_relax_gp))
-    Config.options().setRISCVGPRelax(false);
+    Config.getOptions().setRISCVGPRelax(false);
 
   // --no-relax-c
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::no_riscv_relax_compressed))
-    Config.options().setRISCVRelaxToC(false);
+    Config.getOptions().setRISCVRelaxToC(false);
 
   // --relax-xqci, --no-relax-xqci  (default)
-  Config.options().setRISCVRelaxXqci(
+  Config.getOptions().setRISCVRelaxXqci(
       ArgList.hasFlag(OPT_RISCVLinkOptTable::riscv_relax_xqci,
                       OPT_RISCVLinkOptTable::no_riscv_relax_xqci, false));
 
   // --no-relax-tlsdesc
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::no_relax_tlsdesc))
-    Config.options().setRISCVRelaxTLSDESC(false);
+    Config.getOptions().setRISCVRelaxTLSDESC(false);
 
   // --relax-tbljal[=zcmt|xqccmt], --no-relax-tbljal (default)
   GeneralOptions::RISCVRelaxTbljalMode TbljalMode =
@@ -144,7 +144,7 @@ RISCVLinkDriver::parseOptions(ArrayRef<const char *> Args,
         << "shared libraries or position independent code";
     return LINK_FAIL;
   }
-  Config.options().setRISCVRelaxTbljal(TbljalMode);
+  Config.getOptions().setRISCVRelaxTbljal(TbljalMode);
 
   // --relax-ilut[=xqccmi], --no-relax-ilut (default)
   bool RelaxIlut = false;
@@ -167,29 +167,29 @@ RISCVLinkDriver::parseOptions(ArrayRef<const char *> Args,
         << "Xqccmi instruction lookup table relaxation" << "shared libraries";
     return LINK_FAIL;
   }
-  Config.options().setRISCVRelaxIlut(RelaxIlut);
+  Config.getOptions().setRISCVRelaxIlut(RelaxIlut);
 
   // --no-relax-got
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::no_relax_got))
-    Config.options().setRISCVRelaxGOT(false);
+    Config.getOptions().setRISCVRelaxGOT(false);
 
   // --enable-bss-mixing
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::enable_bss_mixing))
-    Config.options().setAllowBSSMixing(true);
+    Config.getOptions().setAllowBSSMixing(true);
   else
-    Config.options().setAllowBSSMixing(false);
+    Config.getOptions().setAllowBSSMixing(false);
 
   // --disable-bss-conversion
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::disable_bss_conversion))
-    Config.options().setAllowBSSConversion(false);
+    Config.getOptions().setAllowBSSConversion(false);
   else
-    Config.options().setAllowBSSConversion(true);
+    Config.getOptions().setAllowBSSConversion(true);
 
   // --keep-labels
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::keep_labels))
-    Config.options().setKeepLabels();
+    Config.getOptions().setKeepLabels();
 
-  Config.options().setUnknownOptions(
+  Config.getOptions().setUnknownOptions(
       ArgList.getAllArgValues(OPT_RISCVLinkOptTable::UNKNOWN));
 
   return {};
@@ -208,7 +208,7 @@ int RISCVLinkDriver::link(llvm::ArrayRef<const char *> Args,
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags_without_output_name)
         << llvm::join(ELDFlagsArgs, " ");
-  Config.options().setArgs(allArgs);
+  Config.getOptions().setArgs(allArgs);
 
   //===--------------------------------------------------------------------===//
   // Special functions.
@@ -218,7 +218,7 @@ int RISCVLinkDriver::link(llvm::ArrayRef<const char *> Args,
       llvm::sys::fs::getMainExecutable(allArgs[0], &StaticSymbol);
   SmallString<128> lpath(lfile);
   llvm::sys::path::remove_filename(lpath);
-  Config.options().setLinkerPath(std::string(lpath));
+  Config.getOptions().setLinkerPath(std::string(lpath));
 
   //===--------------------------------------------------------------------===//
   // Begin Link preprocessing
@@ -229,7 +229,7 @@ int RISCVLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   // Save parsed options so they can be accessed later as needed. Right now it's
   // only used for LTO options, but can be expanded to track unused aguments.
-  auto &ArgList = Config.options().setParsedArgs(std::move(ArgListLocal));
+  auto &ArgList = Config.getOptions().setParsedArgs(std::move(ArgListLocal));
   if (!processTargetOptions<OPT_RISCVLinkOptTable>(ArgList))
     return LINK_FAIL;
   if (!processOptions<OPT_RISCVLinkOptTable>(ArgList))
@@ -237,7 +237,8 @@ int RISCVLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags)
-        << Config.options().outputFileName() << llvm::join(ELDFlagsArgs, " ");
+        << Config.getOptions().outputFileName()
+        << llvm::join(ELDFlagsArgs, " ");
 
   if (!checkOptions<OPT_RISCVLinkOptTable>(ArgList))
     return LINK_FAIL;
@@ -275,24 +276,24 @@ bool RISCVLinkDriver::createInputActions(
 template <class T>
 bool RISCVLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   bool result = GnuLdDriver::processTargetOptions<T>(Args);
-  std::string emulation = Config.options().getEmulation().str();
+  std::string emulation = Config.getOptions().getEmulation().str();
   // If a specific emulation was requested, apply it now.
   if (!emulation.empty()) {
-    llvm::Triple TheTriple = Config.targets().triple();
+    llvm::Triple TheTriple = Config.getTargetOptions().getTriple();
     Triple EmulationTriple =
         ParseEmulation(emulation, TheTriple, Config.getDiagEngine());
     if (EmulationTriple.getArch() != Triple::UnknownArch) {
       if (EmulationTriple.getArch() == Triple::riscv32)
-        Config.targets().setArch("riscv32");
+        Config.getTargetOptions().setArch("riscv32");
       if (EmulationTriple.getArch() == Triple::riscv64)
-        Config.targets().setArch("riscv64");
+        Config.getTargetOptions().setArch("riscv64");
       TheTriple.setArch(EmulationTriple.getArch());
     }
     if (EmulationTriple.getOS() != Triple::UnknownOS)
       TheTriple.setOS(EmulationTriple.getOS());
     if (EmulationTriple.getEnvironment() != Triple::UnknownEnvironment)
       TheTriple.setEnvironment(EmulationTriple.getEnvironment());
-    Config.targets().setTriple(TheTriple);
+    Config.getTargetOptions().setTriple(TheTriple);
   }
   return result;
 }

@@ -17,7 +17,8 @@ class LinkerConfig;
 /// added later.
 class ICF {
 public:
-  ICF(Module &Module) : ThisModule(Module), ThisConfig(Module.getConfig()) {}
+  ICF(Module &Module, LinkerConfig &Config)
+      : ThisModule(Module), ThisConfig(Config) {}
   void run();
 
 private:

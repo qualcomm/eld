@@ -33,8 +33,8 @@ public:
     TargetSpecific,
   };
 
-  TargetFragment(Kind K, ELFSection *O, ResolveInfo *R, uint32_t Align,
-                 uint32_t Size = 0);
+  TargetFragment(Kind FragmentKind, ELFSection *Section, ResolveInfo *Info,
+                 uint32_t Align, uint32_t Size = 0);
 
   virtual ~TargetFragment();
 
@@ -46,15 +46,15 @@ public:
     return llvm::ArrayRef<uint8_t>();
   }
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
-  Kind targetFragmentKind() const { return TargetKind; }
+  Kind getTargetFragmentKind() const { return TargetKind; }
 
   /// symInfo - ResolveInfo of this GOT.
-  ResolveInfo *symInfo() const { return SymInfo; }
+  ResolveInfo *getSymInfo() const { return SymInfo; }
 
   /// ----- modifiers ----- ///
-  void setSymInfo(ResolveInfo *PSymInfo);
+  void setSymInfo(ResolveInfo *Info);
 
   // Stub is a kind of Fragment with type of GOT.
   static bool classof(const Fragment *F) {
@@ -63,14 +63,15 @@ public:
 
   static bool classof(const TargetFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   virtual bool updateInfo(GNULDBackend *G) { return false; }
 
 protected:
   ResolveInfo *SymInfo;
   Kind TargetKind;
-  size_t ThisSize;
+  size_t FragmentSize;
 };
 
 } // namespace eld

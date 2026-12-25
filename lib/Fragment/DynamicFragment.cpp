@@ -10,19 +10,21 @@
 
 using namespace eld;
 
-DynamicFragment::DynamicFragment(ELFSection *S, ELFDynamic &Dynamic,
+DynamicFragment::DynamicFragment(ELFSection *Section, ELFDynamic &Dynamic,
                                  uint32_t Align)
-    : Fragment(Fragment::Type::Dynamic, S, Align), m_Dynamic(Dynamic) {}
+    : Fragment(Fragment::Type::Dynamic, Section, Align), DynamicTable(Dynamic) {
+}
 
-size_t DynamicFragment::size() const { return m_Dynamic.numOfBytes(); }
+size_t DynamicFragment::getSize() const { return getDynamic().getNumBytes(); }
 
-eld::Expected<void> DynamicFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> DynamicFragment::emit(MemoryRegion &Mr, Module &M,
+                                          const LinkerConfig &Config) {
   // Apply dynamic entries based on final link state before emitting
   ELFSection *DynStr = M.getBackend().getDynStrSection();
-  m_Dynamic.applyEntries(M.getBackend(), DynStr, M);
+  getDynamic().applyEntries(M.getBackend(), DynStr, M);
 
-  uint8_t *Base = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
-  MemoryRegion SubRegion(Base, m_Dynamic.numOfBytes());
-  m_Dynamic.emit(*getOwningSection(), SubRegion);
+  uint8_t *Base = Mr.begin() + getOffset(Config.getDiagEngine());
+  MemoryRegion SubRegion(Base, getDynamic().getNumBytes());
+  getDynamic().emit(*getOwningSection(), SubRegion);
   return {};
 }

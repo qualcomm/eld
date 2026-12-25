@@ -26,7 +26,7 @@ LTOPreserveListTest::LTOPreserveListTest()
   m_pDiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
   m_pResolver = make<StaticResolver>();
   m_pConfig = make<LinkerConfig>(m_pDiagEngine, "hexagon-unknown-elf");
-  LinkerScript script(m_pConfig->getDiagEngine());
+  LinkerScript script(*m_pConfig);
 }
 
 // Destructor can do clean-up work that doesn't throw exceptions here.
@@ -58,8 +58,8 @@ TEST_F(LTOPreserveListTest, SimplePreserve) {
   new_sym->setDesc(ResolveInfo::Undefined);
   new_sym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->desc());
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->desc());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
   bool override = true;
   bool result =
       m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
@@ -85,8 +85,8 @@ TEST_F(LTOPreserveListTest, PreserveCommon) {
   new_sym->setDesc(ResolveInfo::Common);
   new_sym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Common == new_sym->desc());
-  ASSERT_TRUE(eld::ResolveInfo::Common == old_sym->desc());
+  ASSERT_TRUE(eld::ResolveInfo::Common == new_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Common == old_sym->getDesc());
   bool override = true;
   bool result =
       m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
@@ -113,9 +113,9 @@ TEST_F(LTOPreserveListTest, PreserveWeak) {
   new_sym->setDesc(ResolveInfo::Undefined);
   new_sym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->desc());
-  ASSERT_TRUE(eld::ResolveInfo::Weak == old_sym->binding());
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->desc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Weak == old_sym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
   bool override = true;
   bool result =
       m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
@@ -142,8 +142,8 @@ TEST_F(LTOPreserveListTest, PreserveWithPartition) {
   new_sym->setDesc(ResolveInfo::Undefined);
   new_sym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->desc());
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->desc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
   bool override = true;
   bool result =
       m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
@@ -190,8 +190,8 @@ TEST_F(LTOPreserveListTest, PreserveCommonRef) {
   new_sym->setDesc(ResolveInfo::Common);
   new_sym->setInBitCode(false);
 
-  ASSERT_FALSE(eld::ResolveInfo::Common == old_sym->desc());
-  ASSERT_TRUE(eld::ResolveInfo::Common == new_sym->desc());
+  ASSERT_FALSE(eld::ResolveInfo::Common == old_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Common == new_sym->getDesc());
   bool override = true;
   m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
   ASSERT_TRUE(old_sym->shouldPreserve());

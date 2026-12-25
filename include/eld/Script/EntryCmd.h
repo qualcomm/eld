@@ -27,8 +27,7 @@ class Module;
 
 class EntryCmd : public ScriptCommand {
 public:
-  EntryCmd(const std::string &PEntry);
-
+  EntryCmd(const std::string &EntrySymbol);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -36,7 +35,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::ENTRY;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   std::string EntrySymbol;

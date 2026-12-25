@@ -15,21 +15,21 @@ namespace eld {
 
 class x86_64StandaloneInfo : public x86_64Info {
 public:
-  x86_64StandaloneInfo(LinkerConfig &pConfig) : x86_64Info(pConfig) {}
+  x86_64StandaloneInfo(LinkerConfig &Config) : x86_64Info(Config) {}
 
   uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
                      bool loadPhdr) const override {
     if (linkerScriptHasSectionsCmd)
       return 0;
 
-    if (m_Config.codeGenType() == LinkerConfig::Exec) {
+    if (getConfig().isNonPIEExecutable()) {
       return 0x400000;
     }
     return 0;
   }
-  void initializeAttributes(InputBuilder &pBuilder) override {
-    if (m_Config.isLinkPartial() || m_Config.isStaticLink())
-      pBuilder.makeBStatic();
+  void initializeAttributes(InputBuilder &Builder) override {
+    if (getConfig().isLinkPartial() || getConfig().isStaticLink())
+      Builder.makeBStatic();
   }
 };
 

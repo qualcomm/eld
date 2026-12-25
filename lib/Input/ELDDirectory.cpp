@@ -20,14 +20,14 @@ using namespace eld::sys::fs;
 //===----------------------------------------------------------------------===//
 // ELDDirectory
 //===----------------------------------------------------------------------===//
-ELDDirectory::ELDDirectory(llvm::StringRef PName, std::string SysRoot)
-    : Name(PName), IsFound(false) {
-  if (PName.starts_with("=/")) {
+ELDDirectory::ELDDirectory(llvm::StringRef Path, std::string SysRoot)
+    : Name(Path) {
+  if (Path.starts_with("=/")) {
     // If a search directory begins with "=", "=" is replaced
     // with the sysroot path.
     Name.assign(SysRoot);
-    Name.append(PName.substr(1).str());
-    BInSysroot = true;
+    Name.append(Path.substr(1).str());
+    InSysroot = true;
   }
 }
 

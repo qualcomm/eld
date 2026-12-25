@@ -37,7 +37,7 @@ public:
 
   uint32_t machine() const override { return llvm::ELF::EM_NONE; }
   std::string getMachineStr() const override { return "fake"; }
-  uint64_t flags() const override { return 0; }
+  uint64_t getELFFlags() const override { return 0; }
 
   uint64_t startAddr(bool, bool, bool) const override { return 0x10000; }
 
@@ -46,7 +46,8 @@ public:
 
 class FakeBackend final : public GNULDBackend {
 public:
-  FakeBackend(Module &M, TargetInfo *Info) : GNULDBackend(M, Info) {}
+  FakeBackend(LinkerConfig &Config, Module &M, TargetInfo *Info)
+      : GNULDBackend(Config, M, Info) {}
 
   bool finalizeTargetSymbols() override { return true; }
   Relocator *getRelocator() const override { return nullptr; }
@@ -58,7 +59,7 @@ public:
   void initTargetSymbols() override {}
   size_t getRelEntrySize() override { return 0; }
   size_t getRelaEntrySize() override { return 0; }
-  ELFDynamic *dynamic() override { return nullptr; }
+  ELFDynamic *getDynamicTable() override { return nullptr; }
   std::size_t PLTEntriesCount() const override { return 0; }
   std::size_t GOTEntriesCount() const override { return 0; }
 };
@@ -77,23 +78,23 @@ static Harness createHarness() {
   Harness H;
   H.Diag = make<DiagnosticEngine>(/*useColor=*/false);
   H.Config = make<LinkerConfig>(H.Diag);
-  H.Config->targets().setTriple("x86_64-unknown-linux-gnu");
-  H.Config->targets().setBitClass(64);
-  H.Config->targets().setEndian(TargetOptions::Little);
-  H.Config->setCodeGenType(LinkerConfig::Exec);
-  H.Script = make<LinkerScript>(H.Diag);
+  H.Config->getTargetOptions().setTriple("x86_64-unknown-linux-gnu");
+  H.Config->getTargetOptions().setBitClass(64);
+  H.Config->getTargetOptions().setEndian(TargetOptions::Little);
+  H.Config->setOutputKind(LinkerConfig::OutputKind::Executable);
+  H.Script = make<LinkerScript>(*H.Config);
   H.Mod = make<Module>(*H.Script, *H.Config, /*layoutInfo=*/nullptr);
   H.L = make<Linker>(*H.Mod, *H.Config);
   EXPECT_TRUE(H.Mod->createInternalInputs());
   H.Info = make<FakeTargetInfo>(*H.Config);
-  H.Backend = make<FakeBackend>(*H.Mod, H.Info);
+  H.Backend = make<FakeBackend>(*H.Config, *H.Mod, H.Info);
   return H;
 }
 
 static ELFSection *addOutputSection(Module &M, llvm::StringRef Name,
                                     uint32_t Type, uint32_t Flags,
                                     uint64_t Size, uint64_t Align) {
-  SectionMap &Map = M.getScript().sectionMap();
+  SectionMap &Map = M.getScript().getSectionMap();
   ELFSection *Sec = Map.createELFSection(Name.str(), LinkerSectionKind::Regular,
                                          Type, Flags, 0);
   Sec->setAddrAlign(Align);
@@ -105,15 +106,15 @@ static ELFSection *addOutputSection(Module &M, llvm::StringRef Name,
 
 static size_t countSegments(const GNULDBackend &B, uint32_t Type) {
   size_t Count = 0;
-  for (auto *Seg : B.elfSegmentTable().segments())
-    if (Seg->type() == Type)
+  for (auto *Seg : B.getELFSegmentTable().getSegments())
+    if (Seg->getType() == Type)
       ++Count;
   return Count;
 }
 
 static bool segmentContains(const ELFSegment &Seg, llvm::StringRef Name) {
-  for (auto *OSE : Seg.sections())
-    if (OSE && OSE->getSection() && OSE->getSection()->name() == Name)
+  for (auto *OSE : Seg.getSections())
+    if (OSE && OSE->getSection() && OSE->getSection()->getName() == Name)
       return true;
   return false;
 }
@@ -124,20 +125,22 @@ static uint64_t alignTo(uint64_t Value, uint64_t Align) {
   return ((Value + Align - 1) / Align) * Align;
 }
 
-static void setOutputSectionLMA(Module &M, ELFSection &Sec, uint64_t LMA) {
+static void setOutputSectionLMA(Module &M, LinkerConfig &Config,
+                                ELFSection &Sec, uint64_t LMA) {
   auto *OS = Sec.getOutputSection();
   ASSERT_NE(OS, nullptr);
-  auto *Expr = make<Integer>(M, Sec.name().str(), LMA);
-  Expr->setContext((Sec.name() + " LMA").str());
-  OS->prolog().setLMA(Expr);
+  auto *Expr = make<Integer>(M, Config, Sec.getName().str(), LMA);
+  Expr->setContext((Sec.getName() + " LMA").str());
+  OS->getProlog().setLMA(Expr);
 }
 
-static void setOutputSectionVMA(Module &M, ELFSection &Sec, uint64_t Addr) {
+static void setOutputSectionVMA(Module &M, LinkerConfig &Config,
+                                ELFSection &Sec, uint64_t Addr) {
   auto *OS = Sec.getOutputSection();
   ASSERT_NE(OS, nullptr);
-  auto *Expr = make<Integer>(M, (Sec.name() + ".vma").str(), Addr);
-  Expr->setContext((Sec.name() + " VMA").str());
-  OS->prolog().OutputSectionVMA = Expr;
+  auto *Expr = make<Integer>(M, Config, (Sec.getName() + ".vma").str(), Addr);
+  Expr->setContext((Sec.getName() + " VMA").str());
+  OS->getProlog().OutputSectionVMA = Expr;
 }
 
 static MemoryCmd *ensureMemoryCmd(LinkerScript &Script) {
@@ -148,32 +151,31 @@ static MemoryCmd *ensureMemoryCmd(LinkerScript &Script) {
   return Cmd;
 }
 
-static ScriptMemoryRegion *createMemoryRegion(Module &M, llvm::StringRef Name,
-                                              llvm::StringRef Attrs,
-                                              uint64_t Origin,
-                                              uint64_t Length) {
+static ScriptMemoryRegion *
+createMemoryRegion(Module &M, LinkerConfig &Config, llvm::StringRef Name,
+                   llvm::StringRef Attrs, uint64_t Origin, uint64_t Length) {
   MemoryCmd *Cmd = ensureMemoryCmd(M.getScript());
   auto *NameTok = make<StrToken>(Name.str());
   const StrToken *AttrTok =
       Attrs.empty() ? nullptr : make<StrToken>(Attrs.str());
-  auto *OriginExpr = make<Integer>(M, (Name + ".origin").str(), Origin);
+  auto *OriginExpr = make<Integer>(M, Config, (Name + ".origin").str(), Origin);
   OriginExpr->setContext((Name + " ORIGIN").str());
-  auto *LengthExpr = make<Integer>(M, (Name + ".length").str(), Length);
+  auto *LengthExpr = make<Integer>(M, Config, (Name + ".length").str(), Length);
   LengthExpr->setContext((Name + " LENGTH").str());
   auto *Desc =
       make<MemoryDesc>(MemorySpec(NameTok, AttrTok, OriginExpr, LengthExpr));
   static Input *MemInput = nullptr;
   static InputFile *MemFile = nullptr;
   if (!MemInput) {
-    MemInput = make<Input>("memory-region-test", M.getConfig().getDiagEngine());
+    MemInput = make<Input>("memory-region-test", Config.getDiagEngine());
     MemInput->setResolvedPath("memory-region-test");
     MemFile = InputFile::create(MemInput, InputFile::GNULinkerScriptKind,
-                                M.getConfig().getDiagEngine());
+                                Config.getDiagEngine());
   }
   Desc->setInputFileInContext(MemFile);
   Desc->setLineNumberInContext(1);
   Cmd->pushBack(Desc);
-  auto Activate = Desc->activate(M);
+  auto Activate = Desc->activate(M, Config);
   EXPECT_TRUE(Activate.has_value());
   auto Region =
       M.getScript().getMemoryRegion(Name, (Name + " region lookup").str());
@@ -186,16 +188,16 @@ static void assignRegion(ELFSection &Sec, ScriptMemoryRegion &Region,
   auto *OS = Sec.getOutputSection();
   ASSERT_NE(OS, nullptr);
   auto *Token = make<StrToken>(Name.str());
-  OS->epilog().setRegion(&Region, Token);
-  if (!OS->epilog().hasLMARegion() && !OS->prolog().hasLMA())
-    OS->epilog().setLMARegion(&Region, Token);
+  OS->getEpilog().setRegion(&Region, Token);
+  if (!OS->getEpilog().hasLMARegion() && !OS->getProlog().hasLMA())
+    OS->getEpilog().setLMARegion(&Region, Token);
 }
 
 static void assignLMARegion(ELFSection &Sec, ScriptMemoryRegion &Region,
                             llvm::StringRef Name) {
   auto *OS = Sec.getOutputSection();
   ASSERT_NE(OS, nullptr);
-  OS->epilog().setLMARegion(&Region, make<StrToken>(Name.str()));
+  OS->getEpilog().setLMARegion(&Region, make<StrToken>(Name.str()));
 }
 
 TEST(CreateProgramHeaders, InterpCreatesPhdrAndInterpSegments) {
@@ -209,12 +211,13 @@ TEST(CreateProgramHeaders, InterpCreatesPhdrAndInterpSegments) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  ELFSegment *PhdrSeg = H.Backend->elfSegmentTable().find(llvm::ELF::PT_PHDR);
+  ELFSegment *PhdrSeg =
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_PHDR);
   ASSERT_NE(PhdrSeg, nullptr);
   EXPECT_TRUE(segmentContains(*PhdrSeg, "__pHdr__"));
 
   ELFSegment *InterpSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_INTERP);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_INTERP);
   ASSERT_NE(InterpSeg, nullptr);
   EXPECT_TRUE(segmentContains(*InterpSeg, ".interp"));
 }
@@ -230,7 +233,8 @@ TEST(CreateProgramHeaders, ProgramHeadersLoadedWhenInterpPresent) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  ELFSegment *PhdrSeg = H.Backend->elfSegmentTable().find(llvm::ELF::PT_PHDR);
+  ELFSegment *PhdrSeg =
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_PHDR);
   ASSERT_NE(PhdrSeg, nullptr);
   EXPECT_TRUE(segmentContains(*PhdrSeg, "__pHdr__"));
   EXPECT_TRUE(H.Backend->isFileHeaderLoaded());
@@ -246,7 +250,7 @@ TEST(CreateProgramHeaders, DoesNotLoadProgramHeadersWhenUnneeded) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(H.Backend->elfSegmentTable().find(llvm::ELF::PT_PHDR), nullptr);
+  EXPECT_EQ(H.Backend->getELFSegmentTable().find(llvm::ELF::PT_PHDR), nullptr);
   EXPECT_FALSE(H.Backend->isFileHeaderLoaded());
   EXPECT_FALSE(H.Backend->isPHDRSLoaded());
 }
@@ -254,8 +258,8 @@ TEST(CreateProgramHeaders, DoesNotLoadProgramHeadersWhenUnneeded) {
 TEST(CreateProgramHeaders, DynamicEhFrameSFrameAndRelroSegments) {
   Harness H = createHarness();
 
-  EXPECT_TRUE(H.Config->options().addZOption(ZOption(ZOption::Relro, 0)));
-  H.Config->options().setSFrameHdr(true);
+  EXPECT_TRUE(H.Config->getOptions().addZOption(ZOption(ZOption::Relro, 0)));
+  H.Config->getOptions().setSFrameHdr(true);
 
   ELFSection *Dynamic =
       addOutputSection(*H.Mod, ".dynamic", llvm::ELF::SHT_DYNAMIC,
@@ -277,18 +281,19 @@ TEST(CreateProgramHeaders, DynamicEhFrameSFrameAndRelroSegments) {
   EXPECT_EQ(countSegments(*H.Backend, llvm::ELF::PT_GNU_RELRO), 1u);
 
   const ELFSegment *RelroSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_GNU_RELRO);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_GNU_RELRO);
   ASSERT_NE(RelroSeg, nullptr);
   EXPECT_TRUE(segmentContains(*RelroSeg, ".dynamic"));
 
-  uint64_t DynamicEnd = Dynamic->addr() + Dynamic->size();
-  EXPECT_GE(Data->addr(), DynamicEnd + H.Backend->abiPageSize());
+  uint64_t DynamicEnd = Dynamic->getAddr() + Dynamic->getSize();
+  EXPECT_GE(Data->getAddr(), DynamicEnd + H.Backend->getABIPageSize());
 }
 
 TEST(CreateProgramHeaders, GnuStackFromZExecStack) {
   Harness H = createHarness();
 
-  EXPECT_TRUE(H.Config->options().addZOption(ZOption(ZOption::ExecStack, 0)));
+  EXPECT_TRUE(
+      H.Config->getOptions().addZOption(ZOption(ZOption::ExecStack, 0)));
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
                    /*Size=*/16, /*Align=*/16);
@@ -296,9 +301,9 @@ TEST(CreateProgramHeaders, GnuStackFromZExecStack) {
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *StackSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_GNU_STACK);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_GNU_STACK);
   ASSERT_NE(StackSeg, nullptr);
-  EXPECT_NE(StackSeg->flag() & llvm::ELF::PF_X, 0u);
+  EXPECT_NE(StackSeg->getFlag() & llvm::ELF::PF_X, 0u);
 }
 
 TEST(CreateProgramHeaders, GnuStackFromNoteGNUStack) {
@@ -314,11 +319,11 @@ TEST(CreateProgramHeaders, GnuStackFromNoteGNUStack) {
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *StackSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_GNU_STACK);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_GNU_STACK);
   ASSERT_NE(StackSeg, nullptr);
-  EXPECT_NE(StackSeg->flag() & llvm::ELF::PF_X, 0u);
+  EXPECT_NE(StackSeg->getFlag() & llvm::ELF::PF_X, 0u);
 
-  EXPECT_EQ(NoteGNUStack->offset(), 0u);
+  EXPECT_EQ(NoteGNUStack->getOffset(), 0u);
 }
 
 TEST(CreateProgramHeaders, TLSCreatesPTTLS) {
@@ -336,13 +341,13 @@ TEST(CreateProgramHeaders, TLSCreatesPTTLS) {
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *TLSSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TLSSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TLSSeg, ".tdata"));
   EXPECT_TRUE(segmentContains(*TLSSeg, ".tbss"));
 
-  ELFSection *TData = H.Mod->getScript().sectionMap().find(".tdata");
-  ELFSection *TBss = H.Mod->getScript().sectionMap().find(".tbss");
+  ELFSection *TData = H.Mod->getScript().getSectionMap().find(".tdata");
+  ELFSection *TBss = H.Mod->getScript().getSectionMap().find(".tbss");
   ASSERT_NE(TData, nullptr);
   ASSERT_NE(TBss, nullptr);
   auto *TDataLoad =
@@ -365,7 +370,7 @@ TEST(CreateProgramHeaders, NoteSegmentsReuseWithinSameLoadSegment) {
   EXPECT_EQ(countSegments(*H.Backend, llvm::ELF::PT_NOTE), 1u);
 
   const ELFSegment *NoteSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_NOTE);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_NOTE);
   ASSERT_NE(NoteSeg, nullptr);
   EXPECT_TRUE(segmentContains(*NoteSeg, ".note.a"));
   EXPECT_TRUE(segmentContains(*NoteSeg, ".note.b"));
@@ -403,8 +408,8 @@ TEST(CreateProgramHeaders, MixProgBitsAndBssCreatesSeparateLoadSegments) {
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_GE(Loads.size(), 2u);
@@ -426,8 +431,8 @@ TEST(CreateProgramHeaders, OnlyBssSectionsProduceAtMostOneLoadSegment) {
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_LE(Loads.size(), 1u);
@@ -449,8 +454,8 @@ TEST(CreateProgramHeaders, EmptyAllocSectionsShareLoadSegment) {
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_EQ(Loads.size(), 1u);
@@ -469,13 +474,13 @@ TEST(CreateProgramHeaders, PhysicalAddrEqualsVirtualAddrWithoutLma) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  ELFSection *Text = H.Mod->getScript().sectionMap().find(".text");
-  ELFSection *Data = H.Mod->getScript().sectionMap().find(".data");
+  ELFSection *Text = H.Mod->getScript().getSectionMap().find(".text");
+  ELFSection *Data = H.Mod->getScript().getSectionMap().find(".data");
   ASSERT_NE(Text, nullptr);
   ASSERT_NE(Data, nullptr);
 
-  EXPECT_EQ(Text->pAddr(), Text->addr());
-  EXPECT_EQ(Data->pAddr(), Data->addr());
+  EXPECT_EQ(Text->getPAddr(), Text->getAddr());
+  EXPECT_EQ(Data->getPAddr(), Data->getAddr());
 }
 
 TEST(CreateProgramHeaders, NoAllocSectionsProduceNoLoadSegments) {
@@ -498,7 +503,7 @@ TEST(CreateProgramHeaders, EmptySectionWithLMAHasNoEffectOnFollowingLoad) {
       *H.Mod, ".empty.text", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Size=*/0,
       /*Align=*/16);
-  setOutputSectionLMA(*H.Mod, *EmptyText, 0x20000);
+  setOutputSectionLMA(*H.Mod, *H.Config, *EmptyText, 0x20000);
 
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
@@ -506,12 +511,12 @@ TEST(CreateProgramHeaders, EmptySectionWithLMAHasNoEffectOnFollowingLoad) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  ELFSection *Text = H.Mod->getScript().sectionMap().find(".text");
+  ELFSection *Text = H.Mod->getScript().getSectionMap().find(".text");
   ASSERT_NE(Text, nullptr);
   ASSERT_NE(EmptyText, nullptr);
 
-  EXPECT_NE(EmptyText->pAddr(), EmptyText->addr());
-  EXPECT_EQ(Text->pAddr(), Text->addr());
+  EXPECT_NE(EmptyText->getPAddr(), EmptyText->getAddr());
+  EXPECT_EQ(Text->getPAddr(), Text->getAddr());
 
   EXPECT_EQ(countSegments(*H.Backend, llvm::ELF::PT_LOAD), 1u);
 }
@@ -520,9 +525,9 @@ TEST(CreateProgramHeaders, MemoryRegionsWithDifferentDescriptorsSplitLoads) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x10000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x10000, 0x2000);
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x20000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x20000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -533,20 +538,20 @@ TEST(CreateProgramHeaders, MemoryRegionsWithDifferentDescriptorsSplitLoads) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x40,
       /*Align=*/16);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x20000);
   assignRegion(*Text, *Rom, "ROM");
   assignRegion(*Data, *Ram, "RAM");
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Text->addr(), 0x10000u);
-  EXPECT_EQ(Data->addr(), 0x20000u);
+  EXPECT_EQ(Text->getAddr(), 0x10000u);
+  EXPECT_EQ(Data->getAddr(), 0x20000u);
 
   ELFSegment *TextSeg = nullptr;
   ELFSegment *DataSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (segmentContains(*Seg, ".text"))
       TextSeg = Seg;
@@ -562,31 +567,31 @@ TEST(CreateProgramHeaders, MemoryRegionWithDistinctLMAControlsPhysicalAddr) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Flash =
-      createMemoryRegion(*H.Mod, "FLASH", "rx", 0x4000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "FLASH", "rx", 0x4000, 0x1000);
   ScriptMemoryRegion *Sram =
-      createMemoryRegion(*H.Mod, "SRAM", "rw", 0x8000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "SRAM", "rw", 0x8000, 0x1000);
 
   ELFSection *InitData =
       addOutputSection(*H.Mod, ".initdata", llvm::ELF::SHT_PROGBITS,
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
                        /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *InitData, 0x4000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *InitData, 0x4000);
   assignRegion(*InitData, *Flash, "FLASH");
   assignLMARegion(*InitData, *Sram, "SRAM");
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(InitData->addr(), 0x4000u);
-  EXPECT_EQ(InitData->pAddr(), 0x8000u);
-  EXPECT_NE(InitData->addr(), InitData->pAddr());
+  EXPECT_EQ(InitData->getAddr(), 0x4000u);
+  EXPECT_EQ(InitData->getPAddr(), 0x8000u);
+  EXPECT_NE(InitData->getAddr(), InitData->getPAddr());
 }
 
 TEST(CreateProgramHeaders, MemoryRegionSequentialPlacementRespectsAlignment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x12000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x12000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -597,18 +602,18 @@ TEST(CreateProgramHeaders, MemoryRegionSequentialPlacementRespectsAlignment) {
                        llvm::ELF::SHF_ALLOC, /*Size=*/0x18,
                        /*Align=*/0x40);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x12000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x12000);
   assignRegion(*Text, *Rom, "ROM");
   assignRegion(*Rodata, *Rom, "ROM");
 
   EXPECT_TRUE(H.Backend->relax());
 
   uint64_t ExpectedRodata =
-      alignTo(Text->addr() + Text->size(), Rodata->getAddrAlign());
-  EXPECT_EQ(Text->addr(), 0x12000u);
-  EXPECT_EQ(Rodata->addr(), ExpectedRodata);
-  EXPECT_EQ(Text->pAddr(), Text->addr());
-  EXPECT_EQ(Rodata->pAddr(), Rodata->addr());
+      alignTo(Text->getAddr() + Text->getSize(), Rodata->getAddrAlign());
+  EXPECT_EQ(Text->getAddr(), 0x12000u);
+  EXPECT_EQ(Rodata->getAddr(), ExpectedRodata);
+  EXPECT_EQ(Text->getPAddr(), Text->getAddr());
+  EXPECT_EQ(Rodata->getPAddr(), Rodata->getAddr());
 
   auto *TextSeg =
       H.Backend->getLoadSegmentForOutputSection(Text->getOutputSection());
@@ -621,31 +626,31 @@ TEST(CreateProgramHeaders, MemoryRegionExplicitLMAExpressionOverridesRegion) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x3000, 0x4000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x3000, 0x4000);
 
   ELFSection *Data = addOutputSection(
       *H.Mod, ".data", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x40,
       /*Align=*/0x20);
 
-  setOutputSectionVMA(*H.Mod, *Data, 0x3000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x3000);
   assignRegion(*Data, *Ram, "RAM");
-  setOutputSectionLMA(*H.Mod, *Data, 0xA000);
+  setOutputSectionLMA(*H.Mod, *H.Config, *Data, 0xA000);
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Data->addr(), 0x3000u);
-  EXPECT_EQ(Data->pAddr(), 0xA000u);
+  EXPECT_EQ(Data->getAddr(), 0x3000u);
+  EXPECT_EQ(Data->getPAddr(), 0xA000u);
 }
 
 TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
 
   ScriptMemoryRegion *Mem =
-      createMemoryRegion(*H.Mod, "MEM", "rwx", 0x10000, 0x10000);
+      createMemoryRegion(*H.Mod, *H.Config, "MEM", "rwx", 0x10000, 0x10000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -656,8 +661,8 @@ TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x11000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x11000);
   assignRegion(*Text, *Mem, "MEM");
   assignRegion(*Data, *Mem, "MEM");
 
@@ -671,22 +676,22 @@ TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
   ASSERT_NE(DataSeg, nullptr);
   EXPECT_NE(TextSeg, DataSeg);
 
-  EXPECT_NE(TextSeg->flag() & llvm::ELF::PF_X, 0u);
-  EXPECT_EQ(DataSeg->flag() & llvm::ELF::PF_X, 0u);
-  EXPECT_NE(DataSeg->flag() & llvm::ELF::PF_W, 0u);
+  EXPECT_NE(TextSeg->getFlag() & llvm::ELF::PF_X, 0u);
+  EXPECT_EQ(DataSeg->getFlag() & llvm::ELF::PF_X, 0u);
+  EXPECT_NE(DataSeg->getFlag() & llvm::ELF::PF_W, 0u);
 }
 
 TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
   Harness H = createHarness();
 
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setAlignSegments(false);
 
   ScriptMemoryRegion *Vma =
-      createMemoryRegion(*H.Mod, "VMA", "rw", 0x20000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "VMA", "rw", 0x20000, 0x2000);
   ScriptMemoryRegion *Lma1 =
-      createMemoryRegion(*H.Mod, "LMA1", "rw", 0x8000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "LMA1", "rw", 0x8000, 0x2000);
   ScriptMemoryRegion *Lma2 =
-      createMemoryRegion(*H.Mod, "LMA2", "rw", 0x9000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "LMA2", "rw", 0x9000, 0x2000);
 
   ELFSection *Data1 = addOutputSection(
       *H.Mod, ".data1", llvm::ELF::SHT_PROGBITS,
@@ -697,8 +702,8 @@ TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/1);
 
-  setOutputSectionVMA(*H.Mod, *Data1, 0x20000);
-  setOutputSectionVMA(*H.Mod, *Data2, 0x20020);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data1, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data2, 0x20020);
   assignRegion(*Data1, *Vma, "VMA");
   assignRegion(*Data2, *Vma, "VMA");
   assignLMARegion(*Data1, *Lma1, "LMA1");
@@ -706,8 +711,8 @@ TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Data1->pAddr(), 0x8000u);
-  EXPECT_EQ(Data2->pAddr(), 0x9000u);
+  EXPECT_EQ(Data1->getPAddr(), 0x8000u);
+  EXPECT_EQ(Data2->getPAddr(), 0x9000u);
 
   auto *Seg1 =
       H.Backend->getLoadSegmentForOutputSection(Data1->getOutputSection());
@@ -721,12 +726,12 @@ TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
 TEST(CreateProgramHeaders, MemoryRegionSharedLMARegionUsesSequentialPhysAddrs) {
   Harness H = createHarness();
 
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setAlignSegments(false);
 
   ScriptMemoryRegion *Vma =
-      createMemoryRegion(*H.Mod, "VMA", "rw", 0x30000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "VMA", "rw", 0x30000, 0x2000);
   ScriptMemoryRegion *Flash =
-      createMemoryRegion(*H.Mod, "FLASH", "rw", 0xA000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "FLASH", "rw", 0xA000, 0x2000);
 
   ELFSection *Data1 = addOutputSection(
       *H.Mod, ".data1", llvm::ELF::SHT_PROGBITS,
@@ -737,8 +742,8 @@ TEST(CreateProgramHeaders, MemoryRegionSharedLMARegionUsesSequentialPhysAddrs) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x10,
       /*Align=*/1);
 
-  setOutputSectionVMA(*H.Mod, *Data1, 0x30000);
-  setOutputSectionVMA(*H.Mod, *Data2, 0x30010);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data1, 0x30000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data2, 0x30010);
   assignRegion(*Data1, *Vma, "VMA");
   assignRegion(*Data2, *Vma, "VMA");
   assignLMARegion(*Data1, *Flash, "FLASH");
@@ -746,17 +751,17 @@ TEST(CreateProgramHeaders, MemoryRegionSharedLMARegionUsesSequentialPhysAddrs) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Data1->pAddr(), 0xA000u);
-  EXPECT_EQ(Data2->pAddr(), 0xA010u);
-  EXPECT_NE(Data1->pAddr(), Data1->addr());
-  EXPECT_NE(Data2->pAddr(), Data2->addr());
+  EXPECT_EQ(Data1->getPAddr(), 0xA000u);
+  EXPECT_EQ(Data2->getPAddr(), 0xA010u);
+  EXPECT_NE(Data1->getPAddr(), Data1->getAddr());
+  EXPECT_NE(Data2->getPAddr(), Data2->getAddr());
 }
 
 TEST(CreateProgramHeaders, MemoryRegionMixProgBitsAndBssStillSplitsAfterBss) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x20000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x20000, 0x2000);
 
   ELFSection *Data1 = addOutputSection(
       *H.Mod, ".data1", llvm::ELF::SHT_PROGBITS,
@@ -771,9 +776,9 @@ TEST(CreateProgramHeaders, MemoryRegionMixProgBitsAndBssStillSplitsAfterBss) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x10,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Data1, 0x20000);
-  setOutputSectionVMA(*H.Mod, *Bss1, 0x20010);
-  setOutputSectionVMA(*H.Mod, *Data2, 0x20020);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data1, 0x20000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss1, 0x20010);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data2, 0x20020);
   assignRegion(*Data1, *Ram, "RAM");
   assignRegion(*Bss1, *Ram, "RAM");
   assignRegion(*Data2, *Ram, "RAM");
@@ -782,8 +787,8 @@ TEST(CreateProgramHeaders, MemoryRegionMixProgBitsAndBssStillSplitsAfterBss) {
 
   ELFSegment *Load0 = nullptr;
   ELFSegment *Load1 = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (!Load0)
       Load0 = Seg;
@@ -802,7 +807,7 @@ TEST(CreateProgramHeaders, MemoryRegionOnlyBssProducesAtMostOneLoadSegment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x30000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x30000, 0x2000);
 
   ELFSection *Bss1 =
       addOutputSection(*H.Mod, ".bss1", llvm::ELF::SHT_NOBITS,
@@ -813,16 +818,16 @@ TEST(CreateProgramHeaders, MemoryRegionOnlyBssProducesAtMostOneLoadSegment) {
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
                        /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Bss1, 0x30000);
-  setOutputSectionVMA(*H.Mod, *Bss2, 0x30040);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss1, 0x30000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss2, 0x30040);
   assignRegion(*Bss1, *Ram, "RAM");
   assignRegion(*Bss2, *Ram, "RAM");
 
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_LE(Loads.size(), 1u);
@@ -836,7 +841,7 @@ TEST(CreateProgramHeaders, MemoryRegionNonAllocInMiddleNotInLoadSegment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x40000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x40000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -851,29 +856,29 @@ TEST(CreateProgramHeaders, MemoryRegionNonAllocInMiddleNotInLoadSegment) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x40000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x41000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x40000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x41000);
   assignRegion(*Text, *Rom, "ROM");
   assignRegion(*Data, *Rom, "ROM");
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Debug->addr(), 0u);
-  EXPECT_EQ(Debug->pAddr(), 0u);
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  EXPECT_EQ(Debug->getAddr(), 0u);
+  EXPECT_EQ(Debug->getPAddr(), 0u);
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, ".debug"));
   }
 
-  EXPECT_EQ(Text->addr(), 0x40000u);
-  EXPECT_EQ(Data->addr(), 0x41000u);
+  EXPECT_EQ(Text->getAddr(), 0x40000u);
+  EXPECT_EQ(Data->getAddr(), 0x41000u);
 }
 
 TEST(CreateProgramHeaders, MemoryRegionDiscardSectionNotInLoadSegment) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x50000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x50000, 0x2000);
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -887,18 +892,18 @@ TEST(CreateProgramHeaders, MemoryRegionDiscardSectionNotInLoadSegment) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Text, 0x50000);
-  setOutputSectionVMA(*H.Mod, *Data, 0x50100);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x50000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x50100);
   assignRegion(*Text, *Ram, "RAM");
   assignRegion(*Data, *Ram, "RAM");
   assignRegion(*Discard, *Ram, "RAM");
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Discard->addr(), 0u);
-  EXPECT_EQ(Discard->pAddr(), 0u);
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  EXPECT_EQ(Discard->getAddr(), 0u);
+  EXPECT_EQ(Discard->getPAddr(), 0u);
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, "/DISCARD/"));
   }
 }
@@ -908,9 +913,9 @@ TEST(CreateProgramHeaders,
   Harness H = createHarness();
 
   ScriptMemoryRegion *Vma =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x60000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x60000, 0x2000);
   ScriptMemoryRegion *Lma =
-      createMemoryRegion(*H.Mod, "FLASH", "rx", 0x1000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "FLASH", "rx", 0x1000, 0x2000);
 
   ELFSection *Empty = addOutputSection(
       *H.Mod, ".empty", llvm::ELF::SHT_PROGBITS,
@@ -921,8 +926,8 @@ TEST(CreateProgramHeaders,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Empty, 0x60000);
-  setOutputSectionVMA(*H.Mod, *Text, 0x61000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Empty, 0x60000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x61000);
   assignRegion(*Empty, *Vma, "ROM");
   assignRegion(*Text, *Vma, "ROM");
   assignLMARegion(*Empty, *Lma, "FLASH");
@@ -930,18 +935,18 @@ TEST(CreateProgramHeaders,
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Empty->addr(), 0x60000u);
-  EXPECT_EQ(Empty->pAddr(), 0x1000u);
+  EXPECT_EQ(Empty->getAddr(), 0x60000u);
+  EXPECT_EQ(Empty->getPAddr(), 0x1000u);
 
-  EXPECT_EQ(Text->addr(), 0x61000u);
-  EXPECT_EQ(Text->pAddr(), 0x1000u);
+  EXPECT_EQ(Text->getAddr(), 0x61000u);
+  EXPECT_EQ(Text->getPAddr(), 0x1000u);
 }
 
 TEST(CreateProgramHeaders, MemoryRegionWithInterpLoadsProgramHeaders) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Rom =
-      createMemoryRegion(*H.Mod, "ROM", "rx", 0x10000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "ROM", "rx", 0x10000, 0x2000);
 
   ELFSection *Interp = addOutputSection(
       *H.Mod, ".interp", llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC,
@@ -951,19 +956,20 @@ TEST(CreateProgramHeaders, MemoryRegionWithInterpLoadsProgramHeaders) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Size=*/0x20,
       /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Interp, 0x10000);
-  setOutputSectionVMA(*H.Mod, *Text, 0x10100);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Interp, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Text, 0x10100);
   assignRegion(*Interp, *Rom, "ROM");
   assignRegion(*Text, *Rom, "ROM");
 
   EXPECT_TRUE(H.Backend->relax());
 
-  ELFSegment *PhdrSeg = H.Backend->elfSegmentTable().find(llvm::ELF::PT_PHDR);
+  ELFSegment *PhdrSeg =
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_PHDR);
   ASSERT_NE(PhdrSeg, nullptr);
   EXPECT_TRUE(segmentContains(*PhdrSeg, "__pHdr__"));
 
   ELFSegment *InterpSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_INTERP);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_INTERP);
   ASSERT_NE(InterpSeg, nullptr);
   EXPECT_TRUE(segmentContains(*InterpSeg, ".interp"));
 
@@ -976,8 +982,8 @@ TEST(CreateProgramHeaders, MemoryRegionWithInterpLoadsProgramHeaders) {
 TEST(CreateProgramHeaders, RoSegmentSplitsRXAndRIntoSeparateLoadSegments) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
 
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
@@ -989,8 +995,8 @@ TEST(CreateProgramHeaders, RoSegmentSplitsRXAndRIntoSeparateLoadSegments) {
 
   ELFSegment *TextSeg = nullptr;
   ELFSegment *RodataSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (segmentContains(*Seg, ".text"))
       TextSeg = Seg;
@@ -1006,8 +1012,8 @@ TEST(CreateProgramHeaders, RoSegmentSplitsRXAndRIntoSeparateLoadSegments) {
 TEST(CreateProgramHeaders, NoRoSegmentMergesRODataIntoTextLoadSegment) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(false);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(false);
+  H.Config->getOptions().setAlignSegments(false);
 
   addOutputSection(*H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
                    llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
@@ -1018,8 +1024,8 @@ TEST(CreateProgramHeaders, NoRoSegmentMergesRODataIntoTextLoadSegment) {
   EXPECT_TRUE(H.Backend->relax());
 
   ELFSegment *LoadSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (segmentContains(*Seg, ".text") && segmentContains(*Seg, ".rodata")) {
       LoadSeg = Seg;
@@ -1034,10 +1040,10 @@ TEST(CreateProgramHeaders,
      SeparateCodePageAlignsBoundaryWhenAlignSegmentsDisabled) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
   EXPECT_TRUE(
-      H.Config->options().addZOption(ZOption(ZOption::SeparateCode, 0)));
+      H.Config->getOptions().addZOption(ZOption(ZOption::SeparateCode, 0)));
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -1051,19 +1057,19 @@ TEST(CreateProgramHeaders,
   EXPECT_TRUE(H.Backend->relax());
 
   uint64_t Expected =
-      alignTo(Text->addr() + Text->size(), H.Backend->abiPageSize());
-  EXPECT_EQ(Rodata->addr(), Expected);
-  EXPECT_EQ(Rodata->addr() % H.Backend->abiPageSize(), 0u);
+      alignTo(Text->getAddr() + Text->getSize(), H.Backend->getABIPageSize());
+  EXPECT_EQ(Rodata->getAddr(), Expected);
+  EXPECT_EQ(Rodata->getAddr() % H.Backend->getABIPageSize(), 0u);
 }
 
 TEST(CreateProgramHeaders,
      NoSeparateCodeAvoidsPageAlignWhenAlignSegmentsDisabled) {
   Harness H = createHarness();
 
-  H.Config->options().setROSegment(true);
-  H.Config->options().setAlignSegments(false);
+  H.Config->getOptions().setROSegment(true);
+  H.Config->getOptions().setAlignSegments(false);
   EXPECT_TRUE(
-      H.Config->options().addZOption(ZOption(ZOption::NoSeparateCode, 0)));
+      H.Config->getOptions().addZOption(ZOption(ZOption::NoSeparateCode, 0)));
 
   ELFSection *Text = addOutputSection(
       *H.Mod, ".text", llvm::ELF::SHT_PROGBITS,
@@ -1077,9 +1083,9 @@ TEST(CreateProgramHeaders,
   EXPECT_TRUE(H.Backend->relax());
 
   uint64_t Expected =
-      alignTo(Text->addr() + Text->size(), Rodata->getAddrAlign());
-  EXPECT_EQ(Rodata->addr(), Expected);
-  EXPECT_NE(Rodata->addr() % H.Backend->abiPageSize(), 0u);
+      alignTo(Text->getAddr() + Text->getSize(), Rodata->getAddrAlign());
+  EXPECT_EQ(Rodata->getAddr(), Expected);
+  EXPECT_NE(Rodata->getAddr() % H.Backend->getABIPageSize(), 0u);
 }
 
 TEST(CreateProgramHeaders, OnlyTdataCreatesPTTLS) {
@@ -1093,7 +1099,7 @@ TEST(CreateProgramHeaders, OnlyTdataCreatesPTTLS) {
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *TLSSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TLSSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TLSSeg, ".tdata"));
   EXPECT_FALSE(segmentContains(*TLSSeg, ".tbss"));
@@ -1110,10 +1116,61 @@ TEST(CreateProgramHeaders, OnlyTbssCreatesPTTLS) {
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *TLSSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TLSSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TLSSeg, ".tbss"));
   EXPECT_FALSE(segmentContains(*TLSSeg, ".tdata"));
+}
+
+TEST(CreateProgramHeaders, EmptyTbssDoesNotIncreasePTTLSMemorySize) {
+  Harness H = createHarness();
+
+  ELFSection *Tdata = addOutputSection(
+      *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/4, /*Align=*/4);
+  ELFSection *Tbss = addOutputSection(
+      *H.Mod, ".tbss", llvm::ELF::SHT_NOBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/0, /*Align=*/4);
+  Tbss->setWantedInOutput(true);
+
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0x20000);
+
+  EXPECT_TRUE(H.Backend->relax());
+
+  const ELFSegment *TLSSeg =
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
+  ASSERT_NE(TLSSeg, nullptr);
+  EXPECT_TRUE(segmentContains(*TLSSeg, ".tbss"));
+  EXPECT_EQ(TLSSeg->getMemsz(), 4u);
+}
+
+TEST(CreateProgramHeaders, EmptyLeadingTbssDoesNotMoveTLSStart) {
+  Harness H = createHarness();
+
+  ELFSection *Tbss = addOutputSection(
+      *H.Mod, ".tbss", llvm::ELF::SHT_NOBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/0, /*Align=*/4);
+  Tbss->setWantedInOutput(true);
+  ELFSection *Tdata = addOutputSection(
+      *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
+      llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
+      /*Size=*/4, /*Align=*/4);
+
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0x10000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x20000);
+
+  EXPECT_TRUE(H.Backend->relax());
+
+  const ELFSegment *TLSSeg =
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
+  ASSERT_NE(TLSSeg, nullptr);
+  EXPECT_TRUE(segmentContains(*TLSSeg, ".tbss"));
+  EXPECT_EQ(TLSSeg->getVaddr(), 0x20000u);
+  EXPECT_EQ(TLSSeg->getMemsz(), 4u);
 }
 
 TEST(CreateProgramHeaders, NonAllocSectionInMiddleNotInLoadSegment) {
@@ -1132,11 +1189,11 @@ TEST(CreateProgramHeaders, NonAllocSectionInMiddleNotInLoadSegment) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Debug->addr(), 0u);
-  EXPECT_EQ(Debug->pAddr(), 0u);
+  EXPECT_EQ(Debug->getAddr(), 0u);
+  EXPECT_EQ(Debug->getPAddr(), 0u);
 
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, ".debug"));
   }
 }
@@ -1156,11 +1213,11 @@ TEST(CreateProgramHeaders, DiscardSectionIsNotPlacedInLoadSegment) {
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Discard->addr(), 0u);
-  EXPECT_EQ(Discard->pAddr(), 0u);
+  EXPECT_EQ(Discard->getAddr(), 0u);
+  EXPECT_EQ(Discard->getPAddr(), 0u);
 
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, "/DISCARD/"));
   }
 }
@@ -1186,7 +1243,7 @@ TEST(CreateProgramHeaders, PhdrsSpecifiedUsesScriptSegments) {
   ASSERT_NE(OS, nullptr);
   auto *PhdrsList = make<StringList>();
   PhdrsList->pushBack(make<StrToken>("LOAD"));
-  OS->epilog().ScriptPhdrs = PhdrsList;
+  OS->getEpilog().ScriptPhdrs = PhdrsList;
 
   EXPECT_FALSE(H.Backend->createSegmentsFromLinkerScript());
   EXPECT_TRUE(H.Backend->relax());
@@ -1227,7 +1284,7 @@ TEST(CreateProgramHeaders, PhdrsCommandCreatesSegmentsFromScript) {
   auto attachPhdr = [&](ELFSection *Sec, llvm::StringRef Name) {
     auto *List = make<StringList>();
     List->pushBack(make<StrToken>(Name.str()));
-    Sec->getOutputSection()->epilog().ScriptPhdrs = List;
+    Sec->getOutputSection()->getEpilog().ScriptPhdrs = List;
   };
   attachPhdr(Text, "PH_TEXT");
   attachPhdr(Tdata, "PH_TLS");
@@ -1237,10 +1294,10 @@ TEST(CreateProgramHeaders, PhdrsCommandCreatesSegmentsFromScript) {
 
   ELFSegment *TextSeg = nullptr;
   ELFSegment *TlsSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->name() == "PH_TEXT")
+  for (auto *Seg : H.Backend->getELFSegmentTable().getSegments()) {
+    if (Seg->getName() == "PH_TEXT")
       TextSeg = Seg;
-    if (Seg->name() == "PH_TLS")
+    if (Seg->getName() == "PH_TLS")
       TlsSeg = Seg;
   }
 
@@ -1254,7 +1311,7 @@ TEST(CreateProgramHeaders, TlsSectionsRespectMemoryRegions) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Tls =
-      createMemoryRegion(*H.Mod, "TLSRAM", "rw", 0x7000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "TLSRAM", "rw", 0x7000, 0x1000);
 
   ELFSection *Tdata = addOutputSection(
       *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
@@ -1265,23 +1322,23 @@ TEST(CreateProgramHeaders, TlsSectionsRespectMemoryRegions) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
       /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Tdata, 0x7000);
-  setOutputSectionVMA(*H.Mod, *Tbss, 0x7020);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x7000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0x7020);
   assignRegion(*Tdata, *Tls, "TLSRAM");
   assignRegion(*Tbss, *Tls, "TLSRAM");
 
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *TlsSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TlsSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TlsSeg, ".tdata"));
   EXPECT_TRUE(segmentContains(*TlsSeg, ".tbss"));
 
-  EXPECT_EQ(Tdata->addr(), 0x7000u);
-  EXPECT_EQ(Tbss->addr(), 0x7020u);
-  EXPECT_EQ(Tdata->pAddr(), Tdata->addr());
-  EXPECT_EQ(Tbss->pAddr(), Tbss->addr());
+  EXPECT_EQ(Tdata->getAddr(), 0x7000u);
+  EXPECT_EQ(Tbss->getAddr(), 0x7020u);
+  EXPECT_EQ(Tdata->getPAddr(), Tdata->getAddr());
+  EXPECT_EQ(Tbss->getPAddr(), Tbss->getAddr());
 
   auto *LoadTdata =
       H.Backend->getLoadSegmentForOutputSection(Tdata->getOutputSection());
@@ -1294,20 +1351,20 @@ TEST(CreateProgramHeaders, OnlyTdataInMemoryRegionCreatesPTTLS) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Tls =
-      createMemoryRegion(*H.Mod, "TLSRAM", "rw", 0x9000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "TLSRAM", "rw", 0x9000, 0x1000);
 
   ELFSection *Tdata = addOutputSection(
       *H.Mod, ".tdata", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
       /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Tdata, 0x9000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tdata, 0x9000);
   assignRegion(*Tdata, *Tls, "TLSRAM");
 
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *TlsSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TlsSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TlsSeg, ".tdata"));
   EXPECT_FALSE(segmentContains(*TlsSeg, ".tbss"));
@@ -1317,20 +1374,20 @@ TEST(CreateProgramHeaders, OnlyTbssInMemoryRegionCreatesPTTLS) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Tls =
-      createMemoryRegion(*H.Mod, "TLSRAM", "rw", 0xA000, 0x1000);
+      createMemoryRegion(*H.Mod, *H.Config, "TLSRAM", "rw", 0xA000, 0x1000);
 
   ELFSection *Tbss = addOutputSection(
       *H.Mod, ".tbss", llvm::ELF::SHT_NOBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE | llvm::ELF::SHF_TLS,
       /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Tbss, 0xA000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Tbss, 0xA000);
   assignRegion(*Tbss, *Tls, "TLSRAM");
 
   EXPECT_TRUE(H.Backend->relax());
 
   const ELFSegment *TlsSeg =
-      H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
+      H.Backend->getELFSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TlsSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TlsSeg, ".tbss"));
   EXPECT_FALSE(segmentContains(*TlsSeg, ".tdata"));
@@ -1340,7 +1397,7 @@ TEST(CreateProgramHeaders, AlignWithInputKeepsPhysicalDelta) {
   Harness H = createHarness();
 
   ScriptMemoryRegion *Ram =
-      createMemoryRegion(*H.Mod, "RAM", "rw", 0x8000, 0x2000);
+      createMemoryRegion(*H.Mod, *H.Config, "RAM", "rw", 0x8000, 0x2000);
 
   ELFSection *Data = addOutputSection(
       *H.Mod, ".data", llvm::ELF::SHT_PROGBITS,
@@ -1351,16 +1408,17 @@ TEST(CreateProgramHeaders, AlignWithInputKeepsPhysicalDelta) {
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE,
                        /*Size=*/0x20, /*Align=*/0x10);
 
-  setOutputSectionVMA(*H.Mod, *Data, 0x8000);
-  setOutputSectionVMA(*H.Mod, *Bss, 0x8040);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Data, 0x8000);
+  setOutputSectionVMA(*H.Mod, *H.Config, *Bss, 0x8040);
   assignRegion(*Data, *Ram, "RAM");
   assignRegion(*Bss, *Ram, "RAM");
-  Bss->getOutputSection()->prolog().setAlignWithInput();
+  Bss->getOutputSection()->getProlog().setAlignWithInput();
 
   EXPECT_TRUE(H.Backend->relax());
 
-  EXPECT_EQ(Data->pAddr(), Data->addr());
-  EXPECT_EQ(Bss->pAddr() - Data->pAddr(), Bss->addr() - Data->addr());
+  EXPECT_EQ(Data->getPAddr(), Data->getAddr());
+  EXPECT_EQ(Bss->getPAddr() - Data->getPAddr(),
+            Bss->getAddr() - Data->getAddr());
 }
 
 } // namespace

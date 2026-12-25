@@ -26,10 +26,9 @@ class MemoryCmd : public ScriptCommand {
 public:
   MemoryCmd();
 
+  size_t size() const { return getMemoryDescriptors().size(); }
 
-  size_t size() const { return MemoryDescriptors.size(); }
-
-  bool empty() const { return MemoryDescriptors.empty(); }
+  bool empty() const { return getMemoryDescriptors().empty(); }
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -39,10 +38,10 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::MEMORY;
   }
 
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
-  eld::Expected<void> activate(Module &CurModule) override;
-
-  void pushBack(ScriptCommand *Cmd) override;
+  void pushBack(ScriptCommand *Command) override;
 
   const std::vector<MemoryDesc *> &getMemoryDescriptors() const {
     return MemoryDescriptors;

@@ -15,7 +15,7 @@ namespace eld {
 
 class RISCVStandaloneInfo : public RISCVInfo {
 public:
-  RISCVStandaloneInfo(LinkerConfig &pConfig) : RISCVInfo(pConfig) {}
+  RISCVStandaloneInfo(LinkerConfig &Config) : RISCVInfo(Config) {}
 
   uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
                      bool loadPhdr) const override {
@@ -24,12 +24,12 @@ public:
       return 0x0;
 
     // Shared libraries have a load address that begins at 0.
-    if (m_Config.codeGenType() == LinkerConfig::DynObj)
+    if (getConfig().isSharedLibraryOrPIE())
       return 0;
 
     // 64-bit dynamic executables also needs starting address
     // as non zero
-    if (m_Config.targets().is64Bits())
+    if (getConfig().getTargetOptions().is64Bits())
       return 0x400000;
     // 32-bit
     if (!isDynExec)

@@ -12,29 +12,30 @@
 
 bool eld::TimingSection::readContents(llvm::StringRef SectionData,
                                       DiagnosticEngine *DiagEngine) {
-  uint32_t currStart = 0;
-  uint32_t bytesRead = 0;
-  uint32_t size = SectionData.size();
+  uint32_t SliceStart = 0;
+  uint32_t BytesRead = 0;
+  uint32_t ContentsSize = SectionData.size();
   const std::string &InputFileName =
       getInputFile()->getInput()->decoratedPath();
-  while (bytesRead < size) {
-    auto end = SectionData.find('\0', currStart + 16);
+  while (BytesRead < ContentsSize) {
+    auto SliceEnd = SectionData.find('\0', SliceStart + 16);
     // should always end with null terminated string
-    if (end == std::string::npos) {
+    if (SliceEnd == std::string::npos) {
       DiagEngine->raise(Diag::no_string_in_timing)
           << getTimingSectionName() << InputFileName;
       return false;
     }
-    addFragmentAndUpdateSize(eld::make<TimingFragment>(
-        SectionData.slice(currStart, end), InputFileName, this, DiagEngine));
-    bytesRead += end - currStart + 1;
-    currStart = end + 1;
+    addFragmentAndUpdateSize(
+        eld::make<TimingFragment>(SectionData.slice(SliceStart, SliceEnd),
+                                  InputFileName, this, DiagEngine));
+    BytesRead += SliceEnd - SliceStart + 1;
+    SliceStart = SliceEnd + 1;
   }
-  ASSERT(bytesRead == size, "Failed to read timing slice");
+  ASSERT(BytesRead == ContentsSize, "Failed to read timing slice");
   return true;
 }
 
-eld::TimingSection::TimingSection(DiagnosticEngine *E,
+eld::TimingSection::TimingSection(DiagnosticEngine *DiagEngine,
                                   llvm::StringRef SectionData,
                                   uint32_t SectionSize, uint32_t Flags,
                                   InputFile *File)
@@ -46,14 +47,14 @@ eld::TimingSection::TimingSection(DiagnosticEngine *E,
   setInputFile(File);
   const std::string &InputFileName = File->getInput()->decoratedPath();
   if (SectionSize <= 16) {
-    E->raise(Diag::unexpected_section_size)
+    DiagEngine->raise(Diag::unexpected_section_size)
         << SectionSize << getTimingSectionName() << InputFileName;
     return;
   }
   if (Flags) {
-    E->raise(Diag::invalid_section_flag)
+    DiagEngine->raise(Diag::invalid_section_flag)
         << Flags << getTimingSectionName() << InputFileName;
     return;
   }
-  readContents(SectionData, E);
+  readContents(SectionData, DiagEngine);
 }

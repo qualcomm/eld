@@ -45,25 +45,27 @@ void InputSectDesc::dump(llvm::raw_ostream &Outs) const { dumpMap(Outs); }
 
 void InputSectDesc::dumpSpec(llvm::raw_ostream &Outs) const {
   if (InputSpec.hasFile()) {
-    if (InputSpec.file().sortPolicy() == WildcardPattern::SORT_BY_NAME)
+    if (InputSpec.getFilePattern().getSortPolicy() ==
+        WildcardPattern::SORT_BY_NAME)
       Outs << "SORT (";
-    if (InputSpec.isNonArchiveFile() && InputSpec.file().isQuoted())
-      Outs << "\":" << InputSpec.file().name() << "\"";
+    if (InputSpec.isNonArchiveFile() && InputSpec.getFilePattern().isQuoted())
+      Outs << "\":" << InputSpec.getFilePattern().getName() << "\"";
     else {
       if (InputSpec.isNonArchiveFile())
         Outs << ":";
-      if (!InputSpec.file().name().empty())
-        Outs << InputSpec.file().getDecoratedName();
+      if (!InputSpec.getFilePattern().getName().empty())
+        Outs << InputSpec.getFilePattern().getDecoratedName();
     }
     if (InputSpec.isArchive())
       Outs << ":";
     if (InputSpec.isArchive() && InputSpec.hasArchiveMember())
-      Outs << InputSpec.archiveMember().getDecoratedName();
+      Outs << InputSpec.getArchiveMemberPattern().getDecoratedName();
   }
 
   if (!InputSpec.hasSections()) {
     if (InputSpec.hasFile()) {
-      if (InputSpec.file().sortPolicy() == WildcardPattern::SORT_BY_NAME)
+      if (InputSpec.getFilePattern().getSortPolicy() ==
+          WildcardPattern::SORT_BY_NAME)
         Outs << ")";
     }
     return;
@@ -73,11 +75,11 @@ void InputSectDesc::dumpSpec(llvm::raw_ostream &Outs) const {
 
   if (InputSpec.hasSections()) {
     bool IsFirst = true;
-    for (auto *Elem : InputSpec.sections().tokens()) {
-      assert(Elem->kind() == StrToken::Wildcard);
+    for (auto *Elem : InputSpec.getSectionPatterns().getTokenRange()) {
+      assert(Elem->getKind() == StrToken::Wildcard);
       WildcardPattern *Wildcard = llvm::cast<WildcardPattern>(Elem);
 
-      switch (Wildcard->sortPolicy()) {
+      switch (Wildcard->getSortPolicy()) {
       case WildcardPattern::SORT_BY_NAME:
         Outs << " SORT_BY_NAME(";
         break;
@@ -97,18 +99,18 @@ void InputSectDesc::dumpSpec(llvm::raw_ostream &Outs) const {
         break;
       }
 
-      if (Wildcard->excludeFiles()) {
-        const ExcludeFiles *List = Wildcard->excludeFiles();
+      if (Wildcard->getExcludeFiles()) {
+        const ExcludeFiles *List = Wildcard->getExcludeFiles();
         Outs << " EXCLUDE_FILE (";
-        for (auto *ListIt : List->patterns()) {
+        for (auto *ListIt : List->getPatternRange()) {
           if (ListIt->isArchive())
-            Outs << ListIt->archive()->getDecoratedName() << ":";
+            Outs << ListIt->getArchivePattern()->getDecoratedName() << ":";
           if (!(ListIt->isFileInArchive()))
             Outs << " ";
           if (ListIt->isNonArchiveFile())
             Outs << ":";
           if (ListIt->isFile())
-            Outs << ListIt->file()->getDecoratedName() << " ";
+            Outs << ListIt->getFilePattern()->getDecoratedName() << " ";
         }
         Outs << ")";
       }
@@ -120,14 +122,15 @@ void InputSectDesc::dumpSpec(llvm::raw_ostream &Outs) const {
         Outs << " ";
         Outs << Wildcard->getDecoratedName();
       }
-      if ((Wildcard->sortPolicy() != WildcardPattern::SORT_NONE) &&
-          (Wildcard->sortPolicy() != WildcardPattern::EXCLUDE))
+      if ((Wildcard->getSortPolicy() != WildcardPattern::SORT_NONE) &&
+          (Wildcard->getSortPolicy() != WildcardPattern::EXCLUDE))
         Outs << ")";
     }
   }
   Outs << ")";
   if (InputSpec.hasFile()) {
-    if (InputSpec.file().sortPolicy() == WildcardPattern::SORT_BY_NAME)
+    if (InputSpec.getFilePattern().getSortPolicy() ==
+        WildcardPattern::SORT_BY_NAME)
       Outs << ")";
   }
 }
@@ -141,15 +144,15 @@ void InputSectDesc::dumpMap(llvm::raw_ostream &Outs, bool UseColor,
   if (InputSpec.hasExcludeFiles()) {
     const ExcludeFiles *EF = InputSpec.getExcludeFiles();
     Outs << "EXCLUDE_FILE (";
-    for (auto *It : EF->patterns()) {
+    for (auto *It : EF->getPatternRange()) {
       if (It->isArchive())
-        Outs << It->archive()->getDecoratedName() << ":";
+        Outs << It->getArchivePattern()->getDecoratedName() << ":";
       if (!(It->isFileInArchive()))
         Outs << " ";
       if (It->isNonArchiveFile())
         Outs << ":";
       if (It->isFile())
-        Outs << It->file()->getDecoratedName() << " ";
+        Outs << It->getFilePattern()->getDecoratedName() << " ";
     }
     Outs << ") ";
   }
@@ -191,15 +194,15 @@ void InputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   if (InputSpec.hasExcludeFiles()) {
     const ExcludeFiles *EF = InputSpec.getExcludeFiles();
     Outs << "EXCLUDE_FILE (";
-    for (auto *It : EF->patterns()) {
+    for (auto *It : EF->getPatternRange()) {
       if (It->isArchive())
-        Outs << It->archive()->getDecoratedName() << ":";
+        Outs << It->getArchivePattern()->getDecoratedName() << ":";
       if (!(It->isFileInArchive()))
         Outs << " ";
       if (It->isNonArchiveFile())
         Outs << ":";
       if (It->isFile())
-        Outs << It->file()->getDecoratedName() << " ";
+        Outs << It->getFilePattern()->getDecoratedName() << " ";
     }
     Outs << ") ";
   }
@@ -222,16 +225,17 @@ void InputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << "\n";
 }
 
-eld::Expected<void> InputSectDesc::activate(Module &CurModule) {
+eld::Expected<void> InputSectDesc::activate(Module &CurModule,
+                                            LinkerConfig &Config) {
   std::pair<SectionMap::mapping, bool> Mapping =
-      CurModule.getScript().sectionMap().insert(*this,
-                                                OutputSectionDescription);
+      CurModule.getScript().getSectionMap().insert(*this,
+                                                   OutputSectionDescription);
   this->ThisRuleContainer = Mapping.first.second;
   llvm::raw_string_ostream RuleSS(RuleText);
   dumpMap(RuleSS, false, false, false, false);
   auto *OutSectionEntry =
       this->ThisRuleContainer->getSection()->getOutputSection();
-  Hash = llvm::hash_combine(OutSectionEntry->name(), RuleText,
+  Hash = llvm::hash_combine(OutSectionEntry->getName(), RuleText,
                             OutSectionEntry->getSection()->getIndex());
   ThisRuleContainer->setRuleHash(Hash);
   return eld::Expected<void>();

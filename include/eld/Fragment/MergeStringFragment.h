@@ -40,7 +40,7 @@ struct MergeableString {
   MergeableString(MergeableString &&) = default;
   MergeableString &operator=(MergeableString &&) = default;
   void exclude() { Exclude = true; }
-  uint64_t size() const { return String.size(); }
+  uint64_t getSize() const { return String.size(); }
   bool hasOutputOffset() const {
     return OutputOffset != std::numeric_limits<uint32_t>::max();
   }
@@ -61,7 +61,8 @@ public:
   /// a non-alloc string. Returns the string S was merged with; if S is unique
   /// it returns S.
   static MergeableString &mergeStrings(MergeableString *S,
-                                       OutputSectionEntry *O, Module &M);
+                                       OutputSectionEntry *O, Module &M,
+                                       const LinkerConfig &Config);
 
   bool readStrings(LinkerConfig &Config);
 
@@ -69,11 +70,12 @@ public:
     return F->getKind() == Fragment::MergeString;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
   bool isZeroSizedFrag() const override { return Strings.empty(); }
 
-  eld::Expected<void> emit(MemoryRegion &Region, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Region, Module &M,
+                           const LinkerConfig &Config) override;
 
   llvm::SmallVectorImpl<MergeableString> &getStrings() { return Strings; }
 

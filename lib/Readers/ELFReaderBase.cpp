@@ -18,11 +18,13 @@
 
 using namespace eld;
 
-ELFReaderBase::ELFReaderBase(Module &module, InputFile &inputFile)
-    : m_Module(module), m_InputFile(inputFile) {}
+ELFReaderBase::ELFReaderBase(LinkerConfig &Config, Module &LinkModule,
+                             InputFile &Source)
+    : LinkConfig(Config), LinkModule(LinkModule), SourceInput(Source) {}
 
 eld::Expected<std::unique_ptr<ELFReaderBase>>
-ELFReaderBase::Create(Module &module, InputFile &inputFile) {
+ELFReaderBase::Create(LinkerConfig &Config, Module &module,
+                      InputFile &inputFile) {
   plugin::DiagnosticEntry diagEntry;
   std::unique_ptr<ELFReaderBase> reader;
 
@@ -40,29 +42,30 @@ ELFReaderBase::Create(Module &module, InputFile &inputFile) {
                                 {inputFile.getInput()->decoratedPath()}));
 
   if (*fileKind == ObjectFile::ELFKind::ELF32LEKind)
-    return createImpl<llvm::object::ELF32LE>(module, inputFile);
+    return createImpl<llvm::object::ELF32LE>(Config, module, inputFile);
   else if (*fileKind == ObjectFile::ELFKind::ELF64LEKind)
-    return createImpl<llvm::object::ELF64LE>(module, inputFile);
+    return createImpl<llvm::object::ELF64LE>(Config, module, inputFile);
   return {};
 }
 
 template <class ELFT>
 eld::Expected<std::unique_ptr<ELFReaderBase>>
-ELFReaderBase::createImpl(Module &module, InputFile &inputFile) {
+ELFReaderBase::createImpl(LinkerConfig &Config, Module &module,
+                          InputFile &inputFile) {
   if (inputFile.isObjectFile()) {
-    auto expReader = RelocELFReader<ELFT>::Create(module, inputFile);
+    auto expReader = RelocELFReader<ELFT>::Create(Config, module, inputFile);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
     return std::move(expReader.value());
   }
 
   if (inputFile.isDynamicLibrary()) {
-    auto expReader = DynamicELFReader<ELFT>::Create(module, inputFile);
+    auto expReader = DynamicELFReader<ELFT>::Create(Config, module, inputFile);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
     return std::move(expReader.value());
   }
 
   if (inputFile.isExecutableELFFile()) {
-    auto expReader = ExecELFReader<ELFT>::Create(module, inputFile);
+    auto expReader = ExecELFReader<ELFT>::Create(Config, module, inputFile);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
     return std::move(expReader.value());
   }

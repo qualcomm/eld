@@ -75,26 +75,27 @@ bool checkLibraryOrConfigFile(llvm::StringRef Type, llvm::StringRef LibraryName,
 //===----------------------------------------------------------------------===//
 // Non-member functions
 //===----------------------------------------------------------------------===//
-static inline bool SpecToFilename(const std::string &pSpec, std::string &pFile,
-                                  SearchDirs::SearchInputType pType) {
-  bool StartsWithColon = (pSpec.c_str()[0] == ':');
-  pFile.clear();
+static inline bool SpecToFilename(const std::string &Namespec,
+                                  std::string &Filename,
+                                  SearchDirs::SearchInputType PreferredType) {
+  bool StartsWithColon = (Namespec.c_str()[0] == ':');
+  Filename.clear();
   if (StartsWithColon) {
-    pFile = pSpec.substr(1, pSpec.length());
+    Filename = Namespec.substr(1, Namespec.length());
     return true;
   }
-  if (pType == SearchDirs::SearchInputType::Script) {
-    pFile = pSpec;
+  if (PreferredType == SearchDirs::SearchInputType::Script) {
+    Filename = Namespec;
     return false;
   }
-  pFile = "lib";
-  pFile += pSpec;
-  switch (pType) {
+  Filename = "lib";
+  Filename += Namespec;
+  switch (PreferredType) {
   case SearchDirs::SearchInputType::DynObj:
-    pFile += ".so";
+    Filename += ".so";
     break;
   case SearchDirs::SearchInputType::Archive:
-    pFile += ".a";
+    Filename += ".a";
     break;
   case SearchDirs::SearchInputType::Script:
     llvm_unreachable("Script case already handled above");
@@ -105,45 +106,46 @@ static inline bool SpecToFilename(const std::string &pSpec, std::string &pFile,
 //===----------------------------------------------------------------------===//
 // SearchDirs
 //===----------------------------------------------------------------------===//
-bool SearchDirs::insert(const std::string &PPath) {
-  auto *Dir = make<ELDDirectory>(PPath, SysRoot.native());
-  if (!llvm::sys::fs::is_directory(Dir->name())) {
-    Dir->setIsFound(false);
+bool SearchDirs::insert(const std::string &Directory) {
+  auto *Dir = make<ELDDirectory>(Directory, SysRoot.getNativePath());
+  if (!llvm::sys::fs::is_directory(Dir->getName())) {
+    Dir->setFound(false);
     DirList.push_back(Dir);
     return false;
   }
-  Dir->setIsFound(true);
+  Dir->setFound(true);
   DirList.push_back(Dir);
   return true;
 }
 
-bool SearchDirs::insert(const char *PPath) {
-  return insert(std::string(PPath));
+bool SearchDirs::insert(const char *Directory) {
+  return insert(std::string(Directory));
 }
 
-bool SearchDirs::insert(const sys::fs::Path &PPath) {
-  return insert(PPath.native());
+bool SearchDirs::insert(const sys::fs::Path &Directory) {
+  return insert(Directory.getNativePath());
 }
 
-const eld::sys::fs::Path *SearchDirs::find(const std::string &pNamespec,
-                                           SearchInputType pType) const {
+const eld::sys::fs::Path *
+SearchDirs::find(const std::string &Namespec,
+                 SearchInputType PreferredType) const {
   std::string File;
   bool hasNamespace = false;
-  hasNamespace = SpecToFilename(pNamespec, File, pType);
+  hasNamespace = SpecToFilename(Namespec, File, PreferredType);
 
   // for all ELDDirectorys
   DirListType::const_iterator EldDir, EldDirEnd = DirList.end();
   for (EldDir = DirList.begin(); EldDir != EldDirEnd; ++EldDir) {
-    std::string dirName = (*EldDir)->name().c_str();
+    std::string dirName = (*EldDir)->getName().c_str();
     // Need to insert the / in the path between dirName and fileName manually
     std::string fileName = dirName + "/" + File;
-    if (checkInputFile(pType, pNamespec, fileName, DiagEngine))
+    if (checkInputFile(PreferredType, Namespec, fileName, DiagEngine))
       return make<eld::sys::fs::Path>(fileName);
-    if (SearchDirs::SearchInputType::DynObj == pType && !hasNamespace) {
+    if (SearchDirs::SearchInputType::DynObj == PreferredType && !hasNamespace) {
       // we should also try linking with archives if we dont find a DSO
-      SpecToFilename(pNamespec, fileName, SearchDirs::SearchInputType::Archive);
+      SpecToFilename(Namespec, fileName, SearchDirs::SearchInputType::Archive);
       fileName = dirName + "/" + fileName;
-      if (checkInputFile(SearchDirs::SearchInputType::Archive, pNamespec,
+      if (checkInputFile(SearchDirs::SearchInputType::Archive, Namespec,
                          fileName, DiagEngine))
         return make<eld::sys::fs::Path>(fileName);
     }
@@ -155,7 +157,7 @@ const eld::sys::fs::Path *
 SearchDirs::findInDirList(llvm::StringRef Type, const std::string &FileName,
                           const std::string &PluginName) const {
   for (const ELDDirectory *Dir : DirList) {
-    llvm::SmallString<128> Path(Dir->name());
+    llvm::SmallString<128> Path(Dir->getName());
     llvm::sys::path::append(Path, FileName);
     if (checkLibraryOrConfigFile(Type, FileName, Path, "search path",
                                  DiagEngine))
@@ -194,8 +196,9 @@ std::vector<eld::sys::fs::Path> SearchDirs::getDefaultPluginConfigs() const {
   }
   // Create a deterministic order to make it easy to reproduce failures
   // if any
-  std::sort(DefaultPlugins.begin(), DefaultPlugins.end(),
-            [](auto &A, auto &B) { return A.native() < B.native(); });
+  std::sort(DefaultPlugins.begin(), DefaultPlugins.end(), [](auto &A, auto &B) {
+    return A.getNativePath() < B.getNativePath();
+  });
   return DefaultPlugins;
 }
 

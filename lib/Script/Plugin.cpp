@@ -40,20 +40,17 @@ private:
 };
 
 Plugin::Plugin(plugin::Plugin::Type T, std::string LibraryName,
-               std::string PluginName, std::string O,
-               bool Stats, bool DefaultPlugin, Module &Module)
-    : ThisType(T), CurID(0), Name(LibraryName), PluginType(PluginName),
-      PluginOptions(O), PluginLibraryHandle(nullptr),
-      PluginRegisterFunction(nullptr), GetPluginFunction(nullptr),
-      UserPluginHandle(nullptr), PluginCleanupFunction(nullptr), Stats(Stats),
-      ThisModule(Module), ThisConfig(Module.getConfig()),
+               std::string PluginName, std::string O, bool Stats,
+               bool DefaultPlugin, Module &Module, LinkerConfig &Config)
+    : ThisType(T), Name(LibraryName), PluginType(PluginName), PluginOptions(O),
+      Stats(Stats), ThisModule(Module), ThisConfig(Config),
       IsDefaultPlugin(DefaultPlugin) {}
 
 bool Plugin::isTraced() const {
-  return ThisConfig.options().tracePlugin(getPluginType());
+  return ThisConfig.getOptions().tracePlugin(getPluginType());
 }
 
-std::string Plugin::resolvePath(const LinkerConfig &PConfig) {
+std::string Plugin::resolvePath() {
   // Library already loaded!
   if (PluginLibraryHandle)
     return PluginLibraryName;
@@ -61,14 +58,14 @@ std::string Plugin::resolvePath(const LinkerConfig &PConfig) {
   if (!PluginLibraryName.empty())
     return PluginLibraryName;
 
-  if (PConfig.hasMappingForFile(Name)) {
-    PluginLibraryName = PConfig.getHashFromFile(Name);
+  if (ThisConfig.hasMappingForFile(Name)) {
+    PluginLibraryName = ThisConfig.getHashFromFile(Name);
     return PluginLibraryName;
   }
 
   std::string PluginLibraryName = DynamicLibrary::getLibraryName(Name);
 
-  auto &PSearchDirs = PConfig.directories();
+  auto &PSearchDirs = ThisConfig.getSearchDirs();
 
   // Find the library in the list of directories specified in the search path.
   const sys::fs::Path *NS =
@@ -89,17 +86,16 @@ std::string Plugin::resolvePath(const LinkerConfig &PConfig) {
   return PluginLibraryName;
 }
 
-void *Plugin::loadPlugin(std::string LibraryName, Module *Module,
-                         bool IsTraced) {
+void *Plugin::loadPlugin(std::string LibraryName) {
   void *LibraryHandle = DynamicLibrary::Load(LibraryName);
-  DiagnosticEngine *DiagEngine = Module->getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
   if (!LibraryHandle) {
     DiagEngine->raise(Diag::unable_to_load_library)
         << LibraryName << DynamicLibrary::GetLastError();
     return nullptr;
   }
 
-  if (IsTraced)
+  if (isTraced())
     DiagEngine->raise(Diag::loaded_library) << LibraryName;
 
   return LibraryHandle;
@@ -220,8 +216,8 @@ bool Plugin::init(eld::OutputTarWriter *OutputTar) {
     ThisConfig.raise(Diag::note_initializing_plugin)
         << getPluginType() << DynamicLibrary::getLibraryName(Name)
         << UserPluginHandle->GetName();
-  if (ThisModule.getConfig().options().hasMappingFile())
-    PluginOptions = ThisModule.getConfig().getHashFromFile(PluginOptions);
+  if (ThisConfig.getOptions().hasMappingFile())
+    PluginOptions = ThisConfig.getHashFromFile(PluginOptions);
   plugin::Plugin *P = llvm::cast<plugin::Plugin>(UserPluginHandle);
   P->Init(PluginOptions);
   if (OutputTar && llvm::sys::fs::exists(PluginOptions))
@@ -271,13 +267,12 @@ bool Plugin::cleanup() {
   return true;
 }
 
-bool Plugin::unload(std::string LibraryName, void *Handle, Module *Module,
-                    bool IsTraced) {
-  if (Handle) {
-    DynamicLibrary::Unload(Handle);
+bool Plugin::unload(std::string LibraryName) {
+  if (PluginLibraryHandle) {
+    DynamicLibrary::Unload(PluginLibraryHandle);
 
-    if (IsTraced)
-      Module->getConfig().raise(Diag::unloaded_library) << LibraryName;
+    if (isTraced())
+      ThisConfig.raise(Diag::unloaded_library) << LibraryName;
   }
 
   return true;
@@ -402,7 +397,7 @@ bool Plugin::isRelocTypeRegistered(uint32_t RelocType, Relocation *R) {
     return true;
   if ((*SlowPathRelocBitVector)[RelocType] == false)
     return false;
-  llvm::StringRef SymbolName = R->symInfo()->name();
+  llvm::StringRef SymbolName = R->getSymInfo()->getNameData();
   llvm::StringRef RelocPayLoadStr = RelocPayLoadMap[RelocType];
   if (SymbolName.starts_with(RelocPayLoadStr))
     return true;
@@ -458,7 +453,7 @@ eld::Expected<void> Plugin::verifyFragmentMovements() const {
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::err_chunk_removed_but_not_inserted,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(ThisConfig.options()),
+            F->getOwningSection()->getDecoratedName(ThisConfig.getOptions()),
             R->getAsString(), getPluginName()});
   }
   for (const auto &UnbalancedAdd :
@@ -470,7 +465,7 @@ eld::Expected<void> Plugin::verifyFragmentMovements() const {
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::err_chunk_inserted_but_not_removed,
         std::vector<std::string>{
-            F->getOwningSection()->getDecoratedName(ThisConfig.options()),
+            F->getOwningSection()->getDecoratedName(ThisConfig.getOptions()),
             R->getAsString(), getPluginName()});
   }
   return {};
@@ -497,13 +492,12 @@ void Plugin::recordFragmentRemove(RuleContainer *R, Fragment *F) {
 
 eld::Expected<std::pair<void *, std::string>>
 Plugin::loadLibrary(const std::string &LibraryName) {
-  const eld::sys::fs::Path *Library =
-      ThisModule.getConfig().getSearchDirs().findLibrary(
-          "plugin loadLibrary", LibraryName, ThisModule.getConfig());
+  const eld::sys::fs::Path *Library = ThisConfig.getSearchDirs().findLibrary(
+      "plugin loadLibrary", LibraryName, ThisConfig);
   if (!Library) {
-    Library = ThisModule.getConfig().getSearchDirs().findLibrary(
+    Library = ThisConfig.getSearchDirs().findLibrary(
         "plugin loadLibrary", DynamicLibrary::getLibraryName(LibraryName),
-        ThisModule.getConfig());
+        ThisConfig);
     if (!Library)
       return std::make_unique<plugin::DiagnosticEntry>(
           Diag::unable_to_find_library, std::vector<std::string>{LibraryName});

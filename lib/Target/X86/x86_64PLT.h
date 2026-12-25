@@ -37,7 +37,7 @@ public:
             ResolveInfo *R, uint32_t Align, uint32_t Size)
       : PLT(T, G, P, R, Align, Size) {}
 
-  virtual ~x86_64PLT() {}
+  ~x86_64PLT() override = default;
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override = 0;
 };
@@ -48,7 +48,7 @@ public:
              uint32_t Align, uint32_t Size)
       : x86_64PLT(PLT::PLT0, I, G, P, R, Align, Size) {}
 
-  virtual ~x86_64PLT0() {}
+  ~x86_64PLT0() override = default;
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override {
     return x86_64_plt0;
@@ -72,34 +72,35 @@ class x86_64PLTN : public x86_64PLT {
 public:
   x86_64PLTN(x86_64GOT *G, eld::IRBuilder &I, ELFSection *P, ResolveInfo *R,
              uint32_t Align, uint32_t Size)
-      : x86_64PLT(PLT::PLTN, I, G, P, R, Align, Size), m_RelocIndex(0) {}
+      : x86_64PLT(PLT::PLTN, I, G, P, R, Align, Size) {}
 
-  virtual ~x86_64PLTN() {}
-
+  ~x86_64PLTN() override = default;
 
   // The relocation index must match the position in .rela.plt so the
   // dynamic linker can find the correct relocation entry when resolving
   // this function on first call.
-  void setRelocIndex(uint32_t index) { m_RelocIndex = index; }
+  void setRelocIndex(uint32_t Index) { RelocIndex = Index; }
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override {
-    memcpy(m_Content, x86_64_plt1, sizeof(x86_64_plt1));
+    memcpy(Content, x86_64_plt1, sizeof(x86_64_plt1));
 
-    uint32_t index = m_RelocIndex;
-    m_Content[7] = index & 0xFF;
-    m_Content[8] = (index >> 8) & 0xFF;
-    m_Content[9] = (index >> 16) & 0xFF;
-    m_Content[10] = (index >> 24) & 0xFF;
+    uint32_t Index = getRelocIndex();
+    Content[7] = Index & 0xFF;
+    Content[8] = (Index >> 8) & 0xFF;
+    Content[9] = (Index >> 16) & 0xFF;
+    Content[10] = (Index >> 24) & 0xFF;
 
-    return llvm::ArrayRef<uint8_t>(m_Content, sizeof(m_Content));
+    return llvm::ArrayRef<uint8_t>(Content, sizeof(Content));
   }
 
   static x86_64PLTN *Create(eld::IRBuilder &I, x86_64GOT *G, ELFSection *O,
                             ResolveInfo *R, bool HasNow);
 
 private:
-  uint32_t m_RelocIndex; // Position in .rela.plt for dynamic linker lookup
-  mutable uint8_t m_Content[16];
+  uint32_t getRelocIndex() const { return RelocIndex; }
+
+  uint32_t RelocIndex = 0; // Position in .rela.plt for dynamic linker lookup
+  mutable uint8_t Content[16];
 };
 
 } // namespace eld

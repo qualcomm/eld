@@ -42,7 +42,7 @@ class Input;
  */
 class NamePool {
 public:
-  explicit NamePool(eld::LinkerConfig &Config, PluginManager &Pm);
+  explicit NamePool(eld::LinkerConfig &LinkConfig, PluginManager &Pm);
 
   ~NamePool();
 
@@ -69,7 +69,7 @@ public:
 
   bool insertNonLocalSymbol(ResolveInfo InputSymbolResolveInfo,
                             const LDSymbol &Sym, bool IsPostLtoPhase,
-                            Resolver::Result &PResult);
+                            Resolver::Result &Resolution);
 
   /// Resolve two already-inserted NamePool entries against each other using
   /// the ordinary symbol-resolution precedence rules, keeping \p OldRI as the
@@ -87,9 +87,9 @@ public:
                     ResolveInfo::Desc Desc, ResolveInfo::Binding Binding,
                     ResolveInfo::SizeType Size, LDSymbol::ValueType Value,
                     ResolveInfo::Visibility Visibility,
-                    ResolveInfo *OldSymbolInfo, Resolver::Result &PResult,
-                    bool IsLtoPhase, bool IsBitCode, unsigned int PSymIdx,
-                    DiagnosticPrinter *Printer);
+                    ResolveInfo *PreviousInfo, Resolver::Result &Resolution,
+                    bool IsPostLtoPhase, bool IsBitCode,
+                    unsigned int SymbolIndex, DiagnosticPrinter *Printer);
 
   LDSymbol *createPluginSymbol(InputFile *Input, std::string SymbolName,
                                Fragment *CurFragment, uint64_t Val);
@@ -97,12 +97,12 @@ public:
   size_t getNumGlobalSize() const { return GlobalSymbols.size(); }
 
   /// findSymbol - find the resolved output LDSymbol
-  const LDSymbol *findSymbol(const std::string &SymbolName) const;
-  LDSymbol *findSymbol(const std::string &SymbolName);
+  const LDSymbol *findSymbol(const std::string &symbolName) const;
+  LDSymbol *findSymbol(const std::string &symbolName);
 
   /// findInfo - find the resolved ResolveInfo
-  const ResolveInfo *findInfo(const std::string &SymbolName) const;
-  ResolveInfo *findInfo(const std::string &SymbolName);
+  const ResolveInfo *findInfo(const std::string &symbolName) const;
+  ResolveInfo *findInfo(const std::string &symbolName);
 
   // Get Local symbols.
   std::vector<ResolveInfo *> &getLocals() { return LocalSymbols; }
@@ -126,8 +126,8 @@ public:
   SymbolResolutionInfo &getSRI() { return SymbolResInfo; }
 
   void addSharedLibSymbol(LDSymbol *Sym) {
-    ASSERT(Sym->resolveInfo(), "symbol must have a resolveInfo!");
-    SharedLibsSymbols[Sym->resolveInfo()] = Sym;
+    ASSERT(Sym->getResolveInfo(), "symbol must have a resolveInfo!");
+    SharedLibsSymbols[Sym->getResolveInfo()] = Sym;
   }
 
   LDSymbol *getSharedLibSymbol(const ResolveInfo *RI) {
@@ -143,7 +143,7 @@ public:
                         ResolveInfo::Visibility Vis = ResolveInfo::Default);
 
 private:
-  eld::LinkerConfig &ThisConfig;
+  eld::LinkerConfig &Config;
   Resolver *SymbolResolver;
   llvm::StringMap<ResolveInfo *> GlobalSymbols;
   std::vector<ResolveInfo *> LocalSymbols;

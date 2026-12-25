@@ -12,67 +12,54 @@
 
 using namespace eld;
 
-RuleContainer::RuleContainer(SectionMap *Parent, std::string PName,
-                             InputSectDesc::Policy PPolicy,
+RuleContainer::RuleContainer(SectionMap *Parent, std::string SectionName,
+                             InputSectDesc::Policy MatchPolicy,
                              WildcardPattern::SortPolicy SortPolicy)
-    : MPolicy(PPolicy), MDirty(false), MFrag(nullptr), MDesc(nullptr),
-      MMatchCount(0), MMatchTime(0), MNextRule(nullptr) {
-  WildcardPattern *P1 = make<WildcardPattern>("*");
-  Parent->getLinkerScript().registerWildCardPattern(P1);
-  MSpec.WildcardFilePattern = P1;
-  MSpec.InputArchiveMember = nullptr;
-  MSpec.InputIsArchive = false;
-  MSpec.ExcludeFilesRule = nullptr;
+    : MatchPolicy(MatchPolicy) {
+  WildcardPattern *FilePattern = make<WildcardPattern>("*");
+  Parent->getLinkerScript().registerWildCardPattern(FilePattern);
+  MatchSpec.WildcardFilePattern = FilePattern;
   StringList *Sections = make<StringList>();
-  WildcardPattern *P2 = make<WildcardPattern>(
-      Parent->getLinkerScript().saveString(PName), SortPolicy);
-  Parent->getLinkerScript().registerWildCardPattern(P2);
-  Sections->pushBack(P2);
+  WildcardPattern *SectionPattern = make<WildcardPattern>(
+      Parent->getLinkerScript().saveString(SectionName), SortPolicy);
+  Parent->getLinkerScript().registerWildCardPattern(SectionPattern);
+  Sections->pushBack(SectionPattern);
 
-  MSpec.WildcardSectionPattern = Sections;
+  MatchSpec.WildcardSectionPattern = Sections;
 
-  MPSection = Parent->createELFSection(PName, LinkerSectionKind::Regular,
-                                       /*Type=*/0, /*Flags=*/0, /*EntSize=*/0);
-  MPSection->setMatchedLinkerScriptRule(this);
+  RuleSection =
+      Parent->createELFSection(SectionName, LinkerSectionKind::Regular,
+                               /*Type=*/0, /*Flags=*/0, /*EntSize=*/0);
+  getSection()->setMatchedLinkerScriptRule(this);
 }
 
-RuleContainer::RuleContainer(SectionMap *Parent,
-                             const InputSectDesc &PInputDesc)
-    : MPolicy(PInputDesc.policy()), MDirty(false), MFrag(nullptr),
-      MDesc(&PInputDesc), MMatchCount(0), MMatchTime(0), MNextRule(nullptr) {
-  // FIXME: We can use an overloaded assignment operator of InputSectDesc::Spec
-  // instead of explicitly setting each value.
-  MSpec.WildcardFilePattern = PInputDesc.spec().WildcardFilePattern;
-  MSpec.WildcardSectionPattern = PInputDesc.spec().WildcardSectionPattern;
-  MSpec.InputArchiveMember = PInputDesc.spec().InputArchiveMember;
-  MSpec.InputIsArchive = PInputDesc.spec().InputIsArchive;
-  MSpec.InputIsNonArchiveFile = PInputDesc.spec().InputIsNonArchiveFile;
-  MSpec.ExcludeFilesRule = PInputDesc.spec().getExcludeFiles();
-  MPSection =
+RuleContainer::RuleContainer(SectionMap *Parent, const InputSectDesc &InputDesc)
+    : MatchPolicy(InputDesc.getPolicy()), MatchSpec(InputDesc.getSpec()),
+      InputDesc(&InputDesc) {
+  RuleSection =
       Parent->createELFSection("", LinkerSectionKind::Regular, /*Type=*/0,
                                /*Flags=*/0, /*EntSize=*/0);
-  MPSection->setMatchedLinkerScriptRule(this);
+  getSection()->setMatchedLinkerScriptRule(this);
 }
 
-void RuleContainer::clearFragments() { MPSection->clearFragments(); }
+void RuleContainer::clearFragments() { getSection()->clearFragments(); }
 
-void RuleContainer::init(ELFSection *S) {
-  MPSection->setAddrAlign(S->getAddrAlign());
-  MPSection->setType(S->getType());
-  MPSection->setFlags(S->getFlags());
+void RuleContainer::init(ELFSection *SourceSection) {
+  getSection()->setAddrAlign(SourceSection->getAddrAlign());
+  getSection()->setType(SourceSection->getType());
+  getSection()->setFlags(SourceSection->getFlags());
 }
 
-void RuleContainer::dumpMap(llvm::raw_ostream &Ostream) {
-  Ostream << " [" << getMatchCount() << ":"
-          << static_cast<int>(
-                 std::chrono::duration_cast<std::chrono::milliseconds>(
-                     getMatchTime())
-                     .count())
-          << "]";
+void RuleContainer::dumpMap(llvm::raw_ostream &OS) {
+  OS << " [" << getMatchCount() << ":"
+     << static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                             getMatchTime())
+                             .count())
+     << "]";
 }
 
 bool RuleContainer::hasContent() const {
-  return MPSection && MPSection->hasFragments();
+  return getSection() && getSection()->hasFragments();
 }
 
 RuleContainer *RuleContainer::getNextRuleWithContent() const {
@@ -86,19 +73,17 @@ RuleContainer *RuleContainer::getNextRuleWithContent() const {
 }
 
 Fragment *RuleContainer::getFirstFrag() const {
-  return MPSection && MPSection->hasFragments() ? MPSection->getFrontFragment()
-                                                : nullptr;
+  return hasContent() ? RuleSection->getFrontFragment() : nullptr;
 }
 
 Fragment *RuleContainer::getLastFrag() const {
-  return MPSection && MPSection->hasFragments() ? MPSection->getBackFragment()
-                                                : nullptr;
+  return hasContent() ? RuleSection->getBackFragment() : nullptr;
 }
 
 void RuleContainer::updateMatchedSections(const Module &Module) {
   // Clear the vector of sections collected by the rules.
   for (OutputSectionEntry *OutSect :
-       Module.getScript().sectionMap().outputSections()) {
+       Module.getScript().getSectionMap().getOutputSections()) {
     for (RuleContainer *Rule : *OutSect)
       Rule->clearSections();
   }
@@ -117,10 +102,11 @@ void RuleContainer::updateMatchedSections(const Module &Module) {
 }
 
 std::string RuleContainer::getAsString() const {
-  std::string S;
-  llvm::raw_string_ostream Stream(S);
-  if (!desc())
+  const auto *Desc = getInputDesc();
+  if (!Desc)
     return "";
-  desc()->dumpMap(Stream, /*useColor=*/false, /*useNewLine=*/false);
+  std::string Description;
+  llvm::raw_string_ostream Stream(Description);
+  Desc->dumpMap(Stream, /*useColor=*/false, /*useNewLine=*/false);
   return Stream.str();
 }

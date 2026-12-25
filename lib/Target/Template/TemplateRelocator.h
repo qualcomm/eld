@@ -56,7 +56,7 @@ private:
 
 private:
   TemplateLDBackend &m_Target;
-  std::mutex m_RelocMutex;
+  std::mutex TargetRelocationMutex;
 };
 
 } // namespace eld

@@ -12,6 +12,7 @@
 
 namespace eld {
 class InputFile;
+class LinkerConfig;
 class Module;
 
 /// ELFReaderBase provides low-level functions to parse/process input ELF
@@ -27,12 +28,13 @@ class Module;
 /// eld::Expected.
 class ELFReaderBase {
 public:
-  explicit ELFReaderBase(Module &module, InputFile &inputFile);
+  explicit ELFReaderBase(LinkerConfig &Config, Module &LinkModule,
+                         InputFile &Source);
 
   // defaulted copy-constructor.
-  ELFReaderBase(const ELFReaderBase &other) = default;
+  ELFReaderBase(const ELFReaderBase &Other) = default;
 
-  virtual ~ELFReaderBase() {}
+  virtual ~ELFReaderBase() = default;
 
   /// Creates refined section headers by reading raw section headers.
   ///
@@ -63,7 +65,7 @@ public:
   virtual void setSymbolsAliasInfo();
 
   /// Returns the corresponding input file for the reader.
-  InputFile *getInputFile() { return &m_InputFile; }
+  InputFile *getInputFile() { return &getSourceInput(); }
 
   /// Record input actions if layout printer is available.
   virtual void recordInputActions() const = 0;
@@ -97,7 +99,7 @@ public:
   /// dynamic input library and a little-endian 32-bits architecture, then the
   /// reader class would be DynamicELFReader<llvm::object::ELF32LE>.
   static eld::Expected<std::unique_ptr<ELFReaderBase>>
-  Create(Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
 
   /// Sets the correct origin for post LTO common symbols.
   virtual void setPostLTOCommonSymbolsOrigin() const;
@@ -142,11 +144,18 @@ protected:
   /// Creates and returns an instance of a reader class.
   template <class ELFT>
   static eld::Expected<std::unique_ptr<ELFReaderBase>>
-  createImpl(Module &module, InputFile &inputFile);
+  createImpl(LinkerConfig &Config, Module &module, InputFile &inputFile);
 
 protected:
-  Module &m_Module;
-  InputFile &m_InputFile;
+  Module &getModule() const { return LinkModule; }
+  InputFile &getSourceInput() const { return SourceInput; }
+
+  LinkerConfig &getConfig() const { return LinkConfig; }
+
+private:
+  LinkerConfig &LinkConfig;
+  Module &LinkModule;
+  InputFile &SourceInput;
 };
 } // namespace eld
 

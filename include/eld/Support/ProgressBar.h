@@ -78,7 +78,7 @@ public:
     display(false);
   }
 
-  void updateTicks(uint32_t Total) { TotalTicks = Total; }
+  void setTotalTicks(uint32_t Total) { TotalTicks = Total; }
 
   void addMoreTicks(uint32_t Count) { TotalTicks += Count; }
 

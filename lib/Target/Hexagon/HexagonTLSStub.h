@@ -35,7 +35,7 @@ public:
   HexagonTLSStub(StubType T, ELFSection *O, ResolveInfo *R, uint32_t Align,
                  uint32_t size);
 
-  virtual ~HexagonTLSStub() {}
+  ~HexagonTLSStub() override = default;
 
   static llvm::StringRef stubName(StubType T) {
     switch (T) {
@@ -51,10 +51,10 @@ public:
     return "";
   }
 
-  StubType getStubType() const { return m_StubType; }
+  StubType getStubType() const { return TLSStubKind; }
 
 private:
-  StubType m_StubType;
+  StubType TLSStubKind;
 };
 
 class HexagonGDStub : public HexagonTLSStub {
@@ -62,13 +62,14 @@ public:
   HexagonGDStub(ELFSection *O, ResolveInfo *R)
       : HexagonTLSStub(HexagonTLSStub::GD, O, R, 4, 0) {};
 
-  virtual ~HexagonGDStub() {}
+  ~HexagonGDStub() override = default;
 
   virtual const std::string name() const override {
     return HexagonTLSStub::stubName(HexagonTLSStub::GD).str();
   }
 
-  static HexagonTLSStub *Create(Module &pModule, ELFSection *O);
+  static HexagonTLSStub *Create(Module &LinkModule, const LinkerConfig &Config,
+                                ELFSection *O);
 };
 
 class HexagonGDIEStub : public HexagonTLSStub {
@@ -77,7 +78,7 @@ public:
       : HexagonTLSStub(HexagonTLSStub::GDtoIE, O, R, 4,
                        sizeof(hexagon_tls_gd_ie)) {};
 
-  virtual ~HexagonGDIEStub() {}
+  ~HexagonGDIEStub() override = default;
 
   virtual const std::string name() const override {
     return HexagonTLSStub::stubName(HexagonTLSStub::GDtoIE).str();
@@ -87,7 +88,8 @@ public:
     return hexagon_tls_gd_ie;
   }
 
-  static HexagonTLSStub *Create(Module &pModule, ELFSection *O);
+  static HexagonTLSStub *Create(Module &LinkModule, const LinkerConfig &Config,
+                                ELFSection *O);
 };
 
 class HexagonLDLEStub : public HexagonTLSStub {
@@ -96,7 +98,7 @@ public:
       : HexagonTLSStub(HexagonTLSStub::LDtoLE, O, R, 4,
                        sizeof(hexagon_tls_ld_le)) {};
 
-  virtual ~HexagonLDLEStub() {}
+  ~HexagonLDLEStub() override = default;
 
   virtual const std::string name() const override {
     return HexagonTLSStub::stubName(HexagonTLSStub::LDtoLE).str();
@@ -106,7 +108,8 @@ public:
     return hexagon_tls_ld_le;
   }
 
-  static HexagonTLSStub *Create(Module &pModule, ELFSection *O);
+  static HexagonTLSStub *Create(Module &LinkModule, const LinkerConfig &Config,
+                                ELFSection *O);
 };
 
 } // namespace eld

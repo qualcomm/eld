@@ -26,22 +26,17 @@
 using namespace eld;
 using namespace llvm;
 
-YamlLayoutPrinter::YamlLayoutPrinter(LayoutInfo *layoutInfo)
-    : LayoutFile(nullptr), TrampolineLayoutFile(nullptr), ThisLayoutInfo(layoutInfo) {
-}
+YamlLayoutPrinter::YamlLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout)
+    : ThisConfig(Config), ThisLayoutInfo(Layout) {}
 
 eld::Expected<void> YamlLayoutPrinter::init() {
-  if (ThisLayoutInfo->getConfig().options().printMap())
+  GeneralOptions &Options = ThisConfig.getOptions();
+  if (Options.getPrintMap())
     return {};
-  std::string SuffixExtension = "";
-  if (!ThisLayoutInfo->getConfig().options().isDefaultMapStyleYAML())
-    SuffixExtension = ".yaml";
-  if (!ThisLayoutInfo->getConfig().options().layoutFile().empty()) {
-    std::string LayoutFileName =
-        ThisLayoutInfo->getConfig().options().layoutFile();
-    if (!SuffixExtension.empty())
-      LayoutFileName = ThisLayoutInfo->getConfig().options().layoutFile() +
-                       SuffixExtension;
+  if (!Options.getMapFile().empty()) {
+    std::string LayoutFileName = Options.getMapFile();
+    if (!Options.isDefaultMapStyleYAML())
+      LayoutFileName += ".yaml";
     std::error_code Error;
     LayoutFile =
         new llvm::raw_fd_ostream(LayoutFileName, Error, llvm::sys::fs::OF_None);
@@ -50,23 +45,19 @@ eld::Expected<void> YamlLayoutPrinter::init() {
           plugin::FatalDiagnosticEntry(Diag::fatal_unwritable_output,
                                        {LayoutFileName, Error.message()}));
     }
-    Defaults.push_back(
-        {"NoVerify",
-         std::to_string(ThisLayoutInfo->getConfig().options().verifyLink()),
-         "Enable Linker verification"});
-    Defaults.push_back(
-        {"MaxGPSize",
-         std::to_string(ThisLayoutInfo->getConfig().options().getGPSize()),
-         "GP Size value for Small Data"});
+    Defaults.push_back({"NoVerify", std::to_string(Options.getVerifyLink()),
+                        "Enable Linker verification"});
+    Defaults.push_back({"MaxGPSize", std::to_string(Options.getGPSize()),
+                        "GP Size value for Small Data"});
     char const *Separator = "";
-    for (const auto *Arg : ThisLayoutInfo->getConfig().options().args()) {
+    for (const auto *Arg : Options.getArgs()) {
       CommandLine.append(Separator);
       Separator = " ";
       if (Arg)
         CommandLine.append(std::string(Arg));
     }
   }
-  ThisLayoutInfo->getConfig().options().setBuildCRef();
+  Options.setBuildCRef();
   return {};
 }
 
@@ -82,10 +73,10 @@ void YamlLayoutPrinter::insertCommons(std::vector<eld::LDYAML::Common> &Commons,
                                       const std::vector<ResolveInfo *> &Infos) {
   for (auto &I : Infos) {
     eld::LDYAML::Common Common;
-    Common.Name =
-        ThisLayoutInfo->showSymbolName(StringRef(I->name(), I->nameSize()));
-    Common.Size = I->size();
-    InputFile *Input = I->resolvedOrigin();
+    Common.Name = ThisLayoutInfo->showSymbolName(
+        StringRef(I->getNameData(), I->getNameSize()));
+    Common.Size = I->getSize();
+    InputFile *Input = I->getResolvedOrigin();
     if (Input != nullptr)
       Common.InputPath = ThisLayoutInfo->getPath(Input->getInput());
     if (Input->getInput()->isArchiveMember())
@@ -172,25 +163,25 @@ void YamlLayoutPrinter::addStats(LayoutInfo::Stats &L,
 eld::LDYAML::Module
 eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
                                   GNULDBackend const &Backend) {
-  bool HasSectionsCmd = Module.getScript().linkerScriptHasSectionsCommand();
+  bool HasSectionsCmd = Module.getScript().getLinkerScriptHasSectionsCommand();
   eld::LDYAML::Module Result;
   Result.ModuleHeader.Architecture =
-      Module.getConfig().targets().triple().getArchName().str();
+      ThisConfig.getTargetOptions().getTriple().getArchName().str();
   std::string FlagString =
-      Backend.getInfo().flagString(Backend.getInfo().flags());
+      Backend.getInfo().flagString(Backend.getInfo().getELFFlags());
   if (!FlagString.empty())
     Result.ModuleHeader.Emulation = FlagString;
 
   Result.ModuleHeader.AddressSize =
-      Module.getConfig().targets().is32Bits() ? "32bit" : "64bit";
-  Result.ModuleHeader.ABIPageSize = Backend.abiPageSize();
+      ThisConfig.getTargetOptions().is32Bits() ? "32bit" : "64bit";
+  Result.ModuleHeader.ABIPageSize = Backend.getABIPageSize();
   for (auto const &I : Defaults) {
     Result.CommandLineDefaults.push_back({I.Name, I.Value, I.Desc.str()});
   }
   Result.ModuleVersion.VendorVersion = eld::getVendorVersion().str();
   Result.ModuleVersion.ELDVersion = eld::getELDVersion().str();
 
-  for (auto &I : ThisLayoutInfo->archiveRecords()) {
+  for (auto &I : ThisLayoutInfo->getArchiveRecordRange()) {
     std::pair<std::string, std::string> Ret =
         ThisLayoutInfo->getArchiveRecord(I);
     Result.ArchiveRecords.push_back({Ret.first, Ret.second});
@@ -198,19 +189,19 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
   insertCommons(Result.Commons,
                 ThisLayoutInfo->getAllocatedCommonSymbols(Module));
   addStats(ThisLayoutInfo->getLinkStats(), Result.Stats);
-  Result.Features.assign(ThisLayoutInfo->features().begin(),
-                         ThisLayoutInfo->features().end());
+  Result.Features.assign(ThisLayoutInfo->getFeatureRange().begin(),
+                         ThisLayoutInfo->getFeatureRange().end());
   addInputs(Result.InputFileInfo, Module);
-  for (auto &I : ThisLayoutInfo->inputActions()) {
+  for (auto &I : ThisLayoutInfo->getInputActionRange()) {
     std::string Action = ThisLayoutInfo->getStringFromLoadSequence(I);
     Result.InputActions.push_back(Action);
   }
-  for (auto &Script : ThisLayoutInfo->linkerScripts()) {
+  for (auto &Script : ThisLayoutInfo->getLinkerScriptRange()) {
     std::string Indent = "";
     for (uint32_t I = 0; I < Script.Depth; ++I)
       Indent += "\t";
     std::string LinkerScriptName = Script.Include;
-    if (ThisLayoutInfo->getConfig().options().hasMappingFile())
+    if (ThisConfig.getOptions().hasMappingFile())
       LinkerScriptName = ThisLayoutInfo->getPath(LinkerScriptName) + "(" +
                          LinkerScriptName + ")";
     if (!Script.Found)
@@ -219,14 +210,16 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
       LinkerScriptName += " # remapped from " + Script.RemappedFrom;
     Result.LinkerScriptsUsed.push_back(Indent + LinkerScriptName);
   }
-  Result.BuildType = Module.getConfig().codeGenType();
-  Result.OutputFile = Module.getConfig().options().outputFileName();
+  Result.BuildType = ThisConfig.isSharedLibraryOrPIE()
+                         ? LinkerConfig::OutputKind::SharedLibrary
+                         : ThisConfig.getOutputKind();
+  Result.OutputFile = ThisConfig.getOptions().outputFileName();
   Result.CommandLine = CommandLine;
   Result.EntryAddress = getEntryAddress(Module, Backend);
   auto AddAssignment = [&](const Assignment *A) {
     eld::LDYAML::Assignment Assignment;
-    Assignment.Name = A->name();
-    Assignment.Value = A->value();
+    Assignment.Name = A->getName();
+    Assignment.Value = A->getValue();
     {
       raw_string_ostream Stream(Assignment.Text);
       A->getExpression()->dump(Stream);
@@ -235,24 +228,26 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
     Result.OutputSections.emplace_back(
         std::make_shared<eld::LDYAML::Assignment>(std::move(Assignment)));
   };
-  for (const Assignment *A : Module.getScript().assignments()) {
-    if (A->level() == Assignment::Level::BeforeSections)
+  for (const Assignment *A : Module.getScript().getAssignments()) {
+    if (A->getLevel() == Assignment::Level::BeforeSections)
       AddAssignment(A);
   }
-  for (auto *I : Module.getScript().sectionMap().outputSections()) {
+  for (auto *I : Module.getScript().getSectionMap().getOutputSections()) {
     auto *Section = I->getSection();
     if (!(ThisLayoutInfo->showHeaderDetails() &&
-          (Section->name() == "__ehdr__" || Section->name() == "__pHdr__")) &&
-        (Section->isNullType() || (!HasSectionsCmd && !I->size() &&
-                                   !Section->isWanted() && !Section->size())))
+          (Section->getName() == "__ehdr__" ||
+           Section->getName() == "__pHdr__")) &&
+        (Section->isNullType() ||
+         (!HasSectionsCmd && !I->size() && !Section->isWanted() &&
+          !Section->getSize())))
       continue;
     eld::LDYAML::OutputSection Value;
-    Value.Name = Section->name().str();
+    Value.Name = Section->getName().str();
     Value.Type = Section->getType();
-    Value.Address = Section->addr();
-    Value.Offset = Section->offset();
+    Value.Address = Section->getAddr();
+    Value.Offset = Section->getOffset();
     Value.OutputPermissions = Section->getFlags();
-    Value.Size = Section->size();
+    Value.Size = Section->getSize();
 
     // print padding from the start of the output seciton to the first fragment
     for (const GNULDBackend::PaddingT &P : Backend.getPaddingBetweenFragments(
@@ -266,15 +261,15 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
     }
     for (auto J = I->begin(), N = I->end(); J != N; ++J) {
       ELFSection *IS = (*J)->getSection();
-      for (auto *Assign : (*J)->symAssignmentsRange()) {
+      for (auto *Assign : (*J)->getSymbolAssignmentsRange()) {
         std::string Text;
         {
           llvm::raw_string_ostream Stream(Text);
           Assign->getExpression()->dump(Stream, true);
         }
         eld::LDYAML::Assignment Assignment;
-        Assignment.Name = Assign->name();
-        Assignment.Value = Assign->value();
+        Assignment.Name = Assign->getName();
+        Assignment.Value = Assign->getValue();
         Assignment.Text = std::move(Text);
         Value.Inputs.push_back(
             std::make_shared<eld::LDYAML::Assignment>(std::move(Assignment)));
@@ -284,17 +279,18 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
       if (IS && IS->hasFragments())
         Frag = IS->getFrontFragment();
       if (Frag) {
-        auto Fragments = Frag->siblingFragments();
+        auto Fragments = Frag->getSiblingFragments();
         auto *FragCur = std::find(Fragments.begin(), Fragments.end(), Frag);
         auto *FragEnd = Fragments.end();
-        DiagnosticEngine *DiagEngine = Module.getConfig().getDiagEngine();
+        DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
         for (; FragCur != FragEnd; ++FragCur) {
           auto *Frag = *FragCur;
-          if (Frag->paddingSize() > 0) {
+          if (Frag->getPaddingSize() > 0) {
             eld::LDYAML::Padding Padding;
             Padding.Name = "ALIGNMENT_PADDING";
-            Padding.Offset = Frag->getOffset(DiagEngine) - Frag->paddingSize();
-            Padding.PaddingValue = Frag->paddingSize();
+            Padding.Offset =
+                Frag->getOffset(DiagEngine) - Frag->getPaddingSize();
+            Padding.PaddingValue = Frag->getPaddingSize();
             Value.Inputs.push_back(
                 std::make_shared<eld::LDYAML::Padding>(std::move(Padding)));
           }
@@ -306,19 +302,19 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
             bool IsBitcode = false;
 
             auto *Info = Existing->second;
-            if (Info->section()->hasOldInputFile())
+            if (Info->getSection()->hasOldInputFile())
               IsBitcode = true;
 
             if (!IsBitcode) {
-              ELFInputSection->Name = Info->name();
+              ELFInputSection->Name = Info->getName();
               ELFInputSection->Offset = Frag->getOffset(DiagEngine);
-              ELFInputSection->Size = Frag->size();
+              ELFInputSection->Size = Frag->getSize();
             } else {
-              BCInput.Name = Info->name();
+              BCInput.Name = Info->getName();
               BCInput.Offset = Frag->getOffset(DiagEngine);
-              BCInput.Size = Frag->size();
+              BCInput.Size = Frag->getSize();
             }
-            const auto *Desc = (*J)->desc();
+            const auto *Desc = (*J)->getInputDesc();
             if (Desc != nullptr) {
               if (!IsBitcode) {
                 llvm::raw_string_ostream Stream(Input.LinkerScript);
@@ -331,25 +327,27 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
               }
             }
             if (!IsBitcode) {
-              ELFInputSection->Type = Info->type();
+              ELFInputSection->Type = Info->getType();
               ELFInputSection->Origin = Info->getResolvedPath();
-              ELFInputSection->Alignment = Frag->alignment();
-              ELFInputSection->InputPermissions = Info->flag();
+              ELFInputSection->Alignment = Frag->getAlignment();
+              ELFInputSection->InputPermissions = Info->getFlags();
             } else {
-              BCInput.Type = Info->type();
+              BCInput.Type = Info->getType();
               BCInput.Origin = Info->getResolvedPath();
-              BCInput.Alignment = Frag->alignment();
-              BCInput.InputPermissions = Info->flag();
+              BCInput.Alignment = Frag->getAlignment();
+              BCInput.InputPermissions = Info->getFlags();
             }
             if (IsBitcode)
               BCInput.BitcodeOrigin =
-                  Info->section()->getOldInputFile()->getInput()->decoratedPath(
-                      ThisLayoutInfo->showAbsolutePath());
+                  Info->getSection()
+                      ->getOldInputFile()
+                      ->getInput()
+                      ->decoratedPath(ThisLayoutInfo->showAbsolutePath());
             ThisLayoutInfo->sortFragmentSymbols(Info);
             for (auto *K : Info->Symbols) {
-              eld::InputFile *RO = K->resolveInfo()
-                                       ? K->resolveInfo()->resolvedOrigin()
-                                       : nullptr;
+              eld::InputFile *RO =
+                  K->getResolveInfo() ? K->getResolveInfo()->getResolvedOrigin()
+                                      : nullptr;
               if (!RO->isBitcode() &&
                   (RO->getInput()->decoratedPath(
                        ThisLayoutInfo->showAbsolutePath()) !=
@@ -357,17 +355,19 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
                 continue;
               if (IsBitcode) {
                 BCInput.Symbols.push_back(
-                    {K->name(), K->type(), K->binding(), K->size(),
+                    {K->getNameData(), K->getType(), K->getBinding(),
+                     K->getSize(),
                      (llvm::yaml::Hex64)ThisLayoutInfo->calculateSymbolValue(
                          K, Module),
-                     getSetAddressByStr(K->resolveInfo())});
+                     getSetAddressByStr(K->getResolveInfo())});
                 continue;
               }
               ELFInputSection->Symbols.push_back(
-                  {K->name(), K->type(), K->binding(), K->size(),
+                  {K->getNameData(), K->getType(), K->getBinding(),
+                   K->getSize(),
                    (llvm::yaml::Hex64)ThisLayoutInfo->calculateSymbolValue(
                        K, Module),
-                   getSetAddressByStr(K->resolveInfo())});
+                   getSetAddressByStr(K->getResolveInfo())});
             }
             if (IsBitcode && !BCInput.Symbols.empty())
               Value.Inputs.emplace_back(
@@ -381,9 +381,9 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
           FoundFrag = true;
         }
       }
-      if (!FoundFrag && (*J)->desc()) {
+      if (!FoundFrag && (*J)->getInputDesc()) {
         eld::LDYAML::LinkerScriptRule EmptyRule;
-        const auto *Desc = (*J)->desc();
+        const auto *Desc = (*J)->getInputDesc();
         llvm::raw_string_ostream Stream(EmptyRule.LinkerScript);
         Desc->dumpMap(Stream, false, false);
         Stream.flush();
@@ -427,8 +427,8 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
           continue;
         eld::LDYAML::DiscardedSection DS;
         eld::LDYAML::DiscardedSection *ELFDiscardedSection = &DS;
-        ELFDiscardedSection->Name = Section->name().str();
-        ELFDiscardedSection->Size = Section->size();
+        ELFDiscardedSection->Name = Section->getName().str();
+        ELFDiscardedSection->Size = Section->getSize();
         ELFDiscardedSection->Type = Section->getType();
         ELFDiscardedSection->Origin =
             Existing->second->getInput()->decoratedPath(
@@ -446,16 +446,17 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
         eld::LDYAML::DiscardedSection DS;
         eld::LDYAML::DiscardedSection *ELFDiscardedSection = &DS;
         auto *Info = Existing->second;
-        ELFDiscardedSection->Name = Info->name();
-        ELFDiscardedSection->Size = F->size();
-        ELFDiscardedSection->Type = Info->type();
+        ELFDiscardedSection->Name = Info->getName();
+        ELFDiscardedSection->Size = F->getSize();
+        ELFDiscardedSection->Type = Info->getType();
         ELFDiscardedSection->Origin = Info->getResolvedPath();
-        ELFDiscardedSection->Alignment = F->alignment();
-        ELFDiscardedSection->InputPermissions = Info->flag();
+        ELFDiscardedSection->Alignment = F->getAlignment();
+        ELFDiscardedSection->InputPermissions = Info->getFlags();
         ThisLayoutInfo->sortFragmentSymbols(Info);
         for (auto *K : Info->Symbols)
-          ELFDiscardedSection->Symbols.push_back(
-              {K->name(), K->type(), K->binding(), K->size(), 0, ""});
+          ELFDiscardedSection->Symbols.push_back({K->getNameData(),
+                                                  K->getType(), K->getBinding(),
+                                                  K->getSize(), 0, ""});
         Result.DiscardedSections.emplace_back(
             std::make_shared<eld::LDYAML::DiscardedSection>(std::move(DS)));
       }
@@ -463,11 +464,11 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
   }
   for (auto &G : Module.getNamePool().getGlobals()) {
     ResolveInfo *Info = G.getValue();
-    if (Info->isCommon() && (Info->outSymbol()->shouldIgnore())) {
+    if (Info->isCommon() && (Info->getOutputSymbol()->shouldIgnore())) {
       eld::LDYAML::Common S;
-      S.Name = ThisLayoutInfo->showSymbolName(Info->name());
-      S.Size = Info->size();
-      InputFile *Input = Info->resolvedOrigin();
+      S.Name = ThisLayoutInfo->showSymbolName(Info->getNameData());
+      S.Size = Info->getSize();
+      InputFile *Input = Info->getResolvedOrigin();
       if (Input != nullptr)
         S.InputPath = ThisLayoutInfo->getPath(Input->getInput());
       if (Input->getInput()->isArchiveMember())
@@ -476,28 +477,28 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
     }
   }
   const std::vector<ELFSegment *> &Segments =
-      Backend.elfSegmentTable().segments();
+      Backend.getELFSegmentTable().getSegments();
   int SegNum = 0;
   for (auto &Seg : Segments) {
     ++SegNum;
     eld::LDYAML::LoadRegion L;
-    L.SegmentName = Seg->name();
+    L.SegmentName = Seg->getName();
     if (L.SegmentName.empty())
       L.SegmentName = "Segment #" + std::to_string(SegNum);
-    L.Type = Seg->type();
-    L.VirtualAddress = Seg->vaddr();
-    L.PhysicalAddress = Seg->paddr();
-    L.FileOffset = Seg->offset();
-    L.SegPermission = Seg->flag();
-    L.FileSize = Seg->filesz();
-    L.MemorySize = Seg->memsz();
-    L.Alignment = Seg->align();
-    for (auto &Sec : Seg->sections())
-      L.Sections.push_back(Sec->name().str());
+    L.Type = Seg->getType();
+    L.VirtualAddress = Seg->getVaddr();
+    L.PhysicalAddress = Seg->getPaddr();
+    L.FileOffset = Seg->getOffset();
+    L.SegPermission = Seg->getFlag();
+    L.FileSize = Seg->getFilesz();
+    L.MemorySize = Seg->getMemsz();
+    L.Alignment = Seg->getAlign();
+    for (auto &Sec : Seg->getSections())
+      L.Sections.push_back(Sec->getName().str());
     Result.LoadRegions.push_back(L);
   }
   const GeneralOptions::CrefTableType &Table =
-      ThisLayoutInfo->getConfig().options().crefTable();
+      ThisConfig.getOptions().getCrefTable();
   std::vector<const ResolveInfo *> SymVector;
   GeneralOptions::CrefTableType::const_iterator Itr = Table.begin(),
                                                 Ite = Table.end();
@@ -506,7 +507,8 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
 
   std::sort(SymVector.begin(), SymVector.end(),
             [](const ResolveInfo *A, const ResolveInfo *B) {
-              return (std::string(A->name()) < std::string(B->name()));
+              return (std::string(A->getNameData()) <
+                      std::string(B->getNameData()));
             });
 
   for (const auto *I : SymVector) {
@@ -515,7 +517,7 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
     const std::vector<std::pair<const InputFile *, bool>> RefSites =
         Table.find(I)->second;
 
-    C.SymbolName = I->name();
+    C.SymbolName = I->getNameData();
 
     for (auto J : RefSites) {
       if (J.second)
@@ -532,40 +534,42 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
 
 void eld::YamlLayoutPrinter::getTrampolineMap(
     eld::Module &Module, std::vector<eld::LDYAML::TrampolineInfo> &R) {
-  for (auto *OutputSection : Module.getScript().sectionMap().outputSections()) {
+  for (auto *OutputSection :
+       Module.getScript().getSectionMap().getOutputSections()) {
     eld::LDYAML::TrampolineInfo TInfo;
-    TInfo.OutputSectionName = OutputSection->name().str();
+    TInfo.OutputSectionName = OutputSection->getName().str();
     if (!OutputSection->getNumBranchIslands())
       continue;
     bool HasBranchIsland = false;
-    for (auto *BI : OutputSection->branchIslands()) {
+    for (auto *BI : OutputSection->getBranchIslands()) {
       eld::LDYAML::Trampoline T;
       // ARMv7 uses the same branch island interface, but some of the stuff
       // that exists in branch island interface are not stored by the ARM
       // backend.
-      if (!BI->stub())
+      if (!BI->getStub())
         continue;
 
-      if (!BI->stub()->symInfo())
+      if (!BI->getStub()->getSymInfo())
         continue;
 
-      if (!BI->stub()->savedSymInfo())
+      if (!BI->getStub()->getSavedSymInfo())
         continue;
       HasBranchIsland = true;
 
       // Name of the trampoline.
-      T.Name = BI->stub()->symInfo()->name();
+      T.Name = BI->getStub()->getSymInfo()->getNameData();
       // The file where the source is located.
       eld::Relocation *OrigRelocation = BI->getOrigRelocation();
-      Fragment *PatchFrag = OrigRelocation->targetRef()->frag();
-      T.From = PatchFrag->getOwningSection()->name().str();
+      Fragment *PatchFrag = OrigRelocation->getTargetRef()->getFragment();
+      T.From = PatchFrag->getOwningSection()->getName().str();
       {
         auto Existing = ThisLayoutInfo->getFragmentInfoMap().find(PatchFrag);
         if (Existing != ThisLayoutInfo->getFragmentInfoMap().end()) {
           auto *Info = Existing->second;
           for (auto *K : Info->Symbols) {
             if (!K->isSection())
-              T.FromSymbols.push_back({K->name(), K->type(), K->size()});
+              T.FromSymbols.push_back(
+                  {K->getNameData(), K->getType(), K->getSize()});
           }
         }
       }
@@ -573,35 +577,39 @@ void eld::YamlLayoutPrinter::getTrampolineMap(
                        ->getInputFile()
                        ->getInput()
                        ->decoratedPath(ThisLayoutInfo->showAbsolutePath());
-      T.To = BI->stub()->savedSymInfo()->name();
-      if (!BI->stub()->savedSymInfo()->isAbsolute()) {
-        T.ToSection = BI->stub()
-                          ->savedSymInfo()
-                          ->outSymbol()
-                          ->fragRef()
-                          ->frag()
+      T.To = BI->getStub()->getSavedSymInfo()->getNameData();
+      if (!BI->getStub()->getSavedSymInfo()->isAbsolute()) {
+        T.ToSection = BI->getStub()
+                          ->getSavedSymInfo()
+                          ->getOutputSymbol()
+                          ->getFragRef()
+                          ->getFragment()
                           ->getOutputELFSection()
-                          ->name()
+                          ->getName()
                           .str();
       } else {
         T.ToSection = "No Section";
       }
-      T.ToFile = BI->stub()
-                     ->savedSymInfo()
-                     ->resolvedOrigin()
+      T.ToFile = BI->getStub()
+                     ->getSavedSymInfo()
+                     ->getResolvedOrigin()
                      ->getInput()
                      ->decoratedPath(ThisLayoutInfo->showAbsolutePath());
       T.Addend = BI->getAddend();
       {
-        if (BI->stub()->savedSymInfo()->isLocal()) {
-          Fragment *ToFrag =
-              BI->stub()->savedSymInfo()->outSymbol()->fragRef()->frag();
+        if (BI->getStub()->getSavedSymInfo()->isLocal()) {
+          Fragment *ToFrag = BI->getStub()
+                                 ->getSavedSymInfo()
+                                 ->getOutputSymbol()
+                                 ->getFragRef()
+                                 ->getFragment();
           auto Existing = ThisLayoutInfo->getFragmentInfoMap().find(ToFrag);
           if (Existing != ThisLayoutInfo->getFragmentInfoMap().end()) {
             auto *Info = Existing->second;
             for (auto *K : Info->Symbols) {
               if (!K->isSection())
-                T.ToSymbols.push_back({K->name(), K->type(), K->size()});
+                T.ToSymbols.push_back(
+                    {K->getNameData(), K->getType(), K->getSize()});
             }
           }
         }
@@ -610,23 +618,24 @@ void eld::YamlLayoutPrinter::getTrampolineMap(
 
       for (auto &Reloc : BI->getReuses()) {
         eld::LDYAML::Reuse R;
-        Fragment *F = Reloc->targetRef()->frag();
+        Fragment *F = Reloc->getTargetRef()->getFragment();
         if (RSet.find(F) != RSet.end())
           continue;
         RSet.insert(F);
-        R.From = F->getOwningSection()->name().str();
+        R.From = F->getOwningSection()->getName().str();
         auto Existing = ThisLayoutInfo->getFragmentInfoMap().find(F);
         if (Existing != ThisLayoutInfo->getFragmentInfoMap().end()) {
           auto *Info = Existing->second;
           for (auto *K : Info->Symbols) {
             if (!K->isSection())
-              R.Symbols.push_back({K->name(), K->type(), K->size()});
+              R.Symbols.push_back(
+                  {K->getNameData(), K->getType(), K->getSize()});
           }
         }
         R.FromFile =
             F->getOwningSection()->getInputFile()->getInput()->decoratedPath(
                 ThisLayoutInfo->showAbsolutePath());
-        R.Addend = Reloc->addend();
+        R.Addend = Reloc->getAddend();
         T.Uses.push_back(R);
       }
       TInfo.Trampolines.push_back(T);
@@ -648,7 +657,7 @@ uint64_t YamlLayoutPrinter::getEntryAddress(eld::Module const &CurModule,
         CurModule.getNamePool().findSymbol(EntryName.str());
     if (!EntrySymbol)
       return (Result = 0);
-    Result = EntrySymbol->value();
+    Result = EntrySymbol->getValue();
   } else {
     if (EntryName.getAsInteger(0, Result)) {
       return (Result = 0);
@@ -659,14 +668,10 @@ uint64_t YamlLayoutPrinter::getEntryAddress(eld::Module const &CurModule,
 
 void YamlLayoutPrinter::printLayout(eld::Module &Module,
                                     GNULDBackend const &Backend) {
-  DiagnosticEngine *DiagEngine = Backend.config().getDiagEngine();
+  DiagnosticEngine *DiagEngine = ThisConfig.getDiagEngine();
   // Open Trampoline Map file.
-  if (!ThisLayoutInfo->getConfig()
-           .options()
-           .getTrampolineMapFile()
-           .empty()) {
-    std::string File =
-        ThisLayoutInfo->getConfig().options().getTrampolineMapFile().str();
+  if (!ThisConfig.getOptions().getTrampolineMapFile().empty()) {
+    std::string File = ThisConfig.getOptions().getTrampolineMapFile().str();
     std::error_code Error;
     TrampolineLayoutFile =
         new llvm::raw_fd_ostream(File, Error, llvm::sys::fs::OF_None);
@@ -678,8 +683,7 @@ void YamlLayoutPrinter::printLayout(eld::Module &Module,
   }
 
   auto Yaml = buildYaml(Module, Backend);
-  llvm::ArrayRef<std::string> MapStyles =
-      ThisLayoutInfo->getConfig().options().mapStyle();
+  llvm::ArrayRef<std::string> MapStyles = ThisConfig.getOptions().getMapStyle();
   if (std::find(MapStyles.begin(), MapStyles.end(), "compressed") ==
       MapStyles.end()) {
     yaml::Output Yout(outputStream());
@@ -709,7 +713,7 @@ void YamlLayoutPrinter::printLayout(eld::Module &Module,
                                 llvm::zlib::BestSizeCompression);
   if (E) {
     DiagEngine->raise(Diag::unable_to_compress)
-        << m_Config.options().layoutFile();
+        << m_Config.getOptions().getMapFile();
     return;
   }
   outputStream() << CompressedData;

@@ -37,21 +37,21 @@ public:
   typedef Relocation::Type Type;
   class Fixup {
   public:
-    Fixup(DWord POffset, SWord PAddend, Type PType)
-        : MOffset(POffset), MAddend(PAddend), MType(PType) {}
+    Fixup(DWord Offset, SWord Addend, Type RelocType)
+        : FixupOffset(Offset), FixupAddend(Addend), FixupType(RelocType) {}
 
-    ~Fixup() {}
+    ~Fixup() = default;
 
-    DWord offset() const { return MOffset; }
+    DWord getOffset() const { return FixupOffset; }
 
-    SWord addend() const { return MAddend; }
+    SWord getAddend() const { return FixupAddend; }
 
-    Type type() const { return MType; }
+    Type getType() const { return FixupType; }
 
   private:
-    DWord MOffset;
-    SWord MAddend;
-    Type MType;
+    DWord FixupOffset;
+    SWord FixupAddend;
+    Type FixupType;
   };
 
 public:
@@ -66,21 +66,22 @@ public:
 
   /// clone - clone function for stub factory to create the corresponding stub
   virtual Stub *clone(InputFile *, Relocation *R, eld::IRBuilder *,
-                      DiagnosticEngine *) = 0;
+                      const LinkerConfig &Config) = 0;
 
   /// clone - clone function for stub factory to create the corresponding stub
   /// from a fragment instead.
   virtual Stub *clone(InputFile *, Relocation *R, Fragment *Frag,
-                      eld::IRBuilder *, DiagnosticEngine *) {
+                      eld::IRBuilder *, const LinkerConfig &Config) {
     return nullptr;
   }
 
   // Check if reloc is in range.
-  virtual bool isRelocInRange(const Relocation *PReloc, int64_t TargetAddr,
-                              int64_t &Offset, Module &Module) const = 0;
+  virtual bool isRelocInRange(const Relocation *Reloc, int64_t TargetAddr,
+                              int64_t &Offset, Module &Module,
+                              const LinkerConfig &Config) const = 0;
 
-  virtual bool isNeeded(const Relocation *PReloc, int64_t PTargetAddr,
-                        Module &Module) const {
+  virtual bool isNeeded(const Relocation *Reloc, int64_t TargetAddr,
+                        Module &Module, const LinkerConfig &Config) const {
     return false;
   }
 
@@ -96,12 +97,12 @@ public:
   virtual const uint8_t *getContent() const = 0;
 
   /// size - size of the stub + padding
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   /// symInfo - ResolveInfo of this Stub
-  ResolveInfo *symInfo() { return ThisSymInfo; }
+  ResolveInfo *getSymInfo() { return StubSymbol; }
 
-  const ResolveInfo *symInfo() const { return ThisSymInfo; }
+  const ResolveInfo *getSymInfo() const { return StubSymbol; }
 
   /// symValue - initial value for stub's symbol
   virtual uint64_t initSymValue() const { return 0x0; }
@@ -109,22 +110,20 @@ public:
   /// getRealAddend - get the real value of addend
   virtual uint32_t getRealAddend(const Relocation &Reloc,
                                  DiagnosticEngine *DiagEngine) const {
-    return Reloc.addend();
+    return Reloc.getAddend();
   }
 
   ///  -----  Fixup  -----  ///
-  FixupRange fixups() {
+  FixupRange getFixups() {
     return llvm::make_range(FixupList.begin(), FixupList.end());
   }
 
   /// ----- modifiers ----- ///
-  void setSymInfo(ResolveInfo *CurSymInfo);
+  void setSymInfo(ResolveInfo *Info);
 
-  void setSavedSymInfo(ResolveInfo *CurSymInfo) {
-    ThisSavedSymInfo = CurSymInfo;
-  }
+  void setSavedSymInfo(ResolveInfo *Info) { TargetSymbol = Info; }
 
-  ResolveInfo *savedSymInfo() const { return ThisSavedSymInfo; }
+  ResolveInfo *getSavedSymInfo() const { return TargetSymbol; }
 
   // Stub is a kind of Fragment with type of Stub
   static bool classof(const Fragment *F) {
@@ -133,11 +132,12 @@ public:
 
   static bool classof(const Stub *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   virtual bool isCompatible(Stub *S) const { return true; }
 
-  virtual std::string getStubName(const Relocation &PReloc, bool IsClone,
+  virtual std::string getStubName(const Relocation &Reloc, bool IsClone,
                                   bool IsSectionRelative,
                                   int64_t NumBranchIsland, int64_t NumClone,
                                   uint32_t RelocAddend,
@@ -149,19 +149,19 @@ public:
 
 protected:
   /// addFixup - add a fixup for this stub to build a relocation
-  void addFixup(DWord POffset, SWord PAddend, Type PType);
+  void addFixup(DWord Offset, SWord Addend, Type RelocType);
 
   /// addFixup - add a fixup from a existing fixup of the prototype
-  void addFixup(const Fixup &PFixup);
+  void addFixup(const Fixup &ExistingFixup);
 
 private:
-  ResolveInfo *ThisSymInfo;
-  ResolveInfo *ThisSavedSymInfo; // Saves the symbol for which the trampoline
-                                 // was created.
+  ResolveInfo *StubSymbol = nullptr;
+  ResolveInfo *TargetSymbol = nullptr; // Saves the symbol for which the
+                                       // trampoline was created.
   FixupListType FixupList;
 
 protected:
-  size_t ThisSize;
+  size_t ThisSize = 0;
 };
 
 } // namespace eld

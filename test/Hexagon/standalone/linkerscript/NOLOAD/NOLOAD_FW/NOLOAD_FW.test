@@ -11,7 +11,12 @@ RUN: %link %linkopts %t1.2.o -T %p/Inputs/2.t -o %t2.out.2
 RUN: %readelf -l -W %t2.out.2 | %filecheck %s -check-prefix=READELF
 RUN: %clang %clangopts -c -ffunction-sections -fdata-sections %clangg0opts %p/Inputs/3.c -o %t1.3.o
 RUN: %link %linkopts %t1.3.o -T %p/Inputs/3.t -o %t2.out.3
-RUN: %readelf -l -W %t2.out.3 | %filecheck %s -check-prefix=READELF
+RUN: %readelf -S -l -W %t2.out.3 | %filecheck %s -check-prefix=READELF3
 #END_TEST
 
 #READELF: LOAD   {{[0-9a-fx]+}} {{[0-9a-fx]+}} {{[0-9a-fx]+}} [[FILESZ:[xa-f0-9]+]] [[FILESZ]]
+
+#READELF3: .abss1 NOBITS 7fff0000
+#READELF3: .f PROGBITS 80000000
+#READELF3: There are 1 program headers
+#READELF3: LOAD {{[0-9a-fx]+}} 0x7fff0000 0x7fff0000 [[FILESZ:[xa-f0-9]+]] [[FILESZ]]

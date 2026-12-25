@@ -50,12 +50,12 @@ class ARMAttributeFragment : public TargetFragment {
 public:
   ARMAttributeFragment(ELFSection *O);
 
-  virtual ~ARMAttributeFragment();
+  ~ARMAttributeFragment() override;
 
   /// name - name of this stub
   virtual const std::string name() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Target;
@@ -63,7 +63,8 @@ public:
 
   static bool classof(const ARMAttributeFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   virtual void dump(llvm::raw_ostream &OS) override;
 
@@ -84,7 +85,8 @@ private:
   size_t calculateContentSize() const;
 
   void updateSupportedARMFeatures(const llvm::ARMAttributeParser &Parser,
-                                  eld::Module &M, ObjectFile *f);
+                                  eld::Module &M, ObjectFile *f,
+                                  const LinkerConfig &Config);
 
   bool updateARMVFPArgs(const llvm::ARMAttributeParser &attributes,
                         eld::Module &M, ObjectFile *f, const LinkerConfig &);

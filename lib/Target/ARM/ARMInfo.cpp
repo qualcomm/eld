@@ -42,51 +42,52 @@ std::string getEABIVersionString(uint64_t Flags) {
 
 } // namespace
 
-bool ARMInfo::InitializeDefaultMappings(Module &pModule) {
-  LinkerScript &pScript = pModule.getScript();
+bool ARMInfo::InitializeDefaultMappings(Module &LinkModule) {
+  LinkerScript &Script = LinkModule.getScript();
 
-  if (!m_Config.isLinkPartial()) {
+  if (!getConfig().isLinkPartial()) {
     // These entries will take precedence over platform-independent ones defined
     // later in TargetInfo::InitializeDefaultMappings.
     if (isAndroid()) {
       // Merge .got.plt and .got sections into a .got sections respectively.
-      pScript.sectionMap().insert(".got.plt", ".got");
-      pScript.sectionMap().insert(".got", ".got");
-    } else if (m_Config.options().hasNow()) {
-      pScript.sectionMap().insert(".got", ".got");
-      pScript.sectionMap().insert(".got.plt", ".got");
+      Script.getSectionMap().insert(".got.plt", ".got");
+      Script.getSectionMap().insert(".got", ".got");
+    } else if (getConfig().getOptions().hasNow()) {
+      Script.getSectionMap().insert(".got", ".got");
+      Script.getSectionMap().insert(".got.plt", ".got");
     }
   }
 
-  TargetInfo::InitializeDefaultMappings(pModule);
+  TargetInfo::InitializeDefaultMappings(LinkModule);
 
   // set up section map
-  if (!m_Config.isLinkPartial()) {
-    pScript.sectionMap().insert(".ARM.exidx.text.unlikely", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.unlikely.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.cold", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.cold.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.exit", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.exit.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.hot", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx.text.hot.*", "ARM.exidx");
-    pScript.sectionMap().insert(".ARM.exidx*", ".ARM.exidx");
-    pScript.sectionMap().insert(".ARM.extab.text.unlikely", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.unlikely.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.cold", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.cold.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.exit", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.exit.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.hot", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab.text.hot.*", "ARM.extab");
-    pScript.sectionMap().insert(".ARM.extab*", ".ARM.extab");
-    pScript.sectionMap().insert(".ARM.attributes*", ".ARM.attributes");
-    if (!pScript.linkerScriptHasSectionsCommand()) {
-      m_Config.targets().addEntrySection(
-          pScript, ".gnu.linkonce.d.rel.ro.local*personality*");
-      m_Config.targets().addEntrySection(pScript,
-                                         ".gnu.linkonce.d.rel.ro*personality*");
-      m_Config.targets().addEntrySection(pScript, ".ARM.attributes*");
+  if (!getConfig().isLinkPartial()) {
+    Script.getSectionMap().insert(".ARM.exidx.text.unlikely", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx.text.unlikely.*", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx.text.cold", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx.text.cold.*", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx.text.exit", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx.text.exit.*", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx.text.hot", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx.text.hot.*", "ARM.exidx");
+    Script.getSectionMap().insert(".ARM.exidx*", ".ARM.exidx");
+    Script.getSectionMap().insert(".ARM.extab.text.unlikely", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab.text.unlikely.*", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab.text.cold", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab.text.cold.*", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab.text.exit", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab.text.exit.*", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab.text.hot", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab.text.hot.*", "ARM.extab");
+    Script.getSectionMap().insert(".ARM.extab*", ".ARM.extab");
+    Script.getSectionMap().insert(".ARM.attributes*", ".ARM.attributes");
+    if (!Script.getLinkerScriptHasSectionsCommand()) {
+      getConfig().getTargetOptions().addEntrySection(
+          Script, ".gnu.linkonce.d.rel.ro.local*personality*");
+      getConfig().getTargetOptions().addEntrySection(
+          Script, ".gnu.linkonce.d.rel.ro*personality*");
+      getConfig().getTargetOptions().addEntrySection(Script,
+                                                     ".ARM.attributes*");
     }
   }
   return true;
@@ -120,15 +121,15 @@ std::string ARMInfo::flagString(uint64_t flag) const {
   return FlagStr;
 }
 
-uint64_t ARMInfo::flags() const {
+uint64_t ARMInfo::getELFFlags() const {
   // checkFlags() was never called. This means the linker was given a lone empty
   // .o file or a lone symdef file, etc. In either case, we want the result to
   // have flags.
   uint64_t Flags = OutputFlags.value_or(llvm::ELF::EF_ARM_EABI_VER5);
   // AAELF32 defines EF_ARM_ABI_FLOAT_{SOFT,HARD} only for ET_EXEC and ET_DYN
   // outputs, so partial links (-r) must not carry them.
-  const bool IsExecOrDyn = m_Config.codeGenType() == LinkerConfig::Exec ||
-                           m_Config.codeGenType() == LinkerConfig::DynObj;
+  const bool IsExecOrDyn =
+      getConfig().isNonPIEExecutable() || getConfig().isSharedLibraryOrPIE();
   if (IsExecOrDyn && getEABIVersion(Flags) >= llvm::ELF::EF_ARM_EABI_VER5)
     Flags |= FloatABIFlag;
   return Flags;
@@ -157,11 +158,11 @@ bool ARMInfo::checkFlags(uint64_t Flags, const InputFile *I,
     return true;
 
   if (!areEABIVersionsCompatible(Flags, *OutputFlags)) {
-    m_Config.raise(Diag::incompatible_architecture_versions)
+    getConfig().raise(Diag::incompatible_architecture_versions)
         << getEABIVersionString(Flags) << I->getInput()->decoratedPath()
         << getEABIVersionString(*OutputFlags);
 
-    if (m_Config.options().warnMismatch())
+    if (getConfig().getOptions().getWarnMismatch())
       return false;
   }
 

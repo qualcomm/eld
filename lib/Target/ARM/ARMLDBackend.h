@@ -44,15 +44,15 @@ public:
   enum VENEER_TYPE { VENEER_ABS, VENEER_PIC, VENEER_MOV, VENEER_THUMB1 };
 
 public:
-  ARMGNULDBackend(Module &pModule, TargetInfo *pInfo);
-  ~ARMGNULDBackend();
+  ARMGNULDBackend(LinkerConfig &Config, Module &LinkModule, TargetInfo *Info);
+  ~ARMGNULDBackend() override;
 
 public:
   typedef std::vector<llvm::ELF::Elf32_Dyn *> ELF32DynList;
 
 public:
   /// initTargetSections - initialize target dependent sections in output.
-  void initTargetSections(ObjectBuilder &pBuilder) override;
+  void initTargetSections(ObjectBuilder &Builder) override;
 
   /// Create dynamic input sections in an input file.
   void initDynamicSections(InputFile &) override;
@@ -82,33 +82,34 @@ public:
   void reserveTargetDynamicEntries() override;
   void applyTargetDynamicEntries() override;
 
-  eld::Expected<uint64_t> emitSection(ELFSection *pSection,
-                                      MemoryRegion &pRegion) const override;
+  eld::Expected<uint64_t> emitSection(ELFSection *RelocSection,
+                                      MemoryRegion &Region) const override;
 
   /// getTargetSectionOrder - compute the layout order of ARM target sections
-  unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const override;
+  unsigned int
+  getTargetSectionOrder(const ELFSection &SectionHeader) const override;
 
   bool finalizeScanRelocations() override;
 
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
 
-  bool DoesOverrideMerge(ELFSection *pSection) const override;
+  bool DoesOverrideMerge(ELFSection *RelocSection) const override;
 
   /// mergeSection - merge target dependent sections
-  ELFSection *mergeSection(ELFSection *pSection) override;
+  ELFSection *mergeSection(ELFSection *RelocSection) override;
 
   /// readSection - read target dependent sections
-  bool readSection(InputFile &pInput, ELFSection *S) override;
+  bool readSection(InputFile &LinkInput, ELFSection *S) override;
 
   /// setUpReachedSectionsForGC - set the reference from section XXX to
   /// .ARM.exidx.XXX to make sure GC correctly handle section exidx
   void setUpReachedSectionsForGC(GarbageCollection::SectionReachedListMap
-                                     &pSectReachedListMap) const override;
+                                     &SectReachedListMap) const override;
 
-  void initSegmentFromLinkerScript(ELFSegment *pSegment) override;
+  void initSegmentFromLinkerScript(ELFSegment *Segment) override;
 
-  int numReservedSegments() const override;
+  int getNumReservedSegments() const override;
 
   /// LTO Flow Setup
   bool ltoCallExternalAssembler(const std::string &Input,
@@ -135,59 +136,62 @@ public:
 
   ARMPLT *findEntryInPLT(ResolveInfo *) const;
 
-  int64_t getPLTAddr(ResolveInfo *pInfo) const override;
+  int64_t getPLTAddr(ResolveInfo *Info) const override;
 
   bool hasSymInfo(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_ARM_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_IRELATIVE)
       return false;
-    if (X->type() == llvm::ELF::R_ARM_RELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_RELATIVE)
       return false;
     // Local-dynamic TLS identifies the current module with symbol index zero.
-    if (X->type() == llvm::ELF::R_ARM_TLS_DTPMOD32 && !X->symInfo())
+    if (X->getType() == llvm::ELF::R_ARM_TLS_DTPMOD32 && !X->getSymInfo())
       return false;
-    if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getSymInfo() && X->getSymInfo()->getBinding() == ResolveInfo::Local)
       return false;
     return true;
   }
 
   DynRelocType getDynRelocType(const Relocation *X) const override {
-    if (X->type() == llvm::ELF::R_ARM_GLOB_DAT)
+    if (X->getType() == llvm::ELF::R_ARM_GLOB_DAT)
       return DynRelocType::GLOB_DAT;
-    if (X->type() == llvm::ELF::R_ARM_JUMP_SLOT)
+    if (X->getType() == llvm::ELF::R_ARM_JUMP_SLOT)
       return DynRelocType::JMP_SLOT;
-    if (X->type() == llvm::ELF::R_ARM_ABS32)
+    if (X->getType() == llvm::ELF::R_ARM_ABS32)
       return DynRelocType::WORD_DEPOSIT;
-    if (X->type() == llvm::ELF::R_ARM_RELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_RELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_ARM_IRELATIVE)
+    if (X->getType() == llvm::ELF::R_ARM_IRELATIVE)
       return DynRelocType::RELATIVE;
-    if (X->type() == llvm::ELF::R_ARM_TLS_DTPMOD32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_ARM_TLS_DTPMOD32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPMOD_LOCAL;
       return DynRelocType::DTPMOD_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_ARM_TLS_DTPOFF32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_ARM_TLS_DTPOFF32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::DTPREL_LOCAL;
       return DynRelocType::DTPREL_GLOBAL;
     }
-    if (X->type() == llvm::ELF::R_ARM_TLS_TPOFF32) {
-      if (X->symInfo() && X->symInfo()->binding() == ResolveInfo::Local)
+    if (X->getType() == llvm::ELF::R_ARM_TLS_TPOFF32) {
+      if (X->getSymInfo() &&
+          X->getSymInfo()->getBinding() == ResolveInfo::Local)
         return DynRelocType::TPREL_LOCAL;
       return DynRelocType::TPREL_GLOBAL;
     }
     return DynRelocType::DEFAULT;
   }
 
-  void setSBRELSegment(ELFSegment *E) { m_pSBRELSegment = E; }
+  void setSBRELSegment(ELFSegment *E) { SBRELSegment = E; }
 
-  ELFSegment *getSBRELSegment() const { return m_pSBRELSegment; }
+  ELFSegment *getSBRELSegment() const { return SBRELSegment; }
 
   virtual void finalizeBeforeWrite() override;
 
   void defineGOTSymbol(Fragment &F);
 
-  void mayBeRelax(int pass, bool &pFinished) override;
+  void mayBeRelax(int pass, bool &Finished) override;
 
   /// initTargetStubs
   bool initTargetStubs() override;
@@ -213,7 +217,7 @@ public:
   /// Add Target specific segments.
   void addTargetSpecificSegments() override;
 
-  Stub *getBranchIslandStub(Relocation *pReloc,
+  Stub *getBranchIslandStub(Relocation *Reloc,
                             int64_t targetValue) const override;
 
   bool canRewriteToBLX() const;
@@ -230,9 +234,9 @@ public:
                         LDSymbol &Sym, uint32_t Offset,
                         Relocation::Address Addend) override;
 
-  std::size_t PLTEntriesCount() const override { return m_PLTMap.size(); }
+  std::size_t PLTEntriesCount() const override { return PLTEntries.size(); }
 
-  std::size_t GOTEntriesCount() const override { return m_GOTMap.size(); }
+  std::size_t GOTEntriesCount() const override { return GOTEntries.size(); }
 
   void setDefaultConfigs() override;
 
@@ -243,29 +247,37 @@ private:
 
   void createAttributeSection(uint32_t Flag, uint32_t Align);
 
-private:
-  Relocator *m_pRelocator;
+  ELFSection *getARMAttributeSection() const { return ARMAttributeSection; }
+  void setARMAttributeSection(ELFSection *Section) {
+    ARMAttributeSection = Section;
+  }
 
-  LDSymbol *m_pEXIDXStart;
-  LDSymbol *m_pEXIDXEnd;
+  ELFSection *getEXIDXSection() const { return EXIDXSection; }
+  void setEXIDXSection(ELFSection *Section) { EXIDXSection = Section; }
+
+private:
+  Relocator *TargetRelocator = nullptr;
+
+  LDSymbol *EXIDXStartSymbol = nullptr;
+  LDSymbol *EXIDXEndSymbol = nullptr;
 
   //     variable name           :  ELF
-  ELFSection *m_pEXIDX;        // .ARM.exidx
-  LDSymbol *m_pRWPIBase;       // _RWPI_BASE__
-  ELFSegment *m_pSBRELSegment; // SBREL segment.
+  ELFSection *EXIDXSection = nullptr; // .ARM.exidx
+  LDSymbol *RWPIBaseSymbol = nullptr; // _RWPI_BASE__
+  ELFSegment *SBRELSegment = nullptr; // SBREL segment.
   /// ARM Attribute Section
-  ELFSection *m_pARMAttributeSection;
+  ELFSection *ARMAttributeSection = nullptr;
   /// ARM Attribute Fragment
-  ARMAttributeFragment *AttributeFragment;
+  ARMAttributeFragment *AttributeFragment = nullptr;
   /// Maps each .ARM.exidx input section to its EXIDXFragment.  Populated in
   /// readSection; used by handleRelocation and sortEXIDX.
-  llvm::DenseMap<ELFSection *, EXIDXFragment *> m_EXIDXFragments;
-  ELFSection *m_pEXIDXSentinel = nullptr;
+  llvm::DenseMap<ELFSection *, EXIDXFragment *> EXIDXFragments;
+  ELFSection *EXIDXSentinelSection = nullptr;
   EXIDXSentinelFragment *SentinelFrag = nullptr;
   ELFSection *EXIDXLastLinkedSection = nullptr;
-  llvm::DenseMap<ResolveInfo *, ARMGOT *> m_GOTMap;
-  llvm::DenseMap<ResolveInfo *, ARMGOT *> m_GOTPLTMap;
-  llvm::DenseMap<ResolveInfo *, ARMPLT *> m_PLTMap;
+  llvm::DenseMap<ResolveInfo *, ARMGOT *> GOTEntries;
+  llvm::DenseMap<ResolveInfo *, ARMGOT *> GOTPLTEntries;
+  llvm::DenseMap<ResolveInfo *, ARMPLT *> PLTEntries;
 };
 } // namespace eld
 

@@ -31,14 +31,14 @@ public:
   std::string getMachineStr() const override { return "AArch64"; }
 
   // AArch64's max page size is 64K.
-  uint64_t abiPageSize(bool linkerScriptHasSectionsCmd) const override {
+  uint64_t getABIPageSize(bool linkerScriptHasSectionsCmd) const override {
     return 0x1000;
   }
 
   uint64_t defaultTextSegmentAddr() const { return 0x400000; }
 
   // There are no processor-specific flags so this field shall contain zero.
-  uint64_t flags() const override { return 0x0; }
+  uint64_t getELFFlags() const override { return 0x0; }
 
   uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
                      bool loadPhdr) const override {
@@ -47,14 +47,16 @@ public:
       return 0x0;
 
     // Handle non-shared library executables & Linux.
-    if (m_Config.codeGenType() == LinkerConfig::Exec &&
-        m_Config.targets().triple().isOSLinux())
+    if (getConfig().isNonPIEExecutable() &&
+        getConfig().getTargetOptions().getTriple().isOSLinux())
       return 0x400000;
 
     return 0;
   }
 
-  bool isAndroid() const { return (m_Config.targets().triple().isAndroid()); }
+  bool isAndroid() const {
+    return (getConfig().getTargetOptions().getTriple().isAndroid());
+  }
 
   bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
                 bool isPhdr) override;

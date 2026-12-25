@@ -14,14 +14,13 @@ on:
           - release/23.x
         default: main
 
-permissions:
-  actions: write
-  contents: write
+permissions: {}
 
 jobs:
   select-nightly-branches:
     if: github.repository == 'qualcomm/eld'
     runs-on: ubuntu-latest
+    permissions: {}
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
@@ -63,6 +62,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
     uses: ./.github/workflows/nightly-test.yml
     with:
       eld_branch: ${{ matrix.eld_branch }}
@@ -75,9 +77,75 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
     uses: ./.github/workflows/busybox.yml
     with:
       nightly_run: true
       nightly_toolchain_run_id: ${{ github.run_id }}
       nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
       nightly_branch: ${{ matrix.eld_branch }}
+
+  # only runs on main until it is green in 23.x
+  linux-kernel:
+    # name: Linux Kernel Boot with ELD (${{ matrix.eld_branch }})
+    name: Linux Kernel Boot with ELD main
+    if: github.repository == 'qualcomm/eld'
+    needs: [select-nightly-branches, nightly-check, busybox]
+    # strategy:
+    #   fail-fast: false
+    #   matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/linux-kernel.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.run_id }}
+      # nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
+      # nightly_branch: ${{ matrix.eld_branch }}
+      nightly_toolchain_artifact: install-eld-toolchain-main.tar.xz
+      nightly_branch: main
+      busybox_run_id: ${{ github.run_id }}
+
+  # only runs on main until it is green in 23.x
+  relocation-testing:
+    # name: Relocation testing (${{ matrix.eld_branch }})
+    name: Relocation testing main
+    if: github.repository == 'qualcomm/eld'
+    needs: [select-nightly-branches, nightly-check]
+    # strategy:
+    #   fail-fast: false
+    #   matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/relocation-testing.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.run_id }}
+      # nightly_toolchain_artifact: install-eld-toolchain-${{ matrix.branch_slug }}.tar.xz
+      # nightly_branch: ${{ matrix.eld_branch }}
+      nightly_toolchain_artifact: install-eld-toolchain-main.tar.xz
+      nightly_branch: main
+
+  # only runs on main until it is green in 23.x
+  macos:
+    # name: macOS with ELD (${{ matrix.eld_branch }})
+    name: macOS with ELD main
+    if: github.repository == 'qualcomm/eld'
+    needs: select-nightly-branches
+    # strategy:
+    #   fail-fast: false
+    #   matrix: ${{ fromJSON(needs.select-nightly-branches.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/macos.yml
+    with:
+      nightly_run: true
+      # nightly_branch: ${{ matrix.eld_branch }}
+      # llvm_branch: ${{ matrix.llvm_branch }}
+      nightly_branch: main
+      llvm_branch: main

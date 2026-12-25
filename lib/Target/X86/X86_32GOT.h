@@ -14,20 +14,19 @@ namespace eld {
 
 class X86_32GOTPLT0 : public GOT {
 public:
-  X86_32GOTPLT0(ELFSection *pOutput, Module *pModule)
-      : GOT(GOT::GOTPLT0, pOutput, nullptr, 4, 12), m_Module(pModule),
-        m_Value{} {
-    if (pOutput)
-      pOutput->addFragmentAndUpdateSize(this);
+  X86_32GOTPLT0(ELFSection *Output, Module *InputModule)
+      : GOT(GOT::GOTPLT0, Output, nullptr, 4, 12), LinkModule(InputModule) {
+    if (Output)
+      Output->addFragmentAndUpdateSize(this);
   }
 
   llvm::ArrayRef<uint8_t> getContent() const override;
 
-  static X86_32GOTPLT0 *Create(ELFSection *pOutput, Module *pModule);
+  static X86_32GOTPLT0 *Create(ELFSection *Output, Module *InputModule);
 
 private:
-  Module *m_Module;
-  mutable uint8_t m_Value[12];
+  Module *LinkModule;
+  mutable uint8_t EntryBytes[12] = {};
 };
 
 } // namespace eld

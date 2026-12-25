@@ -155,13 +155,13 @@ static bool isIlutInstruction(uint16_t Half) {
 static const Relocation *getRelocationAt(ELFSection &Sec, const Fragment *F,
                                          uint64_t Offset, unsigned Size) {
   for (const Relocation *R : Sec.getRelocations()) {
-    if (R->type() == llvm::ELF::R_RISCV_RELAX ||
-        R->type() == llvm::ELF::R_RISCV_NONE ||
-        R->type() == llvm::ELF::R_RISCV_VENDOR)
+    if (R->getType() == llvm::ELF::R_RISCV_RELAX ||
+        R->getType() == llvm::ELF::R_RISCV_NONE ||
+        R->getType() == llvm::ELF::R_RISCV_VENDOR)
       continue;
-    if (R->targetRef()->frag() != F)
+    if (R->getTargetRef()->getFragment() != F)
       continue;
-    uint64_t RelocOffset = R->targetRef()->offset();
+    uint64_t RelocOffset = R->getTargetRef()->getOffset();
     if (RelocOffset >= Offset && RelocOffset < Offset + Size)
       return R;
   }
@@ -183,9 +183,9 @@ getRelocationAt(const RISCVILUTFragment::RelocationIndex &Relocations,
   for (auto It = ByOffset.lower_bound(Offset);
        It != ByOffset.end() && It->first < Offset + Size; ++It) {
     for (const Relocation *R : It->second) {
-      if (R->type() == llvm::ELF::R_RISCV_RELAX ||
-          R->type() == llvm::ELF::R_RISCV_NONE ||
-          R->type() == llvm::ELF::R_RISCV_VENDOR)
+      if (R->getType() == llvm::ELF::R_RISCV_RELAX ||
+          R->getType() == llvm::ELF::R_RISCV_NONE ||
+          R->getType() == llvm::ELF::R_RISCV_VENDOR)
         continue;
       return R;
     }
@@ -412,7 +412,7 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region,
   if (!DeleteSize)
     return true;
 
-  const uint32_t Size = static_cast<uint32_t>(Region.size());
+  const uint32_t Size = static_cast<uint32_t>(Region.getSize());
   if (DeleteOffset > Size || DeleteSize > Size - DeleteOffset ||
       PreservedPrefix > DeleteOffset)
     return false;
@@ -469,13 +469,13 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region,
     int64_t Target = static_cast<int64_t>(Offset) + Immediate;
     if (const Relocation *Reloc = getRelocationAt(*Region.getOwningSection(),
                                                   &Region, Offset, Length)) {
-      ResolveInfo *Sym = Reloc->symInfo();
+      ResolveInfo *Sym = Reloc->getSymInfo();
       FragmentRef *TargetRef = Reloc->targetFragRef();
-      if (!TargetRef && Sym && Sym->outSymbol())
-        TargetRef = Sym->outSymbol()->fragRef();
-      if (TargetRef && TargetRef->frag() == &Region) {
-        Target = static_cast<int64_t>(TargetRef->offset()) +
-                 static_cast<int64_t>(Reloc->addend());
+      if (!TargetRef && Sym && Sym->getOutputSymbol())
+        TargetRef = Sym->getOutputSymbol()->getFragRef();
+      if (TargetRef && TargetRef->getFragment() == &Region) {
+        Target = static_cast<int64_t>(TargetRef->getOffset()) +
+                 static_cast<int64_t>(Reloc->getAddend());
       }
     }
     if (Target >= DeleteOffset && Target < DeleteEnd) {
@@ -578,21 +578,22 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
   // that scan by the number of instructions.
   std::vector<Relocation *> Relocations;
   for (Relocation *R : Region.getOwningSection()->getRelocations())
-    if (R->targetRef()->frag() == &Region &&
-        R->type() != llvm::ELF::R_RISCV_RELAX &&
-        R->type() != llvm::ELF::R_RISCV_NONE)
+    if (R->getTargetRef()->getFragment() == &Region &&
+        R->getType() != llvm::ELF::R_RISCV_RELAX &&
+        R->getType() != llvm::ELF::R_RISCV_NONE)
       Relocations.push_back(R);
   std::sort(Relocations.begin(), Relocations.end(),
             [](const Relocation *L, const Relocation *R) {
-              return L->targetRef()->offset() < R->targetRef()->offset();
+              return L->getTargetRef()->getOffset() <
+                     R->getTargetRef()->getOffset();
             });
   auto relocationAt = [&](uint32_t Offset, unsigned Length) {
     auto It = std::lower_bound(Relocations.begin(), Relocations.end(), Offset,
                                [](const Relocation *R, uint32_t Value) {
-                                 return R->targetRef()->offset() < Value;
+                                 return R->getTargetRef()->getOffset() < Value;
                                });
     if (It != Relocations.end() &&
-        (*It)->targetRef()->offset() < Offset + Length)
+        (*It)->getTargetRef()->getOffset() < Offset + Length)
       return *It;
     return static_cast<Relocation *>(nullptr);
   };
@@ -633,12 +634,13 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
 
     int64_t Target = static_cast<int64_t>(Offset) + Immediate;
     if (Relocation *Reloc = relocationAt(Offset, Length)) {
-      ResolveInfo *Sym = Reloc->symInfo();
+      ResolveInfo *Sym = Reloc->getSymInfo();
       FragmentRef *TargetRef = Reloc->targetFragRef();
-      if (!TargetRef && Sym && Sym->outSymbol())
-        TargetRef = Sym->outSymbol()->fragRef();
-      if (TargetRef && TargetRef->frag() == &Region)
-        Target = static_cast<int64_t>(TargetRef->offset()) + Reloc->addend();
+      if (!TargetRef && Sym && Sym->getOutputSymbol())
+        TargetRef = Sym->getOutputSymbol()->getFragRef();
+      if (TargetRef && TargetRef->getFragment() == &Region)
+        Target =
+            static_cast<int64_t>(TargetRef->getOffset()) + Reloc->getAddend();
     }
 
     if (contains(Deleted, Target)) {
@@ -743,15 +745,16 @@ RISCVILUTFragment::RISCVILUTFragment(RISCVLDBackend &B, ELFSection *O)
       Backend(B) {}
 
 // Return the table size calculated by finalizeContents().
-size_t RISCVILUTFragment::size() const { return ThisSize; }
+size_t RISCVILUTFragment::getSize() const { return ThisSize; }
 
 // Emit nothing for an empty table. Otherwise clear the reserved table bytes
 // at the assigned output offset before serializing the entries.
-eld::Expected<void> RISCVILUTFragment::emit(MemoryRegion &Mr, Module &M) {
-  if (size() == 0)
+eld::Expected<void> RISCVILUTFragment::emit(MemoryRegion &Mr, Module &,
+                                            const LinkerConfig &Config) {
+  if (getSize() == 0)
     return {};
-  uint8_t *Buf = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
-  std::memset(Buf, 0, size());
+  uint8_t *Buf = Mr.begin() + getOffset(Config.getDiagEngine());
+  std::memset(Buf, 0, getSize());
   writeTo(Buf);
   return {};
 }
@@ -784,13 +787,14 @@ void RISCVILUTFragment::collectBranchTargets(
           for (auto It = ByOffset.lower_bound(Offset);
                It != ByOffset.end() && It->first < Offset + Length; ++It) {
             for (const Relocation *R : It->second) {
-              if (R->type() == llvm::ELF::R_RISCV_RELAX ||
-                  R->type() == llvm::ELF::R_RISCV_NONE ||
-                  R->type() == llvm::ELF::R_RISCV_VENDOR)
+              if (R->getType() == llvm::ELF::R_RISCV_RELAX ||
+                  R->getType() == llvm::ELF::R_RISCV_NONE ||
+                  R->getType() == llvm::ELF::R_RISCV_VENDOR)
                 continue;
               FragmentRef *Candidate = R->targetFragRef();
-              if (!Candidate && R->symInfo() && R->symInfo()->outSymbol())
-                Candidate = R->symInfo()->outSymbol()->fragRef();
+              if (!Candidate && R->getSymInfo() &&
+                  R->getSymInfo()->getOutputSymbol())
+                Candidate = R->getSymInfo()->getOutputSymbol()->getFragRef();
               if (!Candidate)
                 continue;
               TargetRef = Candidate;
@@ -803,10 +807,10 @@ void RISCVILUTFragment::collectBranchTargets(
         }
 
         if (TargetRef) {
-          int64_t TargetOffset =
-              static_cast<int64_t>(TargetRef->offset()) + TargetReloc->addend();
+          int64_t TargetOffset = static_cast<int64_t>(TargetRef->getOffset()) +
+                                 TargetReloc->getAddend();
           if (TargetOffset >= 0)
-            BranchTargets[TargetRef->frag()].insert(TargetOffset);
+            BranchTargets[TargetRef->getFragment()].insert(TargetOffset);
         } else {
           int64_t Target = static_cast<int64_t>(Offset) + Immediate;
           if (Target >= 0 && Target < static_cast<int64_t>(Data.size()))
@@ -845,11 +849,11 @@ void RISCVILUTFragment::scanCodeSections(
         for (const auto &RelocsAtOffset : FragmentIt->second) {
           const uint64_t Begin = RelocsAtOffset.first;
           for (const Relocation *R : RelocsAtOffset.second) {
-            if (R->type() != llvm::ELF::R_RISCV_ALIGN || !R->addend() ||
+            if (R->getType() != llvm::ELF::R_RISCV_ALIGN || !R->getAddend() ||
                 Begin >= Data.size())
               continue;
             const uint64_t ReservedBytes = std::min<uint64_t>(
-                static_cast<uint64_t>(R->addend()), Data.size() - Begin);
+                static_cast<uint64_t>(R->getAddend()), Data.size() - Begin);
             AlignRanges.emplace_back(Begin, Begin + ReservedBytes);
           }
         }
@@ -1076,10 +1080,10 @@ bool RISCVILUTFragment::applyRelaxations() {
     std::vector<Use> &UsesInRegion = RegionUses.second;
     std::vector<Relocation *> Relocations;
     for (Relocation *R : Region->getOwningSection()->getRelocations())
-      if (R->targetRef()->frag() == Region)
+      if (R->getTargetRef()->getFragment() == Region)
         Relocations.push_back(R);
     llvm::sort(Relocations, [](const Relocation *A, const Relocation *B) {
-      return A->targetRef()->offset() < B->targetRef()->offset();
+      return A->getTargetRef()->getOffset() < B->getTargetRef()->getOffset();
     });
 
     std::vector<std::pair<uint32_t, uint32_t>> DeletedRanges;
@@ -1093,14 +1097,14 @@ bool RISCVILUTFragment::applyRelaxations() {
         DeletedRanges.push_back({DeleteOffset, DeleteOffset + DeleteSize});
 
       Relocation *IlutReloc = nullptr;
-      auto It = llvm::lower_bound(Relocations, U.Offset,
-                                  [](const Relocation *R, uint64_t Offset) {
-                                    return R->targetRef()->offset() < Offset;
-                                  });
-      for (;
-           It != Relocations.end() && It[0]->targetRef()->offset() == U.Offset;
+      auto It = llvm::lower_bound(
+          Relocations, U.Offset, [](const Relocation *R, uint64_t Offset) {
+            return R->getTargetRef()->getOffset() < Offset;
+          });
+      for (; It != Relocations.end() &&
+             (*It)->getTargetRef()->getOffset() == U.Offset;
            ++It) {
-        if (It[0]->type() == llvm::ELF::R_RISCV_RELAX) {
+        if (It[0]->getType() == llvm::ELF::R_RISCV_RELAX) {
           IlutReloc = It[0];
           break;
         }
@@ -1120,7 +1124,7 @@ bool RISCVILUTFragment::applyRelaxations() {
     for (Relocation *R : Relocations) {
       // A relocation placed in deleted bytes must not be applied to the
       // compacted buffer. Convert it to a NONE marker.
-      uint32_t Offset = R->targetRef()->offset();
+      uint32_t Offset = R->getTargetRef()->getOffset();
       auto It = llvm::upper_bound(
           DeletedRanges, Offset,
           [](uint32_t Value, const std::pair<uint32_t, uint32_t> &Range) {

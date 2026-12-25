@@ -47,20 +47,20 @@ class ObjectBuilder {
 public:
   ObjectBuilder(LinkerConfig &PConfig, Module &PTheModule);
 
-  ELFSection *createSection(const std::string &PInputName,
-                            LinkerSectionKind PKind, uint32_t PType,
-                            uint32_t PFlag, uint32_t PAlign = 0x0);
+  ELFSection *createSection(const std::string &SectionName,
+                            LinkerSectionKind Kind, uint32_t Type,
+                            uint32_t Flags, uint32_t Alignment = 0x0);
 
-  ELFSection *mergeSection(GNULDBackend &PGnuldBackend,
-                           ELFSection *PInputSection);
+  ELFSection *mergeSection(GNULDBackend &Backend, ELFSection *InputSection);
 
-  /// moveSection - move the fragment of pFrom to pTo section data.
-  bool moveSection(ELFSection *PFrom, ELFSection *PTo);
+  /// moveSection - move the fragment of Source to Destination section data.
+  bool moveSection(ELFSection *Source, ELFSection *Destination);
 
-  /// MoveIntoOutputSection - move the fragment of pFrom to pTo section data.
-  bool moveIntoOutputSection(ELFSection *PFrom, ELFSection *PTo);
+  /// MoveIntoOutputSection - move the fragment of Source to Destination section
+  /// data.
+  bool moveIntoOutputSection(ELFSection *Source, ELFSection *Destination);
 
-  LinkerConfig &config() { return ThisConfig; }
+  LinkerConfig &getConfig() { return ThisConfig; }
 
   void assignInputFromOutput(eld::InputFile *Obj);
 
@@ -82,9 +82,9 @@ public:
 
   void printStats();
 
-  Module &module() { return ThisModule; }
+  Module &getModule() { return ThisModule; }
 
-  void updateSectionFlags(ELFSection *PTo, ELFSection *PFrom);
+  void updateSectionFlags(ELFSection *Destination, ELFSection *Source);
 
   void mayChangeSectionTypeOrKind(ELFSection *, ELFSection *) const;
 

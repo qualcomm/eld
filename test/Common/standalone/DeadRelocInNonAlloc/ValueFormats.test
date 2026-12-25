@@ -1,0 +1,42 @@
+#---ValueFormats.test---------------- Executable ----------------#
+#BEGIN_COMMENT
+# Rules match input section names, not the renamed output or dead target.
+# Dead addends are ignored; live and absolute references remain relocated.
+# The baseline checks legacy range and end-of-image defaults. Hex, decimal,
+# octal, and UINT64_MAX values are all accepted and produce the same bytes.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.o -c %p/Inputs/refs.S
+RUN: %link %linkopts -o %t.base.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections
+RUN: %readelf -x .debug_renamed -x .debug_ranges -x .debug_other %t.base.out > %t.base.txt
+RUN: %filecheck %s --check-prefixes=BASE,REST < %t.base.txt
+RUN: %link %linkopts -o %t.nomatch.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z dead-reloc-in-nonalloc=.debug_renamed=99 -z dead-reloc-in-nonalloc=.text.dead=99
+RUN: %readelf -x .debug_renamed -x .debug_ranges -x .debug_other %t.nomatch.out > %t.nomatch.txt
+RUN: %diff %t.base.txt %t.nomatch.txt
+
+RUN: %link %linkopts -o %t.exact.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z dead-reloc-in-nonalloc=.debug_loc=0x22222222
+RUN: %readelf -x .debug_renamed %t.exact.out > %t.exact.txt
+RUN: %filecheck %s --check-prefix=EXACT < %t.exact.txt
+RUN: %readelf -x .debug_ranges -x .debug_other %t.exact.out | %filecheck %s --check-prefix=REST
+RUN: %link %linkopts -o %t.decimal.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z dead-reloc-in-nonalloc=.debug_loc=572662306
+RUN: %readelf -x .debug_renamed %t.decimal.out > %t.decimal.txt
+RUN: %diff %t.exact.txt %t.decimal.txt
+RUN: %link %linkopts -o %t.octal.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z dead-reloc-in-nonalloc=.debug_loc=04210421042
+RUN: %readelf -x .debug_renamed %t.octal.out | %filecheck %s --check-prefix=EXACT
+# Accept UINT64_MAX; write its low 32 bits to each eligible 32-bit field.
+RUN: %link %linkopts -o %t.max.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z dead-reloc-in-nonalloc=.debug_loc=0xffffffffffffffff
+RUN: %readelf -x .debug_renamed %t.max.out | %filecheck %s --check-prefix=MAX
+#END_TEST
+
+BASE: Hex dump of section '.debug_renamed':
+BASE-NEXT: 0x00000000 {{01000000|11111111}} {{01000000|11111111}} 03100000 05200000
+REST: Hex dump of section '.debug_ranges':
+REST-NEXT: 0x00000000 {{01000000|11111111}} {{01000000|11111111}}
+REST: Hex dump of section '.debug_other':
+REST-NEXT: 0x00000000 {{00000000|11111111}}
+
+EXACT: Hex dump of section '.debug_renamed':
+EXACT-NEXT: 0x00000000 22222222 22222222 03100000 05200000
+
+MAX: Hex dump of section '.debug_renamed':
+MAX-NEXT: 0x00000000 ffffffff ffffffff 03100000 05200000

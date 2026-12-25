@@ -30,10 +30,11 @@ public:
   virtual ~AArch64Errata843419Stub() {}
 
   virtual Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
-                      DiagnosticEngine *) override;
+                      const LinkerConfig &Config) override;
 
   virtual bool isRelocInRange(const Relocation *pReloc, int64_t fragAddr,
-                              int64_t &Offset, Module &Module) const override;
+                              int64_t &Offset, Module &Module,
+                              const LinkerConfig &Config) const override;
 
   virtual const std::string &name() const override;
 
@@ -41,9 +42,9 @@ public:
 
   virtual const uint8_t *getContent() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
-  virtual size_t alignment() const override;
+  virtual size_t getAlignment() const override;
 
 private:
   static const uint32_t TEMPLATE[];

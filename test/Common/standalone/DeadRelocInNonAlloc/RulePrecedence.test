@@ -1,0 +1,29 @@
+#---RulePrecedence.test---------------- Executable ----------------#
+#BEGIN_COMMENT
+# A later glob beats an exact rule, and a repeated exact rule beats the glob.
+# A single wildcard-all rule applies the same value to every matched section.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.o -c %p/Inputs/refs.S
+RUN: %link %linkopts -o %t.rules.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections \
+RUN:   -z dead-reloc-in-nonalloc=.debug_loc=17 -z dead-reloc-in-nonalloc=.debug_ranges=17 \
+RUN:   -z 'dead-reloc-in-nonalloc=.debug_*=0x33333333' -z dead-reloc-in-nonalloc=.debug_loc=99 \
+RUN:   -z dead-reloc-in-nonalloc=.debug_loc=0
+RUN: %readelf -x .debug_renamed -x .debug_ranges -x .debug_other %t.rules.out | %filecheck %s --check-prefix=RULES
+RUN: %link %linkopts -o %t.zero.out %t1.o -T %p/Inputs/layout.t -e _start --gc-sections -z 'dead-reloc-in-nonalloc=.debug_*=0'
+RUN: %readelf -x .debug_renamed -x .debug_ranges -x .debug_other %t.zero.out | %filecheck %s --check-prefix=ZERO
+#END_TEST
+
+RULES: Hex dump of section '.debug_renamed':
+RULES-NEXT: 0x00000000 00000000 00000000 03100000 05200000
+RULES: Hex dump of section '.debug_ranges':
+RULES-NEXT: 0x00000000 33333333 33333333
+RULES: Hex dump of section '.debug_other':
+RULES-NEXT: 0x00000000 33333333
+
+ZERO: Hex dump of section '.debug_renamed':
+ZERO-NEXT: 0x00000000 00000000 00000000 03100000 05200000
+ZERO: Hex dump of section '.debug_ranges':
+ZERO-NEXT: 0x00000000 00000000 00000000
+ZERO: Hex dump of section '.debug_other':
+ZERO-NEXT: 0x00000000 00000000

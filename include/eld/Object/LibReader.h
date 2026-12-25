@@ -29,16 +29,16 @@ class ObjectLinker;
  */
 class LibReader {
 public:
-  LibReader(Module &M, ObjectLinker *ObjLinker);
+  LibReader(Module &LinkModule, ObjectLinker *ObjLinker);
 
   ~LibReader();
 
-  bool readLib(InputBuilder::InputIteratorT &Node, InputBuilder &Builder,
-               LinkerConfig &Config, bool IsPostLtoPhase = false);
+  bool readLib(InputBuilder::InputIteratorT &CurrentNode, LinkerConfig &Config,
+               bool IsPostLTOPhase = false);
 
 private:
-  Module &MModule;
-  ObjectLinker *MObjLinker = nullptr;
+  Module &LinkModule;
+  ObjectLinker *ObjLinker;
 };
 
 } // namespace eld

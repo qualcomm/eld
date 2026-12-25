@@ -17,12 +17,12 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // RegionFragmentEx
 //===----------------------------------------------------------------------===//
-RegionFragmentEx::RegionFragmentEx(const char *Buf, size_t Sz, ELFSection *O,
-                                   uint32_t Align)
-    : Fragment(Fragment::Type::RegionFragmentEx, O, Align), Data(Buf),
-      Size(Sz) {}
+RegionFragmentEx::RegionFragmentEx(const char *Data, size_t DataSize,
+                                   ELFSection *Section, uint32_t Align)
+    : Fragment(Fragment::Type::RegionFragmentEx, Section, Align), Data(Data),
+      DataSize(DataSize) {}
 
-RegionFragmentEx::~RegionFragmentEx() {}
+RegionFragmentEx::~RegionFragmentEx() = default;
 
 bool RegionFragmentEx::replaceInstruction(uint32_t Offset, Relocation *Reloc,
                                           uint8_t *Instr, uint8_t Size) {
@@ -30,17 +30,21 @@ bool RegionFragmentEx::replaceInstruction(uint32_t Offset, Relocation *Reloc,
   return true;
 }
 
-size_t RegionFragmentEx::size() const { return Size - Plan.totalShift(); }
+size_t RegionFragmentEx::getSize() const {
+  return getRegion().size() - Plan.getTotalShift();
+}
 
-eld::Expected<void> RegionFragmentEx::emit(MemoryRegion &Mr, Module &M) {
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
-  memcpy(Out, getRegion().begin(), Size);
+eld::Expected<void> RegionFragmentEx::emit(MemoryRegion &Mr, Module &M,
+                                           const LinkerConfig &Config) {
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
+  llvm::StringRef Region = getRegion();
+  memcpy(Out, Region.data(), Region.size());
   return {};
 }
 
-void RegionFragmentEx::copyData(void *PDest, uint32_t PNBytes,
-                                uint64_t POffset) const {
-  std::memcpy(PDest, this->getRegion().begin() + POffset, PNBytes);
+void RegionFragmentEx::copyData(void *Dest, uint32_t NumBytes,
+                                uint64_t SourceOffset) const {
+  std::memcpy(Dest, this->getRegion().begin() + SourceOffset, NumBytes);
 }
 
 void RegionFragmentEx::addSymbol(ResolveInfo *R) { Symbols.push_back(R); }
@@ -48,22 +52,22 @@ void RegionFragmentEx::addSymbol(ResolveInfo *R) { Symbols.push_back(R); }
 bool RegionFragmentEx::hasNonMappingSymbolInRange(uint64_t Begin,
                                                   uint64_t End) const {
   for (ResolveInfo *Info : Symbols) {
-    LDSymbol *Sym = Info->outSymbol();
+    LDSymbol *Sym = Info->getOutputSymbol();
     if (!Sym)
       continue;
     llvm::StringRef Name = Sym->str();
     // Older assemblers append suffixes such as .1 to distinguish mapping
     // symbols with otherwise identical names.
-    bool IsMappingSymbol = Sym->binding() == ResolveInfo::Local &&
-                           Sym->type() == ResolveInfo::NoType &&
+    bool IsMappingSymbol = Sym->getBinding() == ResolveInfo::Local &&
+                           Sym->getType() == ResolveInfo::NoType &&
                            (Name.starts_with("$a") || Name.starts_with("$d") ||
                             Name.starts_with("$t") || Name.starts_with("$x"));
     if (IsMappingSymbol)
       continue;
-    FragmentRef *Ref = Sym->fragRef();
-    if (!Ref || Ref->frag() != this)
+    FragmentRef *Ref = Sym->getFragRef();
+    if (!Ref || Ref->getFragment() != this)
       continue;
-    uint64_t Offset = Ref->offset();
+    uint64_t Offset = Ref->getOffset();
     if (Begin <= Offset && Offset < End)
       return true;
   }
@@ -130,11 +134,11 @@ void RegionFragmentEx::commitRelaxEdits() {
     }
   }
 
-  size_t OrigSize = Size;
+  size_t OrigSize = getRegion().size();
 
   for (auto &Reloc : getOwningSection()->getRelocations()) {
-    FragmentRef *Ref = Reloc->targetRef();
-    FragmentRef::Offset Off = Ref->offset();
+    FragmentRef *Ref = Reloc->getTargetRef();
+    FragmentRef::Offset Off = Ref->getOffset();
     if (Off < OrigSize) {
       uint32_t Shift = Plan.shiftAt(Off);
       if (Shift)
@@ -143,15 +147,15 @@ void RegionFragmentEx::commitRelaxEdits() {
   }
 
   for (ResolveInfo *Info : Symbols) {
-    LDSymbol *Sym = Info->outSymbol();
-    FragmentRef *Ref = Sym->fragRef();
-    FragmentRef::Offset Off = Ref->offset();
+    LDSymbol *Sym = Info->getOutputSymbol();
+    FragmentRef *Ref = Sym->getFragRef();
+    FragmentRef::Offset Off = Ref->getOffset();
     uint32_t StartShift = 0;
     if (!Info->isSection()) {
       // Plan offsets refer to the original buffer. Map both original symbol
       // boundaries so each deletion contributes to the new size.
       StartShift = Plan.shiftAt(Off);
-      FragmentRef::Offset End = Off + Sym->size();
+      FragmentRef::Offset End = Off + Sym->getSize();
       uint32_t EndShift = Plan.shiftAt(End);
       Sym->setSize((End - EndShift) - (Off - StartShift));
     } else if (Off <= OrigSize) {
@@ -174,7 +178,7 @@ void RegionFragmentEx::commitRelaxEdits() {
     Src = E.DeleteOffset + E.DeleteBytes;
   }
   std::memmove((void *)(Data + Dst), (void *)(Data + Src), OrigSize - Src);
-  Size = OrigSize - Plan.totalShift();
+  DataSize = OrigSize - Plan.getTotalShift();
 
   for (const RelaxEdit &E : Plan.edits()) {
     if (!E.Active)

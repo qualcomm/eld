@@ -20,18 +20,18 @@ class EhFrameHdrFragment;
 
 class EhFrameHdrSection : public ELFSection {
 public:
-  EhFrameHdrSection(std::string Name, uint32_t pType, uint32_t pFlag,
-                    uint32_t entSize, uint64_t pSize);
+  EhFrameHdrSection(std::string Name, uint32_t Type, uint32_t Flags,
+                    uint32_t EntrySize, uint64_t Size);
 
   static bool classof(const Section *S) {
     return S->getSectionKind() == Section::Kind::EhFrameHdr;
   }
 
-  void addEhFrame(EhFrameFragment &F);
+  void addEhFrame(EhFrameFragment &Frame);
 
-  size_t getNumCIE() const { return NumCIE; }
+  size_t getNumCIE() const { return CIECount; }
 
-  size_t getNumFDE() const { return NumFDE; }
+  size_t getNumFDE() const { return FDECount; }
 
   size_t sizeOfHeader() const { return 12; }
 
@@ -39,8 +39,8 @@ public:
 
 private:
   std::vector<EhFrameFragment *> EhFrames;
-  size_t NumCIE = 0;
-  size_t NumFDE = 0;
+  size_t CIECount = 0;
+  size_t FDECount = 0;
 };
 } // namespace eld
 

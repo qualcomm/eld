@@ -17,29 +17,30 @@ OutputSectDataFragment::OutputSectDataFragment(OutputSectData &OutSectData)
                /*align=*/1),
       OutSectData(OutSectData) {}
 
-size_t OutputSectDataFragment::size() const {
+size_t OutputSectDataFragment::getSize() const {
   return OutSectData.getDataSize();
 }
 
-eld::Expected<void> OutputSectDataFragment::emit(MemoryRegion &Mr, Module &M) {
-  ASSERT(paddingSize() == 0,
+eld::Expected<void> OutputSectDataFragment::emit(MemoryRegion &Mr, Module &M,
+                                                 const LinkerConfig &Config) {
+  ASSERT(getPaddingSize() == 0,
          "OutputSectDataFragment must not have any padding!");
 
   auto ExpVal = OutSectData.getExpr().evaluateAndReturnError();
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpVal);
   uint64_t Value = ExpVal.value();
-  if (M.getConfig().showLinkerScriptWarnings()) {
-    std::size_t DataSizeBits = 8 * size();
+  if (Config.showLinkerScriptWarnings()) {
+    std::size_t DataSizeBits = 8 * getSize();
     if (!llvm::isIntN(DataSizeBits, Value) &&
         !llvm::isUIntN(DataSizeBits, Value)) {
-      M.getConfig().raise(Diag::warn_output_data_truncated)
+      Config.raise(Diag::warn_output_data_truncated)
           << llvm::utohexstr(Value, true) << DataSizeBits
           << OutSectData.getOSDKindAsStr();
     }
   }
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
+  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
   // FIXME: This will probaby give incorrect result if the host system uses
   // big-endian encoding and value size (uint64_t) is greater than dataSize.
-  memcpy(Out, &Value, size());
+  memcpy(Out, &Value, getSize());
   return {};
 }

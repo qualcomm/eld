@@ -31,8 +31,9 @@ public:
 
   RISCVILUTFragment(RISCVLDBackend &B, ELFSection *O);
 
-  size_t size() const override;
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  size_t getSize() const override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
   void dump(llvm::raw_ostream &OS) override;
 
   void collectBranchTargets(ELFSection &Sec,

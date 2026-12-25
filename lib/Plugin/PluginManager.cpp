@@ -42,37 +42,37 @@ bool PluginManager::callDestroyHook() {
   return true;
 }
 
-bool PluginManager::processPluginCommandLineOptions(GeneralOptions &Options) {
-  RegisterTimer T("PluginCommandLineOptions", "Plugins",
-                  ShouldPrintTimingStats);
-  const auto &UnknownOpts = Options.getUnknownOptions();
-  std::unordered_set<std::size_t> UsedOpts;
-  for (Plugin *P : UniversalPlugins) {
-    for (std::size_t UnknownOptIdx = 0; UnknownOptIdx < UnknownOpts.size();
-         ++UnknownOptIdx) {
-      const std::string &Option = UnknownOpts[UnknownOptIdx];
-      std::string::size_type Pos = Option.find("=");
-      std::string OptName = Option.substr(0, Pos);
-      std::optional<std::string> OptValue;
-      if (Pos != std::string::npos)
-        OptValue = string::unquote(Option.substr(Pos + 1));
-      for (const auto &OptSpec : P->getPluginCommandLineOptions()) {
-        if (OptSpec.match(OptName, OptValue)) {
-          P->callCommandLineOptionHandler(OptName, OptValue,
-                                          OptSpec.OptionHandler);
-          UsedOpts.insert(UnknownOptIdx);
+bool PluginManager::processPluginCommandLineOptions(GeneralOptions &options) {
+  RegisterTimer timer("PluginCommandLineOptions", "Plugins",
+                      ShouldPrintTimingStats);
+  const auto &unknownOptions = options.getUnknownOptions();
+  std::unordered_set<std::size_t> usedOptionIndices;
+  for (Plugin *plugin : UniversalPlugins) {
+    for (std::size_t optionIndex = 0; optionIndex < unknownOptions.size();
+         ++optionIndex) {
+      const std::string &option = unknownOptions[optionIndex];
+      std::string::size_type separator = option.find("=");
+      std::string name = option.substr(0, separator);
+      std::optional<std::string> value;
+      if (separator != std::string::npos)
+        value = string::unquote(option.substr(separator + 1));
+      for (const auto &optionSpec : plugin->getPluginCommandLineOptions()) {
+        if (optionSpec.match(name, value)) {
+          plugin->callCommandLineOptionHandler(name, value,
+                                               optionSpec.OptionHandler);
+          usedOptionIndices.insert(optionIndex);
           if (!DE.diagnose())
             return false;
         }
       }
     }
   }
-  std::vector<std::string> UnusedOpts;
-  for (std::size_t I = 0; I < UnknownOpts.size(); ++I) {
-    if (!UsedOpts.count(I))
-      UnusedOpts.push_back(UnknownOpts[I]);
+  std::vector<std::string> unusedOptions;
+  for (std::size_t index = 0; index < unknownOptions.size(); ++index) {
+    if (!usedOptionIndices.count(index))
+      unusedOptions.push_back(unknownOptions[index]);
   }
-  Options.setUnknownOptions(UnusedOpts);
+  options.setUnknownOptions(unusedOptions);
   return true;
 }
 
@@ -140,7 +140,7 @@ bool PluginManager::callActBeforeSectionMergingHook() {
 void PluginManager::enableShowRMSectNameInDiag(LinkerConfig &Config,
                                                const eld::Plugin &P) {
   DE.raise(Diag::trace_show_RM_sect_name_in_diag) << P.getPluginName();
-  Config.options().enableShowRMSectNameInDiag();
+  Config.getOptions().enableShowRMSectNameInDiag();
 }
 
 void PluginManager::setAuxiliarySymbolNameMap(

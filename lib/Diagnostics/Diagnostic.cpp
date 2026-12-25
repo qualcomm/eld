@@ -22,67 +22,67 @@ using namespace eld;
 
 //===----------------------------------------------------------------------===//
 //  Diagnostic
-Diagnostic::Diagnostic(DiagnosticEngine &PEngine) : DiagEngine(PEngine) {}
+Diagnostic::Diagnostic(DiagnosticEngine &Engine) : DiagEngine(Engine) {}
 
-// FIXME: We should use trivial destructor whenever possible.
-// Empty user-defined destructor is non-trivial.
-Diagnostic::~Diagnostic() {}
+Diagnostic::~Diagnostic() = default;
 
 // format - format this diagnostic into string, subsituting the formal
-// arguments. The result is appended at on the pOutStr.
-eld::Expected<void> Diagnostic::format(std::string &POutStr) const {
-  // we've not implemented DWARF LOC messages yet. So, keep pIsLoC false
+// arguments. Append the result to Output.
+eld::Expected<void> Diagnostic::format(std::string &Output) const {
+  // DWARF LoC diagnostics are not implemented yet.
   eld::Expected<llvm::StringRef> ExpDesc =
-      DiagEngine.infoMap().getDescription(getID(), false);
+      DiagEngine.infoMap().getDescription(getID(), /*UseLoC=*/false);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpDesc);
   llvm::StringRef Desc = ExpDesc.value();
-  eld::Expected<void> ExpFormat = format(Desc.begin(), Desc.end(), POutStr);
+  eld::Expected<void> ExpFormat = format(Desc.begin(), Desc.end(), Output);
   return ExpFormat;
 }
 
-const char *Diagnostic::findMatch(char PVal, const char *PBegin,
-                                  const char *PEnd) const {
+const char *Diagnostic::findMatch(char MatchChar, const char *FormatBegin,
+                                  const char *FormatEnd) const {
   unsigned int Depth = 0;
-  for (; PBegin != PEnd; ++PBegin) {
-    if (0 == Depth && *PBegin == PVal)
-      return PBegin;
-    if (0 != Depth && *PBegin == '}')
+  for (; FormatBegin != FormatEnd; ++FormatBegin) {
+    if (0 == Depth && *FormatBegin == MatchChar)
+      return FormatBegin;
+    if (0 != Depth && *FormatBegin == '}')
       --Depth;
 
-    if ('%' == *PBegin) {
-      ++PBegin;
-      if (PBegin == PEnd)
+    if ('%' == *FormatBegin) {
+      ++FormatBegin;
+      if (FormatBegin == FormatEnd)
         break;
 
-      if (!isdigit(*PBegin) && !ispunct(*PBegin)) {
-        ++PBegin;
-        while (PBegin != PEnd && !isdigit(*PBegin) && *PBegin != '{')
-          ++PBegin;
+      if (!isdigit(*FormatBegin) && !ispunct(*FormatBegin)) {
+        ++FormatBegin;
+        while (FormatBegin != FormatEnd && !isdigit(*FormatBegin) &&
+               *FormatBegin != '{')
+          ++FormatBegin;
 
-        if (PBegin == PEnd)
+        if (FormatBegin == FormatEnd)
           break;
-        if ('{' == *PBegin)
+        if ('{' == *FormatBegin)
           ++Depth;
       }
     }
   } // end of for
-  return PEnd;
+  return FormatEnd;
 }
 
 // format - format the given formal string, subsituting the formal
-// arguments. The result is appended at on the pOutStr.
-eld::Expected<void> Diagnostic::format(const char *PBegin, const char *PEnd,
-                                       std::string &POutStr) const {
-  const char *CurChar = PBegin;
-  while (CurChar != PEnd) {
+// arguments. The result is appended at on the Output.
+eld::Expected<void> Diagnostic::format(const char *FormatBegin,
+                                       const char *FormatEnd,
+                                       std::string &Output) const {
+  const char *CurChar = FormatBegin;
+  while (CurChar != FormatEnd) {
     if ('%' != *CurChar) {
-      const char *NewEnd = std::find(CurChar, PEnd, '%');
-      POutStr.append(CurChar, NewEnd);
+      const char *NewEnd = std::find(CurChar, FormatEnd, '%');
+      Output.append(CurChar, NewEnd);
       CurChar = NewEnd;
       continue;
     }
     if (ispunct(CurChar[1])) {
-      POutStr.push_back(CurChar[1]); // %% -> %.
+      Output.push_back(CurChar[1]); // %% -> %.
       CurChar += 2;
       continue;
     }
@@ -103,9 +103,9 @@ eld::Expected<void> Diagnostic::format(const char *PBegin, const char *PEnd,
       // we get an argument
       if ('{' == *CurChar) {
         ++CurChar; // skip '{'
-        CurChar = findMatch('}', CurChar, PEnd);
+        CurChar = findMatch('}', CurChar, FormatEnd);
 
-        if (CurChar == PEnd) {
+        if (CurChar == FormatEnd) {
           // DIAG's format error
           llvm::report_fatal_error(
               llvm::Twine("Mismatched {} in the diagnostic: ") +
@@ -118,14 +118,14 @@ eld::Expected<void> Diagnostic::format(const char *PBegin, const char *PEnd,
     if (!isdigit(*CurChar)) {
       return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
           Diag::fatal_invalid_diag_format,
-          {std::to_string(getID()), std::string(PBegin, PEnd)}));
+          {std::to_string(getID()), std::string(FormatBegin, FormatEnd)}));
     }
 
     unsigned int ArgNo = *CurChar - '0';
     if (ArgNo >= getNumArgs()) {
       return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
           Diag::fatal_missing_diag_args,
-          {std::to_string(ArgNo), std::string(PBegin, PEnd)}));
+          {std::to_string(ArgNo), std::string(FormatBegin, FormatEnd)}));
     }
     ++CurChar; // skip argument number
 
@@ -135,52 +135,52 @@ eld::Expected<void> Diagnostic::format(const char *PBegin, const char *PEnd,
       if (0 != ModifierLen) {
         llvm::report_fatal_error(
             llvm::Twine("In diagnostic: ") + llvm::Twine(getID()) +
-            llvm::Twine(": ") + llvm::Twine(PBegin) +
+            llvm::Twine(": ") + llvm::Twine(FormatBegin) +
             llvm::Twine("\nNo modifiers for strings yet\n"));
       }
       const std::string &Str = getArgStdStr(ArgNo);
-      POutStr.append(Str.begin(), Str.end());
+      Output.append(Str.begin(), Str.end());
       break;
     }
     case DiagnosticEngine::ak_c_string: {
       if (0 != ModifierLen) {
         llvm::report_fatal_error(
             llvm::Twine("In diagnostic: ") + llvm::Twine(getID()) +
-            llvm::Twine(": ") + llvm::Twine(PBegin) +
+            llvm::Twine(": ") + llvm::Twine(FormatBegin) +
             llvm::Twine("\nNo modifiers for strings yet\n"));
       }
       const char *Str = getArgCStr(ArgNo);
       if (nullptr == Str)
         Str = "(null)";
-      POutStr.append(Str);
+      Output.append(Str);
       break;
     }
     case DiagnosticEngine::ak_sint: {
       int Val = getArgSInt(ArgNo);
-      llvm::raw_string_ostream(POutStr) << Val;
+      llvm::raw_string_ostream(Output) << Val;
       break;
     }
     case DiagnosticEngine::ak_slonglong: {
       long long Val = getArgSLongLong(ArgNo);
-      llvm::raw_string_ostream(POutStr) << Val;
+      llvm::raw_string_ostream(Output) << Val;
       break;
     }
     case DiagnosticEngine::ak_uint: {
       unsigned int Val = getArgUInt(ArgNo);
-      llvm::raw_string_ostream(POutStr) << Val;
+      llvm::raw_string_ostream(Output) << Val;
       break;
     }
     case DiagnosticEngine::ak_ulonglong: {
       unsigned long long Val = getArgULongLong(ArgNo);
-      llvm::raw_string_ostream(POutStr) << Val;
+      llvm::raw_string_ostream(Output) << Val;
       break;
     }
     case DiagnosticEngine::ak_bool: {
       bool Val = getArgBool(ArgNo);
       if (Val)
-        POutStr.append("true");
+        Output.append("true");
       else
-        POutStr.append("false");
+        Output.append("false");
       break;
     }
     } // end of switch

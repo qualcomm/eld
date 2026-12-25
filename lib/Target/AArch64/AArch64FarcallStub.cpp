@@ -45,7 +45,7 @@ AArch64FarcallStub::AArch64FarcallStub(bool pIsOutputPIC)
     m_pData = TEMPLATE;
     ThisSize = sizeof(TEMPLATE);
   }
-  Alignment = alignment();
+  Alignment = getAlignment();
   if (pIsOutputPIC)
     addFixup(16u, 12, llvm::ELF::R_AARCH64_PREL64);
   else
@@ -66,10 +66,11 @@ AArch64FarcallStub::~AArch64FarcallStub() {}
 
 bool AArch64FarcallStub::isRelocInRange(const Relocation *pReloc,
                                         int64_t targetAddr, int64_t &Offset,
-                                        Module &Module) const {
+                                        Module &Module,
+                                        const LinkerConfig &Config) const {
   int nbits = 0;
   Offset = 0;
-  switch (pReloc->type()) {
+  switch (pReloc->getType()) {
   case llvm::ELF::R_AARCH64_CALL26:
   case llvm::ELF::R_AARCH64_JUMP26:
     nbits = 26;
@@ -79,12 +80,12 @@ bool AArch64FarcallStub::isRelocInRange(const Relocation *pReloc,
   }
 
   // don't generate trampoline if it is undefined weak symbol.
-  if (pReloc->symInfo()->isWeak() && pReloc->symInfo()->isUndef() &&
-      !pReloc->symInfo()->isDyn() &&
-      !(pReloc->symInfo()->reserved() & Relocator::ReservePLT))
+  if (pReloc->getSymInfo()->isWeak() && pReloc->getSymInfo()->isUndef() &&
+      !pReloc->getSymInfo()->isDyn() &&
+      !(pReloc->getSymInfo()->reserved() & Relocator::ReservePLT))
     return true;
 
-  Offset = targetAddr - pReloc->place(Module) + pReloc->addend();
+  Offset = targetAddr - pReloc->place(Module, Config) + pReloc->getAddend();
 
   // The branch range is really +/- 128MB. But the 2 bits are not encoded, if
   // you see the actual application site. The value here needs to be shifted to
@@ -102,10 +103,10 @@ const uint8_t *AArch64FarcallStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(m_pData);
 }
 
-size_t AArch64FarcallStub::alignment() const { return 8u; }
+size_t AArch64FarcallStub::getAlignment() const { return 8u; }
 
 Stub *AArch64FarcallStub::clone(InputFile *, Relocation *, eld::IRBuilder *,
-                                DiagnosticEngine *) {
-  return make<AArch64FarcallStub>(m_pData, ThisSize, fixups().begin(),
-                                  fixups().end(), Alignment);
+                                const LinkerConfig &Config) {
+  return make<AArch64FarcallStub>(m_pData, ThisSize, getFixups().begin(),
+                                  getFixups().end(), Alignment);
 }

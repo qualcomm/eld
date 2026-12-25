@@ -27,41 +27,41 @@ class LinkerConfig;
  */
 class HexagonRelocator : public Relocator {
 public:
-  HexagonRelocator(HexagonLDBackend &pParent, LinkerConfig &pConfig,
-                   Module &pModule);
+  HexagonRelocator(HexagonLDBackend &Parent, LinkerConfig &Config,
+                   Module &LinkModule);
 
-  Result applyRelocation(Relocation &pRelocation) override;
+  Result applyRelocation(Relocation &RelocationToProcess) override;
 
   uint32_t getAddend(const Relocation *R) const override {
-    return R->addend() - m_Target.getPacketOffset(*R);
+    return R->getAddend() - getTarget().getPacketOffset(*R);
   }
 
   /// Merge string relocations are modified to point directly to the string so
   /// the addend needs to be adjusted. For PCREL relocations this sets the
   /// addend to the packet offset. For all other relocations the addend is zero.
   void adjustAddend(Relocation *R) const override {
-    R->setAddend(m_Target.getPacketOffset(*R));
+    R->setAddend(getTarget().getPacketOffset(*R));
   }
 
   // Handle partial linking
-  void partialScanRelocation(Relocation &pReloc,
-                             const ELFSection &pSection) override;
+  void partialScanRelocation(Relocation &RelocToProcess,
+                             const ELFSection &RelocSection) override;
 
-  HexagonLDBackend &getTarget() override { return m_Target; }
+  HexagonLDBackend &getTarget() override { return TargetBackend; }
 
-  const HexagonLDBackend &getTarget() const override { return m_Target; }
+  const HexagonLDBackend &getTarget() const override { return TargetBackend; }
 
-  const char *getName(Relocation::Type pType) const override;
+  const char *getName(Relocation::Type RelocType) const override;
 
-  Size getSize(Relocation::Type pType) const override;
+  Size getSize(Relocation::Type RelocType) const override;
 
   HexagonGOT *getTLSModuleID(ResolveInfo *rsym);
 
   uint32_t getNumRelocs() const override;
 
 protected:
-  void defineSymbolforGuard(eld::IRBuilder &pLinker, ResolveInfo *pSym,
-                            HexagonLDBackend &pTarget);
+  void defineSymbolforGuard(eld::IRBuilder &Linker, ResolveInfo *Symbol,
+                            HexagonLDBackend &Target);
 
   bool isRelocSupported(const Relocation &Reloc) const override;
 
@@ -90,23 +90,25 @@ private:
   RelocationScanKind getRelocationScanKind(Relocation::Type Type) const;
 
   bool isPICRelocTypeSupported(const Relocation &reloc) const override;
-  virtual void scanLocalReloc(InputFile &pInput, Relocation &pReloc,
-                              eld::IRBuilder &pBuilder, ELFSection &pSection);
+  virtual void scanLocalReloc(InputFile &LinkInput, Relocation &RelocToProcess,
+                              eld::IRBuilder &Builder,
+                              ELFSection &RelocSection);
 
-  virtual void scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
-                               eld::IRBuilder &pBuilder, ELFSection &pSection,
-                               CopyRelocs &);
+  virtual void scanGlobalReloc(InputFile &LinkInput, Relocation &RelocToProcess,
+                               eld::IRBuilder &Builder,
+                               ELFSection &RelocSection, CopyRelocs &);
 
-  void CreateGOTAbsolute(ELFObjectFile *Obj, const Relocation &pReloc);
-  void CreateGOTGD(ELFObjectFile *Obj, const Relocation &pReloc, bool Global);
-  void CreateGOTIE(ELFObjectFile *Obj, const Relocation &pReloc);
-  void CreatePLT(ELFObjectFile *Obj, ResolveInfo *pInfo);
-  void CreateTLSPLT(ELFObjectFile *Obj, Relocation &pReloc,
+  void CreateGOTAbsolute(ELFObjectFile *Obj, const Relocation &RelocToProcess);
+  void CreateGOTGD(ELFObjectFile *Obj, const Relocation &RelocToProcess,
+                   bool Global);
+  void CreateGOTIE(ELFObjectFile *Obj, const Relocation &RelocToProcess);
+  void CreatePLT(ELFObjectFile *Obj, ResolveInfo *Info);
+  void CreateTLSPLT(ELFObjectFile *Obj, Relocation &RelocToProcess,
                     HexagonTLSStub::StubType StaticStub,
                     HexagonTLSStub::StubType DynStub);
 
-  HexagonLDBackend &m_Target;
-  LDSymbol *m_Guard;
+  HexagonLDBackend &TargetBackend;
+  LDSymbol *GuardSymbol = nullptr;
 };
 
 } // namespace eld

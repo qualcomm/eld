@@ -26,7 +26,7 @@ struct CommandLineDefault {
 class YamlLayoutPrinter {
 
 public:
-  YamlLayoutPrinter(LayoutInfo *layoutInfo);
+  YamlLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout);
 
   eld::Expected<void> init();
 
@@ -64,8 +64,9 @@ public:
 private:
   std::vector<CommandLineDefault> Defaults;
   std::string CommandLine;
-  llvm::raw_fd_ostream *LayoutFile;
-  llvm::raw_fd_ostream *TrampolineLayoutFile;
+  llvm::raw_fd_ostream *LayoutFile = nullptr;
+  llvm::raw_fd_ostream *TrampolineLayoutFile = nullptr;
+  LinkerConfig &ThisConfig;
   LayoutInfo *ThisLayoutInfo = nullptr;
 };
 

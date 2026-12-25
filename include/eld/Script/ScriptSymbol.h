@@ -31,20 +31,20 @@ public:
 
   eld::Expected<void> activate();
 
-  SymbolContainer *getSymbolContainer() const { return ThisSymbolContainer; }
+  SymbolContainer *getSymbolContainer() const { return symbolContainer; }
 
-  bool matched(const ResolveInfo &Sym) const;
+  bool matched(const ResolveInfo &symbol) const;
 
-  bool matched(const ResolveInfo &Sym, llvm::StringRef demangledName) const;
+  bool matched(const ResolveInfo &symbol, llvm::StringRef demangledName) const;
 
-  bool matches(const ResolveInfo &Sym) const;
+  bool matches(const ResolveInfo &symbol) const;
 
   bool matches(llvm::StringRef demangledName) const;
 
-  void addResolveInfoToContainer(const ResolveInfo *Info) const;
+  void addResolveInfoToContainer(const ResolveInfo *info) const;
 
 private:
-  SymbolContainer *ThisSymbolContainer = nullptr;
+  SymbolContainer *symbolContainer = nullptr;
 };
 
 } // namespace eld

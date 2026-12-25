@@ -22,11 +22,11 @@
 /// If val contains a LLVM error, then return diagnostic entry created from the
 /// corresponding llvm::Error. Otherwise, assign the correponding value from val
 /// to var.
-#define LLVMEXP_EXTRACT_AND_CHECK(var, val)                                    \
+#define LLVMEXP_EXTRACT_AND_CHECK(DG, Var, Val)                                \
   {                                                                            \
-    auto exp = val;                                                            \
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(exp)                                     \
-    var = exp.get();                                                           \
+    auto Exp = (Val);                                                          \
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(DG, Exp)                                 \
+    (Var) = Exp.get();                                                         \
   }
 
 namespace eld {
@@ -96,7 +96,7 @@ public:
   void recordInputActions() const override;
 
 protected:
-  explicit ELFReader(Module &module, InputFile &inputFile,
+  explicit ELFReader(LinkerConfig &Config, Module &module, InputFile &inputFile,
                      plugin::DiagnosticEntry &diagEntry);
 
   // Check if the file contains executable sections for
@@ -105,9 +105,8 @@ protected:
 
   /// Creates and returns an instance of llvm::object::ELFFile<ELFT> for the
   /// inputFile.
-  static std::optional<llvm::object::ELFFile<ELFT>>
-  createLLVMELFFile(LinkerConfig &config, const InputFile &inputFile,
-                    plugin::DiagnosticEntry &diagEntry);
+  std::optional<llvm::object::ELFFile<ELFT>>
+  createLLVMELFFile(plugin::DiagnosticEntry &diagEntry) const;
 
   /// Return first section of type 'type' in the array 'sections'.
   const Elf_Shdr *findSection(llvm::ArrayRef<Elf_Shdr> sections, uint32_t type);
@@ -196,8 +195,8 @@ protected:
   void checkAndMayBeReportZeroSizedSection(const LDSymbol *sym) const;
 
 protected:
-  const std::optional<llvm::object::ELFFile<ELFT>> m_LLVMELFFile;
-  std::optional<llvm::ArrayRef<Elf_Shdr>> m_RawSectHdrs;
+  const std::optional<llvm::object::ELFFile<ELFT>> LLVMELFFile;
+  std::optional<llvm::ArrayRef<Elf_Shdr>> RawSectionHeaders;
 
   /// Returns the explicit addend associated with the relocation.
   typename ELFReader<ELFT>::intX_t
@@ -217,13 +216,15 @@ protected:
   getRelocations(const typename ELFReader<ELFT>::Elf_Shdr &rawSect) {
     if constexpr (isRela) {
       llvm::Expected<RelRangeType<isRela>> expRelRange =
-          this->m_LLVMELFFile->relas(rawSect);
-      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expRelRange);
+          this->LLVMELFFile->relas(rawSect);
+      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                        expRelRange);
       return std::move(expRelRange.get());
     } else {
       llvm::Expected<RelRangeType<isRela>> expRelRange =
-          this->m_LLVMELFFile->rels(rawSect);
-      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expRelRange);
+          this->LLVMELFFile->rels(rawSect);
+      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                        expRelRange);
       return std::move(expRelRange.get());
     }
   }

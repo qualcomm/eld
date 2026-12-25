@@ -43,25 +43,24 @@ public:
     NotSupported,
   };
 
-  HexagonInfo(LinkerConfig &pConfig);
+  HexagonInfo(LinkerConfig &Config);
 
   uint32_t machine() const override { return llvm::ELF::EM_HEXAGON; }
 
   std::string getMachineStr() const override { return "Hexagon"; }
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  uint64_t flags() const override;
+  uint64_t getELFFlags() const override;
 
   uint8_t OSABI() const override;
 
-  bool checkFlags(uint64_t flag, const InputFile *pInputFile,
-                  bool) override;
+  bool checkFlags(uint64_t flag, const InputFile *Input, bool) override;
 
-  std::string flagString(uint64_t pFlag) const override;
+  std::string flagString(uint64_t Flag) const override;
 
-  uint64_t abiPageSize(bool linkerScriptHasSectionsCommand) const override;
+  uint64_t getABIPageSize(bool linkerScriptHasSectionsCommand) const override;
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCommand,
+  bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCommand,
                 bool isPhdr) override {
     return false & isPhdr;
   }
@@ -70,24 +69,26 @@ public:
 
   llvm::StringRef getOutputMCPU() const override;
 
-  TargetOptions &targetOptions() const { return m_Config.targets(); }
+  TargetOptions &targetOptions() const {
+    return getConfig().getTargetOptions();
+  }
 
-  bool InitializeDefaultMappings(Module &pModule) override;
+  bool InitializeDefaultMappings(Module &LinkModule) override;
 
   bool initialize() override;
 
 private:
-  uint64_t translateFlag(uint64_t pFlag) const;
+  uint64_t translateFlag(uint64_t Flag) const;
 
-  ArchSupport getArchSupport(uint64_t pFlag) const;
+  ArchSupport getArchSupport(uint64_t Flag) const;
 
   uint64_t getLowestSupportedArch() const;
 
-  std::string getArchStr(uint64_t pFlag) const;
+  std::string getArchStr(uint64_t Flag) const;
 
 private:
-  int32_t m_CmdLineFlag;
-  int32_t m_OutputFlag;
+  int32_t CmdLineFlag;
+  int32_t OutputELFFlag = LINK_UNKNOWN;
   bool ZeroFlagsOK = false;
 };
 

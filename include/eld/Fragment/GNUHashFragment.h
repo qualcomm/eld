@@ -28,7 +28,7 @@ public:
   /// name - name of this stub
   virtual const std::string name() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Target;
@@ -36,12 +36,13 @@ public:
 
   static bool classof(const GNUHashFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
 private:
-  unsigned calcNBuckets(unsigned NumHashed) const;
+  unsigned calcNBuckets(unsigned hashedSymbolCount) const;
 
-  unsigned calcMaskWords(unsigned NumHashed) const;
+  unsigned calcMaskWords(unsigned hashedSymbolCount) const;
 
   void writeHeader(uint8_t *&Buf);
 
@@ -73,9 +74,9 @@ private:
 protected:
   std::vector<ResolveInfo *> &DynamicSymbols; // All Dynamic symbols.
   std::vector<SymbolData *> Symbols;          // Symbols to Hash.
-  mutable unsigned NBuckets;
-  mutable unsigned MaskWords;
-  mutable unsigned Shift2;
+  mutable unsigned NBuckets = 0;
+  mutable unsigned MaskWords = 0;
+  mutable unsigned Shift2 = 0;
 };
 
 } // namespace eld
