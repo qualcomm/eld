@@ -292,8 +292,8 @@ bool GNULDBackend::createScriptProgramHdrs() {
       }
     } else if (hasFixedLMA) {
       // If the current segment has a fixed LMA address, then
-      curLoadSegment->fixedLMA()->evaluateAndRaiseError();
-      pma = curLoadSegment->fixedLMA()->result();
+      curLoadSegment->getFixedLMA()->evaluateAndRaiseError();
+      pma = curLoadSegment->getFixedLMA()->result();
     } else {
       // Only align LMA if VMA is also aligned to prevent
       // LMA/VMA divergence when user sets unaligned address
@@ -361,7 +361,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     ++out;
   }
 
-  for (auto *seg : elfSegmentTable().segmentsRange()) {
+  for (auto *seg : elfSegmentTable().getSegmentRange()) {
     // Handle empty segments
     if (!seg->size()) {
       if (seg->isLoadSegment() && !config().getOptions().isOMagic())

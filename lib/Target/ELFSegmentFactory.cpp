@@ -21,54 +21,56 @@ using namespace eld;
 // ELFSegmentFactory
 //===----------------------------------------------------------------------===//
 
-ELFSegment *ELFSegmentFactory::find(uint32_t pType) {
-  for (auto &segment : m_Segments) {
-    if (segment->type() == pType)
+ELFSegment *ELFSegmentFactory::find(uint32_t Type) {
+  for (auto &segment : SegmentList) {
+    if (segment->getType() == Type)
       return segment;
   }
   return nullptr;
 }
 
-ELFSegment *ELFSegmentFactory::find(uint32_t pType, uint32_t pFlagSet,
-                                    uint32_t pFlagClear) {
-  for (auto &segment : m_Segments) {
-    if (segment->type() == pType && (segment->flag() & pFlagSet) == pFlagSet &&
-        (segment->flag() & pFlagClear) == 0x0) {
+ELFSegment *ELFSegmentFactory::find(uint32_t Type, uint32_t RequiredFlags,
+                                    uint32_t ExcludedFlags) {
+  for (auto &segment : SegmentList) {
+    if (segment->getType() == Type &&
+        (segment->getFlag() & RequiredFlags) == RequiredFlags &&
+        (segment->getFlag() & ExcludedFlags) == 0x0) {
       return segment;
     }
   }
   return nullptr;
 }
 
-std::vector<ELFSegment *> ELFSegmentFactory::getSegments(uint32_t pType) const {
+std::vector<ELFSegment *> ELFSegmentFactory::getSegments(uint32_t Type) const {
   std::vector<ELFSegment *> ELFSegments;
-  for (auto &segment : m_Segments) {
-    if (segment->type() == pType)
+  for (auto &segment : SegmentList) {
+    if (segment->getType() == Type)
       ELFSegments.push_back(segment);
   }
   return ELFSegments;
 }
 
-ELFSegment *ELFSegmentFactory::findr(uint32_t pType, uint32_t pFlagSet,
-                                     uint32_t pFlagClear) {
-  for (auto segment = m_Segments.rbegin(), segEnd = m_Segments.rend();
+ELFSegment *ELFSegmentFactory::findr(uint32_t Type, uint32_t RequiredFlags,
+                                     uint32_t ExcludedFlags) {
+  for (auto segment = SegmentList.rbegin(), segEnd = SegmentList.rend();
        segment != segEnd; ++segment) {
     ELFSegment *Seg = *segment;
-    if (Seg->type() == pType && (Seg->flag() & pFlagSet) == pFlagSet &&
-        (Seg->flag() & pFlagClear) == 0x0) {
+    if (Seg->getType() == Type &&
+        (Seg->getFlag() & RequiredFlags) == RequiredFlags &&
+        (Seg->getFlag() & ExcludedFlags) == 0x0) {
       return Seg;
     }
   }
   return nullptr;
 }
 
-uint32_t ELFSegmentFactory::size() const { return m_Segments.size(); }
+uint32_t ELFSegmentFactory::size() const { return SegmentList.size(); }
 
 void ELFSegmentFactory::sortSegments() {
-  std::stable_sort(m_Segments.begin(), m_Segments.end(),
+  std::stable_sort(SegmentList.begin(), SegmentList.end(),
                    [](ELFSegment *s1, ELFSegment *s2) {
-                     uint64_t type1 = s1->type();
-                     uint64_t type2 = s2->type();
+                     uint64_t type1 = s1->getType();
+                     uint64_t type2 = s2->getType();
 
                      if (type1 == type2)
                        return false;

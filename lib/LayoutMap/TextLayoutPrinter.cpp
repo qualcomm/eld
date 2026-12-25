@@ -219,7 +219,7 @@ void TextLayoutPrinter::printSegments(GNULDBackend const &Backend,
                   Output << Seg->getSpec()->name() << ", ";
                 });
   if (!Segments.back()->getSpec())
-    Output << Segments.back()->name();
+    Output << Segments.back()->getName();
   else
     Output << Segments.back()->getSpec()->name();
   outputStream() << ", Segments : [ " << Output.str() << " ]";

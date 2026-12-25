@@ -776,7 +776,7 @@ bool ARMGNULDBackend::finalizeTargetSymbols() { return true; }
 void ARMGNULDBackend::finalizeBeforeWrite() {
   // Update __RWPI_BASE__
   if (m_pRWPIBase && m_pSBRELSegment)
-    m_pRWPIBase->setValue(m_pSBRELSegment->vaddr());
+    m_pRWPIBase->setValue(m_pSBRELSegment->getVaddr());
   GNULDBackend::finalizeBeforeWrite();
 }
 

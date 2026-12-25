@@ -213,8 +213,8 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
   if (IsBinary) {
     // Iterate over the loadable segments and write the corresponding sections
     for (auto *Seg :
-         ThisModule.getBackend().elfSegmentTable().segmentsRange()) {
-      if (llvm::ELF::PT_LOAD == Seg->type()) {
+         ThisModule.getBackend().elfSegmentTable().getSegmentRange()) {
+      if (llvm::ELF::PT_LOAD == Seg->getType()) {
         for (auto Sect = Seg->begin(), SectEnd = Seg->end(); Sect != SectEnd;
              ++Sect) {
           eld::Expected<void> ExpWrite =
@@ -440,15 +440,16 @@ void ELFObjectWriter::emitProgramHeader(
 
   // Iterate the elf segment table in GNULDBackend
   size_t Index = 0;
-  for (auto *Seg : ThisModule.getBackend().elfSegmentTable().segmentsRange()) {
-    Phdr[Index].p_type = Seg->type();
-    Phdr[Index].p_flags = Seg->flag();
-    Phdr[Index].p_offset = Seg->offset();
-    Phdr[Index].p_vaddr = Seg->vaddr();
-    Phdr[Index].p_paddr = Seg->paddr();
-    Phdr[Index].p_filesz = Seg->filesz();
-    Phdr[Index].p_memsz = Seg->memsz();
-    Phdr[Index].p_align = Seg->align();
+  for (auto *Seg :
+       ThisModule.getBackend().elfSegmentTable().getSegmentRange()) {
+    Phdr[Index].p_type = Seg->getType();
+    Phdr[Index].p_flags = Seg->getFlag();
+    Phdr[Index].p_offset = Seg->getOffset();
+    Phdr[Index].p_vaddr = Seg->getVaddr();
+    Phdr[Index].p_paddr = Seg->getPaddr();
+    Phdr[Index].p_filesz = Seg->getFilesz();
+    Phdr[Index].p_memsz = Seg->getMemsz();
+    Phdr[Index].p_align = Seg->getAlign();
     ++Index;
   }
 }

@@ -275,7 +275,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
   }
 
   for (auto *Dir : Config.getSearchDirs().getDirectories()) {
-    std::string Path = Dir->name();
+    std::string Path = Dir->getName();
     Path += "/";
     Path += Filename;
     if (searchIncludeFile(Filename, Path, /*UseChroot=*/false)) {

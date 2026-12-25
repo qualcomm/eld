@@ -22,13 +22,13 @@ bool eld::ELDEmulateELF(LinkerScript &pScript, LinkerConfig &pConfig) {
   if (pConfig.getOptions().nostdlib())
     return true;
   auto Sysroot = pConfig.getSearchDirs().hasSysRoot()
-                     ? pConfig.getSearchDirs().sysroot().native()
+                     ? pConfig.getSearchDirs().getSysRoot().native()
                      : "";
   auto LibPath = ELDDirectory("=/lib", Sysroot);
   auto UsrLibPath = ELDDirectory("=/usr/lib", Sysroot);
-  if (llvm::sys::fs::is_directory(LibPath.name()))
+  if (llvm::sys::fs::is_directory(LibPath.getName()))
     pConfig.getSearchDirs().insert("=/lib");
-  if (llvm::sys::fs::is_directory(UsrLibPath.name()))
+  if (llvm::sys::fs::is_directory(UsrLibPath.getName()))
     pConfig.getSearchDirs().insert("=/usr/lib");
   return true;
 }

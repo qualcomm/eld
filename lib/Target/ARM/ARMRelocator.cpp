@@ -1195,7 +1195,7 @@ static Relocator::Result getSBRelBase(Relocation &pReloc, ARMRelocator &pParent,
     return Relocator::BadReloc;
   }
 
-  pBase = RSeg->vaddr();
+  pBase = RSeg->getVaddr();
   return Relocator::OK;
 }
 

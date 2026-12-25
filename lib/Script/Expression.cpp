@@ -375,7 +375,7 @@ eld::Expected<uint64_t> SizeOf::evalImpl() {
       getTargetBackend().setupSegmentOffset(Seg);
       getTargetBackend().setupSegment(Seg);
       getTargetBackend().clearSegmentOffset(Seg);
-      return Seg->filesz();
+      return Seg->getFilesz();
     }
 
     return std::make_unique<plugin::DiagnosticEntry>(

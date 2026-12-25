@@ -120,7 +120,7 @@ std::string Input::expandSysrootMarkers(llvm::StringRef Name,
 
   std::string ExpandedPath = Suffix.str();
   if (PSearchDirs.hasSysRoot())
-    ExpandedPath = (PSearchDirs.sysroot().native() + Suffix).str();
+    ExpandedPath = (PSearchDirs.getSysRoot().native() + Suffix).str();
 
   DiagEngine.raise(Diag::verbose_sysroot_expansion) << Name << ExpandedPath;
   return ExpandedPath;
@@ -161,7 +161,7 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
   if (Type == Input::Script && !PathAlreadyResolved) {
     const ReproduceTarReader *TarReader = PConfig.getReproduceTarReader();
     if (shouldPrependSysrootToScriptInput(PConfig)) {
-      ResolvedPath = PSearchDirs.sysroot();
+      ResolvedPath = PSearchDirs.getSysRoot();
       ResolvedPath->append(ExpandedFileName);
     }
     bool ExistsOnDisk = PConfig.existsInChroot(ResolvedPath->native());
@@ -243,7 +243,7 @@ bool Input::shouldPrependSysrootToScriptInput(
   Input *scriptInput = ParentScriptFile->getInput();
 
   std::string scriptPath = scriptInput->getResolvedPath().getFullPath();
-  std::string sysrootPath = searchDirs.sysroot().getFullPath();
+  std::string sysrootPath = searchDirs.getSysRoot().getFullPath();
 
   return scriptPath.size() >= sysrootPath.size() &&
          scriptPath.compare(0, sysrootPath.size(), sysrootPath) == 0;

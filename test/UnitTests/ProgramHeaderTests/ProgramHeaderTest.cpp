@@ -106,14 +106,14 @@ static ELFSection *addOutputSection(Module &M, llvm::StringRef Name,
 
 static size_t countSegments(const GNULDBackend &B, uint32_t Type) {
   size_t Count = 0;
-  for (auto *Seg : B.elfSegmentTable().segments())
-    if (Seg->type() == Type)
+  for (auto *Seg : B.elfSegmentTable().getSegments())
+    if (Seg->getType() == Type)
       ++Count;
   return Count;
 }
 
 static bool segmentContains(const ELFSegment &Seg, llvm::StringRef Name) {
-  for (auto *OSE : Seg.sections())
+  for (auto *OSE : Seg.getSections())
     if (OSE && OSE->getSection() && OSE->getSection()->name() == Name)
       return true;
   return false;
@@ -301,7 +301,7 @@ TEST(CreateProgramHeaders, GnuStackFromZExecStack) {
   const ELFSegment *StackSeg =
       H.Backend->elfSegmentTable().find(llvm::ELF::PT_GNU_STACK);
   ASSERT_NE(StackSeg, nullptr);
-  EXPECT_NE(StackSeg->flag() & llvm::ELF::PF_X, 0u);
+  EXPECT_NE(StackSeg->getFlag() & llvm::ELF::PF_X, 0u);
 }
 
 TEST(CreateProgramHeaders, GnuStackFromNoteGNUStack) {
@@ -319,7 +319,7 @@ TEST(CreateProgramHeaders, GnuStackFromNoteGNUStack) {
   const ELFSegment *StackSeg =
       H.Backend->elfSegmentTable().find(llvm::ELF::PT_GNU_STACK);
   ASSERT_NE(StackSeg, nullptr);
-  EXPECT_NE(StackSeg->flag() & llvm::ELF::PF_X, 0u);
+  EXPECT_NE(StackSeg->getFlag() & llvm::ELF::PF_X, 0u);
 
   EXPECT_EQ(NoteGNUStack->offset(), 0u);
 }
@@ -406,8 +406,8 @@ TEST(CreateProgramHeaders, MixProgBitsAndBssCreatesSeparateLoadSegments) {
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_GE(Loads.size(), 2u);
@@ -429,8 +429,8 @@ TEST(CreateProgramHeaders, OnlyBssSectionsProduceAtMostOneLoadSegment) {
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_LE(Loads.size(), 1u);
@@ -452,8 +452,8 @@ TEST(CreateProgramHeaders, EmptyAllocSectionsShareLoadSegment) {
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_EQ(Loads.size(), 1u);
@@ -548,8 +548,8 @@ TEST(CreateProgramHeaders, MemoryRegionsWithDifferentDescriptorsSplitLoads) {
 
   ELFSegment *TextSeg = nullptr;
   ELFSegment *DataSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (segmentContains(*Seg, ".text"))
       TextSeg = Seg;
@@ -674,9 +674,9 @@ TEST(CreateProgramHeaders, MemoryRegionPermissionChangeSplitsLoadSegments) {
   ASSERT_NE(DataSeg, nullptr);
   EXPECT_NE(TextSeg, DataSeg);
 
-  EXPECT_NE(TextSeg->flag() & llvm::ELF::PF_X, 0u);
-  EXPECT_EQ(DataSeg->flag() & llvm::ELF::PF_X, 0u);
-  EXPECT_NE(DataSeg->flag() & llvm::ELF::PF_W, 0u);
+  EXPECT_NE(TextSeg->getFlag() & llvm::ELF::PF_X, 0u);
+  EXPECT_EQ(DataSeg->getFlag() & llvm::ELF::PF_X, 0u);
+  EXPECT_NE(DataSeg->getFlag() & llvm::ELF::PF_W, 0u);
 }
 
 TEST(CreateProgramHeaders, MemoryRegionDifferentLMARegionsSplitLoadSegments) {
@@ -785,8 +785,8 @@ TEST(CreateProgramHeaders, MemoryRegionMixProgBitsAndBssStillSplitsAfterBss) {
 
   ELFSegment *Load0 = nullptr;
   ELFSegment *Load1 = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (!Load0)
       Load0 = Seg;
@@ -824,8 +824,8 @@ TEST(CreateProgramHeaders, MemoryRegionOnlyBssProducesAtMostOneLoadSegment) {
   EXPECT_TRUE(H.Backend->relax());
 
   std::vector<ELFSegment *> Loads;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments())
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments())
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       Loads.push_back(Seg);
 
   ASSERT_LE(Loads.size(), 1u);
@@ -863,8 +863,8 @@ TEST(CreateProgramHeaders, MemoryRegionNonAllocInMiddleNotInLoadSegment) {
 
   EXPECT_EQ(Debug->addr(), 0u);
   EXPECT_EQ(Debug->pAddr(), 0u);
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, ".debug"));
   }
 
@@ -900,8 +900,8 @@ TEST(CreateProgramHeaders, MemoryRegionDiscardSectionNotInLoadSegment) {
 
   EXPECT_EQ(Discard->addr(), 0u);
   EXPECT_EQ(Discard->pAddr(), 0u);
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, "/DISCARD/"));
   }
 }
@@ -992,8 +992,8 @@ TEST(CreateProgramHeaders, RoSegmentSplitsRXAndRIntoSeparateLoadSegments) {
 
   ELFSegment *TextSeg = nullptr;
   ELFSegment *RodataSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (segmentContains(*Seg, ".text"))
       TextSeg = Seg;
@@ -1021,8 +1021,8 @@ TEST(CreateProgramHeaders, NoRoSegmentMergesRODataIntoTextLoadSegment) {
   EXPECT_TRUE(H.Backend->relax());
 
   ELFSegment *LoadSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() != llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() != llvm::ELF::PT_LOAD)
       continue;
     if (segmentContains(*Seg, ".text") && segmentContains(*Seg, ".rodata")) {
       LoadSeg = Seg;
@@ -1189,8 +1189,8 @@ TEST(CreateProgramHeaders, NonAllocSectionInMiddleNotInLoadSegment) {
   EXPECT_EQ(Debug->addr(), 0u);
   EXPECT_EQ(Debug->pAddr(), 0u);
 
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, ".debug"));
   }
 }
@@ -1213,8 +1213,8 @@ TEST(CreateProgramHeaders, DiscardSectionIsNotPlacedInLoadSegment) {
   EXPECT_EQ(Discard->addr(), 0u);
   EXPECT_EQ(Discard->pAddr(), 0u);
 
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->type() == llvm::ELF::PT_LOAD)
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getType() == llvm::ELF::PT_LOAD)
       EXPECT_FALSE(segmentContains(*Seg, "/DISCARD/"));
   }
 }
@@ -1291,10 +1291,10 @@ TEST(CreateProgramHeaders, PhdrsCommandCreatesSegmentsFromScript) {
 
   ELFSegment *TextSeg = nullptr;
   ELFSegment *TlsSeg = nullptr;
-  for (auto *Seg : H.Backend->elfSegmentTable().segments()) {
-    if (Seg->name() == "PH_TEXT")
+  for (auto *Seg : H.Backend->elfSegmentTable().getSegments()) {
+    if (Seg->getName() == "PH_TEXT")
       TextSeg = Seg;
-    if (Seg->name() == "PH_TLS")
+    if (Seg->getName() == "PH_TLS")
       TlsSeg = Seg;
   }
 

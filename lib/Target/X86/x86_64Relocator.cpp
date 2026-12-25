@@ -550,13 +550,13 @@ void x86_64Relocator::computeTLSOffsets() {
   uint64_t hi = 0;
   uint64_t alignment = 1;
   for (ELFSegment *Segment : tlsSegments) {
-    if (Segment->memsz() == 0)
+    if (Segment->getMemsz() == 0)
       continue;
 
-    const uint64_t segmentEnd = Segment->vaddr() + Segment->memsz();
-    lo = std::min(lo, Segment->vaddr());
+    const uint64_t segmentEnd = Segment->getVaddr() + Segment->getMemsz();
+    lo = std::min(lo, Segment->getVaddr());
     hi = std::max(hi, segmentEnd);
-    alignment = std::max(alignment, Segment->align());
+    alignment = std::max(alignment, Segment->getAlign());
     hasNonEmptySegment = true;
   }
 

@@ -541,10 +541,10 @@ bool HexagonLDBackend::finalizeTargetSymbols() {
   // Get the pointer to the real end of the image.
   if (m_pEndOfImage && !m_pEndOfImage->scriptDefined()) {
     uint64_t imageEnd = 0;
-    for (auto *seg : elfSegmentTable().segmentsRange()) {
-      if (seg->type() != llvm::ELF::PT_LOAD)
+    for (auto *seg : elfSegmentTable().getSegmentRange()) {
+      if (seg->getType() != llvm::ELF::PT_LOAD)
         continue;
-      uint64_t segSz = seg->paddr() + seg->memsz();
+      uint64_t segSz = seg->getPaddr() + seg->getMemsz();
       if (imageEnd < segSz)
         imageEnd = segSz;
     }
@@ -572,20 +572,20 @@ bool HexagonLDBackend::finalizeTargetSymbols() {
   ELFSegment *pt_tls =
       elfSegmentTable().find(llvm::ELF::PT_TLS, llvm::ELF::PF_R, 0);
   if (pt_tls) {
-    uint64_t memsz = pt_tls->memsz();
+    uint64_t memsz = pt_tls->getMemsz();
     alignAddress(memsz, 8ull);
     pt_tls->setMemsz(memsz);
-    uint64_t ptTLSAlign = pt_tls->align();
+    uint64_t ptTLSAlign = pt_tls->getAlign();
     alignAddress(ptTLSAlign, 8ull);
     pt_tls->setAlign(ptTLSAlign);
     if (m_pTLSBASE)
-      m_pTLSBASE->setValue(pt_tls->vaddr());
+      m_pTLSBASE->setValue(pt_tls->getVaddr());
     if (m_pTDATAEND)
-      m_pTDATAEND->setValue(pt_tls->filesz() + pt_tls->vaddr());
+      m_pTDATAEND->setValue(pt_tls->getFilesz() + pt_tls->getVaddr());
     if (m_pTLSEND)
-      m_pTLSEND->setValue(pt_tls->memsz() + pt_tls->vaddr());
+      m_pTLSEND->setValue(pt_tls->getMemsz() + pt_tls->getVaddr());
     // Update the TLS template size as well.
-    setTLSTemplateSize(pt_tls->memsz());
+    setTLSTemplateSize(pt_tls->getMemsz());
   }
   return true;
 }

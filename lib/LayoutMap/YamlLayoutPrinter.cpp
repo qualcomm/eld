@@ -474,23 +474,23 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
     }
   }
   const std::vector<ELFSegment *> &Segments =
-      Backend.elfSegmentTable().segments();
+      Backend.elfSegmentTable().getSegments();
   int SegNum = 0;
   for (auto &Seg : Segments) {
     ++SegNum;
     eld::LDYAML::LoadRegion L;
-    L.SegmentName = Seg->name();
+    L.SegmentName = Seg->getName();
     if (L.SegmentName.empty())
       L.SegmentName = "Segment #" + std::to_string(SegNum);
-    L.Type = Seg->type();
-    L.VirtualAddress = Seg->vaddr();
-    L.PhysicalAddress = Seg->paddr();
-    L.FileOffset = Seg->offset();
-    L.SegPermission = Seg->flag();
-    L.FileSize = Seg->filesz();
-    L.MemorySize = Seg->memsz();
-    L.Alignment = Seg->align();
-    for (auto &Sec : Seg->sections())
+    L.Type = Seg->getType();
+    L.VirtualAddress = Seg->getVaddr();
+    L.PhysicalAddress = Seg->getPaddr();
+    L.FileOffset = Seg->getOffset();
+    L.SegPermission = Seg->getFlag();
+    L.FileSize = Seg->getFilesz();
+    L.MemorySize = Seg->getMemsz();
+    L.Alignment = Seg->getAlign();
+    for (auto &Sec : Seg->getSections())
       L.Sections.push_back(Sec->name().str());
     Result.LoadRegions.push_back(L);
   }
