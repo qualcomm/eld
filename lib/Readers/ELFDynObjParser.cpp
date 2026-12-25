@@ -13,22 +13,22 @@
 
 using namespace eld;
 
-ELFDynObjParser::ELFDynObjParser(LinkerConfig &Config, Module &module)
-    : m_Config(Config), m_Module(module) {}
+ELFDynObjParser::ELFDynObjParser(LinkerConfig &Config, Module &LinkModule)
+    : Config(Config), LinkModule(LinkModule) {}
 
-ELFDynObjParser::~ELFDynObjParser() {}
+ELFDynObjParser::~ELFDynObjParser() = default;
 
-eld::Expected<uint16_t> ELFDynObjParser::getMachine(InputFile &inputFile) {
+eld::Expected<uint16_t> ELFDynObjParser::getMachine(InputFile &Input) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Config, m_Module, inputFile);
+      ELFReaderBase::Create(getConfig(), getModule(), Input);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
   return ELFReader->getMachine();
 }
 
-eld::Expected<bool> ELFDynObjParser::parseFile(InputFile &inputFile) {
+eld::Expected<bool> ELFDynObjParser::parseFile(InputFile &Input) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Config, m_Module, inputFile);
+      ELFReaderBase::Create(getConfig(), getModule(), Input);
   if (!expReader)
     return std::move(expReader.error());
 
@@ -39,8 +39,7 @@ eld::Expected<bool> ELFDynObjParser::parseFile(InputFile &inputFile) {
   if (!expCompatibility.value())
     return false;
 
-  PluginManager &PM = m_Module.getPluginManager();
-  if (!PM.callVisitInputHook(inputFile))
+  if (!getModule().getPluginManager().callVisitInputHook(Input))
     return false;
 
   eld::Expected<bool> expCheckFlags = ELFReader->checkFlags();
@@ -49,13 +48,12 @@ eld::Expected<bool> ELFDynObjParser::parseFile(InputFile &inputFile) {
   if (!expCheckFlags.value())
     return false;
 
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   if (layoutInfo) {
     std::string flagStr = ELFReader->getFlagString();
     if (!flagStr.empty()) {
       std::string flag = "[" + std::string(flagStr) + "]";
-      layoutInfo->recordInputActions(LayoutInfo::Load, inputFile.getInput(),
-                                     flag);
+      layoutInfo->recordInputActions(LayoutInfo::Load, Input.getInput(), flag);
     }
   }
 
@@ -76,23 +74,19 @@ eld::Expected<bool> ELFDynObjParser::parseFile(InputFile &inputFile) {
 
 eld::Expected<bool>
 ELFDynObjParser::readSectionHeaders(ELFReaderBase &ELFReader) {
-  const bool isPostLTOPhase = m_Module.isPostLTOPhase();
-
-  if (isPostLTOPhase)
+  if (getModule().isPostLTOPhase())
     return true;
 
-  eld::Expected<bool> expReadSectHdrs = ELFReader.readSectionHeaders();
-  return expReadSectHdrs;
+  return ELFReader.readSectionHeaders();
 }
 
 eld::Expected<bool> ELFDynObjParser::readSymbols(ELFReaderBase &ELFReader) {
-  LinkerConfig &config = m_Config;
-  eld::RegisterTimer T("Read symbols from shared libraries",
-                       "Symbol Resolution",
-                       config.getOptions().printTimingStats());
-  InputFile *inputFile = ELFReader.getInputFile();
-  if (m_Module.getPrinter()->traceFiles())
-    config.raise(Diag::trace_file) << inputFile->getInput()->decoratedPath();
+  eld::RegisterTimer Timer("Read symbols from shared libraries",
+                           "Symbol Resolution",
+                           getConfig().getOptions().printTimingStats());
+  InputFile *Input = ELFReader.getInputFile();
+  if (getModule().getPrinter()->traceFiles())
+    getConfig().raise(Diag::trace_file) << Input->getInput()->decoratedPath();
 
   eld::Expected<bool> expCreateSyms = ELFReader.readSymbols();
   if (!expCreateSyms.has_value() || !expCreateSyms.value())
