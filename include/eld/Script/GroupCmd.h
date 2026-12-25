@@ -24,9 +24,8 @@ class LinkerConfig;
 
 class GroupCmd : public ScriptCommand {
 public:
-  GroupCmd(const LinkerConfig &Config, StringList &PStringList,
-           const Attribute &Attr, ScriptFile &PScriptFile);
-
+  GroupCmd(const LinkerConfig &Config, StringList &Inputs,
+           const Attribute &Attrs, ScriptFile &Script);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -38,9 +37,9 @@ public:
                                LinkerConfig &Config) override;
 
 private:
-  StringList &ThisStringList;
-  InputBuilder ThisBuilder;
-  ScriptFile &ThisScriptFile;
+  StringList &InputList;
+  InputBuilder Builder;
+  ScriptFile &SourceScript;
 };
 
 } // namespace eld

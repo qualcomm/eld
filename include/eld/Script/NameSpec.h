@@ -26,12 +26,10 @@ namespace eld {
 
 class NameSpec : public InputToken {
 public:
-  explicit NameSpec(const std::string &PName, bool PAsNeeded);
+  explicit NameSpec(const std::string &Name, bool AsNeeded);
 
-
-
-  static bool classof(const InputToken *ThisInputToken) {
-    return ThisInputToken->type() == InputToken::NameSpec;
+  static bool classof(const InputToken *Token) {
+    return Token->type() == InputToken::NameSpec;
   }
 };
 

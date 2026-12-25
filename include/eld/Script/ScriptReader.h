@@ -31,20 +31,19 @@ public:
 
   ~ScriptReader();
 
-  void setTraceParsing() { MBTraceParsing = true; }
+  void setTraceParsing() { TraceParsing = true; }
 
-  void setTraceScanning() { MBTraceScanning = true; }
+  void setTraceScanning() { TraceScanning = true; }
 
   /// readScript
-  bool readScript(LinkerConfig &PConfig, ScriptFile &PScriptFile);
+  bool readScript(LinkerConfig &Config, ScriptFile &Script);
 
 private:
-  bool readLinkerScriptUsingNewParser(LinkerConfig &PConfig,
-                                      ScriptFile &PScriptFile);
+  bool readLinkerScriptUsingNewParser(LinkerConfig &Config, ScriptFile &Script);
 
 private:
-  bool MBTraceScanning = false;
-  bool MBTraceParsing = false;
+  bool TraceScanning = false;
+  bool TraceParsing = false;
 };
 
 } // namespace eld

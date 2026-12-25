@@ -26,16 +26,16 @@ class StrToken {
 public:
   enum Kind { Unknown, String, Input, Wildcard };
 
-  explicit StrToken(const std::string &PString, Kind K = StrToken::String);
+  explicit StrToken(const std::string &Text, Kind TokenType = StrToken::String);
 
-  virtual ~StrToken() {}
+  virtual ~StrToken() = default;
 
-  Kind kind() const { return ScriptFileKind; }
+  Kind kind() const { return TokenKind; }
 
   const std::string &name() const { return Name; }
 
-  static bool classof(const StrToken *ThisInputToken) {
-    return ThisInputToken->kind() == StrToken::String;
+  static bool classof(const StrToken *Token) {
+    return Token->kind() == StrToken::String;
   }
 
   bool isQuoted() const { return Quoted; }
@@ -53,7 +53,7 @@ public:
 protected:
   std::string Name;
   bool Quoted = false;
-  Kind ScriptFileKind;
+  Kind TokenKind;
   bool LeftQuoted = false;
   bool RightQuoted = false;
 };
