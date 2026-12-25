@@ -27,40 +27,41 @@ ScriptSymbol::ScriptSymbol(const std::string &PString)
     : WildcardPattern(Saver.save(PString)) {}
 
 eld::Expected<void> ScriptSymbol::activate() {
-  assert(!ThisSymbolContainer);
-  ThisSymbolContainer = eld::make<SymbolContainer>(*this);
+  assert(!symbolContainer);
+  symbolContainer = eld::make<SymbolContainer>(*this);
   return eld::Expected<void>();
 }
 
-void ScriptSymbol::addResolveInfoToContainer(const ResolveInfo *Info) const {
-  assert(ThisSymbolContainer);
-  ThisSymbolContainer->addResolveInfo(Info);
+void ScriptSymbol::addResolveInfoToContainer(const ResolveInfo *info) const {
+  assert(symbolContainer);
+  symbolContainer->addResolveInfo(info);
 }
 
-bool ScriptSymbol::matched(const ResolveInfo &Sym) const {
-  if (matches(Sym)) {
-    addResolveInfoToContainer(&Sym);
+bool ScriptSymbol::matched(const ResolveInfo &symbol) const {
+  if (matches(symbol)) {
+    addResolveInfoToContainer(&symbol);
     return true;
   }
   return false;
 }
 
-bool ScriptSymbol::matches(const ResolveInfo &Sym) const {
+bool ScriptSymbol::matches(const ResolveInfo &symbol) const {
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  llvm::StringRef Name = Sym.getNonVersionedName();
+  llvm::StringRef symbolName = symbol.getNonVersionedName();
 #else
-  llvm::StringRef Name = Sym.name();
+  llvm::StringRef symbolName = symbol.name();
 #endif
-  uint64_t Hash = llvm::hash_combine(Name);
-  if ((hasHash() && hashValue() == Hash) || WildcardPattern::matched(Name))
+  uint64_t hash = llvm::hash_combine(symbolName);
+  if ((hasHash() && hashValue() == hash) ||
+      WildcardPattern::matched(symbolName))
     return true;
   return false;
 }
 
-bool ScriptSymbol::matched(const ResolveInfo &RI,
+bool ScriptSymbol::matched(const ResolveInfo &symbol,
                            llvm::StringRef demangledName) const {
   if (matches(demangledName)) {
-    addResolveInfoToContainer(&RI);
+    addResolveInfoToContainer(&symbol);
     return true;
   }
   return false;

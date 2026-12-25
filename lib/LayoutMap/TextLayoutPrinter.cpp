@@ -55,27 +55,24 @@ using namespace eld;
 
 //===----------------------------------------------------------------------===//
 // TextLayoutPrinter
-// FIXME: It might be better to make m_LayoutInfo
+// FIXME: It might be better to make ThisLayoutInfo
 // as a const reference, as then there would be no
 // risk of nullptr dereference when accessing
-// m_LayoutInfo.
-TextLayoutPrinter::TextLayoutPrinter(LinkerConfig &Config,
-                                     LayoutInfo *layoutInfo)
-    : LayoutFile(nullptr), ThisConfig(Config), ThisLayoutInfo(layoutInfo) {}
+// ThisLayoutInfo.
+TextLayoutPrinter::TextLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout)
+    : ThisConfig(Config), ThisLayoutInfo(Layout) {}
 
 eld::Expected<void> TextLayoutPrinter::init() {
-  if (ThisConfig.getOptions().printMap())
+  const GeneralOptions &Options = ThisConfig.getOptions();
+  if (Options.printMap())
     return {};
-  std::string SuffixExtension = "";
-  if (!ThisConfig.getOptions().isDefaultMapStyleText())
-    SuffixExtension = ".txt";
   std::error_code Error;
   // Check if a map file was provided in Linker arguments and open it for
   // writing.
-  if (!ThisConfig.getOptions().getMapFile().empty()) {
-    std::string LayoutFileName = ThisConfig.getOptions().getMapFile();
-    if (!SuffixExtension.empty())
-      LayoutFileName = ThisConfig.getOptions().getMapFile() + SuffixExtension;
+  if (!Options.getMapFile().empty()) {
+    std::string LayoutFileName = Options.getMapFile();
+    if (!Options.isDefaultMapStyleText())
+      LayoutFileName += ".txt";
     LayoutFile = std::make_unique<llvm::raw_fd_ostream>(LayoutFileName, Error,
                                                         llvm::sys::fs::OF_None);
     Buffer = std::make_unique<llvm::raw_string_ostream>(Storage);
@@ -85,7 +82,7 @@ eld::Expected<void> TextLayoutPrinter::init() {
       return std::make_unique<plugin::DiagnosticEntry>(
           plugin::FatalDiagnosticEntry(
               Diag::fatal_unwritable_output,
-              {ThisConfig.getOptions().getMapFile(), Error.message()}));
+              {Options.getMapFile(), Error.message()}));
     }
   }
   return {};

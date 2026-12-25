@@ -14,10 +14,10 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // StringFragment
 //===----------------------------------------------------------------------===//
-StringFragment::StringFragment(std::string PString, ELFSection *O)
-    : Fragment(Fragment::String, O), FragmentString(PString) {}
+StringFragment::StringFragment(std::string Text, ELFSection *Section)
+    : Fragment(Fragment::String, Section), FragmentString(std::move(Text)) {}
 
-StringFragment::~StringFragment() {}
+StringFragment::~StringFragment() = default;
 
 size_t StringFragment::size() const {
   if (isNull())
@@ -26,19 +26,21 @@ size_t StringFragment::size() const {
   return (FragmentString.size() + 1);
 }
 
-eld::Expected<void> StringFragment::emit(MemoryRegion &Mr, Module &M,
+eld::Expected<void> StringFragment::emit(MemoryRegion &Region,
+                                         Module &LinkModule,
                                          const LinkerConfig &Config) {
-  uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
+  uint8_t *Out = Region.begin() + getOffset(Config.getDiagEngine());
   memcpy(Out, FragmentString.c_str(), size());
 
   // Fill with padding value as requested by the user.
   if (this->paddingSize() == 0)
     return {};
-  Out = Mr.begin() + getOffset(Config.getDiagEngine()) - this->paddingSize();
-  std::optional<uint64_t> optPaddingValue = M.getFragmentPaddingValue(this);
-  if (!optPaddingValue)
+  Out = Region.begin() + getOffset(Config.getDiagEngine()) - paddingSize();
+  std::optional<uint64_t> RequestedPadding =
+      LinkModule.getFragmentPaddingValue(this);
+  if (!RequestedPadding)
     return {};
-  uint64_t PaddingValue = *optPaddingValue;
+  uint64_t PaddingValue = *RequestedPadding;
   uint32_t ValueSize = Fragment::getPaddingValueSize(PaddingValue);
   if (PaddingValue == 0)
     return {};

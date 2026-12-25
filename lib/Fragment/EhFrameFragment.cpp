@@ -23,9 +23,9 @@
 #include "llvm/Support/Endian.h"
 using namespace eld;
 
-EhFramePiece &EhFrameFragment::addPiece(size_t Off, size_t Sz, Relocation *R) {
-  Pieces.emplace_back(Off, Sz, R);
-  return Pieces.back();
+EhFramePiece &EhFrameFragment::addPiece(size_t Offset, size_t RecordSize,
+                                        Relocation *Reloc) {
+  return Pieces.emplace_back(Offset, RecordSize, Reloc);
 }
 
 eld::Expected<void> FDEPiece::emit(MemoryRegion &Mr, Module &M,
@@ -89,24 +89,22 @@ uint8_t EhFrameCIE::getFdeEncoding(const EhFrameFragment &F, bool Is64Bit,
 }
 
 size_t EhFrameFragment::size() const {
-  if (CIEs.empty())
+  if (getCIEs().empty())
     return RegionFragment::size();
   size_t Total = 0;
-  for (auto *C : CIEs)
-    Total += C->size();
+  for (const auto *Cie : getCIEs())
+    Total += Cie->size();
   return Total;
 }
 
-void EhFrameFragment::setOffset(uint32_t O) {
-  Fragment::setOffset(O);
-  if (CIEs.empty())
-    return;
-  uint32_t Off = O;
-  for (auto *C : CIEs) {
-    if (!C->size())
+void EhFrameFragment::setOffset(uint32_t Offset) {
+  Fragment::setOffset(Offset);
+  uint32_t CieOffset = Offset;
+  for (auto *Cie : getCIEs()) {
+    if (!Cie->size())
       continue;
-    C->setOffset(Off);
-    Off += C->size();
+    Cie->setOffset(CieOffset);
+    CieOffset += Cie->size();
   }
 }
 

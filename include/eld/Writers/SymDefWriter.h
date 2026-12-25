@@ -32,9 +32,11 @@ public:
 
   llvm::raw_ostream &outputStream() const;
 
-  std::error_code writeSymDef(Module &CurModule);
+  std::error_code writeSymDef(Module &LinkModule);
 
 private:
+  const LinkerConfig &getConfig() const { return Config; }
+
   void addHeader();
 
   LinkerConfig &Config;

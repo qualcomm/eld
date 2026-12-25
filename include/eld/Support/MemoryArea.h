@@ -55,7 +55,7 @@ public:
                   size_t Length, bool IsNullTerminated);
 
   // Request a Piece of an Input File.
-  llvm::StringRef request(size_t Offset, size_t Length);
+  llvm::StringRef request(size_t offset, size_t length);
 
   llvm::StringRef getContents() const { return Buffer->getBuffer(); }
 

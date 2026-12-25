@@ -60,8 +60,8 @@ public:
   bool isBitcodeSymbol() const { return SymbolInfoBitfield.IsBitcode; }
 
   bool isDefaultVersion() const { return SymbolInfoBitfield.IsDefaultVersion; }
-  void setDefaultVersion(bool Val) {
-    SymbolInfoBitfield.IsDefaultVersion = Val;
+  void setDefaultVersion(bool IsDefaultVersion) {
+    SymbolInfoBitfield.IsDefaultVersion = IsDefaultVersion;
   }
 
   llvm::StringRef getSymbolBindingAsStr() const;

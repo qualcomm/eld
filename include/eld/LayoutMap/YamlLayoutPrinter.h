@@ -26,7 +26,7 @@ struct CommandLineDefault {
 class YamlLayoutPrinter {
 
 public:
-  YamlLayoutPrinter(LinkerConfig &Config, LayoutInfo *layoutInfo);
+  YamlLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout);
 
   eld::Expected<void> init();
 

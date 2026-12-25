@@ -15,12 +15,12 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // RegionFragmentEx
 //===----------------------------------------------------------------------===//
-RegionFragmentEx::RegionFragmentEx(const char *Buf, size_t Sz, ELFSection *O,
-                                   uint32_t Align)
-    : Fragment(Fragment::Type::RegionFragmentEx, O, Align), Data(Buf),
-      Size(Sz) {}
+RegionFragmentEx::RegionFragmentEx(const char *Data, size_t DataSize,
+                                   ELFSection *Section, uint32_t Align)
+    : Fragment(Fragment::Type::RegionFragmentEx, Section, Align), Data(Data),
+      DataSize(DataSize) {}
 
-RegionFragmentEx::~RegionFragmentEx() {}
+RegionFragmentEx::~RegionFragmentEx() = default;
 
 bool RegionFragmentEx::replaceInstruction(uint32_t Offset, Relocation *Reloc,
                                           uint8_t *Instr, uint8_t Size) {
@@ -28,12 +28,15 @@ bool RegionFragmentEx::replaceInstruction(uint32_t Offset, Relocation *Reloc,
   return true;
 }
 
-size_t RegionFragmentEx::size() const { return Size - Plan.totalShift(); }
+size_t RegionFragmentEx::size() const {
+  return getRegion().size() - Plan.totalShift();
+}
 
 eld::Expected<void> RegionFragmentEx::emit(MemoryRegion &Mr, Module &M,
                                            const LinkerConfig &Config) {
   uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
-  memcpy(Out, getRegion().begin(), Size);
+  llvm::StringRef Region = getRegion();
+  memcpy(Out, Region.data(), Region.size());
   return {};
 }
 
@@ -104,7 +107,7 @@ void RegionFragmentEx::commitRelaxEdits() {
     }
   }
 
-  size_t OrigSize = Size;
+  size_t OrigSize = getRegion().size();
 
   for (auto &Reloc : getOwningSection()->getRelocations()) {
     FragmentRef *Ref = Reloc->targetRef();
@@ -148,7 +151,7 @@ void RegionFragmentEx::commitRelaxEdits() {
     Src = E.DeleteOffset + E.DeleteBytes;
   }
   std::memmove((void *)(Data + Dst), (void *)(Data + Src), OrigSize - Src);
-  Size = OrigSize - Plan.totalShift();
+  DataSize = OrigSize - Plan.totalShift();
 
   for (const RelaxEdit &E : Plan.edits()) {
     if (!E.Active)

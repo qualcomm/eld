@@ -31,19 +31,19 @@ bool ELFSegment::isLoadSegment() const {
   return getType() == llvm::ELF::PT_LOAD;
 }
 
-ELFSegment::iterator ELFSegment::insert(ELFSegment::iterator Position,
-                                        OutputSectionEntry *OutputSection) {
-  return OutputSections.insert(Position, OutputSection);
+ELFSegment::iterator ELFSegment::insert(ELFSegment::iterator position,
+                                        OutputSectionEntry *outputSection) {
+  return OutputSections.insert(position, outputSection);
 }
 
-void ELFSegment::append(OutputSectionEntry *OutputSection) {
-  ELFSection *Section = OutputSection->getSection();
-  assert(nullptr != Section);
-  if (Section->getAddrAlign() > MaxSectionAlign)
-    MaxSectionAlign = Section->getAddrAlign();
-  OutputSections.push_back(OutputSection);
+void ELFSegment::append(OutputSectionEntry *outputSection) {
+  ELFSection *section = outputSection->getSection();
+  assert(nullptr != section);
+  if (section->getAddrAlign() > MaxSectionAlign)
+    MaxSectionAlign = section->getAddrAlign();
+  OutputSections.push_back(outputSection);
   if (isLoadSegment())
-    OutputSection->setLoadSegment(this);
+    outputSection->setLoadSegment(this);
 }
 
 void ELFSegment::sortSections() {

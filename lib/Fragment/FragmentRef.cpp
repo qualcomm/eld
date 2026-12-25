@@ -30,20 +30,20 @@
 
 using namespace eld;
 
-FragmentRef FragmentRef::GNullFragmentRef;
-FragmentRef FragmentRef::GDiscardFragmentRef;
+FragmentRef FragmentRef::NullFragmentRef;
+FragmentRef FragmentRef::DiscardFragmentRef;
 
 //===----------------------------------------------------------------------===//
 // FragmentRef
 //===----------------------------------------------------------------------===//
-FragmentRef::FragmentRef() = default;
+FragmentRef::FragmentRef(Fragment &ReferencedFragment,
+                         FragmentRef::Offset OffsetInFragment)
+    : ReferencedFragment(&ReferencedFragment),
+      FragmentOffset(OffsetInFragment) {}
 
-FragmentRef::FragmentRef(Fragment &Frag, FragmentRef::Offset OffsetInFragment)
-    : ReferencedFragment(&Frag), FragmentOffset(OffsetInFragment) {}
+FragmentRef *FragmentRef::null() { return &NullFragmentRef; }
 
-FragmentRef *FragmentRef::null() { return &GNullFragmentRef; }
-
-FragmentRef *FragmentRef::discard() { return &GDiscardFragmentRef; }
+FragmentRef *FragmentRef::discard() { return &DiscardFragmentRef; }
 
 void FragmentRef::memcpy(void *Dest, size_t NumBytes,
                          Offset ExtraOffset) const {
@@ -129,7 +129,8 @@ void FragmentRef::memcpy(void *Dest, size_t NumBytes,
 }
 
 FragmentRef::Offset
-FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
+FragmentRef::getOutputOffset(Module &LinkModule,
+                             const LinkerConfig &Config) const {
   if (frag()->getOwningSection()->getKind() == LinkerSectionKind::EhFrame) {
     // Find the proper piece
     EhFrameSection *S =
@@ -169,8 +170,9 @@ FragmentRef::getOutputOffset(Module &M, const LinkerConfig &Config) const {
     uint32_t OffsetInString = offset() - S->InputOffset;
     bool GlobalMerge = Config.getOptions().shouldGlobalStringMerge();
     if (const MergeableString *Merged =
-            (!S->isAlloc() && GlobalMerge) ? M.getMergedNonAllocString(S)
-                                           : O->getMergedString(S)) {
+            (!S->isAlloc() && GlobalMerge)
+                ? LinkModule.getMergedNonAllocString(S)
+                : O->getMergedString(S)) {
       assert(S->Exclude);
       assert(!Merged->Exclude);
       assert(Merged->hasOutputOffset());

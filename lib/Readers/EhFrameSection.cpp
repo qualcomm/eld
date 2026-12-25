@@ -36,8 +36,8 @@ EhFrameSection::EhFrameSection(std::string Name, DiagnosticEngine *DiagEngine,
                  /*Link=*/nullptr, Size, /*PAddr=*/0),
       DiagEngine(DiagEngine) {}
 
-size_t EhFrameSection::readEhRecordSize(size_t Offset) {
-  llvm::ArrayRef<uint8_t> RecordData = getData().slice(Offset);
+size_t EhFrameSection::readEhRecordSize(size_t RecordOffset) {
+  llvm::ArrayRef<uint8_t> RecordData = getData().slice(RecordOffset);
 
   if (RecordData.size() < 4) {
     getDiagEngine()->raise(Diag::eh_frame_read_error)
@@ -54,14 +54,14 @@ size_t EhFrameSection::readEhRecordSize(size_t Offset) {
         << "CIE/FDE too large" << getInputFile()->getInput()->decoratedPath();
     return -1;
   }
-  uint64_t Size = PayloadSize + 4;
-  if (Size > RecordData.size()) {
+  uint64_t RecordSize = PayloadSize + 4;
+  if (RecordSize > RecordData.size()) {
     getDiagEngine()->raise(Diag::eh_frame_read_error)
         << "CIE/FDE ends past the end of the section"
         << getInputFile()->getInput()->decoratedPath();
     return -1;
   }
-  return Size;
+  return RecordSize;
 }
 
 bool EhFrameSection::splitEhFrameSection() {

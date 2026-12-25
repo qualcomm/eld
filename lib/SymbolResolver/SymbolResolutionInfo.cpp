@@ -55,7 +55,7 @@ void SymbolResolutionInfo::setupLTOObjectSymbolInfo() {
     auto BitcodeSymIter = BitcodeSymbolsMap[OriginalInput].find(SymName);
     if (BitcodeSymIter == BitcodeSymbolsMap[OriginalInput].end())
       continue;
-    BitcodeSymToLtoObjectSymMap[BitcodeSymIter->second] = S;
+    LTOObjectSymbolsByBitcodeSymbol[BitcodeSymIter->second] = S;
   }
 }
 
@@ -98,11 +98,9 @@ void SymbolResolutionInfo::recordSymbolInfo(const LDSymbol *Sym,
 }
 
 const LDSymbol *SymbolResolutionInfo::getCorrespondingLTOObjectSymIfAny(
-    const LDSymbol *S) const {
-  auto It = BitcodeSymToLtoObjectSymMap.find(S);
-  if (It != BitcodeSymToLtoObjectSymMap.end())
-    return It->second;
-  return nullptr;
+    const LDSymbol *BitcodeSymbol) const {
+  auto It = LTOObjectSymbolsByBitcodeSymbol.find(BitcodeSymbol);
+  return It == LTOObjectSymbolsByBitcodeSymbol.end() ? nullptr : It->second;
 }
 
 /// clang-format off

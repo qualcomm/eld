@@ -211,15 +211,14 @@ bool GNULDBackend::shouldskipAssert(const Assignment *Assign) const {
 LinkerConfig &GNULDBackend::config() const { return m_Config; }
 
 void GNULDBackend::insertTimingFragmentStub() {
-  llvm::StringRef moduleName =
+  llvm::StringRef ModuleName =
       Saver.save(config().getOptions().outputFileName());
-  TimingFragment *F = make<TimingFragment>(0, 0, moduleName, m_pTiming);
-  m_pTiming->addFragmentAndUpdateSize(F);
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
-  if (layoutInfo)
-    layoutInfo->recordFragment(F->getOwningSection()->getInputFile(),
-                               F->getOwningSection(), F);
-  m_pTimingFragment = F;
+  auto *Fragment = make<TimingFragment>(0, 0, ModuleName, OutputTimingSection);
+  OutputTimingSection->addFragmentAndUpdateSize(Fragment);
+  if (LayoutInfo *Layout = getModule().getLayoutInfo())
+    Layout->recordFragment(Fragment->getOwningSection()->getInputFile(),
+                           Fragment->getOwningSection(), Fragment);
+  OutputTimingFragment = Fragment;
 }
 
 llvm::StringRef GNULDBackend::getSectionTypeName(uint32_t Type) const {
@@ -283,7 +282,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
   ELFSection *interp = nullptr;
 
   if (config().getOptions().getInsertTimingStats()) {
-    m_pTiming = m_Module.createInternalSection(
+    OutputTimingSection = m_Module.createInternalSection(
         Module::InternalInputType::Timing, LinkerSectionKind::Timing,
         ".note.qc.timing", llvm::ELF::SHT_NOTE, 0, 1);
 
@@ -1252,44 +1251,48 @@ void GNULDBackend::sizeSymTab() {
   }
 }
 
-bool GNULDBackend::readSection(InputFile &pInput, ELFSection *S) {
-  Fragment *F = nullptr;
-  static LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+bool GNULDBackend::readSection(InputFile &Input, ELFSection *Section) {
+  Fragment *SectionFragment = nullptr;
+  static LayoutInfo *Layout = getModule().getLayoutInfo();
   // Constant-data dedup is modeled as a dedicated fragment kind only for
   // non-partial links. Partial links must preserve merge inputs as-is.
-  if (S->isMergeData() && S->getEntSize() != 0 &&
+  if (Section->isMergeData() && Section->getEntSize() != 0 &&
       config().getOptions().getMergeConstants() && !config().isLinkPartial()) {
-    auto *MergeData = make<MergeDataFragment>(S);
+    auto *MergeData = make<MergeDataFragment>(Section);
     if (!MergeData->readConstants(config()))
       return false;
-    F = MergeData;
-  } else if (!S->size() || S->isNoBits())
-    F = make<FillFragment>(getModule(), 0x0, S->size(), S, S->getAddrAlign());
-  else {
-    llvm::StringRef R = pInput.getSlice(S->offset(), S->size());
-    if (S->getKind() == LinkerSectionKind::EhFrame)
-      F = make<EhFrameFragment>(R, S);
+    SectionFragment = MergeData;
+  } else if (!Section->size() || Section->isNoBits()) {
+    SectionFragment = make<FillFragment>(getModule(), 0, Section->size(),
+                                         Section, Section->getAddrAlign());
+  } else {
+    llvm::StringRef Contents =
+        Input.getSlice(Section->offset(), Section->size());
+    if (Section->getKind() == LinkerSectionKind::EhFrame)
+      SectionFragment = make<EhFrameFragment>(Contents, Section);
     else
-      F = make<RegionFragment>(R, S, Fragment::Type::Region, S->getAddrAlign());
+      SectionFragment = make<RegionFragment>(
+          Contents, Section, Fragment::Type::Region, Section->getAddrAlign());
   }
-  S->addFragment(F);
-  if (layoutInfo)
-    layoutInfo->recordFragment(&pInput, S, F);
-  return F;
+  Section->addFragment(SectionFragment);
+  if (Layout)
+    Layout->recordFragment(&Input, Section, SectionFragment);
+  return SectionFragment;
 }
 
 // emit section data.
-eld::Expected<uint64_t> GNULDBackend::emitSection(ELFSection *pSection,
-                                                  MemoryRegion &pRegion) const {
-  if (!pSection->hasSectionData())
-    return pRegion.size();
+eld::Expected<uint64_t> GNULDBackend::emitSection(ELFSection *Section,
+                                                  MemoryRegion &Region) const {
+  if (!Section->hasSectionData())
+    return Region.size();
 
-  for (auto &frag : pSection->getFragmentList()) {
-    eld::Expected<void> expEmit = frag->emit(pRegion, getModule(), config());
-    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expEmit);
+  for (auto *SectionFragment : Section->getFragmentList()) {
+    eld::Expected<void> EmitResult =
+        SectionFragment->emit(Region, getModule(), config());
+    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(EmitResult);
   }
 
-  return pRegion.size();
+  return Region.size();
 }
 
 void GNULDBackend::markSymbolForRemoval(const ResolveInfo *S) {
@@ -2254,7 +2257,7 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
     ELFSegment *segment =
         make<ELFSegment>(Spec.type(), Flags, Spec.atAddress(), &Spec);
     const std::string name = Spec.name();
-    _segments[name] = segment;
+    ScriptSegmentsByName[name] = segment;
     segment->setName(name);
     elfSegmentTable().addSegment(segment);
     // If the linker script requests for a GNU stack segment to be
@@ -2284,14 +2287,14 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
     if (cur->getSection()->isFixedAddr())
       continue;
 
-    if (cur->getSection() == m_phdr || cur->getSection() == m_ehdr)
+    if (cur->getSection() == getPhdr() || cur->getSection() == getEhdr())
       continue;
 
     // Attach the Note GNU stack segment to the .note.GNU-stack
     // section.
     if (noteGNUStackSegment && cur->getSection()->isNoteGNUStack()) {
       cur->getSection()->setWantedInOutput(true);
-      _segmentsForSection[cur].push_back(noteGNUStackSegment);
+      SegmentsByOutputSection[cur].push_back(noteGNUStackSegment);
       continue;
     }
 
@@ -2303,7 +2306,7 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
     // the first segment.
     if (prevPhdrList && !sections.empty()) {
       for (auto &sec : sections)
-        _segmentsForSection[sec] = _segmentsForSection[prev];
+        SegmentsByOutputSection[sec] = SegmentsByOutputSection[prev];
       sections.clear();
     }
 
@@ -2313,14 +2316,14 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
         ELFSegment *seg = nullptr;
         for (auto *Token : curPhdrList->tokens()) {
           std::string phdrName = Token->name();
-          auto iter = _segments.find(phdrName);
+          auto iter = ScriptSegmentsByName.find(phdrName);
           if (llvm::StringRef(phdrName).lower() == "none") {
             if (!m_pNONESegment) {
               m_pNONESegment = make<ELFSegment>(llvm::ELF::PT_NULL);
               m_pNONESegment->setName("NONE");
             }
             seg = m_pNONESegment;
-          } else if (iter == _segments.end()) {
+          } else if (iter == ScriptSegmentsByName.end()) {
             // This message needs a context because it's also raised.
             // TODO: each phdr name can be associated with a context.
             config().raise(Diag::fatal_segment_not_defined_ldscript)
@@ -2329,7 +2332,7 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
           } else {
             seg = (*iter).getValue();
           }
-          _segmentsForSection[cur].push_back(seg);
+          SegmentsByOutputSection[cur].push_back(seg);
         }
       } else if (!isCurNoLoad) {
         if (prev->prolog().type() == OutputSectDesc::NOLOAD)
@@ -2337,9 +2340,9 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
         else if (prevPhdrList) {
           curPhdrList = prevPhdrList;
           // Construct a bucket for the current section before copying it.
-          _segmentsForSection[cur];
+          SegmentsByOutputSection[cur];
           // Segments for orphan sections need to be set appropriately.
-          _segmentsForSection[cur] = _segmentsForSection[prev];
+          SegmentsByOutputSection[cur] = SegmentsByOutputSection[prev];
         } else {
           sections.push_back(cur);
         }
@@ -3312,14 +3315,14 @@ bool GNULDBackend::layout() {
   // Create program headers.
   if (!isPartialLink) {
     if (!isEhdrInLayout() ||
-        (m_ehdr->getOutputSection() &&
-         !isOutputSectionInLoadSegment(m_ehdr->getOutputSection())))
-      m_StartOffset = m_ehdr->size();
+        (getEhdr()->getOutputSection() &&
+         !isOutputSectionInLoadSegment(getEhdr()->getOutputSection())))
+      m_StartOffset = getEhdr()->size();
 
     if (!isPhdrInLayout() ||
-        (m_phdr->getOutputSection() &&
-         !isOutputSectionInLoadSegment(m_phdr->getOutputSection())))
-      m_StartOffset += m_phdr->size();
+        (getPhdr()->getOutputSection() &&
+         !isOutputSectionInLoadSegment(getPhdr()->getOutputSection())))
+      m_StartOffset += getPhdr()->size();
 
     // Assign Offsets.
     if (!assignOffsets(m_StartOffset)) {
@@ -4399,14 +4402,14 @@ bool GNULDBackend::relax() {
   return config().getDiagEngine()->diagnose();
 }
 
-MemoryRegion GNULDBackend::getFileOutputRegion(llvm::FileOutputBuffer &pBuffer,
-                                               size_t pOffset, size_t pLength) {
+MemoryRegion GNULDBackend::getFileOutputRegion(llvm::FileOutputBuffer &Buffer,
+                                               size_t Offset, size_t Length) {
   eld::RegisterTimer T("Create File Output Region", "Post Processing",
                        config().getOptions().printTimingStats());
-  if (pOffset > pBuffer.getBufferSize() ||
-      (pOffset + pLength > pBuffer.getBufferSize()))
+  if (Offset > Buffer.getBufferSize() ||
+      (Offset + Length > Buffer.getBufferSize()))
     return MemoryRegion();
-  return MemoryRegion(pBuffer.getBufferStart() + pOffset, pLength);
+  return MemoryRegion(Buffer.getBufferStart() + Offset, Length);
 }
 
 void GNULDBackend::evaluateBeforeSectionsAssignments(bool evaluateAsserts) {
@@ -4701,7 +4704,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
   // Set the appropriate section information for NOLOAD sections.
   // NOLOAD sections are turned into NOBITS sections as per GNU linker.
   // May be there is some reason behind it. TODO : print a diagnostic note.
-  for (auto &sec : noLoadSections) {
+  for (auto &sec : NoLoadSections) {
     auto &Segments = getSegmentsForSection(sec->getOutputSection());
     // Only set the offset to NOLOAD sections mapped to NOLOAD segments to 0.
     bool isLoadSegment = true;
@@ -4932,10 +4935,10 @@ void GNULDBackend::resolveTargetDefinedSymbols() {
   // Resolve target specific standard symbols.
   ResolveInfo *Info = getStandardSymbol("__ehdr_start");
   if (Info)
-    Info->setValue(m_ehdr->addr(), true);
+    Info->setValue(getEhdr()->addr(), true);
   ResolveInfo *InfoDSOHandle = getStandardSymbol("__dso_handle");
   if (InfoDSOHandle)
-    InfoDSOHandle->setValue(m_ehdr->addr(), true);
+    InfoDSOHandle->setValue(getEhdr()->addr(), true);
 }
 
 void GNULDBackend::doPostLayout() {
@@ -5166,7 +5169,8 @@ bool GNULDBackend::addPhdrsIfNeeded(void) {
 }
 
 uint64_t GNULDBackend::getSizeOfHeaders() const {
-  return (m_ehdr ? m_ehdr->size() : 0) + (m_phdr ? m_phdr->size() : 0);
+  return (getEhdr() ? getEhdr()->size() : 0) +
+         (getPhdr() ? getPhdr()->size() : 0);
 }
 
 uint32_t GNULDBackend::getOneEhdrSize() const {
@@ -5199,8 +5203,8 @@ GNULDBackend::getSegmentsForSection(const OutputSectionEntry *O) const {
   std::vector<ELFSegment *> Segments;
   if (!m_Module.getScript().phdrsSpecified())
     return Segments;
-  const auto &SectionsIter = _segmentsForSection.find(O);
-  if (SectionsIter != _segmentsForSection.end())
+  const auto &SectionsIter = SegmentsByOutputSection.find(O);
+  if (SectionsIter != SegmentsByOutputSection.end())
     for (auto &S : SectionsIter->second)
       Segments.push_back(S);
   return Segments;
@@ -5241,8 +5245,8 @@ GNULDBackend::getCommonSymbol(const CommonELFSection *commonSection) const {
 }
 
 uint64_t GNULDBackend::getImageStartVMA() const {
-  assert(m_ImageStartVMA.has_value());
-  return m_ImageStartVMA.value();
+  assert(InitialImageVMA.has_value());
+  return InitialImageVMA.value();
 }
 
 bool GNULDBackend::checkForLinkerScriptPhdrErrors() const {
@@ -5257,7 +5261,7 @@ bool GNULDBackend::checkForLinkerScriptPhdrErrors() const {
         (cur->getSection()->getFlags() & llvm::ELF::SHF_ALLOC);
     if (!isCurAllocSection)
       continue;
-    if (cur->getSection() == m_phdr || cur->getSection() == m_ehdr)
+    if (cur->getSection() == getPhdr() || cur->getSection() == getEhdr())
       continue;
     // TBSS sections may not be occupied with a PT_LOAD segment.
     if (cur->getSection()->isTBSS())
@@ -5272,8 +5276,8 @@ bool GNULDBackend::checkForLinkerScriptPhdrErrors() const {
       continue;
     bool found = false;
     std::vector<ELFSegment *> segments;
-    if (_segmentsForSection.find(cur) != _segmentsForSection.end())
-      segments = _segmentsForSection.at(cur);
+    if (SegmentsByOutputSection.find(cur) != SegmentsByOutputSection.end())
+      segments = SegmentsByOutputSection.at(cur);
     for (auto &seg : segments) {
       if (seg->getType() == llvm::ELF::PT_LOAD) {
         found = true;
@@ -5394,21 +5398,21 @@ void GNULDBackend::setNewSectionsAddToLayout() {
 }
 
 void GNULDBackend::createFileHeader() {
-  if (m_ehdr)
+  if (getEhdr())
     return;
   eld::RegisterTimer T("Add File Header", "Perform Layout",
                        config().getOptions().printTimingStats());
   LinkerScript &script = m_Module.getScript();
-  m_ehdr = script.sectionMap().createELFSection(
+  ELFHeaderSection = script.sectionMap().createELFSection(
       "__ehdr__", LinkerSectionKind::Regular, /*Type=*/0, /*Flags=*/0,
       /*EntSize=*/0);
   if (config().getOptions().hasExecuteOnlySegments())
-    m_ehdr->setFlags(llvm::ELF::SHF_ALLOC);
+    getEhdr()->setFlags(llvm::ELF::SHF_ALLOC);
   else
-    m_ehdr->setFlags(llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR);
-  m_ehdr->setSize(getOneEhdrSize());
-  m_ehdr->setHasNoFragments();
-  m_ehdr->setAddrAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
+    getEhdr()->setFlags(llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR);
+  getEhdr()->setSize(getOneEhdrSize());
+  getEhdr()->setHasNoFragments();
+  getEhdr()->setAddrAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
 }
 
 void GNULDBackend::addFileHeaderToLayout() {
@@ -5418,29 +5422,29 @@ void GNULDBackend::addFileHeaderToLayout() {
   SectionMap::OutputSectionEntryDescList::iterator out =
       script.sectionMap().outputSections().begin();
   SectionMap::OutputSectionEntryDescList::iterator Iter =
-      script.sectionMap().insert(out + 1, m_ehdr);
-  m_ehdr->setOffset(0);
-  m_ehdr->setSize(getOneEhdrSize());
-  m_ehdr->setOutputSection(*Iter);
+      script.sectionMap().insert(out + 1, getEhdr());
+  getEhdr()->setOffset(0);
+  getEhdr()->setSize(getOneEhdrSize());
+  getEhdr()->setOutputSection(*Iter);
   setNewSectionsAddToLayout();
   setEhdrInLayout();
 }
 
 void GNULDBackend::createProgramHeader() {
-  if (m_phdr)
+  if (getPhdr())
     return;
   eld::RegisterTimer T("Add Program Header", "Perform Layout",
                        config().getOptions().printTimingStats());
   LinkerScript &script = m_Module.getScript();
-  m_phdr = script.sectionMap().createELFSection(
+  ProgramHeaderSection = script.sectionMap().createELFSection(
       "__pHdr__", LinkerSectionKind::Regular, /*Type=*/0, /*Flags=*/0,
       /*EntSize=*/0);
-  m_phdr->setAddrAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
+  getPhdr()->setAddrAlign(config().getTargetOptions().is32Bits() ? 4 : 8);
   if (config().getOptions().hasExecuteOnlySegments())
-    m_phdr->setFlags(llvm::ELF::SHF_ALLOC);
+    getPhdr()->setFlags(llvm::ELF::SHF_ALLOC);
   else
-    m_phdr->setFlags(llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR);
-  m_phdr->setHasNoFragments();
+    getPhdr()->setFlags(llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR);
+  getPhdr()->setHasNoFragments();
 }
 
 void GNULDBackend::addProgramHeaderToLayout() {
@@ -5449,11 +5453,11 @@ void GNULDBackend::addProgramHeaderToLayout() {
   if (!isPhdrNeeded()) {
     if (phdrSeg) {
       OutputSectionEntry *PhdrOutputSection = eld::make<OutputSectionEntry>(
-          &m_Module.getScript().sectionMap(), m_phdr);
+          &m_Module.getScript().sectionMap(), getPhdr());
       phdrSeg->append(PhdrOutputSection);
-      phdrSeg->updateFlag(getSegmentFlag(m_phdr->getFlags()));
-      phdrSeg->setAlign(m_phdr->getAddrAlign());
-      m_phdr->setOffset(getOneEhdrSize());
+      phdrSeg->updateFlag(getSegmentFlag(getPhdr()->getFlags()));
+      phdrSeg->setAlign(getPhdr()->getAddrAlign());
+      getPhdr()->setOffset(getOneEhdrSize());
     }
     return;
   }
@@ -5463,15 +5467,15 @@ void GNULDBackend::addProgramHeaderToLayout() {
       script.sectionMap().outputSections().begin();
   SectionMap::OutputSectionEntryDescList::iterator Iter;
   if (isEhdrInLayout())
-    Iter = script.sectionMap().insert(out + 2, m_phdr);
+    Iter = script.sectionMap().insert(out + 2, getPhdr());
   else
-    Iter = script.sectionMap().insert(out + 1, m_phdr);
-  m_phdr->setOutputSection(*Iter);
-  m_phdr->setOffset(getOneEhdrSize());
+    Iter = script.sectionMap().insert(out + 1, getPhdr());
+  getPhdr()->setOutputSection(*Iter);
+  getPhdr()->setOffset(getOneEhdrSize());
   if (phdrSeg) {
-    phdrSeg->append(m_phdr->getOutputSection());
-    phdrSeg->updateFlag(getSegmentFlag(m_phdr->getFlags()));
-    phdrSeg->setAlign(m_phdr->getAddrAlign());
+    phdrSeg->append(getPhdr()->getOutputSection());
+    phdrSeg->updateFlag(getSegmentFlag(getPhdr()->getFlags()));
+    phdrSeg->setAlign(getPhdr()->getAddrAlign());
   }
   setNewSectionsAddToLayout();
   setPhdrInLayout();
@@ -5485,8 +5489,8 @@ bool GNULDBackend::isOutputSectionInLoadSegment(OutputSectionEntry *OSE) const {
 
 const ELFSegment *
 GNULDBackend::getLoadSegmentForOutputSection(OutputSectionEntry *OSE) const {
-  auto S = _segmentsForSection.find(OSE);
-  if (S == _segmentsForSection.end())
+  auto S = SegmentsByOutputSection.find(OSE);
+  if (S == SegmentsByOutputSection.end())
     return nullptr;
   for (auto &Seg : S->second) {
     if (Seg->isLoadSegment())
@@ -5519,12 +5523,12 @@ GNULDBackend::getFirstLoadSegmentAddresses() const {
 
 void GNULDBackend::setHeaderAddresses(uint64_t VAddr, uint64_t PAddr) {
   if (isEhdrInLayout()) {
-    m_ehdr->setAddr(VAddr);
-    m_ehdr->setPaddr(PAddr);
+    getEhdr()->setAddr(VAddr);
+    getEhdr()->setPaddr(PAddr);
   }
   if (isPhdrInLayout()) {
-    m_phdr->setAddr(VAddr + getOneEhdrSize());
-    m_phdr->setPaddr(PAddr + getOneEhdrSize());
+    getPhdr()->setAddr(VAddr + getOneEhdrSize());
+    getPhdr()->setPaddr(PAddr + getOneEhdrSize());
   }
 }
 
@@ -5533,11 +5537,11 @@ bool GNULDBackend::allocateHeaders() {
     return true;
 
   bool isEhdrInLoadSegment =
-      (m_ehdr->getOutputSection() &&
-       isOutputSectionInLoadSegment(m_ehdr->getOutputSection()));
+      (getEhdr()->getOutputSection() &&
+       isOutputSectionInLoadSegment(getEhdr()->getOutputSection()));
   bool isPhdrInLoadSegment =
-      (m_phdr->getOutputSection() &&
-       isOutputSectionInLoadSegment(m_phdr->getOutputSection()));
+      (getPhdr()->getOutputSection() &&
+       isOutputSectionInLoadSegment(getPhdr()->getOutputSection()));
 
   if (!isEhdrInLoadSegment && !isPhdrInLoadSegment) {
     if (m_Module.getScript().hasSizeOfHeader())

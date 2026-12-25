@@ -23,14 +23,16 @@ class Module;
 ///   '_binary_${FileName}_size'.
 class BinaryFileParser {
 public:
-  BinaryFileParser(Module &Mod) : LinkModule(Mod) {}
+  BinaryFileParser(Module &LinkModule) : LinkModule(LinkModule) {}
 
   eld::Expected<void> parseFile(InputFile &File);
 
 private:
+  Module &getModule() const { return LinkModule; }
+
   /// Returns the symbol prefix for '_start', '_end' and '_size' identification
   /// symbols.
-  std::string getSymPrefix(const InputFile &File) const;
+  std::string getSymbolPrefix(const InputFile &File) const;
 
   /// Adds _binary_${File}_start, _binary_${File}_end, and _binary_${File}_size
   /// symbols.

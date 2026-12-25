@@ -27,7 +27,7 @@ class PhdrsCmd;
 
 class TextLayoutPrinter {
 public:
-  TextLayoutPrinter(LinkerConfig &Config, LayoutInfo *ThisLayoutInfo);
+  TextLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout);
 
   eld::Expected<void> init();
 

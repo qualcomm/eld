@@ -39,10 +39,10 @@ struct Target {
 
   /// emulate - given MCLinker default values for the other aspects of the
   /// target system.
-  bool emulate(LinkerScript &pScript, LinkerConfig &pConfig) const;
+  bool emulate(LinkerScript &script, LinkerConfig &config) const;
 
   /// createLDBackend - create target-specific LDBackend
-  GNULDBackend *createLDBackend(LinkerConfig &Config, Module &pModule) const;
+  GNULDBackend *createLDBackend(LinkerConfig &config, Module &module) const;
 
   /// Name - The target name
   llvm::StringRef Name;

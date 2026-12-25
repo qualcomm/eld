@@ -22,19 +22,19 @@ class LinkerConfig;
  */
 class RegionFragmentEx : public Fragment {
 public:
-  RegionFragmentEx(const char *Data, size_t Sz, ELFSection *O = nullptr,
-                   uint32_t Align = 1);
+  RegionFragmentEx(const char *Data, size_t DataSize,
+                   ELFSection *Section = nullptr, uint32_t Align = 1);
 
-  ~RegionFragmentEx();
+  ~RegionFragmentEx() override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::RegionFragmentEx;
   }
 
   const llvm::StringRef getRegion() const {
-    return llvm::StringRef(Data, Size);
+    return llvm::StringRef(Data, DataSize);
   }
-  llvm::StringRef getRegion() { return llvm::StringRef(Data, Size); }
+  llvm::StringRef getRegion() { return llvm::StringRef(Data, DataSize); }
 
   static bool classof(const RegionFragmentEx *) { return true; }
 
@@ -98,7 +98,7 @@ public:
 protected:
   std::vector<ResolveInfo *> Symbols;
   const char *Data;
-  size_t Size;
+  size_t DataSize;
 
 private:
   RelaxPlan Plan;

@@ -33,7 +33,7 @@ class Output;
  */
 class ELFObjectWriter {
 public:
-  ELFObjectWriter(LinkerConfig &Config, Module &M);
+  ELFObjectWriter(LinkerConfig &LinkConfig, Module &LinkModule);
 
   ~ELFObjectWriter();
 
@@ -41,14 +41,14 @@ public:
 
   // write timing stats into .note.qc.timing when --emit-timing-stats-in-output
   // enabled
-  void writeLinkTimeStats(uint64_t BeginningOfTime, uint64_t Duration);
+  void writeLinkTimeStats(uint64_t StartTime, uint64_t Duration);
 
   // Helper function, also used by compression.
   eld::Expected<void> writeRegion(ELFSection *Section, MemoryRegion &Region);
 
   template <typename ELFT> uint64_t getOutputSize() const;
 
-  eld::Expected<void> writeSection(llvm::FileOutputBuffer &CurOutput,
+  eld::Expected<void> writeSection(llvm::FileOutputBuffer &Output,
                                    ELFSection *Section);
 
 private:
@@ -64,10 +64,10 @@ private:
 
   // emitProgramHeader - emit ElfXX_Phdr
   template <typename ELFT>
-  void emitProgramHeader(llvm::FileOutputBuffer &CurOutput) const;
+  void emitProgramHeader(llvm::FileOutputBuffer &Output) const;
 
   // emitShStrTab - emit .shstrtab
-  void emitShStrTab(ELFSection *ShStrTab, llvm::FileOutputBuffer &CurOutput);
+  void emitShStrTab(ELFSection *StringTable, llvm::FileOutputBuffer &Output);
 
   template <typename ELFT>
   void emitRelocation(ELFSection *CurSection, MemoryRegion &CurRegion,
@@ -92,8 +92,8 @@ private:
 
   template <typename ELFT> uint64_t getLastStartOffset() const;
 
-  eld::Expected<void> emitSection(ELFSection *CurSection,
-                                  MemoryRegion &CurRegion) const;
+  eld::Expected<void> emitSection(ELFSection *Section,
+                                  MemoryRegion &Region) const;
 
   void emitGroup(ELFSection *S, MemoryRegion &CurRegion);
 
@@ -101,17 +101,20 @@ private:
 
   // Emit SHT_REL/SHT_RELA relocations
   template <typename ELFT>
-  void emitRelocation(typename ELFT::Rel &PRel, Relocation::Type CurType,
-                      uint32_t CurSymIdx, uint64_t CurOffset) const;
+  void emitRelocation(typename ELFT::Rel &Entry, Relocation::Type Type,
+                      uint32_t SymbolIndex, uint64_t Offset) const;
 
   template <typename ELFT>
-  void emitRelocation(typename ELFT::Rela &PRel, Relocation::Type CurType,
-                      uint32_t CurSymIdx, uint64_t CurOffset,
-                      int64_t CurAddend) const;
+  void emitRelocation(typename ELFT::Rela &Entry, Relocation::Type Type,
+                      uint32_t SymbolIndex, uint64_t Offset,
+                      int64_t Addend) const;
 
 private:
-  LinkerConfig &ThisConfig;
-  Module &ThisModule;
+  LinkerConfig &getConfig() const { return LinkConfig; }
+  Module &getModule() const { return LinkModule; }
+
+  LinkerConfig &LinkConfig;
+  Module &LinkModule;
 };
 
 } // namespace eld

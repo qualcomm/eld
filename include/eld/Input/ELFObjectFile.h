@@ -49,7 +49,7 @@ public:
 
   // --- DWARF Support
 
-  void createDWARFContext(bool Is32);
+  void createDWARFContext(bool is32Bit);
 
   llvm::DWARFContext *getDWARFContext() { return DWARFContext.get(); }
 
@@ -98,12 +98,13 @@ public:
       OldInputFileBySection.erase(&S);
   }
 
-  void addSectionAnnotation(const ELFSection &S, const std::string &Annotation);
+  void addSectionAnnotation(const ELFSection &section,
+                            const std::string &annotation);
 
-  bool hasSectionAnnotations(const ELFSection &S) const;
+  bool hasSectionAnnotations(const ELFSection &section) const;
 
   llvm::ArrayRef<std::string>
-  getSectionAnnotations(const ELFSection &S) const;
+  getSectionAnnotations(const ELFSection &section) const;
 
   void setSectionSignatureSymbol(const ELFSection &S, LDSymbol *Sym) {
     if (Sym)

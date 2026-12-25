@@ -26,17 +26,17 @@ using namespace eld;
 //
 // EhFrameHdr
 //
-EhFrameHdrFragment::EhFrameHdrFragment(EhFrameHdrSection *P, bool CreateTable,
-                                       bool Is64bit)
-    : Fragment(Fragment::EhFrameHdr, P, P->getAddrAlign()), Is64Bit(Is64bit),
-      CreateTable(CreateTable) {}
+EhFrameHdrFragment::EhFrameHdrFragment(EhFrameHdrSection *Section,
+                                       bool CreateTable, bool Is64Bit)
+    : Fragment(Fragment::EhFrameHdr, Section, Section->getAddrAlign()),
+      Is64Bit(Is64Bit), CreateTable(CreateTable) {}
 
 const std::string EhFrameHdrFragment::name() const { return "EhFrameHdr"; }
 
 size_t EhFrameHdrFragment::size() const {
   EhFrameHdrSection *S =
       llvm::dyn_cast<eld::EhFrameHdrSection>(getOwningSection());
-  if (!CreateTable)
+  if (!shouldCreateTable())
     return S->sizeOfHeader();
   return S->sizeOfHeader() + S->getNumFDE() * 8;
 }
@@ -57,7 +57,7 @@ void EhFrameHdrFragment::dump(llvm::raw_ostream &OS) {
   OS.write_hex(size());
   OS << "\theader=0x";
   OS.write_hex(Hdr->sizeOfHeader());
-  OS << "\ttable=" << (CreateTable ? "on" : "off");
+  OS << "\ttable=" << (shouldCreateTable() ? "on" : "off");
   OS << "\tis64=" << (Is64Bit ? "true" : "false");
   OS << "\tCIE=" << Hdr->getNumCIE();
   OS << "\tFDE=" << Hdr->getNumFDE();
@@ -67,8 +67,9 @@ void EhFrameHdrFragment::dump(llvm::raw_ostream &OS) {
   OS << "#\tEnc"
      << "\tversion=1"
      << "\teh_frame_ptr=pcrel|sdata4"
-     << "\tfde_count=" << (CreateTable ? "udata4" : "omit")
-     << "\tfde_table=" << (CreateTable ? "datarel|sdata4" : "omit") << "\n";
+     << "\tfde_count=" << (shouldCreateTable() ? "udata4" : "omit")
+     << "\tfde_table=" << (shouldCreateTable() ? "datarel|sdata4" : "omit")
+     << "\n";
 
   if (Hdr->getEhFrames().empty())
     return;
@@ -92,7 +93,7 @@ void EhFrameHdrFragment::dump(llvm::raw_ostream &OS) {
   }
 }
 
-EhFrameHdrFragment::~EhFrameHdrFragment() {}
+EhFrameHdrFragment::~EhFrameHdrFragment() = default;
 
 eld::Expected<void> EhFrameHdrFragment::emit(MemoryRegion &Mr, Module &M,
                                              const LinkerConfig &Config) {
@@ -103,7 +104,7 @@ eld::Expected<void> EhFrameHdrFragment::emit(MemoryRegion &Mr, Module &M,
   Buf[0] = 1;
   Buf[1] = llvm::dwarf::DW_EH_PE_pcrel | llvm::dwarf::DW_EH_PE_sdata4;
 
-  if (CreateTable) {
+  if (shouldCreateTable()) {
     Fdes = getFdeData(Mr.begin(), Config.getDiagEngine());
     Buf[2] = llvm::dwarf::DW_EH_PE_udata4;
     Buf[3] = llvm::dwarf::DW_EH_PE_datarel | llvm::dwarf::DW_EH_PE_sdata4;

@@ -26,20 +26,17 @@
 using namespace eld;
 using namespace llvm;
 
-YamlLayoutPrinter::YamlLayoutPrinter(LinkerConfig &Config,
-                                     LayoutInfo *layoutInfo)
-    : ThisConfig(Config), ThisLayoutInfo(layoutInfo) {}
+YamlLayoutPrinter::YamlLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout)
+    : ThisConfig(Config), ThisLayoutInfo(Layout) {}
 
 eld::Expected<void> YamlLayoutPrinter::init() {
-  if (ThisConfig.getOptions().printMap())
+  GeneralOptions &Options = ThisConfig.getOptions();
+  if (Options.printMap())
     return {};
-  std::string SuffixExtension = "";
-  if (!ThisConfig.getOptions().isDefaultMapStyleYAML())
-    SuffixExtension = ".yaml";
-  if (!ThisConfig.getOptions().getMapFile().empty()) {
-    std::string LayoutFileName = ThisConfig.getOptions().getMapFile();
-    if (!SuffixExtension.empty())
-      LayoutFileName = ThisConfig.getOptions().getMapFile() + SuffixExtension;
+  if (!Options.getMapFile().empty()) {
+    std::string LayoutFileName = Options.getMapFile();
+    if (!Options.isDefaultMapStyleYAML())
+      LayoutFileName += ".yaml";
     std::error_code Error;
     LayoutFile =
         new llvm::raw_fd_ostream(LayoutFileName, Error, llvm::sys::fs::OF_None);
@@ -48,21 +45,19 @@ eld::Expected<void> YamlLayoutPrinter::init() {
           plugin::FatalDiagnosticEntry(Diag::fatal_unwritable_output,
                                        {LayoutFileName, Error.message()}));
     }
-    Defaults.push_back({"NoVerify",
-                        std::to_string(ThisConfig.getOptions().verifyLink()),
+    Defaults.push_back({"NoVerify", std::to_string(Options.verifyLink()),
                         "Enable Linker verification"});
-    Defaults.push_back({"MaxGPSize",
-                        std::to_string(ThisConfig.getOptions().getGPSize()),
+    Defaults.push_back({"MaxGPSize", std::to_string(Options.getGPSize()),
                         "GP Size value for Small Data"});
     char const *Separator = "";
-    for (const auto *Arg : ThisConfig.getOptions().getArgs()) {
+    for (const auto *Arg : Options.getArgs()) {
       CommandLine.append(Separator);
       Separator = " ";
       if (Arg)
         CommandLine.append(std::string(Arg));
     }
   }
-  ThisConfig.getOptions().setBuildCRef();
+  Options.setBuildCRef();
   return {};
 }
 

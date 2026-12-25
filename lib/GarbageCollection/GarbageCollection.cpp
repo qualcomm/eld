@@ -110,19 +110,19 @@ bool GarbageCollection::mayProcessGC(ELFSection &CurSection) {
 //===----------------------------------------------------------------------===//
 // GarbageCollection::SectionReachedListMap
 //===----------------------------------------------------------------------===//
-void GarbageCollection::SectionReachedListMap::addReference(Section &From,
-                                                            Section &To) {
-  ReachedSections[&From].insert(&To);
+void GarbageCollection::SectionReachedListMap::addReference(
+    Section &Source, Section &Destination) {
+  getReachedList(Source).insert(&Destination);
 }
 
 GarbageCollection::SectionListTy &
-GarbageCollection::SectionReachedListMap::getReachedList(Section &CurSection) {
-  return ReachedSections[&CurSection];
+GarbageCollection::SectionReachedListMap::getReachedList(Section &Source) {
+  return ReachedSections[&Source];
 }
 
 GarbageCollection::SectionListTy *
-GarbageCollection::SectionReachedListMap::findReachedList(Section &CurSection) {
-  ReachedSectionsTy::iterator It = ReachedSections.find(&CurSection);
+GarbageCollection::SectionReachedListMap::findReachedList(Section &Source) {
+  auto It = ReachedSections.find(&Source);
   if (It == ReachedSections.end())
     return nullptr;
   return &It->second;
@@ -130,14 +130,14 @@ GarbageCollection::SectionReachedListMap::findReachedList(Section &CurSection) {
 
 GarbageCollection::SymbolListTy &
 GarbageCollection::SectionReachedListMap::getReachedSymbolList(
-    Section &CurSection) {
-  return ReachedSymbols[&CurSection];
+    Section &Source) {
+  return ReachedSymbols[&Source];
 }
 
 GarbageCollection::SymbolListTy *
 GarbageCollection::SectionReachedListMap::findReachedSymbolList(
-    Section &CurSection) {
-  ReachedSymbolsTy::iterator It = ReachedSymbols.find(&CurSection);
+    Section &Source) {
+  auto It = ReachedSymbols.find(&Source);
   if (It == ReachedSymbols.end())
     return nullptr;
   return &It->second;
@@ -146,14 +146,14 @@ GarbageCollection::SectionReachedListMap::findReachedSymbolList(
 void GarbageCollection::SectionReachedListMap::
     findReachedBitCodeSectionsAndSymbols(Module &LinkModule) {
 
-  while (!InputBitcodeSections.empty()) {
-    Section *Sect = InputBitcodeSections.front();
-    InputBitcodeSections.pop();
-    if (findReachedList(*Sect))
+  while (!PendingBitcodeSections.empty()) {
+    Section *InputSection = PendingBitcodeSections.front();
+    PendingBitcodeSections.pop();
+    if (findReachedList(*InputSection))
       continue;
     // If the bitcode section has already been traversed, just continue;
-    SectionListTy &ReachedSects = getReachedList(*Sect);
-    SymbolListTy &ReachedSyms = getReachedSymbolList(*Sect);
+    SectionListTy &ReachedSects = getReachedList(*InputSection);
+    SymbolListTy &ReachedSyms = getReachedSymbolList(*InputSection);
 
     auto ProcessSym = [&](ResolveInfo *SymInfo) {
       InputFile *Input = SymInfo->resolvedOrigin();
@@ -170,12 +170,12 @@ void GarbageCollection::SectionReachedListMap::
           // If the bitcode section has already been traversed, just
           // continue;
           if (!findReachedList(*SectionForSymbol))
-            addToWorkQ(SectionForSymbol);
+            enqueueBitcodeSection(SectionForSymbol);
         }
       }
     };
 
-    auto RefIt = LinkModule.getBitcodeReferencedSymbols().find(Sect);
+    auto RefIt = LinkModule.getBitcodeReferencedSymbols().find(InputSection);
     if (RefIt == LinkModule.getBitcodeReferencedSymbols().end())
       continue;
 
@@ -202,8 +202,8 @@ void GarbageCollection::SectionReachedListMap::
 //===----------------------------------------------------------------------===//
 GarbageCollection::GarbageCollection(LinkerConfig &LinkConfig,
                                      const GNULDBackend &TargetBackend,
-                                     Module &Mod)
-    : Config(LinkConfig), Backend(TargetBackend), LinkModule(Mod) {}
+                                     Module &LinkModule)
+    : Config(LinkConfig), Backend(TargetBackend), LinkModule(LinkModule) {}
 
 GarbageCollection::~GarbageCollection() = default;
 
@@ -326,7 +326,7 @@ void GarbageCollection::setUpReachedSectionsAndSymbols() {
 
             ReachedSects->insert(Bs);
 
-            Reachability.addToWorkQ(Bs);
+            Reachability.enqueueBitcodeSection(Bs);
             return;
           }
           // If symbol is script defined, traverse over the symbols that is
@@ -657,9 +657,7 @@ void GarbageCollection::findReferencedSectionsAndSymbols(
           continue;
       }
 
-      // add section to the ReferencedSections, if the section has been put into
-      // referencedSections, skip this section
-      if (!ReferencedSections.insert(Sect).second)
+      if (!markSectionReferenced(Sect))
         continue;
 
       if (LinkModule.getPrinter()->traceGCLive()) {
@@ -693,10 +691,10 @@ void GarbageCollection::findReferencedSectionsAndSymbols(
 
       // put the reached sections to work list, skip the one already be in
       // referencedSections
-      for (const auto &I : *ReachList) {
-        if (ReferencedSections.find(I) == ReferencedSections.end()) {
-          WorkList.push(std::make_pair(I, Sect));
-          LiveSet.insert(I);
+      for (Section *ReachedSection : *ReachList) {
+        if (!isSectionReferenced(ReachedSection)) {
+          WorkList.emplace(ReachedSection, Sect);
+          LiveSet.insert(ReachedSection);
         }
       }
     }
@@ -728,7 +726,7 @@ void GarbageCollection::stripSections(SectionSetTy &S,
       ELFSection *Section = llvm::dyn_cast<eld::ELFSection>(Sect);
       if (!mayProcessGC(*Section))
         continue;
-      if (ReferencedSections.find(Section) == ReferencedSections.end()) {
+      if (!isSectionReferenced(Section)) {
         bool IsCommonSection = false;
         Input *I = ObjFile->getInput();
         if (CommonELFSection *CommonSection =

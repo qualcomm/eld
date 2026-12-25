@@ -28,7 +28,8 @@ class DiagnosticEngine;
 
 using namespace eld;
 
-static llvm::DenseMap<const Relocation *, FragmentRef *> m_RelocFragMap;
+static llvm::DenseMap<const Relocation *, FragmentRef *>
+    ReplacementFragmentRefs;
 
 //===----------------------------------------------------------------------===//
 // Relocation Factory Methods
@@ -38,58 +39,54 @@ static llvm::DenseMap<const Relocation *, FragmentRef *> m_RelocFragMap;
 Relocation *Relocation::Create() { return make<Relocation>(0, nullptr, 0, 0); }
 
 /// Create - produce a relocation entry
-/// @param pType    [in] the type of the relocation entry
-/// @param pFragRef [in] the place to apply the relocation
-/// @param pAddend  [in] the addend of the relocation entry
-Relocation *Relocation::Create(Type pType, Size pSize, FragmentRef *pFragRef,
-                               Address pAddend) {
-  DWord targetData = 0;
-  pSize /= 8;
-  ASSERT(pSize <= sizeof(targetData), "unexpected relocation size.");
-  if (pSize != 0)
-    pFragRef->memcpy(&targetData, pSize);
-  return make<Relocation>(pType, pFragRef, pAddend, targetData);
+/// @param Kind    [in] the type of the relocation entry
+/// @param Location [in] the place to apply the relocation
+/// @param Value  [in] the addend of the relocation entry
+Relocation *Relocation::Create(Type Kind, Size SizeInBits,
+                               FragmentRef *Location, Address Value) {
+  DWord Data = 0;
+  Size SizeInBytes = SizeInBits / 8;
+  ASSERT(SizeInBytes <= sizeof(Data), "unexpected relocation size.");
+  if (SizeInBytes != 0)
+    Location->memcpy(&Data, SizeInBytes);
+  return make<Relocation>(Kind, Location, Value, Data);
 }
 
 //===----------------------------------------------------------------------===//
 // Relocation
 //===----------------------------------------------------------------------===//
-Relocation::Relocation() = default;
+Relocation::Relocation(Relocation::Type Kind, FragmentRef *Location,
+                       Relocation::Address Value, Relocation::DWord Data)
+    : TargetRef(Location), Addend(Value), TargetData(Data), RelocType(Kind) {}
 
-Relocation::Relocation(Relocation::Type pType, FragmentRef *pTargetRef,
-                       Relocation::Address pAddend,
-                       Relocation::DWord pTargetData)
-    : m_TargetAddress(pTargetRef), m_Addend(pAddend), m_TargetData(pTargetData),
-      m_Type(pType) {}
-
-Relocation::Relocation(const Relocator *pRelocator, Relocation::Type pType,
-                       FragmentRef *pTargetRef, Relocation::Address pAddend)
-    : m_TargetAddress(pTargetRef), m_Addend(pAddend), m_Type(pType) {
+Relocation::Relocation(const Relocator *TargetRelocator, Relocation::Type Kind,
+                       FragmentRef *Location, Relocation::Address Value)
+    : TargetRef(Location), Addend(Value), RelocType(Kind) {
   // Size is returned in bits
-  Size relocSize = pRelocator->getSize(pType) / 8;
-  ASSERT(relocSize <= sizeof(m_TargetData), "unexpected relocation size.");
+  Size relocSize = TargetRelocator->getSize(Kind) / 8;
+  ASSERT(relocSize <= sizeof(TargetData), "unexpected relocation size.");
   if (relocSize != 0)
-    pTargetRef->memcpy(&m_TargetData, relocSize);
+    Location->memcpy(&TargetData, relocSize);
 }
 
-Relocation::~Relocation() {}
+Relocation::~Relocation() = default;
 
 Relocation::Address Relocation::place(Module &M,
                                       const LinkerConfig &Config) const {
-  Address sect_addr = m_TargetAddress->getOutputELFSection()->addr();
-  return sect_addr + m_TargetAddress->getOutputOffset(M, Config);
+  Address SectionAddress = targetRef()->getOutputELFSection()->addr();
+  return SectionAddress + targetRef()->getOutputOffset(M, Config);
 }
 
 Relocation::Address Relocation::symValue(Module &M,
                                          const LinkerConfig &Config) const {
   const ELFSection *section = nullptr;
   const FragmentRef *fragRef = nullptr;
-  ResolveInfo *info = m_pSymInfo;
+  ResolveInfo *info = symInfo();
 
   if (!info || info->outSymbol()->hasFragRef()) {
-    FragmentRef *pTargetFragRef = targetFragRef();
-    if (pTargetFragRef)
-      fragRef = pTargetFragRef;
+    FragmentRef *ReplacementRef = targetFragRef();
+    if (ReplacementRef)
+      fragRef = ReplacementRef;
     else
       fragRef = info->outSymbol()->fragRef();
     section = fragRef->getOutputELFSection();
@@ -121,9 +118,9 @@ Relocation::Address Relocation::symOffset(Module &M,
   ResolveInfo *info = symInfo();
 
   if (info->outSymbol()->hasFragRef()) {
-    FragmentRef *pTargetFragRef = targetFragRef();
-    if (pTargetFragRef)
-      fragRef = pTargetFragRef;
+    FragmentRef *ReplacementRef = targetFragRef();
+    if (ReplacementRef)
+      fragRef = ReplacementRef;
     else
       fragRef = info->outSymbol()->fragRef();
     section = fragRef->getOutputELFSection();
@@ -283,11 +280,11 @@ bool Relocation::issueUnencodableImmediate(Relocator &R,
   return false;
 }
 
-bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
+bool Relocation::apply(Relocator &TargetRelocator, const LinkerConfig &Config) {
   // Issue undefined references for section magic symbols here
-  pRelocator.issueUndefRefForMagicSymbol(*this);
+  TargetRelocator.issueUndefRefForMagicSymbol(*this);
 
-  Module &module = pRelocator.module();
+  Module &module = TargetRelocator.module();
   if (symInfo() && module.getPrinter()->traceSym() &&
       Config.getOptions().traceSymbol(*symInfo())) {
     Config.raise(Diag::apply_relocation)
@@ -296,7 +293,7 @@ bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
                            /*LowerCase*/ true);
   }
 
-  Relocator::Result result = pRelocator.applyRelocation(*this);
+  Relocator::Result result = TargetRelocator.applyRelocation(*this);
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   const GeneralOptions &options = Config.getOptions();
   switch (result) {
@@ -313,8 +310,8 @@ bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
 
   case Relocator::BadReloc: {
     DiagEngine->raise(Diag::result_badreloc_moreinfo)
-        << pRelocator.getName(type())
-        << getSymbolName(symInfo(), pRelocator.doDeMangle())
+        << TargetRelocator.getName(type())
+        << getSymbolName(symInfo(), TargetRelocator.doDeMangle())
         << getFragmentPath(nullptr, targetRef()->frag(), options)
         << getFragmentPath(symInfo(),
                            symInfo()->outSymbol()->hasFragRef()
@@ -325,8 +322,8 @@ bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
   }
   case Relocator::Unsupport: {
     DiagEngine->raise(Diag::unsupported_relocation_moreinfo)
-        << pRelocator.getName(type())
-        << getSymbolName(symInfo(), pRelocator.doDeMangle())
+        << TargetRelocator.getName(type())
+        << getSymbolName(symInfo(), TargetRelocator.doDeMangle())
         << getFragmentPath(nullptr, targetRef()->frag(), options)
         << getFragmentPath(symInfo(),
                            symInfo()->outSymbol()->hasFragRef()
@@ -337,8 +334,8 @@ bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
   }
   case Relocator::Unknown: {
     DiagEngine->raise(Diag::unknown_relocation_moreinfo)
-        << pRelocator.getName(type())
-        << getSymbolName(symInfo(), pRelocator.doDeMangle())
+        << TargetRelocator.getName(type())
+        << getSymbolName(symInfo(), TargetRelocator.doDeMangle())
         << getFragmentPath(nullptr, targetRef()->frag(), options)
         << getFragmentPath(symInfo(),
                            symInfo()->outSymbol()->hasFragRef()
@@ -351,49 +348,47 @@ bool Relocation::apply(Relocator &pRelocator, const LinkerConfig &Config) {
   return false;
 }
 
-void Relocation::setType(Type pType) { m_Type = pType; }
+void Relocation::setType(Type Kind) { RelocType = Kind; }
 
-void Relocation::setAddend(Address pAddend) { m_Addend = pAddend; }
+void Relocation::setAddend(Address Value) { Addend = Value; }
 
-void Relocation::setSymInfo(ResolveInfo *pSym) { m_pSymInfo = pSym; }
+void Relocation::setSymInfo(ResolveInfo *Info) { SymbolInfo = Info; }
 
-void Relocation::setTargetData(DWord pTargetData) {
-  m_TargetData = pTargetData;
-}
+void Relocation::setTargetData(DWord Data) { TargetData = Data; }
 
 void Relocation::modifyRelocationFragmentRef(FragmentRef *fragRef) {
   if (!fragRef)
     return;
-  m_RelocFragMap[this] = fragRef;
+  ReplacementFragmentRefs[this] = fragRef;
 }
 
 FragmentRef *Relocation::targetFragRef() const {
-  auto it = m_RelocFragMap.find(this);
-  if (it == m_RelocFragMap.end())
+  auto it = ReplacementFragmentRefs.find(this);
+  if (it == ReplacementFragmentRefs.end())
     return nullptr;
   return it->second;
 }
 
-Relocation::Size Relocation::size(Relocator &pRelocator) const {
-  return pRelocator.getSize(m_Type);
+Relocation::Size Relocation::size(Relocator &TargetRelocator) const {
+  return TargetRelocator.getSize(type());
 }
 
 // Pass diagnostic engine here as argument.
 void Relocation::updateAddend(Module &M, const LinkerConfig &Config) {
-  ResolveInfo *info = m_pSymInfo;
+  ResolveInfo *info = symInfo();
   // Update value keep in addend if we meet a section symbol
   if (info->type() == ResolveInfo::Section) {
     uint32_t offset = info->outSymbol()->fragRef()->getOutputOffset(M, Config);
-    m_Addend += offset;
+    setAddend(addend() + offset);
   }
 }
 
 bool Relocation::shouldUsePLTAddr() const {
-  return m_pSymInfo->isGlobal() &&
-         (m_pSymInfo->reserved() & Relocator::ReservePLT) != 0x0;
+  return symInfo()->isGlobal() &&
+         (symInfo()->reserved() & Relocator::ReservePLT) != 0x0;
 }
 
-size_t Relocation::getOffset() const { return m_TargetAddress->offset(); }
+size_t Relocation::getOffset() const { return targetRef()->offset(); }
 
 std::string Relocation::getSymbolName(const ResolveInfo *R, bool DoDeMangle) {
   return R->getDecoratedName(DoDeMangle);

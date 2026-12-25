@@ -18,17 +18,17 @@
 
 using namespace eld;
 
-bool eld::ELDEmulateELF(LinkerScript &pScript, LinkerConfig &pConfig) {
-  if (pConfig.getOptions().nostdlib())
+bool eld::ELDEmulateELF(LinkerScript &, LinkerConfig &Config) {
+  if (Config.getOptions().nostdlib())
     return true;
-  auto Sysroot = pConfig.getSearchDirs().hasSysRoot()
-                     ? pConfig.getSearchDirs().getSysRoot().native()
-                     : "";
+  SearchDirs &Directories = Config.getSearchDirs();
+  auto Sysroot =
+      Directories.hasSysRoot() ? Directories.getSysRoot().native() : "";
   auto LibPath = ELDDirectory("=/lib", Sysroot);
   auto UsrLibPath = ELDDirectory("=/usr/lib", Sysroot);
   if (llvm::sys::fs::is_directory(LibPath.getName()))
-    pConfig.getSearchDirs().insert("=/lib");
+    Directories.insert("=/lib");
   if (llvm::sys::fs::is_directory(UsrLibPath.getName()))
-    pConfig.getSearchDirs().insert("=/usr/lib");
+    Directories.insert("=/usr/lib");
   return true;
 }

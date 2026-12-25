@@ -177,12 +177,12 @@ void ELFSection::setPaddr(uint64_t A) {
   OE->setPaddr(A);
 }
 
-void ELFSection::setOffsetAndAddr(uint64_t Off) {
-  Offset = Off;
-  OutputSectionEntry *OE = getOutputSection();
-  if (!OE)
+void ELFSection::setOffsetAndAddr(uint64_t SectionOffset) {
+  setOffset(SectionOffset);
+  const OutputSectionEntry *OutputEntry = getOutputSection();
+  if (!OutputEntry)
     return;
-  Addr = Offset + OE->getSection()->addr();
+  Addr = SectionOffset + OutputEntry->getSection()->addr();
 }
 
 std::string ELFSection::getDecoratedName(const GeneralOptions &options) const {

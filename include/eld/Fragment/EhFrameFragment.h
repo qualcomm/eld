@@ -103,10 +103,11 @@ private:
 
 class EhFrameFragment : public RegionFragment {
 public:
-  EhFrameFragment(llvm::StringRef Region, ELFSection *O, uint32_t Align = 1)
-      : RegionFragment(Region, O, Fragment::Type::Region, Align) {}
+  EhFrameFragment(llvm::StringRef Region, ELFSection *Section,
+                  uint32_t Align = 1)
+      : RegionFragment(Region, Section, Fragment::Type::Region, Align) {}
 
-  EhFramePiece &addPiece(size_t Off, size_t Sz, Relocation *R);
+  EhFramePiece &addPiece(size_t Offset, size_t RecordSize, Relocation *Reloc);
 
   std::vector<EhFramePiece> &getPieces() { return Pieces; }
   const std::vector<EhFramePiece> &getPieces() const { return Pieces; }
@@ -116,7 +117,7 @@ public:
 
   size_t size() const override;
 
-  void setOffset(uint32_t O) override;
+  void setOffset(uint32_t Offset) override;
 
   eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;

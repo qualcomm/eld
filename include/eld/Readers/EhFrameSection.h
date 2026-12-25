@@ -49,7 +49,7 @@ public:
   void finishAddingFragments(Module &LinkModule);
 
 private:
-  size_t readEhRecordSize(size_t Offset);
+  size_t readEhRecordSize(size_t RecordOffset);
   DiagnosticPrinter *getDiagPrinter() const;
   DiagnosticEngine *getDiagEngine() const { return DiagEngine; }
   void setEhFrameFragment(EhFrameFragment *Fragment) {

@@ -204,7 +204,7 @@ public:
 
   // -------------------End Typedefs ---------------------------------
 
-  LayoutInfo(LinkerConfig &PConfig);
+  LayoutInfo(LinkerConfig &Config);
 
   bool showStrings() const { return LayoutDetail & ShowStrings; }
 
