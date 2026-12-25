@@ -887,7 +887,7 @@ bool Linker::verifyLinkerScript() {
     if (!Sections)
       continue;
 
-    for (auto *SectionCmd : Sections->commands()) {
+    for (auto *SectionCmd : Sections->getCommands()) {
       auto *Out = llvm::dyn_cast<OutputSectDesc>(SectionCmd);
       if (!Out || !Out->epilog().hasPhdrs())
         continue;

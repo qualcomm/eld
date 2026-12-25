@@ -108,7 +108,7 @@ eld::Expected<void> ScriptFile::earlyActivate(Module &CurModule,
   if (shouldEarlyActivate(Cmd))
     return Cmd->activateOnce(CurModule, ThisConfig);
   if (auto *SectionsCommand = llvm::dyn_cast<SectionsCmd>(Cmd)) {
-    for (ScriptCommand *Child : SectionsCommand->commands()) {
+    for (ScriptCommand *Child : SectionsCommand->getCommands()) {
       if (Child->isEntry()) {
         eld::Expected<void> E = Child->activateOnce(CurModule, ThisConfig);
         ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);

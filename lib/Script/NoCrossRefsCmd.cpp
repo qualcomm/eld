@@ -15,30 +15,27 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // NoCrossRefsCmd
 //===----------------------------------------------------------------------===//
-NoCrossRefsCmd::NoCrossRefsCmd(StringList &PSections, size_t ID)
-    : ScriptCommand(ScriptCommand::NOCROSSREFS), ThisSectionions(PSections),
-      CurID(ID) {}
-
-
+NoCrossRefsCmd::NoCrossRefsCmd(const StringList &SectionNames, size_t GroupId)
+    : ScriptCommand(ScriptCommand::NOCROSSREFS), SectionNames(SectionNames),
+      GroupId(GroupId) {}
 
 void NoCrossRefsCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "NOCROSSREFS(";
   bool IsFirst = true;
-  for (auto *I : ThisSectionions.tokens()) {
+  for (const StrToken *SectionName : SectionNames.tokens()) {
     if (IsFirst)
       IsFirst = false;
     else
       Outs << ", ";
-    Outs << I->name();
+    Outs << SectionName->name();
   }
   Outs << ");\n";
 }
 
 eld::Expected<void> NoCrossRefsCmd::activate(Module &CurModule,
-                                             LinkerConfig &Config) {
-  for (auto *Token : ThisSectionions.tokens()) {
-    std::string Name = Token->name();
-    CurModule.getNonRefSections().emplace(std::make_pair(Name, CurID));
-  }
+                                             LinkerConfig &) {
+  auto &NonRefSections = CurModule.getNonRefSections();
+  for (const StrToken *SectionName : SectionNames.tokens())
+    NonRefSections.emplace(SectionName->name(), GroupId);
   return eld::Expected<void>();
 }

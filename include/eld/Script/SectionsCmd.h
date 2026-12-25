@@ -36,23 +36,21 @@ public:
 public:
   SectionsCmd();
 
-  SectionCmdRange commands() {
-    return llvm::make_range(ThisSectionCommands.begin(),
-                            ThisSectionCommands.end());
+  SectionCmdRange getCommands() {
+    return llvm::make_range(Commands.begin(), Commands.end());
   }
-  SectionCmdConstRange commands() const {
-    return llvm::make_range(ThisSectionCommands.begin(),
-                            ThisSectionCommands.end());
+  SectionCmdConstRange getCommands() const {
+    return llvm::make_range(Commands.begin(), Commands.end());
   }
 
-  const ScriptCommand *front() const { return ThisSectionCommands.front(); }
-  ScriptCommand *front() { return ThisSectionCommands.front(); }
-  const ScriptCommand *back() const { return ThisSectionCommands.back(); }
-  ScriptCommand *back() { return ThisSectionCommands.back(); }
+  const ScriptCommand *front() const { return Commands.front(); }
+  ScriptCommand *front() { return Commands.front(); }
+  const ScriptCommand *back() const { return Commands.back(); }
+  ScriptCommand *back() { return Commands.back(); }
 
-  size_t size() const { return ThisSectionCommands.size(); }
+  size_t size() const { return Commands.size(); }
 
-  bool empty() const { return ThisSectionCommands.empty(); }
+  bool empty() const { return Commands.empty(); }
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -65,10 +63,10 @@ public:
   eld::Expected<void> activate(Module &CurModule,
                                LinkerConfig &Config) override;
 
-  void pushBack(ScriptCommand *PCommand) override;
+  void pushBack(ScriptCommand *Command) override;
 
 private:
-  SectionCommands ThisSectionCommands;
+  SectionCommands Commands;
 };
 
 } // namespace eld
