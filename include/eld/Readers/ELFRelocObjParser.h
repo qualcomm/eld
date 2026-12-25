@@ -21,13 +21,13 @@ class Module;
 /// process.
 class ELFRelocObjParser {
 public:
-  ELFRelocObjParser(LinkerConfig &Config, Module &);
+  ELFRelocObjParser(LinkerConfig &LinkConfig, Module &Mod);
 
   /// This function returns the machine information encoded in the ELF
   /// header. This is used then to create the appropriate backend for
   /// rest of the link steps. In any link step this should be called only
   /// once
-  eld::Expected<uint16_t> getMachine(InputFile &inputFile);
+  eld::Expected<uint16_t> getMachine(InputFile &File);
 
   // clang-format off
   /// This function does one of the two things depending on the context:
@@ -52,9 +52,9 @@ public:
   /// - Read groups. This involve adding group members section to the
   ///   corresponding group section.
   // clang-format on
-  eld::Expected<bool> parseFile(InputFile &inputFile, bool &ELFOverridenWithBC);
+  eld::Expected<bool> parseFile(InputFile &File, bool &ELFOverridenWithBC);
 
-  eld::Expected<bool> readRelocations(InputFile &inputFile);
+  eld::Expected<bool> readRelocations(InputFile &File);
 
 private:
   eld::Expected<bool> readSectionHeaders(ELFReaderBase &ELFReader);
@@ -77,8 +77,8 @@ private:
   /// Read group sections.
   eld::Expected<bool> readGroups(ELFReaderBase &ELFReader);
 
-  LinkerConfig &m_Config;
-  Module &m_Module;
+  LinkerConfig &Config;
+  Module &LinkModule;
 };
 
 } // namespace eld
