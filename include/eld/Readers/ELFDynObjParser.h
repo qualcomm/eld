@@ -21,7 +21,7 @@ class Module;
 /// process.
 class ELFDynObjParser {
 public:
-  ELFDynObjParser(LinkerConfig &Config, Module &);
+  ELFDynObjParser(LinkerConfig &Config, Module &LinkModule);
 
   ~ELFDynObjParser();
 
@@ -29,15 +29,19 @@ public:
   /// header. This is used then to create the appropriate backend for
   /// rest of the link steps. In any link step this should be called only
   /// once
-  eld::Expected<uint16_t> getMachine(InputFile &inputFile);
+  eld::Expected<uint16_t> getMachine(InputFile &Input);
 
-  eld::Expected<bool> parseFile(InputFile &inputFile);
+  eld::Expected<bool> parseFile(InputFile &Input);
 
 private:
   eld::Expected<bool> readSectionHeaders(ELFReaderBase &ELFReader);
   eld::Expected<bool> readSymbols(ELFReaderBase &ELFReader);
-  LinkerConfig &m_Config;
-  Module &m_Module;
+
+  LinkerConfig &getConfig() const { return Config; }
+  Module &getModule() const { return LinkModule; }
+
+  LinkerConfig &Config;
+  Module &LinkModule;
 };
 
 } // namespace eld

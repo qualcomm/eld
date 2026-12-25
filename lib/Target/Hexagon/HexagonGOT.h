@@ -33,7 +33,7 @@ public:
       O->addFragmentAndUpdateSize(this);
   }
 
-  virtual ~HexagonGOT() {}
+  ~HexagonGOT() override = default;
 
   virtual HexagonGOT *getFirst() { return this; }
 

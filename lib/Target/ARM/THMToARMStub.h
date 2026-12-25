@@ -26,9 +26,9 @@ class ResolveInfo;
  */
 class THMToARMStub : public Stub {
 public:
-  THMToARMStub(uint32_t type, ARMGNULDBackend *Target);
+  THMToARMStub(uint32_t Type, ARMGNULDBackend *Target);
 
-  ~THMToARMStub();
+  ~THMToARMStub() override;
 
   // observers
   const std::string &name() const override;
@@ -45,8 +45,8 @@ public:
   THMToARMStub &operator=(const THMToARMStub &);
 
   /// for doClone
-  THMToARMStub(const uint32_t *pData, size_t pSize, const_fixup_iterator pBegin,
-               const_fixup_iterator pEnd, size_t align, uint32_t pNumStub);
+  THMToARMStub(const uint32_t *Data, size_t Size, const_fixup_iterator Begin,
+               const_fixup_iterator End, size_t align, uint32_t NumStub);
 
   /// doClone
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
@@ -54,31 +54,31 @@ public:
 
   // Check if this is valid stub for state of execution and if the
   // range is beyond branch range.
-  bool isNeeded(const Relocation *pReloc, int64_t targetValue, Module &Module,
+  bool isNeeded(const Relocation *Reloc, int64_t targetValue, Module &Module,
                 const LinkerConfig &Config) const override;
 
-  bool isRelocInRange(const Relocation *pReloc, int64_t pTargetAddr,
+  bool isRelocInRange(const Relocation *Reloc, int64_t TargetAddr,
                       int64_t &Offset, Module &Module,
                       const LinkerConfig &Config) const override;
 
   bool supportsPIC() const override { return true; }
 
-  std::string getStubName(const Relocation &pReloc, bool isClone,
+  std::string getStubName(const Relocation &Reloc, bool isClone,
                           bool isSectionRelative, int64_t numBranchIsland,
                           int64_t numClone, uint32_t relocAddend,
                           bool useOldStyleTrampolineName) const override;
 
-  bool isCompatible(Stub *S) const override { return S->name() == m_Name; }
+  bool isCompatible(Stub *S) const override { return S->name() == name(); }
 
 private:
-  std::string m_Name;
+  std::string StubName = "T2A_veneer";
   static const uint32_t PIC_TEMPLATE[];
   static const uint32_t TEMPLATE[];
   static const uint32_t TEMPLATE_MOV[];
-  const uint32_t *m_pData;
-  static ARMGNULDBackend *m_Target;
-  uint32_t m_NumStub;
-  uint32_t m_Type;
+  const uint32_t *Instructions = nullptr;
+  static ARMGNULDBackend *TargetBackend;
+  uint32_t StubCount = 0;
+  uint32_t VeneerType;
 };
 
 } // namespace eld

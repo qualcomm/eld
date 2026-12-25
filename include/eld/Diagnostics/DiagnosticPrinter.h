@@ -68,7 +68,7 @@ public:
 
   enum StatsType { AllStats = 0xFF };
 
-  void setTrace(uint32_t PTrace) { Trace |= PTrace; }
+  void setTrace(uint32_t TraceMask) { Trace |= TraceMask; }
 
   bool traceTrampolines() const { return isTraceEnabled(TraceTrampolines); }
 
@@ -130,19 +130,18 @@ public:
     return VerboseLevel == Verbose::VerboseLevel2;
   }
 
-  void setVerbose(int8_t PVerboseLevel) {
-    VerboseLevel = PVerboseLevel == Verbose::VerboseLevel2
-                       ? Verbose::VerboseLevel2
-                       : Verbose::Default;
+  void setVerbose(int8_t Level) {
+    VerboseLevel = Level == Verbose::VerboseLevel2 ? Verbose::VerboseLevel2
+                                                   : Verbose::Default;
   }
 
-  void setVerify(uint32_t PVerify) { Verify |= PVerify; }
+  void setVerify(uint32_t VerifyMask) { Verify |= VerifyMask; }
 
   uint32_t verify() { return Verify; }
 
   bool verifyReloc() { return Verify & VerifyReloc; }
 
-  void setStats(uint32_t PStats) { Stats = PStats; }
+  void setStats(uint32_t StatsMask) { Stats = StatsMask; }
 
   bool allStats() { return (Stats & AllStats); }
 
@@ -153,8 +152,8 @@ public:
 
   /// HandleDiagnostic - Handle this diagnostic, reporting it to the user or
   /// capturing it to a log as needed.
-  eld::Expected<void> handleDiagnostic(DiagnosticEngine::Severity PSeverity,
-                                       const Diagnostic &PInfo);
+  eld::Expected<void> handleDiagnostic(DiagnosticEngine::Severity Severity,
+                                       const Diagnostic &Message);
 
   /// Prints a diagnostic.
   ///
@@ -181,9 +180,9 @@ public:
   // Increment fatal errors
   void recordFatalError() { ++NumFatalErrors; }
 
-  void setUseColor(bool PUseColor) { UseColor = PUseColor; }
+  void setUseColor(bool EnableColor) { UseColor = EnableColor; }
 
-  void setProgressBar(ProgressBar *PProgressBar) { Progress = PProgressBar; }
+  void setProgressBar(ProgressBar *Bar) { Progress = Bar; }
 
 protected:
   llvm::raw_ostream &OStream;

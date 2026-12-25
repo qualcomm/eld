@@ -46,17 +46,17 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // IRBuilder
 //===----------------------------------------------------------------------===//
-IRBuilder::IRBuilder(Module &CurModule, LinkerConfig &Config)
-    : ThisModule(CurModule), ThisConfig(Config), ThisInputBuilder(Config) {
-  IsGarbageCollected = Config.getOptions().gcSections();
-}
+IRBuilder::IRBuilder(Module &Mod, LinkerConfig &LinkConfig)
+    : LinkModule(Mod), Config(LinkConfig),
+      IsGarbageCollected(LinkConfig.getOptions().gcSections()),
+      LinkInputBuilder(LinkConfig) {}
 
-IRBuilder::~IRBuilder() {}
+IRBuilder::~IRBuilder() = default;
 
 void IRBuilder::requestGarbageCollection() { IsGarbageCollected = true; }
 
 LDSymbol *IRBuilder::makeLDSymbol(ResolveInfo *R) {
-  return make<LDSymbol>(R, IsGarbageCollected);
+  return make<LDSymbol>(R, shouldRunGarbageCollection());
 }
 
 /// addSymbol - To add a symbol in the input file and resolve the symbol
@@ -70,7 +70,7 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
                                ResolveInfo::Visibility Vis, bool IsPostLtoPhase,
                                uint32_t Shndx, uint32_t Idx) {
   if (Input.getInput()->getAttribute().isJustSymbols()) {
-    ThisModule.getBackend().addSymDefProvideSymbol(SymbolName, Type, Value,
+    LinkModule.getBackend().addSymDefProvideSymbol(SymbolName, Type, Value,
                                                    &Input);
     return nullptr;
   }
@@ -78,23 +78,23 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
   std::string Name = SymbolName;
   ResolveInfo::Binding Binding = Bind;
   ELFObjectFile *EObj = llvm::dyn_cast<ELFObjectFile>(&Input);
-  if (!ThisConfig.getOptions().getRenameMap().empty()) {
-    auto RenameSym = ThisConfig.getOptions().getRenameMap().find(SymbolName);
-    if (ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
-      bool TraceWrap = ThisModule.getPrinter()->traceWrapSymbols();
+  if (!Config.getOptions().getRenameMap().empty()) {
+    auto RenameSym = Config.getOptions().getRenameMap().find(SymbolName);
+    if (Config.getOptions().getRenameMap().end() != RenameSym) {
+      bool TraceWrap = LinkModule.getPrinter()->traceWrapSymbols();
       // If the renameMap is not empty, some symbols should be renamed.
       // --wrap and --portable defines the symbol rename map.
       if (ResolveInfo::Undefined == Desc && (!EObj || !EObj->isLTOObject())) {
         Name = RenameSym->getValue();
         if (TraceWrap)
-          ThisConfig.raise(Diag::rename_undef_sym)
+          Config.raise(Diag::rename_undef_sym)
               << Input.getInput()->decoratedPath() << SymbolName
               << RenameSym->getValue();
       } else if (Desc == ResolveInfo::Define && EObj && EObj->isLTOObject()) {
         if (TraceWrap)
-          ThisConfig.raise(Diag::restore_def_binding) << SymbolName;
+          Config.raise(Diag::restore_def_binding) << SymbolName;
         Binding = static_cast<ResolveInfo::Binding>(
-            ThisModule.getWrapSymBinding(SymbolName));
+            LinkModule.getWrapSymBinding(SymbolName));
       }
     }
   }
@@ -108,7 +108,7 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
     }
   }
 
-  LayoutInfo *layoutInfo = ThisModule.getLayoutInfo();
+  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
 
   switch (Input.getKind()) {
   case InputFile::BinaryFileKind:
@@ -118,7 +118,7 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
     if (nullptr == CurSection || ResolveInfo::Undefined == Desc ||
         ResolveInfo::Common == Desc || ResolveInfo::Absolute == Binding ||
         CurSection->isIgnore() || CurSection->isDiscard() ||
-        (CurSection->isGroupKind() && !ThisConfig.isLinkPartial())) {
+        (CurSection->isGroupKind() && !Config.isLinkPartial())) {
       if (CurSection && (CurSection->isIgnore() || CurSection->isDiscard()))
         FragRef = FragmentRef::discard();
       else
@@ -163,10 +163,10 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
       layoutInfo->recordSymbol(FragRef->frag(), InputSym);
     }
     ObjFile->addSymbol(InputSym);
-    if (CurSection && ThisConfig.getOptions().isSectionTracingRequested() &&
-        ThisConfig.getOptions().traceSection(CurSection))
-      ThisConfig.raise(Diag::symbols_in_section_info)
-          << CurSection->getDecoratedName(ThisConfig.getOptions())
+    if (CurSection && Config.getOptions().isSectionTracingRequested() &&
+        Config.getOptions().traceSection(CurSection))
+      Config.raise(Diag::symbols_in_section_info)
+          << CurSection->getDecoratedName(Config.getOptions())
           << InputSym->name();
     return InputSym;
   }
@@ -192,7 +192,7 @@ LDSymbol *IRBuilder::addSymbolFromObject(
     uint32_t Shndx, bool IsPostLtoPhase, uint32_t Idx) {
   // Step 1. calculate a Resolver::Result
   // ResolvedResult is a triple <resolved_info, existent, override>
-  NamePool &NP = ThisModule.getNamePool();
+  NamePool &NP = LinkModule.getNamePool();
 
   // Insert one ResolveInfo into the NamePool.
   // Used once for unversioned / non-default-versioned inputs and twice for
@@ -207,13 +207,13 @@ LDSymbol *IRBuilder::addSymbolFromObject(
     InputSym->setSectionIndex(Shndx);
     InputSym->setSymbolIndex(Idx);
 
-    auto &PM = ThisModule.getPluginManager();
+    auto &PM = LinkModule.getPluginManager();
     SymbolInfo SymInfo(Saver.save(SymbolName), &Input, Size, Binding, Type,
                        Visibility, Desc, /*isBitcode=*/false);
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
     SymInfo.setDefaultVersion(InputSymbolResolveInfo.isDefaultVersion());
 #endif
-    DiagnosticPrinter *DP = ThisConfig.getPrinter();
+    DiagnosticPrinter *DP = Config.getPrinter();
     auto OldErrorCount = DP->getNumErrors() + DP->getNumFatalErrors();
     PM.callVisitSymbolHook(InputSym, InputSymbolResolveInfo.getName(), SymInfo);
     auto NewErrorCount = DP->getNumErrors() + DP->getNumFatalErrors();
@@ -227,8 +227,7 @@ LDSymbol *IRBuilder::addSymbolFromObject(
       return InputSym;
     }
 
-    if (RecordInSRI &&
-        ThisConfig.getOptions().shouldEmitSymbolResolutionReport())
+    if (RecordInSRI && Config.getOptions().shouldEmitSymbolResolutionReport())
       NP.getSRI().recordSymbolInfo(InputSym, SymInfo);
 
     bool S = NP.insertNonLocalSymbol(InputSymbolResolveInfo, *InputSym,
@@ -236,7 +235,7 @@ LDSymbol *IRBuilder::addSymbolFromObject(
     if (!S)
       return nullptr;
 
-    if (ThisConfig.getOptions().cref() || ThisConfig.getOptions().buildCRef())
+    if (Config.getOptions().cref() || Config.getOptions().buildCRef())
       addToCref(Input, ResolvedResult);
 
     LDSymbol *OutputSym = ResolvedResult.Info->outSymbol();
@@ -262,8 +261,8 @@ LDSymbol *IRBuilder::addSymbolFromObject(
         ResolvedResult.Info->setOutSymbol(SharedLibSym);
     }
 
-    if (ThisModule.getPrinter()->traceSymbols())
-      ThisConfig.raise(Diag::obj_symbol_created)
+    if (LinkModule.getPrinter()->traceSymbols())
+      Config.raise(Diag::obj_symbol_created)
           << InputSym->name() << InputSym->sectionIndex()
           << InputSym->resolveInfo()->infoAsString();
     return InputSym;
@@ -276,7 +275,7 @@ LDSymbol *IRBuilder::addSymbolFromObject(
 
   if (!P.Version.empty() && Binding != ResolveInfo::Binding::Local) {
     if (P.IsDefault && Desc == ResolveInfo::Undefined) {
-      ThisConfig.raise(Diag::error_default_versioned_undef_ref)
+      Config.raise(Diag::error_default_versioned_undef_ref)
           << Input.getInput()->decoratedPath() << SymbolName;
       return nullptr;
     }
@@ -316,8 +315,8 @@ LDSymbol *IRBuilder::addSymbolFromObject(
     if (NonCanonicalSym && CanonicalSym)
       VersionedSymbols.push_back({CanonicalSym, NonCanonicalSym});
 
-    if (ThisModule.getPrinter()->traceSymbolVersioning())
-      ThisConfig.raise(Diag::trace_object_versioned_symbol)
+    if (LinkModule.getPrinter()->traceSymbolVersioning())
+      Config.raise(Diag::trace_object_versioned_symbol)
           << SymbolName << Input.getInput()->decoratedPath();
 
     return CanonicalSym;
@@ -347,7 +346,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
       Visibility == ResolveInfo::Hidden)
     return nullptr;
 
-  NamePool &NP = ThisModule.getNamePool();
+  NamePool &NP = LinkModule.getNamePool();
 
   // Get the old symbol before resolution to check if it's from an object file
   // or needed shared library. We need to save the origin before resolution
@@ -365,7 +364,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
   std::optional<std::string> OptVersionedName;
   llvm::StringRef VerName;
   if (DynObjFile->hasSymbolVersioningInfo()) {
-    VerName = (ThisConfig.getTargetOptions().is32Bits()
+    VerName = (Config.getTargetOptions().is32Bits()
                    ? DynObjFile->getSymbolVersionName<llvm::object::ELF32LE>(
                          SymIdx, Desc)
                    : DynObjFile->getSymbolVersionName<llvm::object::ELF64LE>(
@@ -400,13 +399,12 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
     SymInfoCopy.setDefaultVersion(RI.isDefaultVersion());
 #endif
-    if (RecordInSRI &&
-        ThisConfig.getOptions().shouldEmitSymbolResolutionReport())
-      ThisModule.getNamePool().getSRI().recordSymbolInfo(InputSym, SymInfoCopy);
+    if (RecordInSRI && Config.getOptions().shouldEmitSymbolResolutionReport())
+      LinkModule.getNamePool().getSRI().recordSymbolInfo(InputSym, SymInfoCopy);
 
     Resolver::Result ResolvedResult = {nullptr, false, false};
-    auto &PM = ThisModule.getPluginManager();
-    DiagnosticPrinter *DP = ThisConfig.getPrinter();
+    auto &PM = LinkModule.getPluginManager();
+    DiagnosticPrinter *DP = Config.getPrinter();
     auto OldErrorCount = DP->getNumErrors() + DP->getNumFatalErrors();
     PM.callVisitSymbolHook(InputSym, RI.getName(), SymInfo);
     auto NewErrorCount = DP->getNumErrors() + DP->getNumFatalErrors();
@@ -419,7 +417,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
       return nullptr;
     // the return ResolveInfo should not nullptr
     assert(nullptr != ResolvedResult.Info);
-    if (ThisConfig.getOptions().cref() || ThisConfig.getOptions().buildCRef())
+    if (Config.getOptions().cref() || Config.getOptions().buildCRef())
       addToCref(Input, ResolvedResult);
 
     InputSym->setResolveInfo(*(ResolvedResult.Info));
@@ -446,7 +444,7 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
     // executable, either case it must be in .dynsym
     ResolveInfo *InputSymRI = InputSym->resolveInfo();
     LDSymbol *OutSym = InputSymRI->outSymbol();
-    if (!ThisConfig.isSharedLibraryOrPIE() &&
+    if (!Config.isSharedLibraryOrPIE() &&
         ((OutSym && OutSym->hasFragRef()) || InputSymRI->isCommon()))
       InputSymRI->setExportToDyn();
     return InputSym;
@@ -479,19 +477,19 @@ LDSymbol *IRBuilder::addSymbolFromDynObj(
 #endif
 }
 
-void IRBuilder::addToCref(InputFile &Input, Resolver::Result PResult) {
+void IRBuilder::addToCref(InputFile &Input, Resolver::Result Resolution) {
   eld::RegisterTimer T("Add Symbols to Cross Reference Table",
                        "Symbol Resolution",
-                       ThisConfig.getOptions().printTimingStats());
+                       Config.getOptions().printTimingStats());
 
-  GeneralOptions &Options = ThisConfig.getOptions();
+  GeneralOptions &Options = Config.getOptions();
   GeneralOptions::CrefTableType &Table = Options.getCrefTable();
-  ResolveInfo *Info = PResult.Info;
+  ResolveInfo *Info = Resolution.Info;
 
   assert(nullptr != Info);
 
   std::vector<std::pair<const InputFile *, bool>> &RHS = Table[Info];
-  if (PResult.Overriden == true && Info->isDefine()) {
+  if (Resolution.Overriden == true && Info->isDefine()) {
     // we add symbol to cref in front if it is defined in this file
     RHS.insert(RHS.begin(),
                std::pair<const InputFile *, bool>(&Input, Info->isBitCode()));
@@ -516,73 +514,73 @@ void IRBuilder::addLinkerInternalLocalSymbol(InputFile *F, std::string Name,
 /// All symbols should be read and resolved before calling this function.
 Relocation *IRBuilder::addRelocation(const Relocator *CurRelocator,
                                      ELFSection *CurSection,
-                                     Relocation::Type Type, LDSymbol &PSym,
-                                     uint32_t POffset,
+                                     Relocation::Type Type, LDSymbol &Symbol,
+                                     uint32_t Offset,
                                      Relocation::Address CurAddend) {
 
-  ResolveInfo *ResolveInfo = PSym.resolveInfo();
+  ResolveInfo *SymbolInfo = Symbol.resolveInfo();
 
-  if (!ResolveInfo)
+  if (!SymbolInfo)
     return nullptr;
 
   FragmentRef *FragRef = FragmentRef::null();
   if (CurSection->hasSectionData()) {
     Fragment *Frag = CurSection->getFrontFragment();
-    FragRef = make<FragmentRef>(*Frag, POffset);
+    FragRef = make<FragmentRef>(*Frag, Offset);
   }
   Relocation *Relocation =
       Relocation::Create(Type, CurRelocator->getSize(Type), FragRef, CurAddend);
 
-  Relocation->setSymInfo(PSym.resolveInfo());
+  Relocation->setSymInfo(SymbolInfo);
 
   return Relocation;
 }
 
 Relocation *IRBuilder::addRelocation(const Relocator *CurRelocator,
                                      Fragment &CurFrag, Relocation::Type Type,
-                                     LDSymbol &PSym, uint32_t POffset,
+                                     LDSymbol &Symbol, uint32_t Offset,
                                      Relocation::Address CurAddend) {
 
-  ResolveInfo *ResolveInfo = PSym.resolveInfo();
+  ResolveInfo *SymbolInfo = Symbol.resolveInfo();
 
-  if (!ResolveInfo)
+  if (!SymbolInfo)
     return nullptr;
 
-  if (!PSym.hasFragRef() && ResolveInfo::Section == ResolveInfo->type() &&
-      ResolveInfo::Undefined == ResolveInfo->desc())
+  if (!Symbol.hasFragRef() && ResolveInfo::Section == SymbolInfo->type() &&
+      ResolveInfo::Undefined == SymbolInfo->desc())
     return nullptr;
 
-  FragmentRef *FragRef = make<FragmentRef>(CurFrag, POffset);
+  FragmentRef *FragRef = make<FragmentRef>(CurFrag, Offset);
 
   Relocation *Relocation =
       Relocation::Create(Type, CurRelocator->getSize(Type), FragRef, CurAddend);
 
-  Relocation->setSymInfo(PSym.resolveInfo());
+  Relocation->setSymInfo(SymbolInfo);
 
   return Relocation;
 }
 
 Relocation *IRBuilder::createRelocation(const Relocator *CurRelocator,
                                         Fragment &CurFrag,
-                                        Relocation::Type Type, LDSymbol &PSym,
-                                        uint32_t POffset,
+                                        Relocation::Type Type, LDSymbol &Symbol,
+                                        uint32_t Offset,
                                         Relocation::Address CurAddend) {
 
-  ResolveInfo *ResolveInfo = PSym.resolveInfo();
+  ResolveInfo *SymbolInfo = Symbol.resolveInfo();
 
-  if (!ResolveInfo)
+  if (!SymbolInfo)
     return nullptr;
 
-  if (!PSym.hasFragRef() && ResolveInfo::Section == ResolveInfo->type() &&
-      ResolveInfo::Undefined == ResolveInfo->desc())
+  if (!Symbol.hasFragRef() && ResolveInfo::Section == SymbolInfo->type() &&
+      ResolveInfo::Undefined == SymbolInfo->desc())
     return nullptr;
 
-  FragmentRef *FragRef = make<FragmentRef>(CurFrag, POffset);
+  FragmentRef *FragRef = make<FragmentRef>(CurFrag, Offset);
 
   Relocation *Relocation =
       make<eld::Relocation>(CurRelocator, Type, FragRef, CurAddend);
 
-  Relocation->setSymInfo(PSym.resolveInfo());
+  Relocation->setSymInfo(SymbolInfo);
 
   return Relocation;
 }
@@ -595,15 +593,15 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
     ResolveInfo::SizeType Size, LDSymbol::ValueType Value,
     FragmentRef *CurFragmentRef, ResolveInfo::Visibility Visibility,
     bool IsPostLtoPhase, bool IsBitCode) {
-  ResolveInfo *Info = ThisModule.getNamePool().findInfo(SymbolName);
+  ResolveInfo *Info = LinkModule.getNamePool().findInfo(SymbolName);
   LDSymbol *OutputSym = nullptr;
   if (nullptr == Info) {
     // the symbol is not in the pool, create a new one.
     // create a ResolveInfo
     Resolver::Result Result;
-    bool S = ThisModule.getNamePool().insertSymbol(
+    bool S = LinkModule.getNamePool().insertSymbol(
         Input, SymbolName, false, Type, Desc, Binding, Size, Value, Visibility,
-        nullptr, Result, IsPostLtoPhase, IsBitCode, 0, ThisModule.getPrinter());
+        nullptr, Result, IsPostLtoPhase, IsBitCode, 0, LinkModule.getPrinter());
     if (!S)
       return nullptr;
     assert(!Result.Existent);
@@ -614,8 +612,8 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
   } else {
     // the symbol is already in the pool, override it
     ResolveInfo OldInfo;
-    if (ThisConfig.showLinkerScriptWarnings() && !Info->isUndef())
-      ThisConfig.raise(Diag::warning_override_symbol)
+    if (Config.showLinkerScriptWarnings() && !Info->isUndef())
+      Config.raise(Diag::warning_override_symbol)
           << SymbolName << Input->getInput()->decoratedPath()
           << Info->getResolvedPath();
     OldInfo.override(*Info);
@@ -638,8 +636,8 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
     OutputSym->setValue(Value, false);
   }
 
-  if (ThisConfig.getOptions().shouldEmitSymbolResolutionReport()) {
-    SymbolResolutionInfo &SRI = ThisModule.getNamePool().getSRI();
+  if (Config.getOptions().shouldEmitSymbolResolutionReport()) {
+    SymbolResolutionInfo &SRI = LinkModule.getNamePool().getSRI();
     SRI.recordSymbolInfo(OutputSym,
                          SymbolInfo{Saver.save(SymbolName), Input, Size,
                                     Binding, Type, Visibility, Desc,
@@ -657,7 +655,7 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::AsReferred, IRBuilder::Unresolve>(
     ResolveInfo::SizeType Size, LDSymbol::ValueType Value,
     FragmentRef *CurFragmentRef, ResolveInfo::Visibility Visibility,
     bool IsPostLtoPhase, bool IsBitCode) {
-  ResolveInfo *Info = ThisModule.getNamePool().findInfo(SymbolName);
+  ResolveInfo *Info = LinkModule.getNamePool().findInfo(SymbolName);
 
   if (nullptr == Info || !(Info->isUndef() || Info->isDyn())) {
     // only undefined symbol and dynamic symbol can make a reference.
@@ -704,9 +702,9 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
   Resolver::Result Result;
   ResolveInfo OldInfo;
 
-  bool S = ThisModule.getNamePool().insertSymbol(
+  bool S = LinkModule.getNamePool().insertSymbol(
       Input, SymbolName, false, Type, Desc, Binding, Size, Value, Visibility,
-      &OldInfo, Result, IsPostLtoPhase, IsBitCode, 0, ThisModule.getPrinter());
+      &OldInfo, Result, IsPostLtoPhase, IsBitCode, 0, LinkModule.getPrinter());
 
   if (!S)
     return nullptr;
@@ -735,7 +733,7 @@ LDSymbol *IRBuilder::addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
     ResolveInfo::SizeType Size, LDSymbol::ValueType Value,
     FragmentRef *CurFragmentRef, ResolveInfo::Visibility Visibility,
     bool IsPostLtoPhase, bool IsBitCode) {
-  ResolveInfo *Info = ThisModule.getNamePool().findInfo(SymbolName);
+  ResolveInfo *Info = LinkModule.getNamePool().findInfo(SymbolName);
 
   if (nullptr == Info || !(Info->isUndef() || Info->isDyn())) {
     // only undefined symbol and dynamic symbol can make a reference.
@@ -774,9 +772,9 @@ static bool sameDefinition(LDSymbol *X, LDSymbol *Y) {
 
 void IRBuilder::normalizeSymbols() {
   std::unordered_map<ResolveInfo *, ResolveInfo *> RIReplacementMap;
-  GNULDBackend &Backend = ThisModule.getBackend();
-  NamePool &NP = ThisModule.getNamePool();
-  bool IsPostLtoPhase = ThisModule.isPostLTOPhase();
+  GNULDBackend &Backend = LinkModule.getBackend();
+  NamePool &NP = LinkModule.getNamePool();
+  bool IsPostLtoPhase = LinkModule.isPostLTOPhase();
 
   for (const auto &P : VersionedSymbols) {
     LDSymbol *LDSym_canon = P.first;
@@ -827,8 +825,8 @@ void IRBuilder::normalizeSymbols() {
     RIReplacementMap[RI_noncanon] = RI_canon;
   }
 
-  const auto &ObjectFiles = ThisModule.getObjectList();
-  const auto &DynObjectFiles = ThisModule.getDynLibraryList();
+  const auto &ObjectFiles = LinkModule.getObjectList();
+  const auto &DynObjectFiles = LinkModule.getDynLibraryList();
 
   std::vector<InputFile *> AllInputs;
   AllInputs.insert(AllInputs.end(), ObjectFiles.begin(), ObjectFiles.end());

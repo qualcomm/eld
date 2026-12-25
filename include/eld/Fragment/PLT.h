@@ -29,8 +29,8 @@ public:
   };
 
 public:
-  PLT(PLTType T, GOT *G, ELFSection *O, ResolveInfo *R, uint32_t Align,
-      uint32_t Size);
+  PLT(PLTType Type, GOT *Got, ELFSection *Section, ResolveInfo *Info,
+      uint32_t Align, uint32_t Size);
 
   virtual ~PLT();
 
@@ -43,10 +43,10 @@ public:
   virtual size_t size() const override;
 
   /// symInfo - ResolveInfo of this PLT.
-  ResolveInfo *symInfo() const { return ThisSymInfo; }
+  ResolveInfo *symInfo() const { return EntrySymbol; }
 
   /// ----- modifiers ----- ///
-  void setSymInfo(ResolveInfo *PSymInfo);
+  void setSymInfo(ResolveInfo *Info);
 
   // Stub is a kind of Fragment with type of PLT.
   static bool classof(const Fragment *F) {
@@ -59,16 +59,16 @@ public:
                                    const LinkerConfig &Config) override;
 
   // -- PLT Type
-  PLTType getType() const { return ThisPltType; }
+  PLTType getType() const { return EntryType; }
 
   // Get the GOT for the PLT.
-  GOT *getGOT() const { return ThisGot; }
+  GOT *getGOT() const { return GotEntry; }
 
 protected:
-  GOT *ThisGot;
-  ResolveInfo *ThisSymInfo;
-  size_t ThisSize;
-  PLTType ThisPltType;
+  GOT *GotEntry;
+  ResolveInfo *EntrySymbol;
+  size_t EntrySize;
+  PLTType EntryType;
 };
 
 } // namespace eld

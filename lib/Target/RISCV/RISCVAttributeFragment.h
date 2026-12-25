@@ -39,7 +39,7 @@ public:
 
   RISCVAttributeFragment(ELFSection *O);
 
-  virtual ~RISCVAttributeFragment();
+  ~RISCVAttributeFragment() override;
 
   /// name - name of this stub
   virtual const std::string name() const override;
@@ -94,7 +94,7 @@ protected:
   llvm::DenseMap<unsigned, llvm::StringRef> StringAttributes;
   llvm::RISCVISAUtils::OrderedExtensionMap exts;
   unsigned xlen = 0;
-  size_t m_Size = 0;
+  size_t Size = 0;
 };
 
 } // namespace eld

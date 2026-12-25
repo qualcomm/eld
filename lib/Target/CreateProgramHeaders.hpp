@@ -196,7 +196,7 @@ bool GNULDBackend::createProgramHdrs() {
     auto PrevSegIt = _segmentsForSection.find(prevOut);
     if (PrevSegIt == _segmentsForSection.end() || PrevSegIt->second.empty())
       return false;
-    bool PrevExec = (PrevSegIt->second.front()->flag() & llvm::ELF::PF_X);
+    bool PrevExec = (PrevSegIt->second.front()->getFlag() & llvm::ELF::PF_X);
     return PrevExec != IsExec;
   };
 
@@ -354,7 +354,7 @@ bool GNULDBackend::createProgramHdrs() {
     if ((*out)->epilog().hasRegion() && !scriptvma) {
       hasVMARegion = true;
       ScriptMemoryRegion &R = (*out)->epilog().region();
-      vma = R.getVirtualAddr(*out);
+      vma = R.getVirtualAddr();
       if (isCurAlloc)
         dotSymbol->setValue(vma);
     }
@@ -405,12 +405,7 @@ bool GNULDBackend::createProgramHdrs() {
     bool CurIsExec = cur_flag & llvm::ELF::PF_X;
 
     if (linkerScriptHasMemoryCommand && (*out)->epilog().hasRegion())
-      cur_mem_region = (*out)
-                           ->epilog()
-                           .region()
-                           .getMemoryDesc()
-                           ->getMemorySpec()
-                           ->getMemoryDescriptor();
+      cur_mem_region = (*out)->epilog().region().getName();
 
     // If the user specifies the linker to create a separate rosegment, do that.
     if (!config().getOptions().rosegment() || config().getOptions().isOMagic())
@@ -813,14 +808,14 @@ bool GNULDBackend::createProgramHdrs() {
                                            llvm::ELF::PF_R | llvm::ELF::PF_W);
     elfSegmentTable().addSegment(dyn_seg);
     dyn_seg->append(dynamic->getOutputSection());
-    if (!dyn_seg->segAlign())
+    if (!dyn_seg->getAlign())
       dyn_seg->setAlign(is64bit ? 8 : 4);
   }
 
   if (interp && interp->size()) {
     ELFSegment *interpSegment = make<ELFSegment>(llvm::ELF::PT_INTERP);
     elfSegmentTable().addSegment(interpSegment);
-    if (!interpSegment->segAlign())
+    if (!interpSegment->getAlign())
       interpSegment->setAlign(1);
     interpSegment->append(interp->getOutputSection());
   }

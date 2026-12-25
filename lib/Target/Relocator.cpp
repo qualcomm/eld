@@ -536,7 +536,7 @@ std::optional<uint64_t> Relocator::getFirstTLSSegmentVirtualAddr() const {
   const auto &TLSSegments = ELFSegTable.getSegments(llvm::ELF::PT_TLS);
   if (TLSSegments.empty())
     return std::nullopt;
-  return TLSSegments[0]->vaddr();
+  return TLSSegments[0]->getVaddr();
 }
 
 std::optional<uint64_t> Relocator::getMaxTLSSegmentAlign() const {
@@ -546,7 +546,7 @@ std::optional<uint64_t> Relocator::getMaxTLSSegmentAlign() const {
     return std::nullopt;
   uint64_t TLSAlign = 0;
   for (const auto &S : TLSSegments)
-    TLSAlign = std::max(TLSAlign, S->align());
+    TLSAlign = std::max(TLSAlign, S->getAlign());
   return TLSAlign;
 }
 

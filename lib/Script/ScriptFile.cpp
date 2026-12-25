@@ -108,7 +108,7 @@ eld::Expected<void> ScriptFile::earlyActivate(Module &CurModule,
   if (shouldEarlyActivate(Cmd))
     return Cmd->activateOnce(CurModule, ThisConfig);
   if (auto *SectionsCommand = llvm::dyn_cast<SectionsCmd>(Cmd)) {
-    for (ScriptCommand *Child : SectionsCommand->commands()) {
+    for (ScriptCommand *Child : SectionsCommand->getCommands()) {
       if (Child->isEntry()) {
         eld::Expected<void> E = Child->activateOnce(CurModule, ThisConfig);
         ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
@@ -275,7 +275,7 @@ std::string ScriptFile::findIncludeFile(const std::string &Filename,
   }
 
   for (auto *Dir : Config.getSearchDirs().getDirectories()) {
-    std::string Path = Dir->name();
+    std::string Path = Dir->getName();
     Path += "/";
     Path += Filename;
     if (searchIncludeFile(Filename, Path, /*UseChroot=*/false)) {
@@ -616,10 +616,10 @@ void ScriptFile::leavePhdrsCmd() {
   LinkerScriptPHDRSCommand->pushBack(exitScope());
 }
 
-void ScriptFile::addPhdrDesc(const PhdrSpec &PSpec) {
+void ScriptFile::addPhdrDesc(const PhdrSpec &Spec) {
   assert(!LinkerScriptCommandQueue.empty());
   assert(ScriptStateInPHDRSCommand);
-  auto *Cmd = make<PhdrDesc>(PSpec);
+  auto *Cmd = make<PhdrDesc>(Spec);
   setCommandContext(Cmd);
   LinkerScriptPHDRSCommand->pushBack(Cmd);
 }

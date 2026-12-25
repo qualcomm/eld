@@ -30,9 +30,7 @@ class AttrConstraint;
 class DiagnosticEngine;
 
 /** \class InputBuilder
- *  \brief InputBuilder recieves InputActions and build the InputTree.
- *
- *  InputBuilder build input tree and inputs.
+ *  \brief Builds the input tree from input actions.
  */
 class InputBuilder {
 private:
@@ -41,21 +39,23 @@ private:
 public:
   typedef std::vector<Node *>::const_iterator InputIteratorT;
 
-  explicit InputBuilder(const LinkerConfig &PConfig);
+  explicit InputBuilder(const LinkerConfig &LinkConfig);
 
-  explicit InputBuilder(const LinkerConfig &PConfig, const Attribute &Attr);
+  explicit InputBuilder(const LinkerConfig &LinkConfig,
+                        const Attribute &Attributes);
 
   virtual ~InputBuilder();
 
   // -----  input operations  ----- //
-  Input *createInput(const std::string PName,
-                     Input::InputType T = Input::Default);
+  Input *createInput(const std::string Name,
+                     Input::InputType Type = Input::Default);
 
-  Input *createDeferredInput(const std::string &PName, Input::InputType T);
+  Input *createDeferredInput(const std::string &Namespec,
+                             Input::InputType Type);
 
   Input *createInputNode(std::string Name, bool IsSpecial = false);
 
-  bool setMemory(Input &PInput, void *PMemBuffer, size_t PSize);
+  bool setMemory(Input &TargetInput, void *Buffer, size_t Size);
 
   void enterGroup();
 
@@ -67,7 +67,7 @@ public:
 
   void makeBStatic();
 
-  Attribute &getAttributes() { return Attr; }
+  Attribute &getAttributes() { return Attributes; }
 
   std::vector<Node *> const &getInputs() { return Tree; }
 
@@ -82,9 +82,9 @@ public:
 
 private:
   std::vector<Node *> Tree;
-  Attribute Attr;
+  Attribute Attributes{};
   const LinkerConfig &Config;
-  std::vector<Attribute> AttrStack;
+  std::vector<Attribute> AttributeStack;
   uint64_t NextLibId = 0;
 };
 

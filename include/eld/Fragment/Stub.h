@@ -37,21 +37,21 @@ public:
   typedef Relocation::Type Type;
   class Fixup {
   public:
-    Fixup(DWord POffset, SWord PAddend, Type PType)
-        : MOffset(POffset), MAddend(PAddend), MType(PType) {}
+    Fixup(DWord Offset, SWord Addend, Type RelocType)
+        : FixupOffset(Offset), FixupAddend(Addend), FixupType(RelocType) {}
 
-    ~Fixup() {}
+    ~Fixup() = default;
 
-    DWord offset() const { return MOffset; }
+    DWord offset() const { return FixupOffset; }
 
-    SWord addend() const { return MAddend; }
+    SWord addend() const { return FixupAddend; }
 
-    Type type() const { return MType; }
+    Type type() const { return FixupType; }
 
   private:
-    DWord MOffset;
-    SWord MAddend;
-    Type MType;
+    DWord FixupOffset;
+    SWord FixupAddend;
+    Type FixupType;
   };
 
 public:
@@ -76,11 +76,11 @@ public:
   }
 
   // Check if reloc is in range.
-  virtual bool isRelocInRange(const Relocation *PReloc, int64_t TargetAddr,
+  virtual bool isRelocInRange(const Relocation *Reloc, int64_t TargetAddr,
                               int64_t &Offset, Module &Module,
                               const LinkerConfig &Config) const = 0;
 
-  virtual bool isNeeded(const Relocation *PReloc, int64_t PTargetAddr,
+  virtual bool isNeeded(const Relocation *Reloc, int64_t TargetAddr,
                         Module &Module, const LinkerConfig &Config) const {
     return false;
   }
@@ -100,9 +100,9 @@ public:
   virtual size_t size() const override;
 
   /// symInfo - ResolveInfo of this Stub
-  ResolveInfo *symInfo() { return ThisSymInfo; }
+  ResolveInfo *symInfo() { return StubSymbol; }
 
-  const ResolveInfo *symInfo() const { return ThisSymInfo; }
+  const ResolveInfo *symInfo() const { return StubSymbol; }
 
   /// symValue - initial value for stub's symbol
   virtual uint64_t initSymValue() const { return 0x0; }
@@ -119,13 +119,11 @@ public:
   }
 
   /// ----- modifiers ----- ///
-  void setSymInfo(ResolveInfo *CurSymInfo);
+  void setSymInfo(ResolveInfo *Info);
 
-  void setSavedSymInfo(ResolveInfo *CurSymInfo) {
-    ThisSavedSymInfo = CurSymInfo;
-  }
+  void setSavedSymInfo(ResolveInfo *Info) { TargetSymbol = Info; }
 
-  ResolveInfo *savedSymInfo() const { return ThisSavedSymInfo; }
+  ResolveInfo *savedSymInfo() const { return TargetSymbol; }
 
   // Stub is a kind of Fragment with type of Stub
   static bool classof(const Fragment *F) {
@@ -139,7 +137,7 @@ public:
 
   virtual bool isCompatible(Stub *S) const { return true; }
 
-  virtual std::string getStubName(const Relocation &PReloc, bool IsClone,
+  virtual std::string getStubName(const Relocation &Reloc, bool IsClone,
                                   bool IsSectionRelative,
                                   int64_t NumBranchIsland, int64_t NumClone,
                                   uint32_t RelocAddend,
@@ -151,15 +149,15 @@ public:
 
 protected:
   /// addFixup - add a fixup for this stub to build a relocation
-  void addFixup(DWord POffset, SWord PAddend, Type PType);
+  void addFixup(DWord Offset, SWord Addend, Type RelocType);
 
   /// addFixup - add a fixup from a existing fixup of the prototype
-  void addFixup(const Fixup &PFixup);
+  void addFixup(const Fixup &ExistingFixup);
 
 private:
-  ResolveInfo *ThisSymInfo = nullptr;
-  ResolveInfo *ThisSavedSymInfo = nullptr; // Saves the symbol for which the
-                                           // trampoline was created.
+  ResolveInfo *StubSymbol = nullptr;
+  ResolveInfo *TargetSymbol = nullptr; // Saves the symbol for which the
+                                       // trampoline was created.
   FixupListType FixupList;
 
 protected:

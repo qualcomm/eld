@@ -23,11 +23,11 @@ using namespace eld;
 //===--------------------------------------------------------------------===//
 // x86_64Relocator
 //===--------------------------------------------------------------------===//
-x86_64Relocator::x86_64Relocator(x86_64LDBackend &pParent,
-                                 LinkerConfig &pConfig, Module &pModule)
-    : Relocator(pConfig, pModule), m_Target(pParent) {
+x86_64Relocator::x86_64Relocator(x86_64LDBackend &TargetReloc,
+                                 LinkerConfig &Config, Module &LinkModule)
+    : Relocator(Config, LinkModule), TargetBackend(TargetReloc) {
   // Mark force verify bit for specified relocations
-  if (m_Module.getPrinter()->verifyReloc() &&
+  if (module().getPrinter()->verifyReloc() &&
       config().getOptions().getVerifyRelocList().size()) {
     auto &list = config().getOptions().getVerifyRelocList();
     for (auto &i : x86_64::Relocs)
@@ -36,10 +36,11 @@ x86_64Relocator::x86_64Relocator(x86_64LDBackend &pParent,
   }
 }
 
-Relocator::Result x86_64Relocator::applyRelocation(Relocation &pRelocation) {
-  Relocation::Type type = pRelocation.type();
+Relocator::Result
+x86_64Relocator::applyRelocation(Relocation &RelocationToProcess) {
+  Relocation::Type type = RelocationToProcess.type();
 
-  ResolveInfo *symInfo = pRelocation.symInfo();
+  ResolveInfo *symInfo = RelocationToProcess.symInfo();
 
   if (type >= x86_64::RelocationTableSize)
     return Relocator::Unknown;
@@ -51,27 +52,27 @@ Relocator::Result x86_64Relocator::applyRelocation(Relocation &pRelocation) {
       if (S->isDiscard() ||
           (S->getOutputSection() && S->getOutputSection()->isDiscard())) {
         std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
-        issueUndefRef(pRelocation, *S->getInputFile(), S);
+        issueUndefRef(RelocationToProcess, *S->getInputFile(), S);
         return Relocator::OK;
       }
     }
   }
 
   // apply the relocation
-  return x86_64::Relocs[type].Handler(pRelocation, *this);
+  return x86_64::Relocs[type].Handler(RelocationToProcess, *this);
 }
 
-const char *x86_64Relocator::getName(Relocation::Type pType) const {
-  if (pType >= x86_64::RelocationTableSize)
+const char *x86_64Relocator::getName(Relocation::Type RelocType) const {
+  if (RelocType >= x86_64::RelocationTableSize)
     return "INVALID_RELOC";
-  const char *Name = x86_64::Relocs[pType].Name;
+  const char *Name = x86_64::Relocs[RelocType].Name;
   return *Name ? Name : "INVALID_RELOC";
 }
 
-Relocator::Size x86_64Relocator::getSize(Relocation::Type pType) const {
-  if (pType >= x86_64::RelocationTableSize)
+Relocator::Size x86_64Relocator::getSize(Relocation::Type RelocType) const {
+  if (RelocType >= x86_64::RelocationTableSize)
     return 0;
-  return x86_64::Relocs[pType].Size;
+  return x86_64::Relocs[RelocType].Size;
 }
 
 bool x86_64Relocator::isRelocSupported(const Relocation &Reloc) const {
@@ -88,10 +89,10 @@ bool x86_64Relocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::Absolute64:
   case RelocationScanKind::AbsoluteNarrow:
     return config().isSharedLibraryOrPIE() ||
-           (!Sym->isLocal() && m_Target.isSymbolPreemptible(*Sym));
+           (!Sym->isLocal() && getTarget().isSymbolPreemptible(*Sym));
   case RelocationScanKind::PLT:
     return !Sym->isLocal() && ((Sym->isIFunc() && config().isStaticLink()) ||
-                               m_Target.isSymbolPreemptible(*Sym));
+                               getTarget().isSymbolPreemptible(*Sym));
   case RelocationScanKind::GOT:
   case RelocationScanKind::GOTPCRELX:
   case RelocationScanKind::GOTTPOFF:
@@ -145,18 +146,19 @@ void x86_64Relocator::scanDeferredRelocation(InputFile &Input,
 namespace {
 
 Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
-                               ResolveInfo *pSym, Fragment *F, uint32_t pOffset,
-                               Relocator::Type pType, x86_64LDBackend &B) {
+                               ResolveInfo *Symbol, Fragment *F,
+                               uint32_t Offset, Relocator::Type RelocType,
+                               x86_64LDBackend &B) {
   Relocation *rela_entry = B.getRelaDyn()->createOneReloc();
 
-  rela_entry->setType(pType);
-  rela_entry->setTargetRef(make<FragmentRef>(*F, pOffset));
-  rela_entry->setSymInfo(pSym);
+  rela_entry->setType(RelocType);
+  rela_entry->setTargetRef(make<FragmentRef>(*F, Offset));
+  rela_entry->setSymInfo(Symbol);
 
-  if (pType == llvm::ELF::R_X86_64_GLOB_DAT) {
+  if (RelocType == llvm::ELF::R_X86_64_GLOB_DAT) {
     // Preemptible symbol: dynamic loader resolves the value; addend must be 0.
     rela_entry->setAddend(0);
-  } else if (pType == llvm::ELF::R_X86_64_RELATIVE) {
+  } else if (RelocType == llvm::ELF::R_X86_64_RELATIVE) {
     if (R->type() == llvm::ELF::R_X86_64_64) {
       // Non-preemptible R_X86_64_64 → preserve original addend
       // Writer will compute final: S + A (see emitRela RELATIVE case)
@@ -168,9 +170,9 @@ Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
       // Writer will compute final: S (see emitRela RELATIVE case)
       rela_entry->setAddend(0);
     }
-  } else if (pType == llvm::ELF::R_X86_64_TPOFF64 ||
-             pType == llvm::ELF::R_X86_64_DTPMOD64 ||
-             pType == llvm::ELF::R_X86_64_DTPOFF64) {
+  } else if (RelocType == llvm::ELF::R_X86_64_TPOFF64 ||
+             RelocType == llvm::ELF::R_X86_64_DTPMOD64 ||
+             RelocType == llvm::ELF::R_X86_64_DTPOFF64) {
     rela_entry->setAddend(0);
   } else if (R) {
     rela_entry->setAddend(R->addend());
@@ -178,8 +180,8 @@ Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
     rela_entry->setAddend(0);
   }
 
-  if (R && (pType == llvm::ELF::R_X86_64_RELATIVE ||
-            pType == llvm::ELF::R_X86_64_IRELATIVE)) {
+  if (R && (RelocType == llvm::ELF::R_X86_64_RELATIVE ||
+            RelocType == llvm::ELF::R_X86_64_IRELATIVE)) {
     B.recordRelativeReloc(rela_entry, R);
   }
   return rela_entry;
@@ -188,11 +190,11 @@ Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
 // Create a GOT entry and attach appropriate dynamic relocation when needed.
 // - Non-dynamic case (!pHasRel): set link-time content to the symbol value.
 // - PIC/PIE: use RELATIVE for non-preemptible, GLOB_DAT for preemptible.
-x86_64GOT &CreateGOT(ELFObjectFile *Obj, Relocation &pReloc, bool pHasRel,
-                     x86_64LDBackend &B) {
-  ResolveInfo *rsym = pReloc.symInfo();
+x86_64GOT &CreateGOT(ELFObjectFile *Obj, Relocation &RelocToProcess,
+                     bool HasRel, x86_64LDBackend &B) {
+  ResolveInfo *rsym = RelocToProcess.symInfo();
   x86_64GOT *G = B.createGOT(GOT::Regular, rsym);
-  if (!pHasRel) {
+  if (!HasRel) {
     // Write link-time content into GOT for static/non-dynamic case.
     G->setValueType(GOT::SymbolValue);
     return *G;
@@ -203,7 +205,7 @@ x86_64GOT &CreateGOT(ELFObjectFile *Obj, Relocation &pReloc, bool pHasRel,
     return *G;
 
   bool useRelative = !B.isSymbolPreemptible(*rsym);
-  helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0,
+  helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
                      useRelative ? llvm::ELF::R_X86_64_RELATIVE
                                  : llvm::ELF::R_X86_64_GLOB_DAT,
                      B);
@@ -215,11 +217,11 @@ x86_64GOT &CreateGOT(ELFObjectFile *Obj, Relocation &pReloc, bool pHasRel,
 x86_64GOT *x86_64Relocator::getTLSModuleID(ResolveInfo *R, bool isStatic) {
   static x86_64GOT *G = nullptr;
   if (G != nullptr) {
-    m_Target.recordGOT(R, G);
+    getTarget().recordGOT(R, G);
     return G;
   }
 
-  G = m_Target.createGOT(GOT::TLS_LD, nullptr);
+  G = getTarget().createGOT(GOT::TLS_LD, nullptr);
 
   ASSERT(!isStatic,
          "We always need to relax if -static because libc.a doesn't "
@@ -227,47 +229,49 @@ x86_64GOT *x86_64Relocator::getTLSModuleID(ResolveInfo *R, bool isStatic) {
 
   if (!isStatic)
     helper_DynRel_init(nullptr, nullptr, nullptr, G, 0x0,
-                       llvm::ELF::R_X86_64_DTPMOD64, m_Target);
+                       llvm::ELF::R_X86_64_DTPMOD64, getTarget());
 
-  m_Target.recordGOT(R, G);
+  getTarget().recordGOT(R, G);
   return G;
 }
-void x86_64Relocator::scanLocalReloc(InputFile &pInputFile, Relocation &pReloc,
-                                     eld::IRBuilder &pBuilder,
-                                     ELFSection &pSection) {
-  ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&pInputFile);
+void x86_64Relocator::scanLocalReloc(InputFile &LinkInput,
+                                     Relocation &RelocToProcess,
+                                     eld::IRBuilder &Builder,
+                                     ELFSection &RelocSection) {
+  ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&LinkInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = pReloc.symInfo();
-  switch (getRelocationScanKind(pReloc.type())) {
+  ResolveInfo *rsym = RelocToProcess.symInfo();
+  switch (getRelocationScanKind(RelocToProcess.type())) {
   case RelocationScanKind::Absolute64: {
     if (config().isSharedLibraryOrPIE()) {
-      if (!checkDynamicRelocAllowed(pReloc, pSection, true))
+      if (!checkDynamicRelocAllowed(RelocToProcess, RelocSection, true))
         return;
       rsym->setReserved(rsym->reserved() | ReserveRel);
-      getTarget().checkAndSetHasTextRel(pSection);
-      helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
-                         pReloc.targetRef()->offset(),
-                         llvm::ELF::R_X86_64_RELATIVE, m_Target);
+      getTarget().checkAndSetHasTextRel(RelocSection);
+      helper_DynRel_init(Obj, &RelocToProcess, rsym,
+                         RelocToProcess.targetRef()->frag(),
+                         RelocToProcess.targetRef()->offset(),
+                         llvm::ELF::R_X86_64_RELATIVE, getTarget());
     }
     return;
   }
   case RelocationScanKind::AbsoluteNarrow:
     if (config().isSharedLibraryOrPIE())
-      checkDynamicRelocAllowed(pReloc, pSection, true);
+      checkDynamicRelocAllowed(RelocToProcess, RelocSection, true);
     return;
   case RelocationScanKind::GOTTPOFF: {
     if (rsym->reserved() & ReserveGOT)
       return;
-    x86_64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
+    x86_64GOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
     // For executables, the symbol's offset from the thread pointer is fixed at
     // link time. For shared objects, the dynamic loader must compute the offset
     // at load time, so emit R_X86_64_TPOFF64.
     if (config().isBuildingExecutable()) {
       G->setValueType(GOT::TLSStaticSymbolValue);
     } else {
-      helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0,
-                         llvm::ELF::R_X86_64_TPOFF64, m_Target);
-      m_Target.setHasStaticTLS();
+      helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
+                         llvm::ELF::R_X86_64_TPOFF64, getTarget());
+      getTarget().setHasStaticTLS();
     }
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -280,25 +284,25 @@ void x86_64Relocator::scanLocalReloc(InputFile &pInputFile, Relocation &pReloc,
     // non-preemptible; skip the GOT slot for the relaxable reference and record
     // it so postProcessing can patch it without re-walking.
     if (config().getOptions().getRelax() &&
-        m_Target.isGOTPCRELXRelaxable(&pReloc)) {
-      m_Target.recordGOTPCRELXRelaxCandidate(&pReloc);
+        getTarget().isGOTPCRELXRelaxable(&RelocToProcess)) {
+      getTarget().recordGOTPCRELXRelaxCandidate(&RelocToProcess);
       return;
     }
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
+    CreateGOT(Obj, RelocToProcess, !config().isStaticLink(), getTarget());
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::GOT: {
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
+    CreateGOT(Obj, RelocToProcess, !config().isStaticLink(), getTarget());
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::TLSLD: {
-    getTLSModuleID(pReloc.symInfo(), config().isStaticLink());
+    getTLSModuleID(RelocToProcess.symInfo(), config().isStaticLink());
     return;
   }
   case RelocationScanKind::None:
@@ -308,27 +312,28 @@ void x86_64Relocator::scanLocalReloc(InputFile &pInputFile, Relocation &pReloc,
   }
 }
 
-void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
-                                      eld::IRBuilder &pBuilder,
-                                      ELFSection &pSection,
+void x86_64Relocator::scanGlobalReloc(InputFile &LinkInput,
+                                      Relocation &RelocToProcess,
+                                      eld::IRBuilder &Builder,
+                                      ELFSection &RelocSection,
                                       CopyRelocs &copyRelocs) {
 
-  ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&pInputFile);
+  ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&LinkInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
 
-  switch (getRelocationScanKind(pReloc.type())) {
+  switch (getRelocationScanKind(RelocToProcess.type())) {
   case RelocationScanKind::Absolute64: {
-    bool isSymbolPreemptible = m_Target.isSymbolPreemptible(*rsym);
+    bool isSymbolPreemptible = getTarget().isSymbolPreemptible(*rsym);
     if (getTarget().symbolNeedsDynRel(*rsym, (rsym->reserved() & ReservePLT),
                                       true)) {
       // COPY relocations for data symbols referenced from non-PIC
       // executables
-      if (getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
+      if (getTarget().symbolNeedsCopyReloc(RelocToProcess, *rsym)) {
         if (config().getOptions().hasNoCopyReloc()) {
           // Honor -z nocopyreloc
           config().raise(Diag::copyrelocs_is_error)
-              << rsym->name() << pInputFile.getInput()->decoratedPath()
+              << rsym->name() << LinkInput.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
           return;
         }
@@ -337,15 +342,16 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
         return;
       }
       // No copy reloc needed: emit a dynamic relocation as before
-      if (!checkDynamicRelocAllowed(pReloc, pSection, true))
+      if (!checkDynamicRelocAllowed(RelocToProcess, RelocSection, true))
         return;
       rsym->setReserved(rsym->reserved() | ReserveRel);
-      getTarget().checkAndSetHasTextRel(pSection);
-      helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
-                         pReloc.targetRef()->offset(),
+      getTarget().checkAndSetHasTextRel(RelocSection);
+      helper_DynRel_init(Obj, &RelocToProcess, rsym,
+                         RelocToProcess.targetRef()->frag(),
+                         RelocToProcess.targetRef()->offset(),
                          isSymbolPreemptible ? llvm::ELF::R_X86_64_64
                                              : llvm::ELF::R_X86_64_RELATIVE,
-                         m_Target);
+                         getTarget());
     }
     return;
   }
@@ -356,10 +362,10 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
                                       isAbsReloc)) {
       // For truncated absolute relocations, we cannot emit a suitable dynamic
       // reloc; require a COPY relocation for data symbols.
-      if (getTarget().symbolNeedsCopyReloc(pReloc, *rsym)) {
+      if (getTarget().symbolNeedsCopyReloc(RelocToProcess, *rsym)) {
         if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
-              << rsym->name() << pInputFile.getInput()->decoratedPath()
+              << rsym->name() << LinkInput.getInput()->decoratedPath()
               << rsym->resolvedOrigin()->getInput()->decoratedPath();
           return;
         }
@@ -367,9 +373,9 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
         return;
       }
       config().raise(Diag::non_pic_relocation)
-          << (int)pReloc.type() << pReloc.symInfo()->name()
-          << pReloc.getSourcePath(config().getOptions());
-      m_Target.getModule().setFailure(true);
+          << (int)RelocToProcess.type() << RelocToProcess.symInfo()->name()
+          << RelocToProcess.getSourcePath(config().getOptions());
+      getTarget().getModule().setFailure(true);
     }
     return;
   }
@@ -381,7 +387,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
 
     // create IRELATIVE for IFUNC symbol
     if (rsym->type() == ResolveInfo::IndirectFunc && config().isStaticLink()) {
-      m_Target.createPLT(rsym, true);
+      getTarget().createPLT(rsym, true);
       rsym->setReserved(rsym->reserved() | ReservePLT);
       return;
     }
@@ -394,7 +400,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
     // Symbol needs PLT entry, we need to reserve a PLT entry
     // and the corresponding GOT and dynamic relocation entry
     // in .got and .rel.plt.
-    m_Target.createPLT(rsym);
+    getTarget().createPLT(rsym);
     rsym->setReserved(rsym->reserved() | ReservePLT);
     return;
   }
@@ -407,35 +413,35 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
     // slot is needed and an out-of-range displacement is a link error. An
     // addend != -4 or an unknown opcode keeps the GOT slot.
     if (config().getOptions().getRelax() &&
-        m_Target.isGOTPCRELXRelaxable(&pReloc)) {
-      m_Target.recordGOTPCRELXRelaxCandidate(&pReloc);
+        getTarget().isGOTPCRELXRelaxable(&RelocToProcess)) {
+      getTarget().recordGOTPCRELXRelaxCandidate(&RelocToProcess);
       return;
     }
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
+    CreateGOT(Obj, RelocToProcess, !config().isStaticLink(), getTarget());
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::GOT: {
     if (rsym->reserved() & ReserveGOT)
       return;
-    CreateGOT(Obj, pReloc, !config().isStaticLink(), m_Target);
+    CreateGOT(Obj, RelocToProcess, !config().isStaticLink(), getTarget());
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::GOTTPOFF: {
     if (rsym->reserved() & ReserveGOT)
       return;
-    x86_64GOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
+    x86_64GOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
     const bool isExec = config().isBuildingExecutable();
-    const bool preemptible = m_Target.isSymbolPreemptible(*rsym);
+    const bool preemptible = getTarget().isSymbolPreemptible(*rsym);
     if (isExec && !preemptible) {
       G->setValueType(GOT::TLSStaticSymbolValue);
     } else {
-      helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0,
-                         llvm::ELF::R_X86_64_TPOFF64, m_Target);
-      m_Target.setHasStaticTLS();
+      helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
+                         llvm::ELF::R_X86_64_TPOFF64, getTarget());
+      getTarget().setHasStaticTLS();
     }
     rsym->setReserved(rsym->reserved() | ReserveGOT);
     return;
@@ -445,22 +451,22 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
       return;
 
     // Create GD GOT pair (x86_64GDGOT creates both entries)
-    x86_64GOT *G = m_Target.createGOT(GOT::TLS_GD, rsym);
+    x86_64GOT *G = getTarget().createGOT(GOT::TLS_GD, rsym);
 
     // The module ID is known only at load time. A non-preemptible symbol is
     // bound in this output, so its module is the one containing this GOT
     // entry: the DTPMOD64 names no symbol, so the loader does no lookup and
     // uses this module itself. A preemptible symbol keeps its name, so the
     // loader looks it up and a definition in another module can preempt it.
-    const bool isPreemptible = m_Target.isSymbolPreemptible(*rsym);
-    helper_DynRel_init(Obj, &pReloc, isPreemptible ? rsym : nullptr,
+    const bool isPreemptible = getTarget().isSymbolPreemptible(*rsym);
+    helper_DynRel_init(Obj, &RelocToProcess, isPreemptible ? rsym : nullptr,
                        G->getFirst(), 0x0, llvm::ELF::R_X86_64_DTPMOD64,
-                       m_Target);
+                       getTarget());
 
     if (isPreemptible) {
       // Preemptible: emit DTPOFF64 (dynamic loader fills it)
-      helper_DynRel_init(Obj, &pReloc, rsym, G->getNext(), 0x0,
-                         llvm::ELF::R_X86_64_DTPOFF64, m_Target);
+      helper_DynRel_init(Obj, &RelocToProcess, rsym, G->getNext(), 0x0,
+                         llvm::ELF::R_X86_64_DTPOFF64, getTarget());
     } else {
       // Non-preemptible: fill second entry at link time
       G->getNext()->setValueType(GOT::TLSStaticSymbolValue);
@@ -470,7 +476,7 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
     return;
   }
   case RelocationScanKind::TLSLD: {
-    getTLSModuleID(pReloc.symInfo(), config().isStaticLink());
+    getTLSModuleID(RelocToProcess.symInfo(), config().isStaticLink());
     return;
   }
   case RelocationScanKind::None:
@@ -479,28 +485,28 @@ void x86_64Relocator::scanGlobalReloc(InputFile &pInputFile, Relocation &pReloc,
   } // end of switch
 }
 
-void x86_64Relocator::defineSymbolforGuard(eld::IRBuilder &pBuilder,
-                                           ResolveInfo *pSym,
-                                           x86_64LDBackend &pTarget) {
+void x86_64Relocator::defineSymbolforGuard(eld::IRBuilder &Builder,
+                                           ResolveInfo *Symbol,
+                                           x86_64LDBackend &Target) {
   return;
 }
 
-void x86_64Relocator::partialScanRelocation(Relocation &pReloc,
-                                            const ELFSection &pSection) {
-  pReloc.updateAddend(module(), config());
+void x86_64Relocator::partialScanRelocation(Relocation &RelocToProcess,
+                                            const ELFSection &RelocSection) {
+  RelocToProcess.updateAddend(module(), config());
 
   // if we meet a section symbol
-  if (pReloc.symInfo()->type() == ResolveInfo::Section) {
-    LDSymbol *input_sym = pReloc.symInfo()->outSymbol();
+  if (RelocToProcess.symInfo()->type() == ResolveInfo::Section) {
+    LDSymbol *input_sym = RelocToProcess.symInfo()->outSymbol();
 
     // 1. update the relocation target offset
     assert(input_sym->hasFragRef());
     // 2. get the output ELFSection which the symbol defined in
     ELFSection *out_sect = input_sym->fragRef()->getOutputELFSection();
 
-    ResolveInfo *sym_info = m_Module.getSectionSymbol(out_sect);
+    ResolveInfo *sym_info = module().getSectionSymbol(out_sect);
     // set relocation target symbol to the output section symbol's resolveInfo
-    pReloc.setSymInfo(sym_info);
+    RelocToProcess.setSymInfo(sym_info);
   }
 }
 
@@ -512,24 +518,27 @@ uint32_t x86_64Relocator::getNumRelocs() const {
 // Relocation Verifier
 //=========================================//
 template <typename T>
-Relocator::Result VerifyRelocAsNeededHelper(Relocation &pReloc, T Result,
+Relocator::Result VerifyRelocAsNeededHelper(Relocation &RelocToProcess,
+                                            T Result,
                                             DiagnosticEngine *DiagEngine,
                                             const GeneralOptions &options,
                                             x86_64Relocator &Parent) {
-  const x86_64::RelocationDescriptor &Desc = x86_64::Relocs[pReloc.type()];
+  const x86_64::RelocationDescriptor &Desc =
+      x86_64::Relocs[RelocToProcess.type()];
   Relocator::Result R = Relocator::OK;
 
   if (Desc.VerifyRange && !x86_64::verifyRangeX86_64(Desc, Result)) {
     if (Desc.IsSigned)
-      return checkSignedRange(pReloc, Parent, llvm::bit_cast<int64_t>(Result),
-                              Desc.Size);
-    return reportUnsignedOverflow(pReloc, Parent, Result, Desc.Size);
+      return checkSignedRange(RelocToProcess, Parent,
+                              llvm::bit_cast<int64_t>(Result), Desc.Size);
+    return reportUnsignedOverflow(RelocToProcess, Parent, Result, Desc.Size);
   }
 
   if (Desc.forceVerify && x86_64::isTruncatedX86_64(Desc, Result)) {
     DiagEngine->raise(Diag::reloc_truncated)
-        << Desc.Name << pReloc.symInfo()->name()
-        << pReloc.getTargetPath(options) << pReloc.getSourcePath(options);
+        << Desc.Name << RelocToProcess.symInfo()->name()
+        << RelocToProcess.getTargetPath(options)
+        << RelocToProcess.getSourcePath(options);
   }
   return R;
 }
@@ -550,13 +559,13 @@ void x86_64Relocator::computeTLSOffsets() {
   uint64_t hi = 0;
   uint64_t alignment = 1;
   for (ELFSegment *Segment : tlsSegments) {
-    if (Segment->memsz() == 0)
+    if (Segment->getMemsz() == 0)
       continue;
 
-    const uint64_t segmentEnd = Segment->vaddr() + Segment->memsz();
-    lo = std::min(lo, Segment->vaddr());
+    const uint64_t segmentEnd = Segment->getVaddr() + Segment->getMemsz();
+    lo = std::min(lo, Segment->getVaddr());
     hi = std::max(hi, segmentEnd);
-    alignment = std::max(alignment, Segment->align());
+    alignment = std::max(alignment, Segment->getAlign());
     hasNonEmptySegment = true;
   }
 
@@ -570,17 +579,20 @@ void x86_64Relocator::computeTLSOffsets() {
 
 template <typename T>
 Relocator::Result
-ApplyReloc(Relocation &pReloc, T Result, DiagnosticEngine *DiagEngine,
+ApplyReloc(Relocation &RelocToProcess, T Result, DiagnosticEngine *DiagEngine,
            const GeneralOptions &options, x86_64Relocator &Parent) {
   // Verify the Relocation.
   Relocator::Result R = Relocator::OK;
-  R = VerifyRelocAsNeededHelper(pReloc, Result, DiagEngine, options, Parent);
+  R = VerifyRelocAsNeededHelper(RelocToProcess, Result, DiagEngine, options,
+                                Parent);
   if (R != Relocator::OK)
     return R;
 
   // Apply the relocation
-  const x86_64::RelocationDescriptor &Desc = x86_64::Relocs[pReloc.type()];
-  pReloc.target() = x86_64::doRelocX86_64(Desc, pReloc.target(), Result);
+  const x86_64::RelocationDescriptor &Desc =
+      x86_64::Relocs[RelocToProcess.type()];
+  RelocToProcess.target() =
+      x86_64::doRelocX86_64(Desc, RelocToProcess.target(), Result);
   return R;
 }
 
@@ -588,38 +600,41 @@ ApplyReloc(Relocation &pReloc, T Result, DiagnosticEngine *DiagEngine,
 // Each relocation function implementation //
 //=========================================//
 // R_X86_64_NONE
-Relocator::Result x86_64::none(Relocation &pReloc, x86_64Relocator &pParent) {
+Relocator::Result x86_64::none(Relocation &RelocToProcess,
+                               x86_64Relocator &TargetReloc) {
   return Relocator::OK;
 }
 
-Relocator::Result applyRel(Relocation &pReloc, Relocator::DWord Result,
+Relocator::Result applyRel(Relocation &RelocToProcess, Relocator::DWord Result,
                            DiagnosticEngine *DiagEngine,
                            const GeneralOptions &options,
                            x86_64Relocator &Parent) {
-  return ApplyReloc(pReloc, Result, DiagEngine, options, Parent);
+  return ApplyReloc(RelocToProcess, Result, DiagEngine, options, Parent);
 }
 
-Relocator::Result x86_64::relocAbs(Relocation &pReloc,
-                                   x86_64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *rsym = pReloc.symInfo();
-  Relocator::Address S = pReloc.symValue(pParent.module(), pParent.config());
-  Relocator::DWord A = pReloc.addend();
-  const GeneralOptions &options = pParent.config().getOptions();
+Relocator::Result x86_64::relocAbs(Relocation &RelocToProcess,
+                                   x86_64Relocator &TargetReloc) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
+  Relocator::Address S =
+      RelocToProcess.symValue(TargetReloc.module(), TargetReloc.config());
+  Relocator::DWord A = RelocToProcess.addend();
+  const GeneralOptions &options = TargetReloc.config().getOptions();
   // For absolute relocations, and If we are building a static executable and if
   // the symbol is a weak undefined symbol, it should still use the undefined
   // symbol value which is 0. For non absolute relocations, the call is set to a
   // symbol defined by the linker which returns back to the caller.
 
-  if (rsym && rsym->isWeakUndef() && pParent.config().isNonPIEExecutable()) {
+  if (rsym && rsym->isWeakUndef() &&
+      TargetReloc.config().isNonPIEExecutable()) {
     S = 0;
-    return ApplyReloc(pReloc, S + A, DiagEngine, options, pParent);
+    return ApplyReloc(RelocToProcess, S + A, DiagEngine, options, TargetReloc);
   }
 
   // if the flag of target section is not ALLOC, we eprform only static
   // relocation.
-  if (!pReloc.targetRef()->getOutputELFSection()->isAlloc()) {
-    return ApplyReloc(pReloc, S + A, DiagEngine, options, pParent);
+  if (!RelocToProcess.targetRef()->getOutputELFSection()->isAlloc()) {
+    return ApplyReloc(RelocToProcess, S + A, DiagEngine, options, TargetReloc);
   }
 
   if (rsym && (rsym->reserved() & Relocator::ReserveRel)) {
@@ -630,27 +645,29 @@ Relocator::Result x86_64::relocAbs(Relocation &pReloc,
   //    S =
   //    pParent.getTarget().findEntryInPLT(rsym)->getAddr(config().getDiagEngine());
 
-  return ApplyReloc(pReloc, S + A, DiagEngine, options, pParent);
+  return ApplyReloc(RelocToProcess, S + A, DiagEngine, options, TargetReloc);
 }
 
-Relocator::Result x86_64::relocPCRel(Relocation &pReloc,
-                                     x86_64Relocator &pParent) {
+Relocator::Result x86_64::relocPCRel(Relocation &RelocToProcess,
+                                     x86_64Relocator &TargetReloc) {
   //  ResolveInfo *rsym = pReloc.symInfo();
   Relocator::DWord Result;
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  Relocator::Address S = pReloc.symValue(pParent.module(), pParent.config());
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  Relocator::Address S =
+      RelocToProcess.symValue(TargetReloc.module(), TargetReloc.config());
+  Relocator::DWord A = RelocToProcess.addend();
+  Relocator::DWord P =
+      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
 
-  FragmentRef *target_fragref = pReloc.targetRef();
+  FragmentRef *target_fragref = RelocToProcess.targetRef();
   Fragment *target_frag = target_fragref->frag();
   ELFSection *target_sect = target_frag->getOutputELFSection();
 
   Result = S + A - P;
-  const GeneralOptions &options = pParent.config().getOptions();
+  const GeneralOptions &options = TargetReloc.config().getOptions();
   // for relocs inside non ALLOC, just apply
   if (!target_sect->isAlloc()) {
-    return applyRel(pReloc, Result, DiagEngine, options, pParent);
+    return applyRel(RelocToProcess, Result, DiagEngine, options, TargetReloc);
   }
 
   // FIXME PLT STUFF
@@ -664,34 +681,35 @@ Relocator::Result x86_64::relocPCRel(Relocation &pReloc,
   //    }
   //  }
 
-  return applyRel(pReloc, Result, DiagEngine, options, pParent);
+  return applyRel(RelocToProcess, Result, DiagEngine, options, TargetReloc);
 }
 
 // R_X86_64_PLT32 - PC-relative 32-bit relocation for function calls
 // Formula: S + A - P (or PLT_entry + A - P if symbol has PLT)
-Relocator::Result x86_64::relocPLT32(Relocation &pReloc,
-                                     x86_64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *symInfo = pReloc.symInfo();
+Relocator::Result x86_64::relocPLT32(Relocation &RelocToProcess,
+                                     x86_64Relocator &TargetReloc) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  ResolveInfo *symInfo = RelocToProcess.symInfo();
   Relocator::Address S;
   if (symInfo->reserved() & Relocator::ReservePLT) {
     // Symbol has PLT entry - redirect through PLT
-    x86_64PLT *pltEntry = pParent.getTarget().findEntryInPLT(symInfo);
+    x86_64PLT *pltEntry = TargetReloc.getTarget().findEntryInPLT(symInfo);
     S = pltEntry->getAddr(DiagEngine);
   } else {
     // No PLT entry - use direct symbol address
-    S = pReloc.symValue(pParent.module(), pParent.config());
+    S = RelocToProcess.symValue(TargetReloc.module(), TargetReloc.config());
   }
   // Calculate PC-relative offset: S + A - P
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::DWord A = RelocToProcess.addend();
+  Relocator::DWord P =
+      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
   Relocator::DWord Result = S + A - P;
-  return applyRel(pReloc, Result, DiagEngine, pParent.config().getOptions(),
-                  pParent);
+  return applyRel(RelocToProcess, Result, DiagEngine,
+                  TargetReloc.config().getOptions(), TargetReloc);
 }
 
-Relocator::Result x86_64::unsupported(Relocation &pReloc,
-                                      x86_64Relocator &pParent) {
+Relocator::Result x86_64::unsupported(Relocation &RelocToProcess,
+                                      x86_64Relocator &TargetReloc) {
   return x86_64Relocator::Unsupport;
 }
 
@@ -701,49 +719,50 @@ Relocator::Result x86_64::unsupported(Relocation &pReloc,
 // and TLS related relocations GOTTPOFF and TLSGD.
 /// These relocations share the same application formula but differ in GOT
 /// entry type (regular vs TLS) determined during relocation scanning.
-Relocator::Result x86_64::relocGOTRelative(Relocation &pReloc,
-                                           x86_64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *symInfo = pReloc.symInfo();
-  const GeneralOptions &options = pParent.config().getOptions();
+Relocator::Result x86_64::relocGOTRelative(Relocation &RelocToProcess,
+                                           x86_64Relocator &TargetReloc) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  ResolveInfo *symInfo = RelocToProcess.symInfo();
+  const GeneralOptions &options = TargetReloc.config().getOptions();
 
   // For relaxable GOTPCRELX relocations, postProcessing handles the opcode
   // patch and displacement. Skip apply here to avoid a null GOT entry lookup.
-  if (pParent.getTarget().isGOTPCRELXRelaxCandidate(&pReloc))
+  if (TargetReloc.getTarget().isGOTPCRELXRelaxCandidate(&RelocToProcess))
     return Relocator::OK;
 
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
-  x86_64GOT *gotEntry = pParent.getTarget().findEntryInGOT(symInfo);
+  Relocator::DWord A = RelocToProcess.addend();
+  Relocator::DWord P =
+      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
+  x86_64GOT *gotEntry = TargetReloc.getTarget().findEntryInGOT(symInfo);
   uint64_t Result = gotEntry->getAddr(DiagEngine) + A - P;
-  return applyRel(pReloc, Result, DiagEngine, options, pParent);
+  return applyRel(RelocToProcess, Result, DiagEngine, options, TargetReloc);
 }
 
-Relocator::Result x86_64::relocTPOFF(Relocation &pReloc,
-                                     x86_64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  const GeneralOptions &options = pParent.config().getOptions();
+Relocator::Result x86_64::relocTPOFF(Relocation &RelocToProcess,
+                                     x86_64Relocator &TargetReloc) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  const GeneralOptions &options = TargetReloc.config().getOptions();
 
-  uint64_t TLSTemplateSize = pParent.getTarget().getTLSTemplateSize();
+  uint64_t TLSTemplateSize = TargetReloc.getTarget().getTLSTemplateSize();
 
   if (TLSTemplateSize == 0) {
-    pParent.config().raise(Diag::no_pt_tls_segment);
+    TargetReloc.config().raise(Diag::no_pt_tls_segment);
     return Relocator::BadReloc;
   }
 
-  uint64_t S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
+  uint64_t S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
   uint64_t Result = S + A - TLSTemplateSize;
 
-  return ApplyReloc(pReloc, Result, DiagEngine, options, pParent);
+  return ApplyReloc(RelocToProcess, Result, DiagEngine, options, TargetReloc);
 }
 
-Relocator::Result x86_64::relocDTPOFF(Relocation &pReloc,
-                                      x86_64Relocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  const GeneralOptions &options = pParent.config().getOptions();
-  uint64_t S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
+Relocator::Result x86_64::relocDTPOFF(Relocation &RelocToProcess,
+                                      x86_64Relocator &TargetReloc) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  const GeneralOptions &options = TargetReloc.config().getOptions();
+  uint64_t S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
   int64_t Result = S + A;
-  return ApplyReloc(pReloc, Result, DiagEngine, options, pParent);
+  return ApplyReloc(RelocToProcess, Result, DiagEngine, options, TargetReloc);
 }

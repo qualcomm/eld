@@ -52,14 +52,14 @@ public:
 public:
   SearchDirs(DiagnosticEngine *Diag) : DiagEngine(Diag) {}
 
-  SearchDirs(DiagnosticEngine *Diag, const sys::fs::Path &PSysRoot)
-      : SysRoot(PSysRoot), DiagEngine(Diag) {}
+  SearchDirs(DiagnosticEngine *Diag, const sys::fs::Path &Root)
+      : SysRoot(Root), DiagEngine(Diag) {}
 
   ~SearchDirs() {}
 
   // find - give a namespec, return a real path of the shared object.
-  const sys::fs::Path *find(const std::string &PNamespec,
-                            SearchInputType PPreferType) const;
+  const sys::fs::Path *find(const std::string &Namespec,
+                            SearchInputType PreferredType) const;
 
   const eld::sys::fs::Path *findLibrary(llvm::StringRef Type,
                                         std::string LibraryName,
@@ -86,8 +86,8 @@ public:
 
   const eld::sys::fs::Path *findInCurDir(llvm::StringRef LibraryName) const;
 
-  void setSysRoot(const sys::fs::Path &PSysRoot) { SysRoot = PSysRoot; }
-  const sys::fs::Path &sysroot() const { return SysRoot; }
+  void setSysRoot(const sys::fs::Path &Root) { SysRoot = Root; }
+  const sys::fs::Path &getSysRoot() const { return SysRoot; }
   bool hasSysRoot() const { return !SysRoot.empty(); }
 
   // -----  iterator range  ----- //
@@ -99,11 +99,11 @@ public:
   }
 
   // -----  modifiers  ----- //
-  bool insert(const char *PDirectory);
+  bool insert(const char *Directory);
 
-  bool insert(const std::string &PDirectory);
+  bool insert(const std::string &Directory);
 
-  bool insert(const sys::fs::Path &PDirectory);
+  bool insert(const sys::fs::Path &Directory);
 
   const DirListType &getDirList() const { return DirList; }
 

@@ -20,9 +20,7 @@ class Module;
 
 class OutputCmd : public ScriptCommand {
 public:
-  OutputCmd(const std::string &POutputFile);
-
-
+  OutputCmd(const std::string &OutputFileName);
 
   void dump(llvm::raw_ostream &Outs) const override;
 

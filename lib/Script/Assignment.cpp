@@ -201,7 +201,7 @@ eld::Expected<void> Assignment::activate(Module &CurModule,
 
   case AfterInputSectDesc: {
     OutputSectionEntry::reference In = Script.sectionMap().back()->back();
-    In->symAssignments().push_back(this);
+    In->getSymbolAssignments().push_back(this);
     break;
   }
   }

@@ -25,8 +25,7 @@ class Module;
 
 class ExternCmd : public ScriptCommand {
 public:
-  ExternCmd(StringList &PExtern);
-
+  ExternCmd(StringList &ExternSymbols);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -34,25 +33,25 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::EXTERN;
   }
 
-  void addExternCommand(StrToken *S) { ExternSymbolList.pushBack(S); }
+  void addExternCommand(StrToken *Symbol) { ExternSymbols.pushBack(Symbol); }
 
-  const StringList &getExternList() const { return ExternSymbolList; }
+  const StringList &getExternList() const { return ExternSymbols; }
 
   eld::Expected<void> activate(Module &CurModule,
                                LinkerConfig &Config) override;
 
-  void addSymbolContainer(SymbolContainer *SymContainer) {
-    assert(SymContainer);
-    ThisSymbolContainers.push_back(SymContainer);
+  void addSymbolContainer(SymbolContainer *Container) {
+    assert(Container);
+    SymbolContainers.push_back(Container);
   }
 
   llvm::ArrayRef<SymbolContainer *> getSymbolContainers() const {
-    return ThisSymbolContainers;
+    return SymbolContainers;
   }
 
 private:
-  StringList ExternSymbolList;
-  llvm::SmallVector<SymbolContainer *> ThisSymbolContainers;
+  StringList ExternSymbols;
+  llvm::SmallVector<SymbolContainer *> SymbolContainers;
 };
 
 } // namespace eld

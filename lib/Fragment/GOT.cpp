@@ -13,16 +13,16 @@
 
 using namespace eld;
 
-GOT::GOT(GOTType T, ELFSection *O, ResolveInfo *R, uint32_t Align,
-         uint32_t Size)
-    : Fragment(Fragment::Got, O, Align), ThisSymInfo(R), ThisSize(Size),
-      GotType(T) {}
+GOT::GOT(GOTType EntryType, ELFSection *Section, ResolveInfo *Info,
+         uint32_t Align, uint32_t Size)
+    : Fragment(Fragment::Got, Section, Align), EntrySymbol(Info),
+      EntrySize(Size), GotType(EntryType) {}
 
-GOT::~GOT() {}
+GOT::~GOT() = default;
 
-void GOT::setSymInfo(ResolveInfo *PSymInfo) { ThisSymInfo = PSymInfo; }
+void GOT::setSymInfo(ResolveInfo *Info) { EntrySymbol = Info; }
 
-size_t GOT::size() const { return ThisSize; }
+size_t GOT::size() const { return EntrySize; }
 
 eld::Expected<void> GOT::emit(MemoryRegion &Mr, Module &M,
                               const LinkerConfig &Config) {
@@ -32,13 +32,13 @@ eld::Expected<void> GOT::emit(MemoryRegion &Mr, Module &M,
 }
 
 const std::string GOT::name() const {
-  if (!ThisSymInfo)
-    return "";
-  return (llvm::Twine("GOT entry for ") + ThisSymInfo->name()).str();
+  if (const ResolveInfo *Info = symInfo())
+    return (llvm::Twine("GOT entry for ") + Info->name()).str();
+  return {};
 }
 
-llvm::StringRef GOT::getGOTTypeAsStr(GOTType T) {
-  switch (T) {
+llvm::StringRef GOT::getGOTTypeAsStr(GOTType EntryType) {
+  switch (EntryType) {
   case GOTType::Regular:
     return "GOT";
   case GOTType::GOTPLT0:

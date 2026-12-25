@@ -57,19 +57,19 @@ ResolveInfo::ResolveInfo() = default;
 
 ResolveInfo::ResolveInfo(llvm::StringRef Name) : SymbolName(Name) {}
 
-ResolveInfo::~ResolveInfo() {}
+ResolveInfo::~ResolveInfo() = default;
 
-void ResolveInfo::override(const ResolveInfo &PFrom, bool CurOverrideOrigin) {
-  SymbolSize = PFrom.SymbolSize;
-  setValue(PFrom.value(), false);
-  overrideAttributes(PFrom);
-  if (CurOverrideOrigin) {
-    setResolvedOrigin(PFrom.resolvedOrigin());
-    setAlias(PFrom.alias());
+void ResolveInfo::override(const ResolveInfo &FromSymbol, bool OverrideOrigin) {
+  setSize(FromSymbol.size());
+  setValue(FromSymbol.value(), false);
+  overrideAttributes(FromSymbol);
+  if (OverrideOrigin) {
+    setResolvedOrigin(FromSymbol.resolvedOrigin());
+    setAlias(FromSymbol.alias());
   }
 }
 
-void ResolveInfo::overrideAttributes(const ResolveInfo &PFrom) {
+void ResolveInfo::overrideAttributes(const ResolveInfo &FromSymbol) {
   // Do not override visibility
   auto V = visibility();
   bool P = shouldPreserve();
@@ -81,21 +81,21 @@ void ResolveInfo::overrideAttributes(const ResolveInfo &PFrom) {
   // is the default version of its base, the survivor keeps the identity.
   bool PrevDefaultVersion = isDefaultVersion();
 #endif
-  ThisBitField &= ~ResolveMask;
-  ThisBitField |= (PFrom.ThisBitField & ResolveMask);
+  SymbolBits &= ~ResolveMask;
+  SymbolBits |= (FromSymbol.bitfield() & ResolveMask);
   shouldPreserve(P);
   setVisibility(V);
-  if (PrevExportToDyn && PFrom.canBePreemptible())
+  if (PrevExportToDyn && FromSymbol.canBePreemptible())
     setExportToDyn();
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (PrevDefaultVersion || PFrom.isDefaultVersion())
+  if (PrevDefaultVersion || FromSymbol.isDefaultVersion())
     setDefaultVersion(true);
 #endif
 }
 
 /// overrideVisibility - override the visibility
 ///   always use the most strict visibility
-void ResolveInfo::overrideVisibility(const ResolveInfo &PFrom) {
+void ResolveInfo::overrideVisibility(const ResolveInfo &FromSymbol) {
   //
   // The rule for combining visibility is that we always choose the
   // most constrained visibility.  In order of increasing constraint,
@@ -111,7 +111,7 @@ void ResolveInfo::overrideVisibility(const ResolveInfo &PFrom) {
   // };
 
   assert(!isDyn());
-  Visibility FromVis = PFrom.visibility();
+  Visibility FromVis = FromSymbol.visibility();
   Visibility CurVis = visibility();
   if (0 != FromVis) {
     if (0 == CurVis)
@@ -121,41 +121,41 @@ void ResolveInfo::overrideVisibility(const ResolveInfo &PFrom) {
   }
 }
 
-void ResolveInfo::setRegular() { ThisBitField &= (~DynamicFlag); }
+void ResolveInfo::setRegular() { SymbolBits &= (~DynamicFlag); }
 
-void ResolveInfo::setDynamic() { ThisBitField |= DynamicFlag; }
+void ResolveInfo::setDynamic() { SymbolBits |= DynamicFlag; }
 
 void ResolveInfo::setSource(bool IsSymbolInDynamicLibrary) {
   if (IsSymbolInDynamicLibrary)
-    ThisBitField |= DynamicFlag;
+    SymbolBits |= DynamicFlag;
   else
-    ThisBitField &= (~DynamicFlag);
+    SymbolBits &= (~DynamicFlag);
 }
 
-void ResolveInfo::setExportToDyn() { ThisBitField |= ExportDynFlag; }
-void ResolveInfo::clearExportToDyn() { ThisBitField &= ~ExportDynFlag; }
+void ResolveInfo::setExportToDyn() { SymbolBits |= ExportDynFlag; }
+void ResolveInfo::clearExportToDyn() { SymbolBits &= ~ExportDynFlag; }
 
 void ResolveInfo::setType(uint32_t Type) {
-  ThisBitField &= ~TypeMask;
-  ThisBitField |= ((Type << TypeOffset) & TypeMask);
+  SymbolBits &= ~TypeMask;
+  SymbolBits |= ((Type << TypeOffset) & TypeMask);
 }
 
 void ResolveInfo::setDesc(uint32_t Desc) {
-  ThisBitField &= ~DescMask;
-  ThisBitField |= ((Desc << DescOffset) & DescMask);
+  SymbolBits &= ~DescMask;
+  SymbolBits |= ((Desc << DescOffset) & DescMask);
 }
 
 void ResolveInfo::setBinding(uint32_t Binding) {
-  ThisBitField &= ~BindingMask;
+  SymbolBits &= ~BindingMask;
   if (Binding == Local || Binding == Absolute)
-    ThisBitField |= LocalFlag;
+    SymbolBits |= LocalFlag;
   if (Binding == Weak || Binding == Absolute)
-    ThisBitField |= WeakFlag;
+    SymbolBits |= WeakFlag;
 }
 
 void ResolveInfo::setReserved(uint32_t Reserved) {
-  ThisBitField &= ~ReservedMask;
-  ThisBitField |= ((Reserved << ReservedOffset) & ReservedMask);
+  SymbolBits &= ~ReservedMask;
+  SymbolBits |= ((Reserved << ReservedOffset) & ReservedMask);
 }
 
 void ResolveInfo::setOther(uint32_t Other) {
@@ -163,15 +163,15 @@ void ResolveInfo::setOther(uint32_t Other) {
 }
 
 void ResolveInfo::setVisibility(ResolveInfo::Visibility Visibility) {
-  ThisBitField &= ~VisibilityMask;
-  ThisBitField |= Visibility << VisibilityOffset;
+  SymbolBits &= ~VisibilityMask;
+  SymbolBits |= Visibility << VisibilityOffset;
 }
 
 void ResolveInfo::setIsSymbol(bool IsSymbol) {
   if (IsSymbol)
-    ThisBitField |= SymbolFlag;
+    SymbolBits |= SymbolFlag;
   else
-    ThisBitField &= ~SymbolFlag;
+    SymbolBits &= ~SymbolFlag;
 }
 
 bool ResolveInfo::isNull() const { return (this == null()); }
@@ -179,19 +179,19 @@ bool ResolveInfo::isNull() const { return (this == null()); }
 ResolveInfo *ResolveInfo::null() { return &GNullResolveInfo; }
 
 bool ResolveInfo::isDyn() const {
-  return (DynamicFlag == (ThisBitField & DynMask));
+  return (DynamicFlag == (SymbolBits & DynMask));
 }
 
 bool ResolveInfo::isUndef() const {
-  return (UndefineFlag == (ThisBitField & DescMask));
+  return (UndefineFlag == (SymbolBits & DescMask));
 }
 
 bool ResolveInfo::isDefine() const {
-  return (DefineFlag == (ThisBitField & DescMask));
+  return (DefineFlag == (SymbolBits & DescMask));
 }
 
 bool ResolveInfo::isCommon() const {
-  return (CommonFlag == (ThisBitField & DescMask));
+  return (CommonFlag == (SymbolBits & DescMask));
 }
 
 bool ResolveInfo::isHidden() const {
@@ -204,60 +204,60 @@ bool ResolveInfo::isProtected() const {
 
 // isGlobal - [L,W] == [0, 0]
 bool ResolveInfo::isGlobal() const {
-  return (GlobalFlag == (ThisBitField & BindingMask));
+  return (GlobalFlag == (SymbolBits & BindingMask));
 }
 
 // isWeak - [L,W] == [0, 1]
 bool ResolveInfo::isWeak() const {
-  return (WeakFlag == (ThisBitField & BindingMask));
+  return (WeakFlag == (SymbolBits & BindingMask));
 }
 
 // isLocal - [L,W] == [1, 0]
 bool ResolveInfo::isLocal() const {
-  return (LocalFlag == (ThisBitField & BindingMask));
+  return (LocalFlag == (SymbolBits & BindingMask));
 }
 
 // isAbsolute - [L,W] == [1, 1]
 bool ResolveInfo::isAbsolute() const {
-  return (AbsoluteFlag == (ThisBitField & BindingMask));
+  return (AbsoluteFlag == (SymbolBits & BindingMask));
 }
 
 bool ResolveInfo::isSymbol() const {
-  return (SymbolFlag == (ThisBitField & SymbolMask));
+  return (SymbolFlag == (SymbolBits & SymbolMask));
 }
 
 bool ResolveInfo::isString() const {
-  return (StringFlag == (ThisBitField & SymbolMask));
+  return (StringFlag == (SymbolBits & SymbolMask));
 }
 
 bool ResolveInfo::exportToDyn() const {
-  return (ExportDynFlag == (ThisBitField & ExportDynMask));
+  return (ExportDynFlag == (SymbolBits & ExportDynMask));
 }
 
 uint32_t ResolveInfo::type() const {
-  return (ThisBitField & TypeMask) >> TypeOffset;
+  return (SymbolBits & TypeMask) >> TypeOffset;
 }
 
 uint32_t ResolveInfo::desc() const {
-  return (ThisBitField & DescMask) >> DescOffset;
+  return (SymbolBits & DescMask) >> DescOffset;
 }
 
 uint32_t ResolveInfo::binding() const {
-  if (ThisBitField & LocalMask) {
-    if (ThisBitField & GlobalMask) {
+  if (SymbolBits & LocalMask) {
+    if (SymbolBits & GlobalMask) {
       return ResolveInfo::Absolute;
     }
     return ResolveInfo::Local;
   }
-  return ThisBitField & GlobalMask;
+  return SymbolBits & GlobalMask;
 }
 
 uint32_t ResolveInfo::reserved() const {
-  return (ThisBitField & ReservedMask) >> ReservedOffset;
+  return (SymbolBits & ReservedMask) >> ReservedOffset;
 }
 
 ResolveInfo::Visibility ResolveInfo::visibility() const {
-  return static_cast<ResolveInfo::Visibility>((ThisBitField & VisibilityMask) >>
+  return static_cast<ResolveInfo::Visibility>((SymbolBits & VisibilityMask) >>
                                               VisibilityOffset);
 }
 

@@ -11,10 +11,10 @@
 
 namespace eld {
 
-bool emulateX86_32LD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
-  pConfig.getTargetOptions().setBitClass(32);
-  return ELDEmulateELF(pScript, pConfig);
+bool emulateX86_32LD(LinkerScript &Script, LinkerConfig &Config) {
+  Config.getTargetOptions().setEndian(TargetOptions::Little);
+  Config.getTargetOptions().setBitClass(32);
+  return ELDEmulateELF(Script, Config);
 }
 
 } // namespace eld

@@ -31,58 +31,57 @@ using namespace eld::sys::fs;
 //===--------------------------------------------------------------------===//
 // Path
 //===--------------------------------------------------------------------===//
-Path::Path() : m_PathName() {}
+Path::Path() = default;
 
-Path::Path(const std::string &S) : m_PathName(S) {}
+Path::Path(const std::string &PathName) : PathName(PathName) {}
 
-Path::Path(const Path &Copy) : m_PathName(Copy.m_PathName) {}
+Path::Path(const Path &) = default;
 
-Path::~Path() {}
+Path::~Path() = default;
 
 /// Replace the current path
-/// \param s the string to replace the current pathname
+/// \param PathName the string to replace the current pathname
 /// \return a pointer to the current Path
-Path &Path::assign(const std::string &S) {
-  m_PathName.assign(S);
+Path &Path::assign(const std::string &PathName) {
+  native().assign(PathName);
   return *this;
 }
 
 /// Append A file or directory name to the current Path
-/// \param s The file name to append to the current Path
+/// \param Suffix The file name to append to the current Path
 /// \return A pointer to the current Path
-Path &Path::append(const Path &Path) {
-  m_PathName.append(Path.native());
+Path &Path::append(const Path &Suffix) {
+  native().append(Suffix.native());
   return *this;
 }
 
 /// \return True if this Path is empty, false otherwise
-bool Path::empty() const { return m_PathName.empty(); }
+bool Path::empty() const { return native().empty(); }
 
 /// \return Path including the full file name + extension of the
 /// file reffered to by this Path
 Path Path::filename() const {
-  size_t Pos = m_PathName.find_last_of(separator);
+  size_t Pos = native().find_last_of(separator);
   if (Pos != std::string::npos) {
     ++Pos;
-    return Path(m_PathName.substr(Pos));
+    return Path(native().substr(Pos));
   }
   return Path(*this);
 }
 
 /// \return Path of filename without extention
 Path Path::stem() const {
-  size_t BeginPos = m_PathName.find_last_of(separator) + 1;
-  size_t EndPos = m_PathName.find_last_of(dot);
-  Path ResultPath(m_PathName.substr(BeginPos, EndPos - BeginPos));
-  return ResultPath;
+  size_t BeginPos = native().find_last_of(separator) + 1;
+  size_t EndPos = native().find_last_of(dot);
+  return Path(native().substr(BeginPos, EndPos - BeginPos));
 }
 
 /// \return Path containing The file extension of the current file in Path
 Path Path::extension() const {
-  size_t Pos = m_PathName.find_last_of('.');
+  size_t Pos = native().find_last_of(dot);
   if (Pos == std::string::npos)
     return Path();
-  return Path(m_PathName.substr(Pos));
+  return Path(native().substr(Pos));
 }
 
 #if defined(ELD_ON_MSVC)

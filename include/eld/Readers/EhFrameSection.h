@@ -25,8 +25,8 @@ class EhFrameFragment;
 
 class EhFrameSection : public ELFSection {
 public:
-  EhFrameSection(std::string Name, DiagnosticEngine *diagEngine, uint32_t pType,
-                 uint32_t pFlag, uint32_t entSize, uint64_t pSize);
+  EhFrameSection(std::string Name, DiagnosticEngine *DiagEngine, uint32_t Type,
+                 uint32_t Flags, uint32_t EntrySize, uint64_t Size);
 
   static bool classof(const Section *S) {
     return S->getSectionKind() == Section::Kind::EhFrame;
@@ -34,27 +34,31 @@ public:
 
   bool splitEhFrameSection();
 
-  Relocation *getReloc(size_t Off, size_t Size);
+  Relocation *getReloc(size_t Offset, size_t Size);
 
-  EhFrameFragment *getEhFrameFragment() const { return m_EhFrame; }
+  EhFrameFragment *getEhFrameFragment() const { return FrameFragment; }
 
   llvm::ArrayRef<uint8_t> getData() const;
 
   bool createCIEAndFDEFragments();
 
-  EhFrameCIE *addCie(EhFramePiece &P);
+  EhFrameCIE *addCie(EhFramePiece &Piece);
 
-  bool isFdeLive(EhFramePiece &P);
+  bool isFdeLive(EhFramePiece &Piece);
 
-  void finishAddingFragments(Module &M);
-
-private:
-  size_t readEhRecordSize(size_t Off);
-  DiagnosticPrinter *getDiagPrinter();
+  void finishAddingFragments(Module &LinkModule);
 
 private:
-  EhFrameFragment *m_EhFrame = nullptr;
-  DiagnosticEngine *m_DiagEngine = nullptr;
+  size_t readEhRecordSize(size_t Offset);
+  DiagnosticPrinter *getDiagPrinter() const;
+  DiagnosticEngine *getDiagEngine() const { return DiagEngine; }
+  void setEhFrameFragment(EhFrameFragment *Fragment) {
+    FrameFragment = Fragment;
+  }
+
+private:
+  EhFrameFragment *FrameFragment = nullptr;
+  DiagnosticEngine *DiagEngine;
 };
 } // namespace eld
 

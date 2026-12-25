@@ -25,18 +25,18 @@ namespace eld {
  */
 class ARMRelocator : public Relocator {
 public:
-  ARMRelocator(ARMGNULDBackend &pParent, LinkerConfig &pConfig,
-               Module &pModule);
+  ARMRelocator(ARMGNULDBackend &Parent, LinkerConfig &Config,
+               Module &LinkModule);
 
-  Result applyRelocation(Relocation &pRelocation) override;
+  Result applyRelocation(Relocation &RelocationToProcess) override;
 
-  ARMGNULDBackend &getTarget() override { return m_Target; }
+  ARMGNULDBackend &getTarget() override { return TargetBackend; }
 
-  const ARMGNULDBackend &getTarget() const override { return m_Target; }
+  const ARMGNULDBackend &getTarget() const override { return TargetBackend; }
 
-  const char *getName(Relocation::Type pType) const override;
+  const char *getName(Relocation::Type RelocType) const override;
 
-  Size getSize(Relocation::Type pType) const override;
+  Size getSize(Relocation::Type RelocType) const override;
 
   uint32_t getAddend(const Relocation *R) const override {
     if (R->symInfo()->isSection())
@@ -49,9 +49,9 @@ public:
       R->setTargetData(0);
   }
 
-  ELFSegment *getSBRELSegment() const { return m_Target.getSBRELSegment(); }
+  ELFSegment *getSBRELSegment() const { return getTarget().getSBRELSegment(); }
 
-  void setSBRELSegment(ELFSegment *S) { m_Target.setSBRELSegment(S); }
+  void setSBRELSegment(ELFSegment *S) { getTarget().setSBRELSegment(S); }
 
   uint32_t getNumRelocs() const override;
 
@@ -90,12 +90,12 @@ private:
   RelocationScanKind getRelocationScanKind(Relocation::Type Type) const;
 
   bool isPICRelocTypeSupported(const Relocation &reloc) const override;
-  void scanLocalReloc(InputFile &pInput, Relocation::Type, Relocation &pReloc,
-                      const ELFSection &pSection);
+  void scanLocalReloc(InputFile &LinkInput, Relocation::Type,
+                      Relocation &RelocToApply, const ELFSection &RelocSection);
 
-  void scanGlobalReloc(InputFile &pInput, Relocation::Type, Relocation &pReloc,
-                       eld::IRBuilder &pBuilder, ELFSection &pSection,
-                       CopyRelocs &);
+  void scanGlobalReloc(InputFile &LinkInput, Relocation::Type,
+                       Relocation &RelocToApply, eld::IRBuilder &Builder,
+                       ELFSection &RelocSection, CopyRelocs &);
 
   /// Handle a relocation that references a non-preemptible STT_GNU_IFUNC
   /// symbol in a static link. Classifies the relocation, records whether
@@ -133,7 +133,7 @@ private:
   ARMGOT *getTLSModuleID(ResolveInfo *R, bool isStatic = false);
 
 private:
-  ARMGNULDBackend &m_Target;
+  ARMGNULDBackend &TargetBackend;
 
   /// The static TLS block contains an optional gap at the beginning,
   /// that is followed by an optional alignment padding. The TLS variables

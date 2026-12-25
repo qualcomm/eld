@@ -399,24 +399,24 @@ plugin::Script::PHDRDescriptor::PHDRDescriptor(eld::PhdrDesc *PhdrDesc)
     : m_PhdrDesc(PhdrDesc) {}
 
 const std::string plugin::Script::PHDRDescriptor::getSegmentName() const {
-  return m_PhdrDesc->getPhdrSpec()->name();
+  return m_PhdrDesc->getPhdrSpec().name();
 }
 
 const std::string plugin::Script::PHDRDescriptor::getSegmentType() const {
-  return eld::ELFSegment::TypeToELFTypeStr(m_PhdrDesc->getPhdrSpec()->type())
+  return eld::ELFSegment::TypeToELFTypeStr(m_PhdrDesc->getPhdrSpec().type())
       .str();
 }
 
 bool plugin::Script::PHDRDescriptor::hasSegmentFlags() const {
-  return m_PhdrDesc->getPhdrSpec()->flags();
+  return m_PhdrDesc->getPhdrSpec().flags();
 }
 
 std::string plugin::Script::PHDRDescriptor::getSegmentFlags() const {
-  if (!m_PhdrDesc->getPhdrSpec()->flags())
+  auto *Flags = m_PhdrDesc->getPhdrSpec().flags();
+  if (!Flags)
     return "";
-  m_PhdrDesc->getPhdrSpec()->flags()->evaluateAndRaiseError();
-  return std::string("0x") +
-         eld::utility::toHex(m_PhdrDesc->getPhdrSpec()->flags()->result());
+  Flags->evaluateAndRaiseError();
+  return std::string("0x") + eld::utility::toHex(Flags->result());
 }
 
 eld::ScriptCommand *plugin::Script::PHDRDescriptor::getCommand() const {
@@ -751,7 +751,7 @@ eld::ScriptCommand *plugin::Script::Sections::getCommand() const {
 }
 
 void plugin::Script::Sections::getSectionCmdContents() {
-  for (auto &LSC : m_Sections->commands()) {
+  for (auto &LSC : m_Sections->getCommands()) {
     plugin::Script::ScriptCommand *Cmd =
         plugin::Script::ScriptCommand::getScriptCommand(LSC);
     m_SectionCommands.push_back(Cmd);

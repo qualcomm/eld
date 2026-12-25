@@ -19,79 +19,77 @@
 
 using namespace eld;
 
-GroupReader::GroupReader(Module &PModule, ObjectLinker *O)
-    : MModule(PModule), MObjLinker(O) {}
+GroupReader::GroupReader(Module &LinkModule, ObjectLinker *ObjLinker)
+    : LinkModule(LinkModule), ObjLinker(ObjLinker) {}
 
-GroupReader::~GroupReader() {}
+GroupReader::~GroupReader() = default;
 
-bool GroupReader::readGroup(InputBuilder::InputIteratorT &CurNode,
-                            InputBuilder &PBuilder, LinkerConfig &PConfig,
-                            bool IsPostLtoPhase) {
-  LayoutInfo *layoutInfo = MModule.getLayoutInfo();
+bool GroupReader::readGroup(InputBuilder::InputIteratorT &CurrentNode,
+                            LinkerConfig &Config, bool IsPostLTOPhase) {
+  LayoutInfo *Layout = LinkModule.getLayoutInfo();
 
-  Module::LibraryList &ArchiveLibraryList = MModule.getArchiveLibraryList();
-  size_t ArchiveLibraryListSize = ArchiveLibraryList.size();
+  Module::LibraryList &ArchiveLibraries = LinkModule.getArchiveLibraryList();
+  size_t FirstGroupArchive = ArchiveLibraries.size();
 
-  if (layoutInfo) {
-    layoutInfo->recordInputActions(LayoutInfo::StartGroup, nullptr);
-    layoutInfo->recordGroup();
+  if (Layout) {
+    Layout->recordInputActions(LayoutInfo::StartGroup, nullptr);
+    Layout->recordGroup();
   }
 
-  std::vector<ArchiveFile *> Archives;
-
   // first time read the sub-tree
-  while ((*CurNode)->kind() != Node::GroupEnd) {
+  while ((*CurrentNode)->kind() != Node::GroupEnd) {
 
-    FileNode *Node = llvm::dyn_cast<FileNode>(*CurNode);
-    if (!Node) {
-      ++CurNode;
+    FileNode *InputNode = llvm::dyn_cast<FileNode>(*CurrentNode);
+    if (!InputNode) {
+      ++CurrentNode;
       continue;
     }
-    Input *Input = Node->getInput();
+    Input *GroupInput = InputNode->getInput();
     // Resolve the path.
-    if (!Input->resolvePath(PConfig))
+    if (!GroupInput->resolvePath(Config))
       return false;
 
-    if (!MObjLinker->readAndProcessInput(Input, IsPostLtoPhase))
+    if (!ObjLinker->readAndProcessInput(GroupInput, IsPostLTOPhase))
       return false;
 
-    if (Input->getInputFile()->getKind() == InputFile::GNULinkerScriptKind) {
-      if (!MObjLinker->readInputs(
-              llvm::dyn_cast<eld::LinkerScriptFile>(Input->getInputFile())
+    if (GroupInput->getInputFile()->getKind() ==
+        InputFile::GNULinkerScriptKind) {
+      if (!ObjLinker->readInputs(
+              llvm::dyn_cast<eld::LinkerScriptFile>(GroupInput->getInputFile())
                   ->getNodes()))
         return false;
     }
 
-    ++CurNode;
+    ++CurrentNode;
   }
 
-  size_t CurNamePoolSize = 0;
-  size_t NewSize = 0;
+  size_t PreviousNamePoolSize = 0;
+  size_t CurrentNamePoolSize = 0;
   // Traverse all archives in the group.
   do {
-    CurNamePoolSize = MModule.getNamePool().getNumGlobalSize();
-    for (Module::lib_iterator
-             It = ArchiveLibraryList.begin() + ArchiveLibraryListSize,
-             Ie = ArchiveLibraryList.end();
-         It != Ie; ++It) {
-      if ((*It)->getInput()->getAttribute().isWholeArchive())
+    PreviousNamePoolSize = LinkModule.getNamePool().getNumGlobalSize();
+    for (auto ArchiveIt = ArchiveLibraries.begin() + FirstGroupArchive,
+              ArchiveEnd = ArchiveLibraries.end();
+         ArchiveIt != ArchiveEnd; ++ArchiveIt) {
+      InputFile &Archive = **ArchiveIt;
+      if (Archive.getInput()->getAttribute().isWholeArchive())
         continue;
       eld::Expected<uint32_t> ExpNumObjects =
-          MObjLinker->getArchiveParser()->parseFile(**It);
+          ObjLinker->getArchiveParser()->parseFile(Archive);
       if (!ExpNumObjects) {
-        PConfig.raise(Diag::error_read_archive)
-            << (*It)->getInput()->decoratedPath();
-        PConfig.raiseDiagEntry(std::move(ExpNumObjects.error()));
+        Config.raise(Diag::error_read_archive)
+            << Archive.getInput()->decoratedPath();
+        Config.raiseDiagEntry(std::move(ExpNumObjects.error()));
         return false;
       }
     }
-    NewSize = MModule.getNamePool().getNumGlobalSize();
-    if (layoutInfo)
-      layoutInfo->recordGroup();
-  } while (CurNamePoolSize != NewSize);
+    CurrentNamePoolSize = LinkModule.getNamePool().getNumGlobalSize();
+    if (Layout)
+      Layout->recordGroup();
+  } while (PreviousNamePoolSize != CurrentNamePoolSize);
 
-  if (layoutInfo)
-    layoutInfo->recordInputActions(LayoutInfo::EndGroup, nullptr);
+  if (Layout)
+    Layout->recordInputActions(LayoutInfo::EndGroup, nullptr);
 
   return true;
 }

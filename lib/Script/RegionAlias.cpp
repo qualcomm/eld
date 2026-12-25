@@ -13,37 +13,34 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // RegionAlias
 //===----------------------------------------------------------------------===//
-RegionAlias::RegionAlias(const StrToken *Alias, const StrToken *Region)
-    : ScriptCommand(ScriptCommand::REGION_ALIAS), MemoryAliasName(Alias),
-      MemoryRegionName(Region) {}
-
-
+RegionAlias::RegionAlias(const StrToken *AliasToken,
+                         const StrToken *RegionToken)
+    : ScriptCommand(ScriptCommand::REGION_ALIAS), AliasToken(AliasToken),
+      RegionToken(RegionToken) {}
 
 void RegionAlias::dump(llvm::raw_ostream &Outs) const {
   Outs << "REGION_ALIAS";
   Outs << "(";
-  Outs << "\"" << MemoryAliasName->name() << "\"";
+  Outs << "\"" << AliasToken->name() << "\"";
   Outs << ",";
-  Outs << "\"" << MemoryRegionName->name() << "\"";
+  Outs << "\"" << RegionToken->name() << "\"";
   Outs << ")";
   Outs << "\n";
 }
 
-eld::Expected<void> RegionAlias::activate(Module &CurModule,
-                                          LinkerConfig &Config) {
+eld::Expected<void> RegionAlias::activate(Module &CurModule, LinkerConfig &) {
   LinkerScript &Script = CurModule.getLinkerScript();
-  std::string RegionAliasName = MemoryAliasName->name();
-  std::string RegionName = MemoryRegionName->name();
+  std::string AliasName = AliasToken->name();
+  std::string RegionName = RegionToken->name();
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(
-      Script.insertRegionAlias(RegionAliasName, getContext()));
+      Script.insertRegionAlias(AliasName, getContext()));
   auto Region = Script.getMemoryRegionForRegionAlias(RegionName, getContext());
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Region);
-  auto MemRegion = Script.getMemoryRegion(RegionAliasName, getContext());
-  if (MemRegion) {
-    return std::make_unique<plugin::DiagnosticEntry>(
-        plugin::DiagnosticEntry(Diag::error_alias_already_is_memory_region,
-                                {RegionAliasName, getContext()}));
+  auto ExistingRegion = Script.getMemoryRegion(AliasName, getContext());
+  if (ExistingRegion) {
+    return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
+        Diag::error_alias_already_is_memory_region, {AliasName, getContext()}));
   }
-  Script.addMemoryRegion(RegionAliasName, Region.value());
+  Script.addMemoryRegion(AliasName, Region.value());
   return eld::Expected<void>();
 }

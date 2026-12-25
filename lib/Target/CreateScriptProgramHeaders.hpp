@@ -30,18 +30,18 @@ bool GNULDBackend::createScriptProgramHdrs() {
   auto assign_filehdr = [&] {
     // Assign fileheader / program header to the segment.
     for (auto &Phdr : m_Module.getScript().phdrList()) {
-      if (Phdr->spec().hasFileHdr()) {
+      if (Phdr->getPhdrSpec().hasFileHdr()) {
         _segmentsForSection[m_ehdr->getOutputSection()].push_back(
-            _segments[Phdr->spec().name()]);
+            _segments[Phdr->getPhdrSpec().name()]);
       }
     }
   };
 
   auto assign_phdr = [&] {
     for (auto &Phdr : m_Module.getScript().phdrList()) {
-      if (Phdr->spec().hasPhdr()) {
+      if (Phdr->getPhdrSpec().hasPhdr()) {
         _segmentsForSection[m_phdr->getOutputSection()].push_back(
-            _segments[Phdr->spec().name()]);
+            _segments[Phdr->getPhdrSpec().name()]);
       }
     }
     const ELFSegment *PhdrLoadSegment =
@@ -203,7 +203,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     // Check if the user specified MEMORY
     if ((*out)->epilog().hasRegion() && !scriptvma) {
       ScriptMemoryRegion &R = (*out)->epilog().region();
-      vma = R.getVirtualAddr(*out);
+      vma = R.getVirtualAddr();
       if (isCurAllocSection)
         dotSymbol->setValue(vma);
       hasVMARegion = true;
@@ -292,8 +292,8 @@ bool GNULDBackend::createScriptProgramHdrs() {
       }
     } else if (hasFixedLMA) {
       // If the current segment has a fixed LMA address, then
-      curLoadSegment->fixedLMA()->evaluateAndRaiseError();
-      pma = curLoadSegment->fixedLMA()->result();
+      curLoadSegment->getFixedLMA()->evaluateAndRaiseError();
+      pma = curLoadSegment->getFixedLMA()->result();
     } else {
       // Only align LMA if VMA is also aligned to prevent
       // LMA/VMA divergence when user sets unaligned address
@@ -361,7 +361,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     ++out;
   }
 
-  for (auto *seg : elfSegmentTable().segmentsRange()) {
+  for (auto *seg : elfSegmentTable().getSegmentRange()) {
     // Handle empty segments
     if (!seg->size()) {
       if (seg->isLoadSegment() && !config().getOptions().isOMagic())

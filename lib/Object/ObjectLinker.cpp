@@ -290,9 +290,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
       eld::RegisterTimer T("Read Start Group and End Group",
                            "Input Group Processing (supplemental)",
                            ThisConfig.getOptions().printTimingStats());
-      getGroupReader()->readGroup(Begin,
-                                  ThisModule->getIRBuilder()->getInputBuilder(),
-                                  ThisConfig, MPostLtoPhase);
+      getGroupReader()->readGroup(Begin, ThisConfig, isPostLTOPhase());
       continue;
     }
 
@@ -300,9 +298,7 @@ bool ObjectLinker::readInputs(const std::vector<Node *> &InputVector) {
       eld::RegisterTimer T("Read Start Lib and End Lib",
                            "Input Group Processing (supplemental)",
                            ThisConfig.getOptions().printTimingStats());
-      getLibReader()->readLib(Begin,
-                              ThisModule->getIRBuilder()->getInputBuilder(),
-                              ThisConfig, MPostLtoPhase);
+      getLibReader()->readLib(Begin, ThisConfig, isPostLTOPhase());
       continue;
     }
 
@@ -1132,14 +1128,14 @@ bool ObjectLinker::sortSections(RuleContainer *I, bool SortRule) {
 
   WildcardPattern::SortPolicy P = WildcardPattern::SortPolicy::SORT_NONE;
 
-  if (I->spec().hasFile())
-    P = I->spec().file().sortPolicy();
+  if (I->getMatchSpec().hasFile())
+    P = I->getMatchSpec().file().sortPolicy();
 
   if (P == WildcardPattern::SortPolicy::SORT_NONE) {
-    if (!I->spec().hasSections())
+    if (!I->getMatchSpec().hasSections())
       return false;
 
-    const StrToken *E = I->spec().sections().front();
+    const StrToken *E = I->getMatchSpec().sections().front();
 
     if (E->kind() != StrToken::Wildcard)
       return false;
@@ -4365,10 +4361,10 @@ void ObjectLinker::reportPendingPluginRuleInsertions() const {
     for (const RuleContainer *R : Item.second) {
       std::string RuleString;
       llvm::raw_string_ostream Ss(RuleString);
-      R->desc()->dumpSpec(Ss);
+      R->getInputDesc()->dumpSpec(Ss);
       ThisConfig.raise(Diag::warn_pending_rule_insertion)
           << Ss.str() << LW->getPlugin()->getPluginName()
-          << R->desc()->getOutputDesc().name();
+          << R->getInputDesc()->getOutputDesc().name();
     }
   }
 }

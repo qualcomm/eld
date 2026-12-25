@@ -26,18 +26,18 @@ using namespace eld;
 
 Stub::Stub() : Fragment(Fragment::Stub) {}
 
-Stub::~Stub() { FixupList.clear(); }
+Stub::~Stub() = default;
 
-void Stub::setSymInfo(ResolveInfo *CurSymInfo) { ThisSymInfo = CurSymInfo; }
+void Stub::setSymInfo(ResolveInfo *Info) { StubSymbol = Info; }
 
-void Stub::addFixup(DWord POffset, SWord PAddend, Type PType) {
-  assert(POffset < size());
-  FixupList.push_back(make<Fixup>(POffset, PAddend, PType));
+void Stub::addFixup(DWord Offset, SWord Addend, Type RelocType) {
+  assert(Offset < size());
+  FixupList.push_back(make<Fixup>(Offset, Addend, RelocType));
 }
 
-void Stub::addFixup(const Fixup &PFixup) {
-  assert(PFixup.offset() < size());
-  FixupList.push_back(make<Fixup>(PFixup));
+void Stub::addFixup(const Fixup &ExistingFixup) {
+  assert(ExistingFixup.offset() < size());
+  FixupList.push_back(make<Fixup>(ExistingFixup));
 }
 
 size_t Stub::size() const { return ThisSize; }
@@ -71,21 +71,21 @@ Stub::getTargetSymbolContextForReloc(const Relocation &Reloc,
   return std::string(Info->name()) + "#(" + TargetLocalSymbol->name() + ")";
 }
 
-std::string Stub::getStubName(const Relocation &PReloc, bool IsClone,
+std::string Stub::getStubName(const Relocation &Reloc, bool IsClone,
                               bool IsSectionRelative, int64_t NumBranchIsland,
                               int64_t NumClone, uint32_t RelocAddend,
                               bool UseOldStyleTrampolineName) const {
-  const ResolveInfo *Info = PReloc.symInfo();
+  const ResolveInfo *Info = Reloc.symInfo();
   std::stringstream Ss;
   if (IsClone)
     Ss << "clone_" << NumClone << "_for_" << Info->name();
-  else if (PReloc.targetRef() && PReloc.targetRef()->frag())
+  else if (Reloc.targetRef() && Reloc.targetRef()->frag())
     Ss << "trampoline_for_"
-       << getTargetSymbolContextForReloc(PReloc, RelocAddend,
+       << getTargetSymbolContextForReloc(Reloc, RelocAddend,
                                          UseOldStyleTrampolineName)
        << "_from_"
-       << PReloc.targetRef()->frag()->getOwningSection()->name().str() << "_"
-       << PReloc.targetRef()
+       << Reloc.targetRef()->frag()->getOwningSection()->name().str() << "_"
+       << Reloc.targetRef()
               ->frag()
               ->getOwningSection()
               ->getInputFile()

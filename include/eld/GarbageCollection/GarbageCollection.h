@@ -42,20 +42,18 @@ public:
    */
   class SectionReachedListMap {
   public:
-    SectionReachedListMap() {}
+    SectionReachedListMap() = default;
 
-    /// addReference - add a reference from pFrom to pTo
+    /// Add a reference from From to To.
     void addReference(Section &From, Section &To);
 
-    /// getReachedList - get the list of sections which can be reached by
-    /// pSection, create one if the list has not existed
+    /// Get or create the list of sections reachable from CurSection.
     SectionListTy &getReachedList(Section &CurSection);
 
     // Like wise for symbols (commons)
     SymbolListTy &getReachedSymbolList(Section &CurSection);
 
-    /// findReachedList - find the list of sections which can be reached by
-    /// pSection, return nullptr if the list not exists
+    /// Find the list of sections reachable from CurSection, if present.
     SectionListTy *findReachedList(Section &CurSection);
 
     // Like wise for symbols (commons)
@@ -71,7 +69,6 @@ public:
     typedef llvm::DenseMap<Section *, SymbolListTy> ReachedSymbolsTy;
 
   private:
-    /// m_ReachedSections - map a section to the reachable sections list
     ReachedSectionsTy ReachedSections;
     // Common symbols dot reside in any sections, hence we need to have
     // a reachibility map for them too
@@ -81,8 +78,8 @@ public:
   };
 
 public:
-  GarbageCollection(LinkerConfig &PConfig, const GNULDBackend &PBackend,
-                    Module &CurModule);
+  GarbageCollection(LinkerConfig &LinkConfig, const GNULDBackend &TargetBackend,
+                    Module &Mod);
   ~GarbageCollection();
 
   /// run - do garbage collection
@@ -93,9 +90,9 @@ public:
 
 private:
   void setUpReachedSectionsAndSymbols();
-  void findReferencedSectionsAndSymbols(SectionSetTy &PEntry,
+  void findReferencedSectionsAndSymbols(SectionSetTy &EntrySections,
                                         SectionSetTy &LiveSet);
-  bool getEntrySections(SectionSetTy &PEntry);
+  bool getEntrySections(SectionSetTy &EntrySections);
   void stripSections(SectionSetTy &S, bool CommonSectionsOnly);
   bool treatSymbolAsEntry(ResolveInfo *R) const;
 
@@ -105,16 +102,15 @@ private:
   void addRetainSections(SectionSetTy &EntrySections);
 
 private:
-  /// m_SectionReachedListMap - map the section to the list of sections which it
-  /// can reach directly
-  SectionReachedListMap MSectionReachedListMap;
+  /// Maps each section to the sections it can reach directly.
+  SectionReachedListMap Reachability;
 
-  /// m_ReferencedSections - a list of sections which can be reached from entry
-  SectionListTy MReferencedSections;
+  /// Sections reachable from the entry sections.
+  SectionListTy ReferencedSections;
 
-  LinkerConfig &ThisConfig;
-  const GNULDBackend &MBackend;
-  Module &ThisModule;
+  LinkerConfig &Config;
+  const GNULDBackend &Backend;
+  Module &LinkModule;
 };
 
 } // namespace eld

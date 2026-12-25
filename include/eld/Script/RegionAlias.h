@@ -30,9 +30,7 @@ class StrToken;
 
 class RegionAlias : public ScriptCommand {
 public:
-  explicit RegionAlias(const StrToken *Alias, const StrToken *Region);
-
-
+  explicit RegionAlias(const StrToken *AliasToken, const StrToken *RegionToken);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -44,8 +42,8 @@ public:
                                LinkerConfig &Config) override;
 
 private:
-  const StrToken *MemoryAliasName = nullptr;
-  const StrToken *MemoryRegionName = nullptr;
+  const StrToken *AliasToken;
+  const StrToken *RegionToken;
 };
 
 } // namespace eld

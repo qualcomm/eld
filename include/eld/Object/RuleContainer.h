@@ -37,29 +37,32 @@ public:
       llvm::iterator_range<SymbolAssignments::iterator>;
 
   RuleContainer(
-      SectionMap *, std::string PName, InputSectDesc::Policy PPolicy,
+      SectionMap *Parent, std::string SectionName,
+      InputSectDesc::Policy MatchPolicy,
       WildcardPattern::SortPolicy SortPolicy = WildcardPattern::SORT_NONE);
 
-  RuleContainer(SectionMap *, const InputSectDesc &PInputDesc);
+  RuleContainer(SectionMap *Parent, const InputSectDesc &InputDesc);
 
-  InputSectDesc::Policy policy() const { return MPolicy; }
+  InputSectDesc::Policy getMatchPolicy() const { return MatchPolicy; }
 
-  const InputSectDesc::Spec &spec() const { return MSpec; }
+  const InputSectDesc::Spec &getMatchSpec() const { return MatchSpec; }
 
-  const ELFSection *getSection() const { return MPSection; }
-  ELFSection *getSection() { return MPSection; }
+  const ELFSection *getSection() const { return RuleSection; }
+  ELFSection *getSection() { return RuleSection; }
 
   std::vector<ELFSection *> &getMatchedInputSections() {
-    return MMatchedSections;
+    return MatchedInputSections;
   }
 
   const std::vector<ELFSection *> &getMatchedInputSections() const {
-    return MMatchedSections;
+    return MatchedInputSections;
   }
 
-  void addMatchedSection(ELFSection *S) { MMatchedSections.push_back(S); }
+  void addMatchedSection(ELFSection *Section) {
+    MatchedInputSections.push_back(Section);
+  }
 
-  void clearSections() { MMatchedSections.clear(); }
+  void clearSections() { MatchedInputSections.clear(); }
 
   void clearFragments();
 
@@ -67,48 +70,48 @@ public:
 
   std::optional<uint64_t> getRuleHash() const { return RuleHash; }
 
-  void init(ELFSection *);
+  void init(ELFSection *SourceSection);
 
-  SymbolAssignmentsRange symAssignmentsRange() {
-    return llvm::make_range(MSymbolAssignments.begin(),
-                            MSymbolAssignments.end());
+  SymbolAssignmentsRange getSymbolAssignmentsRange() {
+    auto &SymbolList = getSymbolAssignments();
+    return llvm::make_range(SymbolList.begin(), SymbolList.end());
   }
 
-  const SymbolAssignments &symAssignments() const { return MSymbolAssignments; }
-  SymbolAssignments &symAssignments() { return MSymbolAssignments; }
+  const SymbolAssignments &getSymbolAssignments() const { return Assignments; }
+  SymbolAssignments &getSymbolAssignments() { return Assignments; }
 
-  void setFragment(Fragment *Frag) { MFrag = Frag; }
+  void setFragment(Fragment *Frag) { RuleFragment = Frag; }
 
-  Fragment *frag() const { return MFrag; }
+  Fragment *getFragment() const { return RuleFragment; }
 
-  const InputSectDesc *desc() const { return MDesc; }
+  const InputSectDesc *getInputDesc() const { return InputDesc; }
 
   bool isEntry() const {
-    return ((MPolicy == InputSectDesc::Keep) ||
-            (MPolicy == InputSectDesc::SpecialKeep) ||
-            (MPolicy == InputSectDesc::KeepFixed));
+    return getMatchPolicy() == InputSectDesc::Keep ||
+           getMatchPolicy() == InputSectDesc::SpecialKeep ||
+           getMatchPolicy() == InputSectDesc::KeepFixed;
   }
 
   bool isSpecial() const {
-    return ((MPolicy == InputSectDesc::SpecialKeep) ||
-            (MPolicy == InputSectDesc::SpecialNoKeep));
+    return getMatchPolicy() == InputSectDesc::SpecialKeep ||
+           getMatchPolicy() == InputSectDesc::SpecialNoKeep;
   }
 
   bool isFixed() const {
-    return ((MPolicy == InputSectDesc::Fixed) ||
-            (MPolicy == InputSectDesc::KeepFixed));
+    return getMatchPolicy() == InputSectDesc::Fixed ||
+           getMatchPolicy() == InputSectDesc::KeepFixed;
   }
 
-  int getMatchCount() const { return MMatchCount; }
-  void incMatchCount() { ++MMatchCount; }
+  int getMatchCount() const { return MatchCount; }
+  void incMatchCount() { ++MatchCount; }
 
   std::chrono::system_clock::duration const &getMatchTime() const {
-    return MMatchTime;
+    return MatchTime;
   }
 
   void addMatchTime(std::chrono::system_clock::duration const &Inc) {
-    std::lock_guard<std::mutex> MStatsGuard(MMutex);
-    MMatchTime += Inc;
+    std::lock_guard<std::mutex> MatchTimeGuard(MatchTimeMutex);
+    MatchTime += Inc;
   }
 
   // Does this rule container have any fragments?
@@ -120,19 +123,19 @@ public:
   // Get the last fragment contained in this rule
   Fragment *getLastFrag() const;
 
-  bool hasAssignments() const { return (MSymbolAssignments.size() > 0); }
+  bool hasAssignments() const { return !getSymbolAssignments().empty(); }
 
-  bool isDirty() const { return MDirty; }
+  bool isDirty() const { return Dirty; }
 
-  void setDirty() { MDirty = true; }
+  void setDirty() { Dirty = true; }
 
-  void setNextRule(RuleContainer *R) { MNextRule = R; }
+  void setNextRule(RuleContainer *Rule) { NextRule = Rule; }
 
-  RuleContainer *getNextRule() const { return MNextRule; }
+  RuleContainer *getNextRule() const { return NextRule; }
 
   RuleContainer *getNextRuleWithContent() const;
 
-  void dumpMap(llvm::raw_ostream &O);
+  void dumpMap(llvm::raw_ostream &OS);
 
   /// Updates matched sections property of all the rules.
   static void updateMatchedSections(const Module &Module);
@@ -142,18 +145,18 @@ public:
 
 private:
   std::optional<uint64_t> RuleHash;
-  InputSectDesc::Policy MPolicy;
-  InputSectDesc::Spec MSpec;
-  ELFSection *MPSection;
-  std::vector<ELFSection *> MMatchedSections;
-  SymbolAssignments MSymbolAssignments;
-  bool MDirty = false;
-  Fragment *MFrag = nullptr;
-  const InputSectDesc *MDesc = nullptr;
-  std::atomic<uint32_t> MMatchCount{0};
-  std::chrono::system_clock::duration MMatchTime{0};
-  std::mutex MMutex;
-  RuleContainer *MNextRule = nullptr;
+  InputSectDesc::Policy MatchPolicy;
+  InputSectDesc::Spec MatchSpec;
+  ELFSection *RuleSection = nullptr;
+  std::vector<ELFSection *> MatchedInputSections;
+  SymbolAssignments Assignments;
+  bool Dirty = false;
+  Fragment *RuleFragment = nullptr;
+  const InputSectDesc *InputDesc = nullptr;
+  std::atomic<uint32_t> MatchCount{0};
+  std::chrono::system_clock::duration MatchTime{0};
+  std::mutex MatchTimeMutex;
+  RuleContainer *NextRule = nullptr;
 };
 
 } // end namespace eld

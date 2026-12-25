@@ -25,7 +25,7 @@ class LinkerConfig;
 /// ScriptAction
 class ScriptAction : public InputFileAction {
 public:
-  ScriptAction(const std::string &PFileName, ScriptFile::Kind PKind,
+  ScriptAction(const std::string &FileName, ScriptFile::Kind Kind,
                DiagnosticPrinter *Printer);
 
   bool activate(InputBuilder &, const LinkerConfig &) override;
@@ -35,11 +35,11 @@ public:
   ScriptFile::Kind kind() const { return ScriptFileKind; }
 
   LinkerScriptFile *getLinkerScriptFile() const {
-    return llvm::dyn_cast<eld::LinkerScriptFile>(I->getInputFile());
+    return llvm::dyn_cast<eld::LinkerScriptFile>(getInput()->getInputFile());
   }
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::Script;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() == InputAction::InputActionKind::Script;
   }
 
 private:

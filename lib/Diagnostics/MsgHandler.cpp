@@ -15,9 +15,9 @@
 
 using namespace eld;
 
-MsgHandler::MsgHandler(DiagnosticEngine &PEngine,
-                       std::unique_lock<std::timed_mutex> PLock)
-    : DiagEngine(PEngine), Lock(std::move(PLock)) {}
+MsgHandler::MsgHandler(DiagnosticEngine &Engine,
+                       std::unique_lock<std::timed_mutex> AcquiredLock)
+    : DiagEngine(Engine), Lock(std::move(AcquiredLock)) {}
 
 MsgHandler::~MsgHandler() { emit(); }
 
@@ -32,24 +32,24 @@ const MsgHandler &MsgHandler::setLocation(DiagnosticLocation Location) const {
   return *this;
 }
 
-void MsgHandler::addString(llvm::StringRef PStr) const {
+void MsgHandler::addString(llvm::StringRef Text) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
   DiagEngine.state().ArgumentKinds[NumArgs] = DiagnosticEngine::ak_std_string;
-  DiagEngine.state().ArgumentStrs[NumArgs++] = PStr.str();
+  DiagEngine.state().ArgumentStrs[NumArgs++] = Text.str();
 }
 
-void MsgHandler::addString(const std::string &PStr) const {
+void MsgHandler::addString(const std::string &Text) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
   DiagEngine.state().ArgumentKinds[NumArgs] = DiagnosticEngine::ak_std_string;
-  DiagEngine.state().ArgumentStrs[NumArgs++] = PStr;
+  DiagEngine.state().ArgumentStrs[NumArgs++] = Text;
 }
 
-void MsgHandler::addTaggedVal(int64_t PValue,
-                              DiagnosticEngine::ArgumentKind PKind) const {
+void MsgHandler::addTaggedVal(int64_t Value,
+                              DiagnosticEngine::ArgumentKind Kind) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
-  DiagEngine.state().ArgumentKinds[NumArgs] = PKind;
-  DiagEngine.state().ArgumentVals[NumArgs++] = PValue;
+  DiagEngine.state().ArgumentKinds[NumArgs] = Kind;
+  DiagEngine.state().ArgumentVals[NumArgs++] = Value;
 }

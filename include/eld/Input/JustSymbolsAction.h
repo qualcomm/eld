@@ -14,13 +14,13 @@ namespace eld {
 /// JustSymbolsAction
 class JustSymbolsAction : public InputFileAction {
 public:
-  JustSymbolsAction(const std::string &FileName,
-                    DiagnosticPrinter *DiagPrinter);
+  JustSymbolsAction(const std::string &FileName, DiagnosticPrinter *Printer);
 
   bool activate(InputBuilder &, const LinkerConfig &) override;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::JustSymbols;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::JustSymbols;
   }
 };
 } // namespace eld

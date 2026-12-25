@@ -481,9 +481,9 @@ void GNULDBackend::DefineStandardSymFromSegment(
     if (SymA) {
       SymA->resolveInfo()->setBinding(ResolveInfo::Global);
       if (isBSS)
-        SymA->setValue(Seg->vaddr() + Seg->filesz());
+        SymA->setValue(Seg->getVaddr() + Seg->getFilesz());
       else
-        SymA->setValue(Seg->vaddr());
+        SymA->setValue(Seg->getVaddr());
     }
   }
   if (!B.empty()) {
@@ -492,7 +492,7 @@ void GNULDBackend::DefineStandardSymFromSegment(
       SymB = nullptr;
     if (SymB) {
       SymB->resolveInfo()->setBinding(ResolveInfo::Global);
-      SymB->setValue(Seg->vaddr() + Seg->memsz());
+      SymB->setValue(Seg->getVaddr() + Seg->getMemsz());
       if (SymBAlign)
         SymB->setValue((SymB->value() + SymBAlign - 1) & ~(SymBAlign - 1));
     }
@@ -797,9 +797,9 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
   // image. PHDRS order is not necessarily virtual-address order.
   ELFSegment *tls_seg = nullptr;
   for (ELFSegment *seg : tls_segs) {
-    if (seg->memsz() == 0)
+    if (seg->getMemsz() == 0)
       continue;
-    if (!tls_seg || seg->vaddr() < tls_seg->vaddr())
+    if (!tls_seg || seg->getVaddr() < tls_seg->getVaddr())
       tls_seg = seg;
   }
   if (!tls_seg) {
@@ -809,7 +809,7 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
 
   uint64_t value = pSymbol->fragRef()->getOutputOffset(m_Module, config());
   uint64_t addr = pSymbol->fragRef()->getOutputELFSection()->addr();
-  return value + addr - tls_seg->vaddr();
+  return value + addr - tls_seg->getVaddr();
 }
 
 /// sizeShstrtab - compute the size of .shstrtab
@@ -2003,7 +2003,7 @@ void GNULDBackend::changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *out) {
                        config().getOptions().printTimingStats());
   for (OutputSectionEntry::iterator in = out->begin(), inEnd = out->end();
        in != inEnd; ++in) {
-    for (auto *Assign : (*in)->symAssignmentsRange()) {
+    for (auto *Assign : (*in)->getSymbolAssignmentsRange()) {
       LDSymbol *symbol = Assign->symbol();
       if (symbol && symbol->resolveInfo()->isAbsolute()) {
         symbol->resolveInfo()->setBinding(ResolveInfo::Global);
@@ -2019,10 +2019,8 @@ static void checkFragOffset(const Fragment *F, DiagnosticEngine *DiagEngine) {
     std::string RuleStr;
     if (I) {
       llvm::raw_string_ostream S(RuleStr);
-      if ((reinterpret_cast<RuleContainer *>(I))->desc())
-        (reinterpret_cast<RuleContainer *>(I))
-            ->desc()
-            ->dumpMap(S, false, false);
+      if (const auto *Desc = I->getInputDesc())
+        Desc->dumpMap(S, false, false);
     }
     if (F->getOwningSection()->isDiscard()) {
       DiagEngine->raise(Diag::offset_not_assigned)
@@ -2091,7 +2089,7 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
     RuleContainer *CurRule = (*in);
     ELFSection *InSection = CurRule->getSection();
     // Evaluate all assignments at the beginning of input section.
-    for (auto *assign : (*in)->symAssignmentsRange()) {
+    for (auto *assign : (*in)->getSymbolAssignmentsRange()) {
       if (shouldskipAssert(assign))
         continue;
       // We do not need to evaluate PROVIDE expressions for PROVIDE
@@ -2248,21 +2246,21 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
 
   for (; phdr != phdrEnd; ++phdr) {
     uint64_t Flags = 0;
-    if ((*phdr)->spec().flags()) {
-      (*phdr)->spec().flags()->evaluateAndRaiseError();
-      Flags = (*phdr)->spec().flags()->result();
+    const PhdrSpec &Spec = (*phdr)->getPhdrSpec();
+    if (Expression *FlagExpression = Spec.flags()) {
+      FlagExpression->evaluateAndRaiseError();
+      Flags = FlagExpression->result();
     }
     ELFSegment *segment =
-        make<ELFSegment>((*phdr)->spec().type(), Flags,
-                         (*phdr)->spec().atAddress(), (*phdr)->getSpec());
-    const std::string name = ((*phdr)->spec().name());
+        make<ELFSegment>(Spec.type(), Flags, Spec.atAddress(), &Spec);
+    const std::string name = Spec.name();
     _segments[name] = segment;
     segment->setName(name);
     elfSegmentTable().addSegment(segment);
     // If the linker script requests for a GNU stack segment to be
     // created, the linker should create one by using the properties
     // of the .note.GNU-stack section.
-    if (segment->type() == llvm::ELF::PT_GNU_STACK)
+    if (segment->getType() == llvm::ELF::PT_GNU_STACK)
       noteGNUStackSegment = segment;
   }
 
@@ -2398,8 +2396,8 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
   if (m_OffsetsAssigned)
     return std::make_pair(BeginOffset, prev);
 
-  if ((Seg->type() != llvm::ELF::PT_LOAD) &&
-      (Seg->type() != llvm::ELF::PT_NULL))
+  if ((Seg->getType() != llvm::ELF::PT_LOAD) &&
+      (Seg->getType() != llvm::ELF::PT_NULL))
     return std::make_pair(BeginOffset, prev);
 
   ELFSection *prevProgBitsInSegment = nullptr;
@@ -2409,7 +2407,7 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
   // Handle PT_TLS segments. These are pretty special that sections part of
   // PT_TLS segment are already part of a PT_LOAD segment (by design), so we
   // cannot assign offsets again.
-  bool isTLSSegment = (Seg->type() == llvm::ELF::PT_TLS);
+  bool isTLSSegment = (Seg->getType() == llvm::ELF::PT_TLS);
 
   int64_t offset = BeginOffset;
   // Sort the sections in the segment. This is to allow decreasing addresses
@@ -2501,7 +2499,7 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
     }
     if (isBeginningOfSection && !isTLSSegment) {
       int64_t segMaxAlign = Seg->getMaxSectionAlign();
-      int64_t segAlign = Seg->align();
+      int64_t segAlign = Seg->getAlign();
       segAlign = segMaxAlign > segAlign ? segMaxAlign : segAlign;
       int64_t new_offset = alignToELFSpec(cur->addr(), offset, segAlign);
       // Check for signed integer overflow, as the address is unsigned.
@@ -2519,8 +2517,8 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
           << cur->getDecoratedName(config().getOptions())
           << utility::toHex(static_cast<uint64_t>(cur->pAddr()))
           << utility::toHex(static_cast<uint64_t>(cur->addr()))
-          << utility::toHex(static_cast<uint64_t>(offset)) << Seg->name()
-          << Seg->type();
+          << utility::toHex(static_cast<uint64_t>(offset)) << Seg->getName()
+          << Seg->getType();
 
     prev = cur;
   }
@@ -2532,7 +2530,7 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
   uint64_t upper = 0;
   uint64_t lower_offset = ULLONG_MAX;
   uint64_t upper_offset = 0;
-  uint64_t segAlign = E->align();
+  uint64_t segAlign = E->getAlign();
   bool canMergePrevious = true;
 
   eld::RegisterTimer T("Setup Segment", "Perform Layout",
@@ -2545,8 +2543,8 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
     bool isCurBSS = cur->isNoBits() || isCurSectionNoLoad;
 
     // Skip .tbss for PT_LOAD and GNU_RELRO as it is not really a section.
-    if ((isTLS && isCurBSS) && (E->type() == llvm::ELF::PT_LOAD ||
-                                E->type() == llvm::ELF::PT_GNU_RELRO))
+    if ((isTLS && isCurBSS) && (E->getType() == llvm::ELF::PT_LOAD ||
+                                E->getType() == llvm::ELF::PT_GNU_RELRO))
       continue;
 
     // Dont count empty sections.
@@ -2558,7 +2556,7 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
     // .tbss from all file-offset tracking so it doesn't corrupt lower_offset
     // or upper_offset.  Memory-size tracking (lower/upper) is still needed.
     bool isTBSS = isTLS && isCurBSS;
-    if (isTBSS && E->type() == llvm::ELF::PT_TLS) {
+    if (isTBSS && E->getType() == llvm::ELF::PT_TLS) {
       // Only update memory bounds; skip file-offset tracking below.
       if (cur->addr() < lower)
         lower = cur->addr();
@@ -2569,7 +2567,7 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
 
     // All PT_LOAD segments should be compliant to ELF standard.
     bool isELFCompliant =
-        (E->type() == llvm::ELF::PT_LOAD) &&
+        (E->getType() == llvm::ELF::PT_LOAD) &&
         ((cur->offset() % segAlign) == (cur->addr() % segAlign));
 
     if (canMergePrevious && (cur->size() || cur->isWanted()) &&
@@ -2609,7 +2607,7 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
   E->setFilesz(filesz);
   E->setMemsz(memsz);
 
-  if (E->type() != llvm::ELF::PT_LOAD && !filesz && !memsz) {
+  if (E->getType() != llvm::ELF::PT_LOAD && !filesz && !memsz) {
     E->setVaddr(0);
     E->setPaddr(0);
   }
@@ -2621,7 +2619,7 @@ void GNULDBackend::clearSegmentOffset(ELFSegment *S) {
                        config().getOptions().printTimingStats());
   if (m_OffsetsAssigned)
     return;
-  for (auto &OS : S->sections())
+  for (auto &OS : S->getSections())
     OS->getSection()->setNoOffset();
 }
 
@@ -2632,11 +2630,11 @@ bool GNULDBackend::setupProgramHdrs() {
                          config().getOptions().printTimingStats());
     int64_t segmentOffset = 0;
     // update segment info
-    for (auto *Seg : elfSegmentTable().segmentsRange()) {
+    for (auto *Seg : elfSegmentTable().getSegmentRange()) {
 
       // bypass if there is no section in this segment (e.g., PT_GNU_STACK)
       if (Seg->size() == 0) {
-        if (Seg->type() == llvm::ELF::PT_LOAD)
+        if (Seg->getType() == llvm::ELF::PT_LOAD)
           Seg->setOffset(segmentOffset);
         continue;
       }
@@ -2645,8 +2643,8 @@ bool GNULDBackend::setupProgramHdrs() {
       // An empty section in PT_TLS can sit at an unrelated address. Start the
       // segment at the first section with content, which is where
       // setupSegment starts measuring.
-      if (Seg->type() == llvm::ELF::PT_TLS) {
-        for (auto *OS : Seg->sections()) {
+      if (Seg->getType() == llvm::ELF::PT_TLS) {
+        for (auto *OS : Seg->getSections()) {
           if (OS->getSection()->size()) {
             FirstSec = OS->getSection();
             break;
@@ -2662,7 +2660,7 @@ bool GNULDBackend::setupProgramHdrs() {
       if (!setupSegment(Seg))
         return false;
 
-      segmentOffset += Seg->filesz();
+      segmentOffset += Seg->getFilesz();
     }
   }
 
@@ -2685,10 +2683,10 @@ bool GNULDBackend::setupProgramHdrs() {
     uint64_t lo = std::numeric_limits<uint64_t>::max();
     uint64_t hi = 0;
     for (auto &seg : tls_segs) {
-      if (seg->memsz() == 0)
+      if (seg->getMemsz() == 0)
         continue;
-      lo = std::min(lo, seg->vaddr());
-      hi = std::max(hi, seg->vaddr() + seg->memsz());
+      lo = std::min(lo, seg->getVaddr());
+      hi = std::max(hi, seg->getVaddr() + seg->getMemsz());
     }
     setTLSTemplateSize(hi > lo ? hi - lo : 0);
   }
@@ -2849,8 +2847,8 @@ static bool isInNonLoadSegment(const OutputSectionEntry *Sec,
   for (const StrToken *Tok : Sec->epilog().phdrs()->tokens()) {
     uint32_t type = llvm::ELF::PT_NULL;
     for (const auto *Phdr : Script.phdrList())
-      if (Phdr->spec().name() == Tok->name()) {
-        type = Phdr->spec().type();
+      if (Phdr->getPhdrSpec().name() == Tok->name()) {
+        type = Phdr->getPhdrSpec().type();
         break;
       }
     if (type == llvm::ELF::PT_LOAD)
@@ -4582,8 +4580,8 @@ bool GNULDBackend::checkBssMixing(const ELFSegment &Seg) const {
     bool isTLS = cur->isTLS();
     // Skip .tbss for PT_LOAD and GNU_RELRO as it is not really a section.
     if (isTLS && isCurBSS &&
-        (Seg.type() == llvm::ELF::PT_LOAD ||
-         Seg.type() == llvm::ELF::PT_GNU_RELRO))
+        (Seg.getType() == llvm::ELF::PT_LOAD ||
+         Seg.getType() == llvm::ELF::PT_GNU_RELRO))
       continue;
     // If the section is not bss and the size is more than 0
     if (!cur->size())
@@ -4607,7 +4605,7 @@ bool GNULDBackend::checkBssMixing(const ELFSegment &Seg) const {
 // Assign offsets.
 bool GNULDBackend::assignOffsets(uint64_t offset) {
   std::vector<OutputSectionEntry *> NonAllocSections;
-  std::vector<ELFSegment *> segments = elfSegmentTable().segments();
+  std::vector<ELFSegment *> segments = elfSegmentTable().getSegments();
 
   ELFSection *prev = nullptr;
 
@@ -5119,22 +5117,22 @@ bool GNULDBackend::addPhdrsIfNeeded(void) {
 
   // Check if the PHDR command lists FILEHDR/PHDR to be
   for (auto &Phdr : m_Module.getScript().phdrList()) {
-    if (Phdr->spec().hasFileHdr() || Phdr->spec().hasPhdr())
+    if (Phdr->getPhdrSpec().hasFileHdr() || Phdr->getPhdrSpec().hasPhdr())
       hasFileHdrOrPhdr = true;
-    if (Phdr->spec().type() == llvm::ELF::PT_PHDR)
+    if (Phdr->getPhdrSpec().type() == llvm::ELF::PT_PHDR)
       continue;
     // If the PHDR or FILEHDR is part of the following PT_LOAD and not the first
     // PT_LOAD, its an error.
-    if ((Phdr->spec().type() == llvm::ELF::PT_LOAD) &&
-        (Phdr->spec().hasFileHdr() || Phdr->spec().hasPhdr())) {
+    if ((Phdr->getPhdrSpec().type() == llvm::ELF::PT_LOAD) &&
+        (Phdr->getPhdrSpec().hasFileHdr() || Phdr->getPhdrSpec().hasPhdr())) {
       if (firstPTLOAD &&
           (!firstPTLOAD->hasFileHdr() || !firstPTLOAD->hasPhdr())) {
         config().raise(Diag::first_pt_load_doesnot_have_phdr);
         return false;
       }
     }
-    if (!firstPTLOAD && Phdr->spec().type() == llvm::ELF::PT_LOAD)
-      firstPTLOAD = Phdr->spec();
+    if (!firstPTLOAD && Phdr->getPhdrSpec().type() == llvm::ELF::PT_LOAD)
+      firstPTLOAD = Phdr->getPhdrSpec();
   }
 
   if (!hasFileHdrOrPhdr)
@@ -5147,9 +5145,9 @@ bool GNULDBackend::addPhdrsIfNeeded(void) {
   bool hasPhdr = false;
 
   for (auto &Phdr : m_Module.getScript().phdrList()) {
-    if (Phdr->spec().hasFileHdr())
+    if (Phdr->getPhdrSpec().hasFileHdr())
       hasFileHdr = true;
-    if (Phdr->spec().hasPhdr())
+    if (Phdr->getPhdrSpec().hasPhdr())
       hasPhdr = true;
   }
 
@@ -5277,7 +5275,7 @@ bool GNULDBackend::checkForLinkerScriptPhdrErrors() const {
     if (_segmentsForSection.find(cur) != _segmentsForSection.end())
       segments = _segmentsForSection.at(cur);
     for (auto &seg : segments) {
-      if (seg->type() == llvm::ELF::PT_LOAD) {
+      if (seg->getType() == llvm::ELF::PT_LOAD) {
         found = true;
         break;
       }
@@ -5500,7 +5498,7 @@ GNULDBackend::getLoadSegmentForOutputSection(OutputSectionEntry *OSE) const {
 std::optional<std::pair<uint64_t, uint64_t>>
 GNULDBackend::getFirstLoadSegmentAddresses() const {
   std::optional<uint64_t> VAddr, PAddr;
-  for (auto *Seg : elfSegmentTable().segmentsRange()) {
+  for (auto *Seg : elfSegmentTable().getSegmentRange()) {
     if (!Seg->isLoadSegment())
       continue;
     for (auto &S : *Seg) {
@@ -5564,9 +5562,9 @@ bool GNULDBackend::allocateHeaders() {
 
 bool GNULDBackend::verifySegments() const {
   const auto &SegTable = elfSegmentTable();
-  for (const auto &S : SegTable.segments()) {
+  for (const auto &S : SegTable.getSegments()) {
     if (S->empty() && config().showLinkerScriptWarnings())
-      config().raise(Diag::warn_empty_segment) << S->name();
+      config().raise(Diag::warn_empty_segment) << S->getName();
   }
   return true;
 }
@@ -5829,10 +5827,10 @@ bool GNULDBackend::validateVersionedSymbolsAndAddImplicitNodes() {
 void GNULDBackend::warnRWXSegments() {
   if (!config().getOptions().warnRWXSegments())
     return;
-  for (auto *Seg : elfSegmentTable().segmentsRange()) {
+  for (auto *Seg : elfSegmentTable().getSegmentRange()) {
     if (!Seg->isLoadSegment())
       continue;
-    uint32_t f = Seg->flag();
+    uint32_t f = Seg->getFlag();
     if ((f & llvm::ELF::PF_W) && (f & llvm::ELF::PF_X)) {
       config().raise(Diag::warn_rwx_segment)
           << config().getOptions().outputFileName();

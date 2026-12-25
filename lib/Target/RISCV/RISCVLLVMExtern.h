@@ -65,7 +65,7 @@ bool isTruncatedRISCV(const RelocationInfo &RelocInfo, uint64_t Value);
 
 const RelocationInfo &getRISCVReloc(uint32_t Type);
 
-std::string getRISCVRelocName(uint32_t pType);
+std::string getRISCVRelocName(uint32_t RelocType);
 
 bool overwriteLEB128(uint8_t *buf, uint64_t val);
 

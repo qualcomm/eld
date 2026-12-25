@@ -19,29 +19,31 @@
 
 using namespace eld;
 
-InputBuilder::InputBuilder(const LinkerConfig &PConfig)
-    : Attr(), Config(PConfig) {}
+InputBuilder::InputBuilder(const LinkerConfig &LinkConfig)
+    : Config(LinkConfig) {}
 
-InputBuilder::InputBuilder(const LinkerConfig &PConfig, const Attribute &Attr)
-    : Attr(Attr), Config(PConfig) {}
+InputBuilder::InputBuilder(const LinkerConfig &LinkConfig,
+                           const Attribute &Attributes)
+    : Attributes(Attributes), Config(LinkConfig) {}
 
-InputBuilder::~InputBuilder() { Tree.clear(); }
+InputBuilder::~InputBuilder() = default;
 
-Input *InputBuilder::createInput(const std::string PName, Input::InputType T) {
-  return make<Input>(PName, Attr, Config.getDiagEngine(), T);
+Input *InputBuilder::createInput(const std::string Name,
+                                 Input::InputType Type) {
+  return make<Input>(Name, Attributes, Config.getDiagEngine(), Type);
 }
 
 Input *InputBuilder::createInputNode(std::string Name, bool IsSpecial) {
-  Input *I = createInput(Name);
-  Tree.push_back(make<FileNode>(I));
-  return I;
+  Input *NewInput = createInput(Name);
+  Tree.push_back(make<FileNode>(NewInput));
+  return NewInput;
 }
 
 Input *InputBuilder::createDeferredInput(const std::string &Namespec,
-                                         Input::InputType T) {
-  Input *I = createInput(Namespec, T);
-  Tree.push_back(make<FileNode>(I));
-  return I;
+                                         Input::InputType Type) {
+  Input *NewInput = createInput(Namespec, Type);
+  Tree.push_back(make<FileNode>(NewInput));
+  return NewInput;
 }
 
 void InputBuilder::enterGroup() { Tree.push_back(make<GroupStart>()); }
@@ -49,15 +51,15 @@ void InputBuilder::enterGroup() { Tree.push_back(make<GroupStart>()); }
 void InputBuilder::exitGroup() { Tree.push_back(make<GroupEnd>()); }
 
 void InputBuilder::enterLib(bool IsThin) {
-  Tree.push_back(make<LibStart>(Attr, IsThin, ++NextLibId));
+  Tree.push_back(make<LibStart>(Attributes, IsThin, ++NextLibId));
 }
 
 void InputBuilder::exitLib() { Tree.push_back(make<LibEnd>()); }
 
-bool InputBuilder::setMemory(Input &PInput, void *PMemBuffer, size_t PSize) {
-  MemoryArea *MemBufCopy = MemoryArea::CreateCopy(
-      llvm::StringRef(static_cast<const char *>(PMemBuffer), PSize));
-  PInput.setMemArea(MemBufCopy);
+bool InputBuilder::setMemory(Input &TargetInput, void *Buffer, size_t Size) {
+  MemoryArea *MemoryCopy = MemoryArea::CreateCopy(
+      llvm::StringRef(static_cast<const char *>(Buffer), Size));
+  TargetInput.setMemArea(MemoryCopy);
   return true;
 }
 
@@ -67,11 +69,11 @@ DiagnosticEngine *InputBuilder::getDiagEngine() const {
   return Config.getDiagEngine();
 }
 
-void InputBuilder::pushState() { AttrStack.push_back(Attr); }
+void InputBuilder::pushState() { AttributeStack.push_back(Attributes); }
 
 void InputBuilder::popState() {
-  if (!AttrStack.empty()) {
-    Attr = AttrStack.back();
-    AttrStack.pop_back();
+  if (!AttributeStack.empty()) {
+    Attributes = AttributeStack.back();
+    AttributeStack.pop_back();
   }
 }

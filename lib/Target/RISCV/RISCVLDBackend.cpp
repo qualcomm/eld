@@ -48,21 +48,21 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // RISCVLDBackend
 //===----------------------------------------------------------------------===//
-RISCVLDBackend::RISCVLDBackend(LinkerConfig &Config, eld::Module &pModule,
-                               RISCVInfo *pInfo)
-    : GNULDBackend(Config, pModule, pInfo) {}
+RISCVLDBackend::RISCVLDBackend(LinkerConfig &Config, eld::Module &LinkModule,
+                               RISCVInfo *TargetDetails)
+    : GNULDBackend(Config, LinkModule, TargetDetails) {}
 
-RISCVLDBackend::~RISCVLDBackend() {}
+RISCVLDBackend::~RISCVLDBackend() = default;
 
 bool RISCVLDBackend::initRelocator() {
-  if (nullptr == m_pRelocator)
-    m_pRelocator = make<RISCVRelocator>(*this, config(), m_Module);
+  if (nullptr == TargetRelocator)
+    TargetRelocator = make<RISCVRelocator>(*this, config(), getModule());
   return true;
 }
 
 Relocator *RISCVLDBackend::getRelocator() const {
-  assert(nullptr != m_pRelocator);
-  return m_pRelocator;
+  assert(nullptr != TargetRelocator);
+  return TargetRelocator;
 }
 
 Relocation::Address RISCVLDBackend::getSymbolValuePLT(const Relocation &R) {
@@ -96,30 +96,31 @@ void RISCVLDBackend::initDynamicSections(InputFile &InputFile) {
       InputFile, {llvm::ELF::SHT_RELA, Align, Align, Align, Is32 ? 4u : 16u});
 }
 
-void RISCVLDBackend::initTargetSections(ObjectBuilder &pBuilder) {
-  m_pRISCVAttributeSection = m_Module.createInternalSection(
+void RISCVLDBackend::initTargetSections(ObjectBuilder &Builder) {
+  ELFSection *Section = getModule().createInternalSection(
       Module::InternalInputType::Attributes, LinkerSectionKind::Internal,
       ".riscv.attributes", llvm::ELF::SHT_RISCV_ATTRIBUTES, 0, 1);
-  AttributeFragment = make<RISCVAttributeFragment>(m_pRISCVAttributeSection);
-  m_pRISCVAttributeSection->addFragment(AttributeFragment);
+  setRISCVAttributeSection(Section);
+  AttributeFragment = make<RISCVAttributeFragment>(Section);
+  Section->addFragment(AttributeFragment);
   LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   if (layoutInfo)
-    layoutInfo->recordFragment(m_pRISCVAttributeSection->getInputFile(),
-                            m_pRISCVAttributeSection, AttributeFragment);
+    layoutInfo->recordFragment(Section->getInputFile(), Section,
+                               AttributeFragment);
   if (config().isLinkPartial())
     return;
 
   if (config().getOptions().getRISCVRelaxTbljal()) {
-    m_pRISCVTableJumpSection = m_Module.createInternalSection(
+    TableJumpSection = getModule().createInternalSection(
         Module::InternalInputType::TableJump, LinkerSectionKind::Internal,
         ".riscv.jvt", llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC,
         /*Align=*/64);
     TableJumpFragment =
-        make<RISCVTableJumpFragment>(*this, config(), m_pRISCVTableJumpSection);
-    m_pRISCVTableJumpSection->addFragmentAndUpdateSize(TableJumpFragment);
+        make<RISCVTableJumpFragment>(*this, config(), TableJumpSection);
+    TableJumpSection->addFragmentAndUpdateSize(TableJumpFragment);
     if (layoutInfo)
-      layoutInfo->recordFragment(m_pRISCVTableJumpSection->getInputFile(),
-                                 m_pRISCVTableJumpSection, TableJumpFragment);
+      layoutInfo->recordFragment(TableJumpSection->getInputFile(),
+                                 TableJumpSection, TableJumpFragment);
   }
 }
 
@@ -130,17 +131,19 @@ void RISCVLDBackend::initTargetSymbols() {
   if (TableJumpFragment) {
     // The __jvt_base$ symbol contains the Zcmt/Xqccmt jump table base address.
     std::string JvtName = "__jvt_base$";
-    m_pJvtBase =
-        m_Module.getIRBuilder()
+    JumpVectorTableBaseSymbol =
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-                m_Module.getInternalInput(Module::InternalInputType::TableJump),
+                getModule().getInternalInput(
+                    Module::InternalInputType::TableJump),
                 JvtName, ResolveInfo::Object, ResolveInfo::Define,
                 ResolveInfo::Global,
                 /*Size=*/0x0, /*Value=*/0x0,
                 make<FragmentRef>(*TableJumpFragment, 0x0),
                 ResolveInfo::Hidden);
-    if (m_pJvtBase)
-      m_pJvtBase->setShouldIgnore(false);
+    if (JumpVectorTableBaseSymbol)
+      JumpVectorTableBaseSymbol->setShouldIgnore(false);
     if (config().getOptions().isSymbolTracingRequested() &&
         config().getOptions().traceSymbol(JvtName))
       config().raise(Diag::target_specific_symbol) << JvtName;
@@ -150,27 +153,30 @@ void RISCVLDBackend::initTargetSymbols() {
     // addLinkerInternalLocalSymbol) so addSymbolsToOutput() adds it to
     // Module::Symbols exactly once.
     std::string JvtMarkerName = "$d";
-    m_Module.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-        m_Module.getInternalInput(Module::InternalInputType::TableJump),
+    getModule().getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+        getModule().getInternalInput(Module::InternalInputType::TableJump),
         JvtMarkerName, ResolveInfo::NoType, ResolveInfo::Define,
         ResolveInfo::Local, /*Size=*/0, /*Value=*/0,
         make<FragmentRef>(*TableJumpFragment, 0x0), ResolveInfo::Default);
   }
 
-  if (m_Module.getScript().linkerScriptHasSectionsCommand()) {
-    m_pGlobalPointer = m_Module.getNamePool().findSymbol("__global_pointer$");
+  if (getModule().getScript().linkerScriptHasSectionsCommand()) {
+    GlobalPointerSymbol =
+        getModule().getNamePool().findSymbol("__global_pointer$");
     return;
   }
   std::string SymbolName = "__global_pointer$";
-  m_pGlobalPointer =
-      m_Module.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          m_Module.getInternalInput(Module::Script), SymbolName,
-          ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Absolute,
-          0x0, // size
-          0x0, // value
-          FragmentRef::null(), ResolveInfo::Hidden);
-  if (m_pGlobalPointer)
-    m_pGlobalPointer->setShouldIgnore(false);
+  GlobalPointerSymbol =
+      getModule()
+          .getIRBuilder()
+          ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+              getModule().getInternalInput(Module::Script), SymbolName,
+              ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Absolute,
+              0x0, // size
+              0x0, // value
+              FragmentRef::null(), ResolveInfo::Hidden);
+  if (GlobalPointerSymbol)
+    GlobalPointerSymbol->setShouldIgnore(false);
   if (config().getOptions().isSymbolTracingRequested() &&
       config().getOptions().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
@@ -182,15 +188,15 @@ void RISCVLDBackend::initTableJump() {
 
   // If the jump-table section is discarded by linker script rules, do not
   // generate entries and do not relax calls to table-jump instructions.
-  if (m_pRISCVTableJumpSection && (m_pRISCVTableJumpSection->isIgnore() ||
-                                   m_pRISCVTableJumpSection->isDiscard())) {
-    m_pRISCVTableJumpSection->setSize(0);
+  if (TableJumpSection &&
+      (TableJumpSection->isIgnore() || TableJumpSection->isDiscard())) {
+    TableJumpSection->setSize(0);
     TableJumpInitialized = true;
     return;
   }
 
   llvm::DenseSet<const ELFSection *> Visited;
-  for (auto &Input : m_Module.getObjectList()) {
+  for (auto &Input : getModule().getObjectList()) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(Input);
     if (!ObjFile)
       continue;
@@ -209,10 +215,10 @@ void RISCVLDBackend::initTableJump() {
   TableJumpFragment->finalizeContents();
   // finalizeContents() computes the fragment size, which must be propagated to
   // the owning section for layout.
-  if (m_pRISCVTableJumpSection)
-    m_pRISCVTableJumpSection->setSize(TableJumpFragment->size());
-  if (m_pJvtBase)
-    m_pJvtBase->setSize(TableJumpFragment->size());
+  if (TableJumpSection)
+    TableJumpSection->setSize(TableJumpFragment->size());
+  if (JumpVectorTableBaseSymbol)
+    JumpVectorTableBaseSymbol->setSize(TableJumpFragment->size());
   TableJumpInitialized = true;
 }
 
@@ -220,24 +226,24 @@ bool RISCVLDBackend::initBRIslandFactory() { return true; }
 
 bool RISCVLDBackend::initStubFactory() { return true; }
 
-bool RISCVLDBackend::readSection(InputFile &pInput, ELFSection *S) {
-  eld::LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+bool RISCVLDBackend::readSection(InputFile &LinkInput, ELFSection *S) {
+  eld::LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   if (S->isCode()) {
-    const char *Buf = pInput.getCopyForWrite(S->offset(), S->size());
+    const char *Buf = LinkInput.getCopyForWrite(S->offset(), S->size());
     eld::RegionFragmentEx *F =
         make<RegionFragmentEx>(Buf, S->size(), S, S->getAddrAlign());
     S->addFragment(F);
     if (layoutInfo)
-      layoutInfo->recordFragment(&pInput, S, F);
+      layoutInfo->recordFragment(&LinkInput, S, F);
     return true;
   }
-  return GNULDBackend::readSection(pInput, S);
+  return GNULDBackend::readSection(LinkInput, S);
 }
 
-bool RISCVLDBackend::DoesOverrideMerge(ELFSection *pSection) const {
-  if (pSection->getKind() == LinkerSectionKind::Internal)
+bool RISCVLDBackend::DoesOverrideMerge(ELFSection *RelocSection) const {
+  if (RelocSection->getKind() == LinkerSectionKind::Internal)
     return false;
-  if (pSection->getType() == llvm::ELF::SHT_RISCV_ATTRIBUTES)
+  if (RelocSection->getType() == llvm::ELF::SHT_RISCV_ATTRIBUTES)
     return true;
   return false;
 }
@@ -250,7 +256,7 @@ ELFSection *RISCVLDBackend::mergeSection(ELFSection *S) {
           R->getRegion(), R->getOwningSection()->getInputFile(),
           config().getDiagEngine(), config().showAttributeMixWarnings());
     S->setKind(LinkerSectionKind::Discard);
-    return m_pRISCVAttributeSection;
+    return getRISCVAttributeSection();
   }
   return nullptr;
 }
@@ -263,9 +269,9 @@ void RISCVLDBackend::relaxDeleteBytes(StringRef Name, RegionFragmentEx &Region,
   // would have already applied by this point.
   uint32_t ReportedOffset = Region.mapOffset(Offset);
   Region.recordDelete(Reloc, Offset, NumBytes, NopBytes);
-  m_FragmentsWithPendingRelaxEdits.insert(&Region);
+  FragmentsWithPendingRelaxEdits.insert(&Region);
   const ResolveInfo *Sym = Reloc->symInfo();
-  if (m_Module.getPrinter()->isVerbose())
+  if (getModule().getPrinter()->isVerbose())
     config().raise(Diag::deleting_instructions)
         << Name << NumBytes
         << (Sym ? Sym->getDecoratedName(config().getOptions().shouldDemangle())
@@ -280,7 +286,7 @@ void RISCVLDBackend::reportMissedRelaxation(StringRef Name,
                                             uint64_t Offset, unsigned NumBytes,
                                             const ResolveInfo *Sym) {
   auto &Section = *Region.getOwningSection();
-  if (m_Module.getPrinter()->isVerbose())
+  if (getModule().getPrinter()->isVerbose())
     config().raise(Diag::not_relaxed)
         << Name << NumBytes
         << Sym->getDecoratedName(config().getOptions().shouldDemangle())
@@ -328,7 +334,7 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
 
   Relocator::DWord S = getSymbolValuePLT(*reloc);
   Relocator::DWord A = reloc->addend();
-  Relocator::DWord P = reloc->place(m_Module, config());
+  Relocator::DWord P = reloc->place(getModule(), config());
   Relocator::DWord X = S + A - P;
 
   uint64_t offset = reloc->targetRef()->offset();
@@ -365,7 +371,7 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
   if (canRelaxCJ) {
     uint16_t c_j = (rd == 1) ? 0x2001u : 0xa001;
 
-    if (m_Module.getPrinter()->isVerbose())
+    if (getModule().getPrinter()->isVerbose())
       config().raise(Diag::relax_to_compress)
           << msgC
           << llvm::utohexstr(reloc->target(), true, 8) + "," +
@@ -380,15 +386,14 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
 
     relaxDeleteBytes("RISCV_CALL_C", *region, reloc, offset + 2, 6);
     region->attachDecision(reloc, llvm::ELF::R_RISCV_RVC_JUMP, c_j, offset, 2);
-    m_CallRelaxRecords.push_back({reloc, region, RelaxKind::CallToCJ});
+    CallRelaxRecords.push_back({reloc, region, RelaxKind::CallToCJ});
 
     return true;
   }
 
   if (config().getOptions().getRISCVRelaxTbljal() && TableJumpFragment &&
-      TableJumpFragment->size() && m_pRISCVTableJumpSection &&
-      !m_pRISCVTableJumpSection->isIgnore() &&
-      !m_pRISCVTableJumpSection->isDiscard()) {
+      TableJumpFragment->size() && TableJumpSection &&
+      !TableJumpSection->isIgnore() && !TableJumpSection->isDiscard()) {
     int EntryIndex =
         getTableJumpEntryIndex(*TableJumpFragment, reloc->symInfo(), rd);
     // EntryIndex is the index in the JVT where the address is stored.
@@ -411,7 +416,7 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
     // Delete the next instruction
     relaxDeleteBytes("RISCV_CALL", *region, reloc, offset + 4, 4);
     region->attachDecision(reloc, llvm::ELF::R_RISCV_JAL, jal, offset, 4);
-    m_CallRelaxRecords.push_back({reloc, region, RelaxKind::CallToJal});
+    CallRelaxRecords.push_back({reloc, region, RelaxKind::CallToJal});
 
     // Report missed relaxation as we could still do a `C.J`/`C.JAL`
     reportMissedRelaxation("RISCV_CALL_C", *region, offset, 2,
@@ -440,9 +445,8 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
 
 bool RISCVLDBackend::doRelaxationJal(Relocation *reloc) {
   if (!config().getOptions().getRISCVRelaxTbljal() || !TableJumpFragment ||
-      !TableJumpFragment->size() || !m_pRISCVTableJumpSection ||
-      m_pRISCVTableJumpSection->isIgnore() ||
-      m_pRISCVTableJumpSection->isDiscard())
+      !TableJumpFragment->size() || !TableJumpSection ||
+      TableJumpSection->isIgnore() || TableJumpSection->isDiscard())
     return false;
 
   Fragment *frag = reloc->targetRef()->frag();
@@ -483,7 +487,7 @@ bool RISCVLDBackend::doRelaxationQCCall(Relocation *reloc) {
 
   Relocator::DWord S = getSymbolValuePLT(*reloc);
   Relocator::DWord A = reloc->addend();
-  Relocator::DWord P = reloc->place(m_Module, config());
+  Relocator::DWord P = reloc->place(getModule(), config());
   Relocator::DWord X = S + A - P;
 
   bool doRelax = config().getOptions().getRISCVRelax();
@@ -514,7 +518,7 @@ bool RISCVLDBackend::doRelaxationQCCall(Relocation *reloc) {
     uint32_t compressed = isTailCall ? 0xa001 : 0x2001;
     const char *msg = isTailCall ? "RISCV_QC_E_J_C" : "RISCV_QC_E_JAL_C";
 
-    if (m_Module.getPrinter()->isVerbose())
+    if (getModule().getPrinter()->isVerbose())
       config().raise(Diag::relax_to_compress)
           << msg << llvm::utohexstr(qc_e_jump, true, 12)
           << llvm::utohexstr(compressed, true, 4) << reloc->symInfo()->name()
@@ -532,8 +536,8 @@ bool RISCVLDBackend::doRelaxationQCCall(Relocation *reloc) {
   }
 
   if (canRelaxTbljal && TableJumpFragment && TableJumpFragment->size() &&
-      m_pRISCVTableJumpSection && !m_pRISCVTableJumpSection->isIgnore() &&
-      !m_pRISCVTableJumpSection->isDiscard()) {
+      TableJumpSection && !TableJumpSection->isIgnore() &&
+      !TableJumpSection->isDiscard()) {
     int EntryIndex =
         getTableJumpEntryIndex(*TableJumpFragment, reloc->symInfo(), rd);
     if (EntryIndex >= 0) {
@@ -614,9 +618,9 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
       // below) -- otherwise the HI and LO halves of the same relaxation
       // could disagree on which register the LO ends up using.
       if (canRelaxZero)
-        m_GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::ZeroPage});
+        GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::ZeroPage});
       else
-        m_GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::LuiGp});
+        GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::LuiGp});
       return true;
     }
 
@@ -661,7 +665,7 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
       reloc->setTargetData(compressed);
       reloc->setType(ELF::riscv::internal::R_RISCV_RVC_LUI);
       relaxDeleteBytes("RISCV_LUI_C", *region, reloc, offset + 2, 2);
-      if (m_Module.getPrinter()->isVerbose())
+      if (getModule().getPrinter()->isVerbose())
         config().raise(Diag::relax_to_compress)
             << "RISCV_LUI_C" << llvm::utohexstr(instr, true, 8)
             << llvm::utohexstr(compressed, true, 4) << reloc->symInfo()->name()
@@ -691,8 +695,8 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
     // No deletion, so a plain rewrite edit, not relaxDeleteBytes(). Type is
     // unchanged -- LO12_I/LO12_S still compute S+A, just via x0 now.
     region->recordRewrite(reloc, offset, type, instr, 4);
-    m_FragmentsWithPendingRelaxEdits.insert(region);
-    m_GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::ZeroPage});
+    FragmentsWithPendingRelaxEdits.insert(region);
+    GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::ZeroPage});
     return true;
   }
   if (canRelaxToGP) {
@@ -713,8 +717,8 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
     instr = (instr & ~mask) | (3u << 15); // rs = gp
     // No deletion, so a plain rewrite edit, not relaxDeleteBytes().
     region->recordRewrite(reloc, offset, new_type, instr, 4);
-    m_FragmentsWithPendingRelaxEdits.insert(region);
-    m_GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::LuiGp});
+    FragmentsWithPendingRelaxEdits.insert(region);
+    GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::LuiGp});
     return true;
   }
   return false;
@@ -1237,8 +1241,8 @@ bool RISCVLDBackend::doRelaxationTLSDESC(Relocation &R, bool Relax) {
   return true;
 }
 
-bool RISCVLDBackend::doRelaxationAlign(Relocation *pReloc) {
-  FragmentRef *Ref = pReloc->targetRef();
+bool RISCVLDBackend::doRelaxationAlign(Relocation *RelocToProcess) {
+  FragmentRef *Ref = RelocToProcess->targetRef();
   Fragment *frag = Ref->frag();
   RegionFragmentEx *region = llvm::dyn_cast<RegionFragmentEx>(frag);
   uint64_t offset = Ref->offset();
@@ -1247,19 +1251,19 @@ bool RISCVLDBackend::doRelaxationAlign(Relocation *pReloc) {
   uint32_t Alignment = 1;
 
   // Compute the smallest power of 2, greater than the addend.
-  while (Alignment <= pReloc->addend())
+  while (Alignment <= RelocToProcess->addend())
     Alignment = Alignment * 2;
 
   uint64_t SymValue = frag->getOutputELFSection()->addr() +
-                      Ref->getOutputOffset(m_Module, config());
+                      Ref->getOutputOffset(getModule(), config());
 
   // Figure out how far we are from the TargetAddress
   uint64_t TargetAddress = SymValue;
   alignAddress(TargetAddress, Alignment);
   uint32_t NopBytesToAdd = TargetAddress - SymValue;
-  if (NopBytesToAdd > pReloc->addend()) {
+  if (NopBytesToAdd > RelocToProcess->addend()) {
     config().raise(Diag::error_riscv_relaxation_align)
-        << pReloc->addend() << NopBytesToAdd
+        << RelocToProcess->addend() << NopBytesToAdd
         << region->getOwningSection()->name()
         << llvm::utohexstr(region->mapOffset(offset + NopBytesToAdd), true)
         << region->getOwningSection()
@@ -1269,12 +1273,13 @@ bool RISCVLDBackend::doRelaxationAlign(Relocation *pReloc) {
     return false;
   }
 
-  uint32_t DeleteBytes = pReloc->addend() - NopBytesToAdd;
+  uint32_t DeleteBytes = RelocToProcess->addend() - NopBytesToAdd;
   bool DuplicateAlign =
       region->wouldOverlap(offset + NopBytesToAdd, DeleteBytes);
   if (!DuplicateAlign && DeleteBytes == 0) {
     for (Relocation *Other : region->getOwningSection()->getRelocations()) {
-      if (Other != pReloc && Other->type() == llvm::ELF::R_RISCV_ALIGN &&
+      if (Other != RelocToProcess &&
+          Other->type() == llvm::ELF::R_RISCV_ALIGN &&
           Other->targetRef()->frag() == frag &&
           Other->targetRef()->offset() == offset) {
         DuplicateAlign = true;
@@ -1296,7 +1301,7 @@ bool RISCVLDBackend::doRelaxationAlign(Relocation *pReloc) {
   if (DeleteBytes == 0)
     return false;
 
-  if (m_Module.getPrinter()->isVerbose())
+  if (getModule().getPrinter()->isVerbose())
     config().raise(Diag::add_nops)
         << "RISCV_ALIGN" << NopBytesToAdd << region->getOwningSection()->name()
         << llvm::utohexstr(region->mapOffset(offset), true)
@@ -1306,11 +1311,11 @@ bool RISCVLDBackend::doRelaxationAlign(Relocation *pReloc) {
                ->decoratedPath();
 
   region->addRequiredNops(offset, NopBytesToAdd);
-  relaxDeleteBytes("RISCV_ALIGN", *region, pReloc, offset + NopBytesToAdd,
-                   DeleteBytes, NopBytesToAdd);
+  relaxDeleteBytes("RISCV_ALIGN", *region, RelocToProcess,
+                   offset + NopBytesToAdd, DeleteBytes, NopBytesToAdd);
   // Set the reloc to do nothing.
-  pReloc->setType(llvm::ELF::R_RISCV_NONE);
-  m_AppliedAlignRelocs.insert(pReloc);
+  RelocToProcess->setType(llvm::ELF::R_RISCV_NONE);
+  AppliedAlignRelocs.insert(RelocToProcess);
   return true;
 }
 
@@ -1332,8 +1337,7 @@ bool RISCVLDBackend::fitsInGP(Relocator::DWord G, Relocation::DWord Value,
 
   // Handle symbols not in the output section
   OutputSectionEntry *GPOutputSection =
-      m_GlobalPointerSection ? m_GlobalPointerSection->getOutputSection()
-                             : nullptr;
+      GlobalPointerSection ? GlobalPointerSection->getOutputSection() : nullptr;
   if (TargetSection) {
     if (GPOutputSection != targetFragOutputSection && (TargetSection->size())) {
       Alignment =
@@ -1363,7 +1367,7 @@ bool RISCVLDBackend::addSymbolToOutput(ResolveInfo *Info) {
     FragmentRef *Ref = Info->outSymbol()->fragRef();
     if (Ref && Ref->frag())
       Ref->frag()->addSymbol(Info);
-    m_LabeledSymbols.push_back(Info);
+    LabeledSymbols.push_back(Info);
     return false;
   }
   return true;
@@ -1453,7 +1457,7 @@ bool RISCVLDBackend::doRelaxationGOT(Relocation &Reloc) {
       Reloc.setSymInfo(SymInfo);
       relaxDeleteBytes(RelaxName, *region, &Reloc, Offset + 2, 2);
 
-      if (m_Module.getPrinter()->isVerbose())
+      if (getModule().getPrinter()->isVerbose())
         config().raise(Diag::relax_to_compress)
             << "RISCV_LI_C" << llvm::utohexstr(Instr, true, 8)
             << llvm::utohexstr(CLi, true, 4) << SymName
@@ -1483,7 +1487,7 @@ bool RISCVLDBackend::doRelaxationGOT(Relocation &Reloc) {
     return false;
   }
 
-  Relocator::Address P = BaseReloc->place(m_Module, config());
+  Relocator::Address P = BaseReloc->place(getModule(), config());
   // Again avoid relaxing symbols with value zero in case they indicate a symbol
   // with an unknown value. Make an exception for RV32 as a
   // PCREL_HI20/PCREL_LO12_I pair can reach the entire address space.
@@ -1522,7 +1526,7 @@ bool RISCVLDBackend::doRelaxationPC(Relocation *reloc, Relocator::DWord G) {
   if (config().isSharedLibraryOrPIE())
     return false;
 
-  if (m_DisableGPRelocs.count(reloc))
+  if (DisableGPRelocs.count(reloc))
     return false;
 
   Fragment *frag = reloc->targetRef()->frag();
@@ -1579,7 +1583,7 @@ bool RISCVLDBackend::doRelaxationPC(Relocation *reloc, Relocator::DWord G) {
 
     relaxDeleteBytes("RISCV_PC_GP", *region, reloc, offset, 4);
     region->attachDecision(reloc, llvm::ELF::R_RISCV_NONE);
-    m_GPRelaxRecords.push_back({reloc, HIReloc, region, RelaxKind::PcGp});
+    GPRelaxRecords.push_back({reloc, HIReloc, region, RelaxKind::PcGp});
     return true;
   }
 
@@ -1590,15 +1594,15 @@ bool RISCVLDBackend::doRelaxationPC(Relocation *reloc, Relocator::DWord G) {
   uint64_t mask = 0x1F << 15;
   instr = (instr & ~mask) | (0x3 << 15);
   region->recordRewrite(reloc, offset, new_type, instr, 4, A);
-  m_FragmentsWithPendingRelaxEdits.insert(region);
-  m_GPRelaxRecords.push_back({reloc, HIReloc, region, RelaxKind::PcGp});
+  FragmentsWithPendingRelaxEdits.insert(region);
+  GPRelaxRecords.push_back({reloc, HIReloc, region, RelaxKind::PcGp});
   return true;
 }
 
-bool RISCVLDBackend::shouldIgnoreRelocSync(Relocation *pReloc) const {
+bool RISCVLDBackend::shouldIgnoreRelocSync(Relocation *RelocToProcess) const {
   // Ignore all relaxation relocations for now, later based on
   // user specified command line flags.
-  switch (pReloc->type()) {
+  switch (RelocToProcess->type()) {
   case llvm::ELF::R_RISCV_NONE:
   // Must ignore Relax and Align even relaxation is enabled
   case llvm::ELF::R_RISCV_RELAX:
@@ -1610,8 +1614,8 @@ bool RISCVLDBackend::shouldIgnoreRelocSync(Relocation *pReloc) const {
     return true;
   default: {
     using namespace eld::ELF::riscv;
-    if (pReloc->type() >= internal::FirstNonstandardRelocation &&
-        pReloc->type() <= internal::LastNonstandardRelocation)
+    if (RelocToProcess->type() >= internal::FirstNonstandardRelocation &&
+        RelocToProcess->type() <= internal::LastNonstandardRelocation)
       return true;
     break;
   }
@@ -1631,10 +1635,10 @@ void RISCVLDBackend::translatePseudoRelocation(Relocation *reloc) {
       make<FragmentRef>(*(reloc->targetRef()->frag()), offset + 4);
   Relocation *reloc_jalr = Relocation::Create(llvm::ELF::R_RISCV_PCREL_LO12_I,
                                               32, fragRef, reloc->addend());
-  m_BaseRelocs[reloc_jalr] = reloc;
-  m_BaseRelocRefs[reloc].push_back(reloc_jalr);
+  BaseRelocs[reloc_jalr] = reloc;
+  BaseRelocRefs[reloc].push_back(reloc_jalr);
   reloc_jalr->setSymInfo(reloc->symInfo());
-  m_InternalRelocs.push_back(reloc_jalr);
+  getInternalRelocs().push_back(reloc_jalr);
 }
 
 enum RelaxationPass {
@@ -1652,8 +1656,8 @@ void RISCVLDBackend::preRelaxation() {
   initTableJump();
 }
 
-void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &pFinished) {
-  pFinished = true;
+void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
+  Finished = true;
 
   // TLSDESC relaxations only apply to executables.
   if (relaxation_pass == RELAXATION_TLSDESC && !config().isBuildingExecutable())
@@ -1669,11 +1673,11 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &pFinished) {
 
   // retrieve gp value, .data + 0x800
   Relocator::DWord GP = 0x0;
-  if (m_pGlobalPointer)
-    GP = m_pGlobalPointer->value();
+  if (GlobalPointerSymbol)
+    GP = GlobalPointerSymbol->value();
 
   // start relocation relaxation
-  for (auto &input : m_Module.getObjectList()) {
+  for (auto &input : getModule().getObjectList()) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(input);
     if (!ObjFile)
       continue;
@@ -1693,7 +1697,7 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &pFinished) {
         // Processing of R_RISCV_ALIGN is unconditional.
         if (relaxation_pass == RELAXATION_ALIGN) {
           if (type == llvm::ELF::R_RISCV_ALIGN && doRelaxationAlign(relocation))
-            pFinished = false;
+            Finished = false;
           continue;
         }
 
@@ -1798,8 +1802,8 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &pFinished) {
         }
       } // for all relocations
       if (!config().getDiagEngine()->diagnose()) {
-        m_Module.setFailure(true);
-        pFinished = true;
+        getModule().setFailure(true);
+        Finished = true;
         return;
       }
     } // for all relocation section
@@ -1808,12 +1812,12 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &pFinished) {
   // On RISC-V, relaxation consists of a fixed number of passes, except
   // R_RISCV_ALIGN will cause another empty pass if it made changes.
   if (relaxation_pass < llvm::ELF::R_RISCV_ALIGN)
-    pFinished = false;
+    Finished = false;
 }
 
 bool RISCVLDBackend::verifyAndRollbackCallRelaxations() {
   bool AnyDropped = false;
-  for (CallRelaxRecord &Rec : m_CallRelaxRecords) {
+  for (CallRelaxRecord &Rec : CallRelaxRecords) {
     if (Rec.Dropped)
       continue;
     Relocation *Reloc = Rec.Reloc;
@@ -1821,7 +1825,7 @@ bool RISCVLDBackend::verifyAndRollbackCallRelaxations() {
 
     Relocator::DWord S = getSymbolValuePLT(*Reloc);
     Relocator::DWord A = Reloc->addend();
-    Relocator::DWord P = Reloc->place(m_Module, config());
+    Relocator::DWord P = Reloc->place(getModule(), config());
     int64_t X = static_cast<int64_t>(S + A - P);
 
     bool Fits = (Rec.Kind == RelaxKind::CallToCJ) ? llvm::isInt<12>(X)
@@ -1831,7 +1835,7 @@ bool RISCVLDBackend::verifyAndRollbackCallRelaxations() {
 
     // Nothing to restore: the edit was never applied.
     Region->dropEdit(Reloc);
-    if (m_Module.getPrinter()->isVerbose())
+    if (getModule().getPrinter()->isVerbose())
       config().raise(Diag::relax_call_rolled_back)
           << (Rec.Kind == RelaxKind::CallToCJ ? "RISCV_CALL_C" : "RISCV_CALL")
           << Reloc->symInfo()->name() << Region->getOwningSection()->name()
@@ -1850,9 +1854,9 @@ bool RISCVLDBackend::verifyAndRollbackCallRelaxations() {
 bool RISCVLDBackend::verifyAndRollbackGPRelaxations() {
   bool AnyDropped = false;
   Relocator::DWord GP = 0;
-  if (m_pGlobalPointer)
-    GP = m_pGlobalPointer->value();
-  for (GPRelaxRecord &Rec : m_GPRelaxRecords) {
+  if (GlobalPointerSymbol)
+    GP = GlobalPointerSymbol->value();
+  for (GPRelaxRecord &Rec : GPRelaxRecords) {
     if (Rec.Dropped)
       continue;
     Relocation *HIReloc = Rec.HIReloc;
@@ -1871,7 +1875,7 @@ bool RISCVLDBackend::verifyAndRollbackGPRelaxations() {
 
     // Nothing to restore: the edit was never applied.
     Rec.Region->dropEdit(Rec.EditReloc);
-    if (m_Module.getPrinter()->isVerbose())
+    if (getModule().getPrinter()->isVerbose())
       config().raise(Diag::relax_gp_rolled_back)
           << (Rec.Kind == RelaxKind::PcGp
                   ? "RISCV_PC_GP"
@@ -1893,7 +1897,7 @@ bool RISCVLDBackend::verifyAndRollbackGPRelaxations() {
 }
 
 void RISCVLDBackend::undoAlignRelaxations() {
-  for (Relocation *Reloc : m_AppliedAlignRelocs) {
+  for (Relocation *Reloc : AppliedAlignRelocs) {
     auto *Region = llvm::dyn_cast<RegionFragmentEx>(Reloc->targetRef()->frag());
     if (!Region)
       continue;
@@ -1902,7 +1906,7 @@ void RISCVLDBackend::undoAlignRelaxations() {
     uint32_t DeleteBytes = E->DeleteBytes;
     Region->dropEdit(Reloc);
     Reloc->setType(llvm::ELF::R_RISCV_ALIGN);
-    if (m_Module.getPrinter()->isVerbose())
+    if (getModule().getPrinter()->isVerbose())
       config().raise(Diag::relax_align_undone)
           << "RISCV_ALIGN" << NopBytes << DeleteBytes
           << Region->getOwningSection()->name()
@@ -1913,16 +1917,16 @@ void RISCVLDBackend::undoAlignRelaxations() {
                  ->getInput()
                  ->decoratedPath();
   }
-  m_AppliedAlignRelocs.clear();
+  AppliedAlignRelocs.clear();
 }
 
-void RISCVLDBackend::postRelax(bool &pFinished) {
-  pFinished = true;
+void RISCVLDBackend::postRelax(bool &Finished) {
+  Finished = true;
 
-  if (m_PostRelaxNeedsAlignRedecision) {
+  if (PostRelaxNeedsAlignRedecision) {
     bool Dummy;
     mayBeRelax(RELAXATION_ALIGN, Dummy);
-    m_PostRelaxNeedsAlignRedecision = false;
+    PostRelaxNeedsAlignRedecision = false;
   }
 
   // Rolling back a relaxation can invalidate an ALIGN decision, so settle
@@ -1930,39 +1934,39 @@ void RISCVLDBackend::postRelax(bool &pFinished) {
   // that finds a mismatch permanently drops at least one candidate (Dropped
   // is sticky), so settling can never take more rounds than there are
   // candidates to drop; one extra round confirms the final state is clean.
-  size_t MaxRounds = m_CallRelaxRecords.size() + m_GPRelaxRecords.size() + 1;
-  if (static_cast<size_t>(m_PostRelaxRounds) >= MaxRounds) {
+  size_t MaxRounds = CallRelaxRecords.size() + GPRelaxRecords.size() + 1;
+  if (static_cast<size_t>(PostRelaxRounds) >= MaxRounds) {
     config().raise(Diag::riscv_relaxation_error);
     return;
   }
-  ++m_PostRelaxRounds;
+  ++PostRelaxRounds;
   bool AnyDropped = verifyAndRollbackCallRelaxations();
   AnyDropped |= verifyAndRollbackGPRelaxations();
   if (AnyDropped) {
     undoAlignRelaxations();
-    m_PostRelaxNeedsAlignRedecision = true;
-    m_PostRelaxLayoutChanged = true;
-    pFinished = false;
+    PostRelaxNeedsAlignRedecision = true;
+    PostRelaxLayoutChanged = true;
+    Finished = false;
     return;
   }
 
-  if (m_PostRelaxLayoutChanged) {
+  if (PostRelaxLayoutChanged) {
     // ALIGN's last decision changed section sizes; sync program headers
     // once more before committing.
-    m_PostRelaxLayoutChanged = false;
-    pFinished = false;
+    PostRelaxLayoutChanged = false;
+    Finished = false;
     return;
   }
 
-  for (RegionFragmentEx *Frag : m_FragmentsWithPendingRelaxEdits)
+  for (RegionFragmentEx *Frag : FragmentsWithPendingRelaxEdits)
     Frag->commitRelaxEdits();
-  m_FragmentsWithPendingRelaxEdits.clear();
+  FragmentsWithPendingRelaxEdits.clear();
 }
 
 /// finalizeSymbol - finalize the symbol value
 bool RISCVLDBackend::finalizeTargetSymbols() {
-  for (auto &I : m_LabeledSymbols)
-    m_Module.getLinker()->getObjLinker()->finalizeSymbolValue(I);
+  for (auto &I : LabeledSymbols)
+    getModule().getLinker()->getObjLinker()->finalizeSymbolValue(I);
 
   ELFSegment *attr_segment =
       elfSegmentTable().find(llvm::ELF::PT_RISCV_ATTRIBUTES);
@@ -1976,7 +1980,7 @@ bool RISCVLDBackend::finalizeTargetSymbols() {
 }
 
 void RISCVLDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
 bool RISCVLDBackend::validateArchOpts() const {
@@ -2013,24 +2017,24 @@ bool RISCVLDBackend::checkABIStr(llvm::StringRef abi) const {
   return true;
 }
 
-bool RISCVLDBackend::handleRelocation(ELFSection *pSection,
-                                      Relocation::Type pType, LDSymbol &pSym,
-                                      uint32_t pOffset,
-                                      Relocation::Address pAddend) {
+bool RISCVLDBackend::handleRelocation(ELFSection *RelocSection,
+                                      Relocation::Type RelocType,
+                                      LDSymbol &Symbol, uint32_t RelocOffset,
+                                      Relocation::Address Addend) {
   if (config().isLinkPartial())
     return false;
-  if (SectionRelocMap.find(pSection) == SectionRelocMap.end())
-    SectionRelocMap[pSection];
+  if (SectionRelocMap.find(RelocSection) == SectionRelocMap.end())
+    SectionRelocMap[RelocSection];
 
-  switch (pType) {
+  switch (RelocType) {
   case llvm::ELF::R_RISCV_TLS_DTPREL32:
   case llvm::ELF::R_RISCV_TLS_DTPREL64:
   case llvm::ELF::R_RISCV_TLS_TPREL32:
   case llvm::ELF::R_RISCV_TLS_TPREL64: {
     config().raise(Diag::unsupported_rv_reloc)
-        << getRISCVRelocName(pType) << pSym.name()
-        << pSection->originalInput()->getInput()->decoratedPath();
-    m_Module.setFailure(true);
+        << getRISCVRelocName(RelocType) << Symbol.name()
+        << RelocSection->originalInput()->getInput()->decoratedPath();
+    getModule().setFailure(true);
     return false;
   }
 
@@ -2039,9 +2043,10 @@ bool RISCVLDBackend::handleRelocation(ELFSection *pSection,
   // real symbols but not this one. We need to map it to null, otherwise
   // --emit relocs will not find symbol in index map.
   case llvm::ELF::R_RISCV_RELAX: {
-    Relocation *reloc = IRBuilder::addRelocation(
-        getRelocator(), pSection, pType, *(LDSymbol::null()), pOffset, pAddend);
-    pSection->addRelocation(reloc);
+    Relocation *reloc =
+        IRBuilder::addRelocation(getRelocator(), RelocSection, RelocType,
+                                 *(LDSymbol::null()), RelocOffset, Addend);
+    RelocSection->addRelocation(reloc);
     return true;
   }
 
@@ -2062,16 +2067,16 @@ bool RISCVLDBackend::handleRelocation(ELFSection *pSection,
   case llvm::ELF::R_RISCV_SET16:
   case llvm::ELF::R_RISCV_SET32:
   case llvm::ELF::R_RISCV_SET_ULEB128: {
-    Relocation *reloc = IRBuilder::addRelocation(getRelocator(), pSection,
-                                                 pType, pSym, pOffset, pAddend);
-    pSection->addRelocation(reloc);
+    Relocation *reloc = IRBuilder::addRelocation(
+        getRelocator(), RelocSection, RelocType, Symbol, RelocOffset, Addend);
+    RelocSection->addRelocation(reloc);
     std::unordered_map<uint32_t, Relocation *> &relocMap =
-        SectionRelocMap[pSection];
-    auto offsetToReloc = relocMap.find(pOffset);
+        SectionRelocMap[RelocSection];
+    auto offsetToReloc = relocMap.find(RelocOffset);
     if (offsetToReloc == relocMap.end())
-      relocMap.insert(std::make_pair(pOffset, reloc));
+      relocMap.insert(std::make_pair(RelocOffset, reloc));
     else
-      m_GroupRelocs.insert(std::make_pair(reloc, offsetToReloc->second));
+      GroupRelocs.insert(std::make_pair(reloc, offsetToReloc->second));
     return true;
   }
   // R_RISCV_PCREL_LO*, R_RISCV_GOT_HI20, and TLSDESC relocations must have an
@@ -2082,16 +2087,16 @@ bool RISCVLDBackend::handleRelocation(ELFSection *pSection,
   case llvm::ELF::R_RISCV_TLSDESC_ADD_LO12:
   case llvm::ELF::R_RISCV_TLSDESC_CALL:
   case llvm::ELF::R_RISCV_GOT_HI20: {
-    if (pAddend) {
+    if (Addend) {
       config().raise(Diag::warn_ignore_reloc_addend)
-          << pSym.name() << getRISCVRelocName(pType)
-          << pSection->originalInput()->getInput()->decoratedPath();
-      pAddend = 0;
+          << Symbol.name() << getRISCVRelocName(RelocType)
+          << RelocSection->originalInput()->getInput()->decoratedPath();
+      Addend = 0;
     }
-    Relocation *reloc = IRBuilder::addRelocation(getRelocator(), pSection,
-                                                 pType, pSym, pOffset, pAddend);
+    Relocation *reloc = IRBuilder::addRelocation(
+        getRelocator(), RelocSection, RelocType, Symbol, RelocOffset, Addend);
     if (reloc)
-      pSection->addRelocation(reloc);
+      RelocSection->addRelocation(reloc);
     return true;
   }
   default: {
@@ -2100,24 +2105,24 @@ bool RISCVLDBackend::handleRelocation(ELFSection *pSection,
     // Handle R_RISCV_CUSTOM<n> relocations with their paired R_RISCV_VENDOR
     // relocation - by trying to find the relevant vendor symbol, and using
     // that to translate them into their relevant internal relocation type.
-    if (pType >= internal::FirstNonstandardRelocation &&
-        pType <= internal::LastNonstandardRelocation) {
+    if (RelocType >= internal::FirstNonstandardRelocation &&
+        RelocType <= internal::LastNonstandardRelocation) {
       // The internal list of relocations is not sorted yet, scan the whole
       // list.
-      auto RI =
-          std::find_if(pSection->getRelocations().begin(),
-                       pSection->getRelocations().end(), [&](Relocation *R) {
-                         return R->type() == llvm::ELF::R_RISCV_VENDOR &&
-                                !R->targetRef()->isNull() &&
-                                R->targetRef()->offset() == pOffset;
-                       });
-      if (RI == pSection->getRelocations().end()) {
+      auto RI = std::find_if(RelocSection->getRelocations().begin(),
+                             RelocSection->getRelocations().end(),
+                             [&](Relocation *R) {
+                               return R->type() == llvm::ELF::R_RISCV_VENDOR &&
+                                      !R->targetRef()->isNull() &&
+                                      R->targetRef()->offset() == RelocOffset;
+                             });
+      if (RI == RelocSection->getRelocations().end()) {
         // The ABI requires that R_RISCV_VENDOR precedes any R_RISCV_CUSTOM<n>
         // Relocation.
         config().raise(Diag::error_rv_vendor_not_found)
-            << getRISCVRelocName(pType)
-            << pSection->originalInput()->getInput()->decoratedPath();
-        m_Module.setFailure(true);
+            << getRISCVRelocName(RelocType)
+            << RelocSection->originalInput()->getInput()->decoratedPath();
+        getModule().setFailure(true);
         return false;
       }
 
@@ -2134,33 +2139,34 @@ bool RISCVLDBackend::handleRelocation(ELFSection *pSection,
       // Check if we support this vendor at all
       if (VendorOffset == 0) {
         config().raise(Diag::error_rv_unknown_vendor_symbol)
-            << VendorSymbol << getRISCVRelocName(pType)
-            << pSection->originalInput()->getInput()->decoratedPath();
-        m_Module.setFailure(true);
+            << VendorSymbol << getRISCVRelocName(RelocType)
+            << RelocSection->originalInput()->getInput()->decoratedPath();
+        getModule().setFailure(true);
         return false;
       }
 
-      Relocation::Type InternalType = pType + VendorOffset;
+      Relocation::Type InternalType = RelocType + VendorOffset;
 
       // Check if it's an internal vendor relocation we support
       if ((InternalType < VendorFirst) || (VendorLast < InternalType)) {
         // This uses the original (not vendor) relocation name
         config().raise(Diag::error_rv_unknown_vendor_relocation)
-            << VendorSymbol << getRISCVRelocName(pType)
-            << pSection->originalInput()->getInput()->decoratedPath();
-        m_Module.setFailure(true);
+            << VendorSymbol << getRISCVRelocName(RelocType)
+            << RelocSection->originalInput()->getInput()->decoratedPath();
+        getModule().setFailure(true);
         return false;
       }
 
       // Allow custom handling of vendor relocations (using the internal type)
-      if (handleVendorRelocation(pSection, InternalType, pSym, pOffset,
-                                 pAddend))
+      if (handleVendorRelocation(RelocSection, InternalType, Symbol,
+                                 RelocOffset, Addend))
         return true;
 
       // Add a relocation using the internal type
-      Relocation *InternalReloc = IRBuilder::addRelocation(
-          getRelocator(), pSection, InternalType, pSym, pOffset, pAddend);
-      pSection->addRelocation(InternalReloc);
+      Relocation *InternalReloc =
+          IRBuilder::addRelocation(getRelocator(), RelocSection, InternalType,
+                                   Symbol, RelocOffset, Addend);
+      RelocSection->addRelocation(InternalReloc);
       return true;
     }
     break;
@@ -2248,7 +2254,7 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
 
       if (R->type() == llvm::ELF::R_RISCV_RELAX) {
         if (RI != GroupI)
-          m_RelocsWithRelax.insert(*(RI - 1));
+          RelocsWithRelax.insert(*(RI - 1));
         continue;
       }
 
@@ -2287,18 +2293,18 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
               << R->symInfo()->outSymbol()->name()
               << getRISCVRelocName(R->type())
               << section->originalInput()->getInput()->decoratedPath();
-          m_Module.setFailure(true);
+          getModule().setFailure(true);
           return false;
         }
 
         R->setSymInfo(HiReloc->symInfo());
-        m_BaseRelocs[R] = HiReloc;
-        m_BaseRelocRefs[HiReloc].push_back(R);
+        BaseRelocs[R] = HiReloc;
+        BaseRelocRefs[HiReloc].push_back(R);
 
         if (IsPCRel && Offset < HiOffset) {
           // Disable GP Relaxation for this pair to mimic GNU
-          m_DisableGPRelocs.insert(R);
-          m_DisableGPRelocs.insert(HiReloc);
+          DisableGPRelocs.insert(R);
+          DisableGPRelocs.insert(HiReloc);
         }
         break;
       }
@@ -2321,7 +2327,7 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
                     ELF::riscv::internal::R_RISCV_QC_ACCESS_32 ||
                 (*AccessRI)->type() ==
                     ELF::riscv::internal::R_RISCV_QC_ACCESS_16) {
-              m_BaseRelocs[R] = *AccessRI;
+              BaseRelocs[R] = *AccessRI;
               break;
             }
           }
@@ -2335,13 +2341,14 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
   return true;
 }
 
-bool RISCVLDBackend::handleVendorRelocation(ELFSection *pSection,
-                                            Relocation::Type pType,
-                                            LDSymbol &pSym, uint32_t pOffset,
-                                            Relocation::Address pAddend) {
+bool RISCVLDBackend::handleVendorRelocation(ELFSection *RelocSection,
+                                            Relocation::Type RelocType,
+                                            LDSymbol &Symbol,
+                                            uint32_t RelocOffset,
+                                            Relocation::Address Addend) {
   using namespace eld::ELF::riscv;
-  assert((internal::FirstInternalRelocation <= pType) &&
-         (pType <= internal::LastInternalRelocation) &&
+  assert((internal::FirstInternalRelocation <= RelocType) &&
+         (RelocType <= internal::LastInternalRelocation) &&
          "handleVendorRelocation should only be called with internal "
          "relocation types");
 
@@ -2349,17 +2356,17 @@ bool RISCVLDBackend::handleVendorRelocation(ELFSection *pSection,
 }
 
 Relocation::Type RISCVLDBackend::getRemappedInternalRelocationType(
-    Relocation::Type pType) const {
+    Relocation::Type RelocType) const {
   using namespace eld::ELF::riscv;
 
   // Valid public relocations are left alone.
-  if (pType <= internal::LastPublicRelocation)
-    return pType;
+  if (RelocType <= internal::LastPublicRelocation)
+    return RelocType;
 
   // Qualcomm vendor relocations are mapped back to R_RISCV_CUSTOM<N>.
-  if ((internal::FirstQUALCOMMVendorRelocation <= pType) &&
-      (pType <= internal::LastQUALCOMMVendorRelocation))
-    return pType - internal::QUALCOMMVendorRelocationOffset;
+  if ((internal::FirstQUALCOMMVendorRelocation <= RelocType) &&
+      (RelocType <= internal::LastQUALCOMMVendorRelocation))
+    return RelocType - internal::QUALCOMMVendorRelocationOffset;
 
   // All other internal relocations are mapped to R_RISCV_NONE as we have no
   // better information.
@@ -2367,67 +2374,69 @@ Relocation::Type RISCVLDBackend::getRemappedInternalRelocationType(
 }
 
 void RISCVLDBackend::doPreLayout() {
-  m_psdata = m_Module.getScript().sectionMap().find(".sdata");
+  SmallDataSection = getModule().getScript().sectionMap().find(".sdata");
   if (getRelaPLT()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelaEntrySize());
-    m_Module.addOutputSection(getRelaPLT());
+    getModule().addOutputSection(getRelaPLT());
   }
   if (getRelaDyn()) {
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
                           getRelaEntrySize());
-    m_Module.addOutputSection(getRelaDyn());
+    getModule().addOutputSection(getRelaDyn());
   }
 }
 
 void RISCVLDBackend::evaluateTargetSymbolsBeforeRelaxation() {
-  if (m_Module.getScript().linkerScriptHasSectionsCommand()) {
-    if (m_pGlobalPointer) {
-      auto F = m_SymbolToSection.find(m_pGlobalPointer);
+  if (getModule().getScript().linkerScriptHasSectionsCommand()) {
+    if (GlobalPointerSymbol) {
+      auto F = m_SymbolToSection.find(GlobalPointerSymbol);
       if (F != m_SymbolToSection.end())
-        m_GlobalPointerSection = F->second;
+        GlobalPointerSection = F->second;
     }
     return;
   }
 
-  if (m_pGlobalPointer) {
-    m_GlobalPointerSection = m_psdata;
-    if (m_psdata)
-      m_pGlobalPointer->setValue(m_psdata->addr() + 0x800);
-    if (m_Module.getPrinter()->isVerbose())
+  if (GlobalPointerSymbol) {
+    GlobalPointerSection = SmallDataSection;
+    if (SmallDataSection)
+      GlobalPointerSymbol->setValue(SmallDataSection->addr() + 0x800);
+    if (getModule().getPrinter()->isVerbose())
       config().raise(Diag::set_symbol)
-          << m_pGlobalPointer->str() << m_pGlobalPointer->value();
-    if (m_pGlobalPointer) {
-      m_pGlobalPointer->resolveInfo()->setBinding(ResolveInfo::Global);
-      addSectionInfo(m_pGlobalPointer, m_psdata);
+          << GlobalPointerSymbol->str() << GlobalPointerSymbol->value();
+    if (GlobalPointerSymbol) {
+      GlobalPointerSymbol->resolveInfo()->setBinding(ResolveInfo::Global);
+      addSectionInfo(GlobalPointerSymbol, SmallDataSection);
     }
   }
 }
 
-void RISCVLDBackend::defineGOTSymbol(Fragment &pFrag) {
+void RISCVLDBackend::defineGOTSymbol(Fragment &InputFragment) {
   // define symbol _GLOBAL_OFFSET_TABLE_
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (m_pGOTSymbol != nullptr) {
+  if (getGOTSymbol()) {
     m_pGOTSymbol =
-        m_Module.getIRBuilder()
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Unresolve>(
-                pFrag.getOwningSection()->getInputFile(), SymbolName,
+                InputFragment.getOwningSection()->getInputFile(), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Local,
                 0x0, // size
                 0x0, // value
-                make<FragmentRef>(pFrag, 0x0), ResolveInfo::Hidden);
+                make<FragmentRef>(InputFragment, 0x0), ResolveInfo::Hidden);
   } else {
     m_pGOTSymbol =
-        m_Module.getIRBuilder()
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-                pFrag.getOwningSection()->getInputFile(), SymbolName,
+                InputFragment.getOwningSection()->getInputFile(), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Local,
                 0x0, // size
                 0x0, // value
-                make<FragmentRef>(pFrag, 0x0), ResolveInfo::Hidden);
+                make<FragmentRef>(InputFragment, 0x0), ResolveInfo::Hidden);
   }
-  if (m_pGOTSymbol)
-    m_pGOTSymbol->setShouldIgnore(false);
+  if (LDSymbol *GOTSymbol = getGOTSymbol())
+    GOTSymbol->setShouldIgnore(false);
   if (config().getOptions().isSymbolTracingRequested() &&
       config().getOptions().traceSymbol(SymbolName))
     config().raise(Diag::target_specific_symbol) << SymbolName;
@@ -2479,7 +2488,7 @@ RISCVGOT *RISCVLDBackend::createGOT(GOT::GOTType T, ResolveInfo *R) {
   traceGOTCreation(T, R);
   // If we are creating a GOT, always create a .got.plt.
   if (!getGOTPLT()->hasFragments()) {
-    LDSymbol *Dynamic = m_Module.getNamePool().findSymbol("_DYNAMIC");
+    LDSymbol *Dynamic = getModule().getNamePool().findSymbol("_DYNAMIC");
     // TODO: This should be GOT0, not GOTPLT0.
     RISCVGOT::CreateGOT0(getGOT(), Dynamic ? Dynamic->resolveInfo() : nullptr,
                          config().getTargetOptions().is32Bits());
@@ -2537,17 +2546,19 @@ RISCVGOT *RISCVLDBackend::createGOT(GOT::GOTType T, ResolveInfo *R) {
 }
 
 // Record GOT entry.
-void RISCVLDBackend::recordGOT(ResolveInfo *I, RISCVGOT *G) { m_GOTMap[I] = G; }
+void RISCVLDBackend::recordGOT(ResolveInfo *I, RISCVGOT *G) {
+  GOTEntries[I] = G;
+}
 
 // Record GOTPLT entry.
 void RISCVLDBackend::recordGOTPLT(ResolveInfo *I, RISCVGOT *G) {
-  m_GOTPLTMap[I] = G;
+  GOTPLTEntries[I] = G;
 }
 
 // Find an entry in the GOT.
 RISCVGOT *RISCVLDBackend::findEntryInGOT(ResolveInfo *I) const {
-  auto Entry = m_GOTMap.find(I);
-  if (Entry == m_GOTMap.end())
+  auto Entry = GOTEntries.find(I);
+  if (Entry == GOTEntries.end())
     return nullptr;
   return Entry->second;
 }
@@ -2590,18 +2601,20 @@ RISCVPLT *RISCVLDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
 }
 
 // Record PLT entry
-void RISCVLDBackend::recordPLT(ResolveInfo *I, RISCVPLT *P) { m_PLTMap[I] = P; }
+void RISCVLDBackend::recordPLT(ResolveInfo *I, RISCVPLT *P) {
+  PLTEntries[I] = P;
+}
 
 // Find an entry in the PLT
 RISCVPLT *RISCVLDBackend::findEntryInPLT(ResolveInfo *I) const {
-  auto Entry = m_PLTMap.find(I);
-  if (Entry == m_PLTMap.end())
+  auto Entry = PLTEntries.find(I);
+  if (Entry == PLTEntries.end())
     return nullptr;
   return Entry->second;
 }
 
 void RISCVLDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
+  dynamic()->reserveOne(llvm::ELF::DT_RELACOUNT);
 }
 
 void RISCVLDBackend::applyTargetDynamicEntries() {
@@ -2610,39 +2623,39 @@ void RISCVLDBackend::applyTargetDynamicEntries() {
     if ((*it).type() == llvm::ELF::R_RISCV_RELATIVE)
       relaCount++;
   }
-  m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
+  dynamic()->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
 }
 
 std::optional<bool>
-RISCVLDBackend::shouldProcessSectionForGC(const ELFSection &pSec) const {
-  if (pSec.getType() == llvm::ELF::SHT_RISCV_ATTRIBUTES)
+RISCVLDBackend::shouldProcessSectionForGC(const ELFSection &Sec) const {
+  if (Sec.getType() == llvm::ELF::SHT_RISCV_ATTRIBUTES)
     return false;
-  return GNULDBackend::shouldProcessSectionForGC(pSec);
+  return GNULDBackend::shouldProcessSectionForGC(Sec);
 }
 
 unsigned int
-RISCVLDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
-  if (m_Module.getScript().linkerScriptHasSectionsCommand())
+RISCVLDBackend::getTargetSectionOrder(const ELFSection &SectionHeader) const {
+  if (getModule().getScript().linkerScriptHasSectionsCommand())
     return SHO_UNDEFINED;
 
   if (!config().isLinkPartial()) {
-    if (pSectHdr.name() == ".got") {
+    if (SectionHeader.name() == ".got") {
       if (config().getOptions().hasNow())
         return SHO_RELRO;
       return SHO_NON_RELRO_FIRST;
     }
 
-    if (pSectHdr.name() == ".got.plt") {
+    if (SectionHeader.name() == ".got.plt") {
       if (config().getOptions().hasNow())
         return SHO_RELRO;
       return SHO_NON_RELRO_FIRST;
     }
 
-    if (pSectHdr.name() == ".plt")
+    if (SectionHeader.name() == ".plt")
       return SHO_PLT;
   }
 
-  if (pSectHdr.name() == ".sdata")
+  if (SectionHeader.name() == ".sdata")
     return SHO_SMALL_DATA;
 
   return SHO_UNDEFINED;
@@ -2652,31 +2665,31 @@ void RISCVLDBackend::recordRelaxationStats(ELFSection &Section,
                                            size_t NumBytesDeleted,
                                            size_t NumBytesNotDeleted) {
   OutputSectionEntry *O = Section.getOutputSection();
-  eld::LayoutInfo *P = m_Module.getLayoutInfo();
-  LinkStats *R = m_Stats[O];
-  if (!m_ModuleStats) {
-    m_ModuleStats = eld::make<RISCVRelaxationStats>();
+  eld::LayoutInfo *P = getModule().getLayoutInfo();
+  LinkStats *R = Stats[O];
+  if (!ModuleStats) {
+    ModuleStats = eld::make<RISCVRelaxationStats>();
     if (P)
-      P->registerStats(&getModule(), m_ModuleStats);
+      P->registerStats(&getModule(), ModuleStats);
   }
   if (!R) {
     R = eld::make<RISCVRelaxationStats>();
-    m_Stats[O] = R;
+    Stats[O] = R;
     if (P)
       getModule().getLayoutInfo()->registerStats(O, R);
   }
   llvm::dyn_cast<RISCVRelaxationStats>(R)->addBytesDeleted(NumBytesDeleted);
-  m_ModuleStats->addBytesDeleted(NumBytesDeleted);
+  ModuleStats->addBytesDeleted(NumBytesDeleted);
   llvm::dyn_cast<RISCVRelaxationStats>(R)->addBytesNotDeleted(
       NumBytesNotDeleted);
-  m_ModuleStats->addBytesNotDeleted(NumBytesNotDeleted);
+  ModuleStats->addBytesNotDeleted(NumBytesNotDeleted);
 }
 
 /// doCreateProgramHdrs - backend can implement this function to create the
 /// target-dependent segments
 void RISCVLDBackend::doCreateProgramHdrs() {
   ELFSection *attr =
-      m_Module.getScript().sectionMap().find(".riscv.attributes");
+      getModule().getScript().sectionMap().find(".riscv.attributes");
   if (!attr || !attr->size())
     return;
   ELFSegment *attr_seg = make<ELFSegment>(llvm::ELF::PT_RISCV_ATTRIBUTES, 0);
@@ -2692,7 +2705,7 @@ int RISCVLDBackend::numReservedSegments() const {
     return GNULDBackend::numReservedSegments();
   int numReservedSegments = 0;
   ELFSection *attr =
-      m_Module.getScript().sectionMap().find(".riscv.attributes");
+      getModule().getScript().sectionMap().find(".riscv.attributes");
   if (nullptr != attr && 0x0 != attr->size())
     ++numReservedSegments;
   return numReservedSegments + GNULDBackend::numReservedSegments();
@@ -2717,27 +2730,26 @@ void RISCVLDBackend::setDefaultConfigs() {
 }
 
 eld::Expected<void>
-RISCVLDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
-  eld::Expected<void> expBasePostProcess =
-      GNULDBackend::postProcessing(pOutput);
+RISCVLDBackend::postProcessing(llvm::FileOutputBuffer &Output) {
+  eld::Expected<void> expBasePostProcess = GNULDBackend::postProcessing(Output);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expBasePostProcess);
-  for (auto &RelocPair : m_GroupRelocs) {
-    const Relocation *pReloc = RelocPair.first;
-    if (pReloc->type() != llvm::ELF::R_RISCV_SUB_ULEB128)
+  for (auto &RelocPair : GroupRelocs) {
+    const Relocation *RelocToProcess = RelocPair.first;
+    if (RelocToProcess->type() != llvm::ELF::R_RISCV_SUB_ULEB128)
       continue;
     FragmentRef::Offset Off =
-        pReloc->targetRef()->getOutputOffset(m_Module, config());
-    if (Off >= pReloc->targetRef()->getOutputELFSection()->size())
+        RelocToProcess->targetRef()->getOutputOffset(getModule(), config());
+    if (Off >= RelocToProcess->targetRef()->getOutputELFSection()->size())
       continue;
     size_t out_offset =
-        pReloc->targetRef()->getOutputELFSection()->offset() + Off;
-    uint8_t *target_addr = pOutput.getBufferStart() + out_offset;
-    if (!overwriteLEB128(target_addr, pReloc->target())) {
+        RelocToProcess->targetRef()->getOutputELFSection()->offset() + Off;
+    uint8_t *target_addr = Output.getBufferStart() + out_offset;
+    if (!overwriteLEB128(target_addr, RelocToProcess->target())) {
       /// FIXME: this is not the right error message:
       /// lld: error: overflow.o:(.alloc+0x8): ULEB128 value 128 exceeds
       /// available space; references 'w2'
-      pReloc->issueSignedOverflow(*getRelocator(), config(), pReloc->target(),
-                                  -1, -1);
+      RelocToProcess->issueSignedOverflow(*getRelocator(), config(),
+                                          RelocToProcess->target(), -1, -1);
     }
   }
   return {};
@@ -2760,8 +2772,8 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createRISCVLDBackend - the help function to create corresponding
 /// RISCVLDBackend
-GNULDBackend *createRISCVLDBackend(LinkerConfig &Config, Module &pModule) {
-  return make<RISCVLDBackend>(Config, pModule,
+GNULDBackend *createRISCVLDBackend(LinkerConfig &Config, Module &LinkModule) {
+  return make<RISCVLDBackend>(Config, LinkModule,
                               make<RISCVStandaloneInfo>(Config));
 }
 

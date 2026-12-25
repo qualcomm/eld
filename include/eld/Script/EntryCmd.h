@@ -27,8 +27,7 @@ class Module;
 
 class EntryCmd : public ScriptCommand {
 public:
-  EntryCmd(const std::string &PEntry);
-
+  EntryCmd(const std::string &EntrySymbol);
 
   void dump(llvm::raw_ostream &Outs) const override;
 

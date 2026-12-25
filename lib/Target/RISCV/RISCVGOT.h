@@ -54,7 +54,7 @@ public:
     return Content;
   }
 
-  virtual ~RISCVGOT() {}
+  ~RISCVGOT() override = default;
 
   virtual RISCVGOT *getFirst() { return this; }
 
@@ -75,28 +75,27 @@ class RISCVTGOT : public RISCVGOT {
 public:
   // Going to be used by GOTPLT0
   RISCVTGOT(GOTType gotType, ELFSection *O, ResolveInfo *R)
-      : RISCVGOT(gotType, O, R, Align, Size),
-        m_ReservedValue(std::numeric_limits<T>::max()) {
-    memset(Value, 0, sizeof(Value));
-  }
+      : RISCVGOT(gotType, O, R, Align, Size) {}
 
   bool isReserved() const override {
-    return (m_ReservedValue != std::numeric_limits<T>::max());
+    return getReservedValue() != std::numeric_limits<T>::max();
   }
 
-  void setReservedValue(T val) override { m_ReservedValue = val; }
+  void setReservedValue(T Value) override { ReservedValue = Value; }
 
   llvm::ArrayRef<uint8_t> getContent() const override {
-    T Content = getGOTContent<T>(m_ReservedValue);
+    T Content = getGOTContent<T>(getReservedValue());
     std::memcpy((void *)Value, (void *)&Content, sizeof(Content));
     return llvm::ArrayRef<uint8_t>(Value);
   }
 
-  virtual ~RISCVTGOT() {}
+  ~RISCVTGOT() override = default;
 
 private:
-  uint8_t Value[Size];
-  T m_ReservedValue;
+  T getReservedValue() const { return ReservedValue; }
+
+  uint8_t Value[Size] = {};
+  T ReservedValue = std::numeric_limits<T>::max();
 };
 
 template <typename T, uint32_t Align, uint32_t Size>

@@ -19,18 +19,18 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // FillFragment
 //===----------------------------------------------------------------------===//
-FillFragment::FillFragment(Module &M, uint64_t PValue, size_t PSize,
-                           ELFSection *O, size_t PAlignment)
-    : Fragment(Fragment::Fillment, O, PAlignment), ThisSize(PSize) {
-  M.setFragmentPaddingValue(this, PValue);
+FillFragment::FillFragment(Module &Mod, uint64_t FillValue, size_t ByteCount,
+                           ELFSection *Section, size_t Align)
+    : Fragment(Fragment::Fillment, Section, Align), FillSize(ByteCount) {
+  Mod.setFragmentPaddingValue(this, FillValue);
 }
 
-size_t FillFragment::size() const { return ThisSize; }
+size_t FillFragment::size() const { return FillSize; }
 
-eld::Expected<void> FillFragment::emit(MemoryRegion &Mr, Module &M,
+eld::Expected<void> FillFragment::emit(MemoryRegion &Mr, Module &Mod,
                                        const LinkerConfig &Config) {
   uint8_t *Out = Mr.begin() + getOffset(Config.getDiagEngine());
-  uint64_t PaddingValue = *M.getFragmentPaddingValue(this);
+  uint64_t PaddingValue = *Mod.getFragmentPaddingValue(this);
   uint32_t ValueSize = Fragment::getPaddingValueSize(PaddingValue);
   if (!ValueSize)
     return {};

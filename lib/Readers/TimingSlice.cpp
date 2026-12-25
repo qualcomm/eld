@@ -18,35 +18,33 @@ using namespace std::chrono;
 // returns start time as date string in local time
 // YYYY-MM-DD HH:MM:SS
 std::string eld::TimingSlice::getDate() const {
-  TimePoint<> T = system_clock::time_point{microseconds(m_BeginningOfTime)};
+  TimePoint<> Time =
+      system_clock::time_point{microseconds(getBeginningOfTime())};
   std::string S;
   llvm::raw_string_ostream OS(S);
-  llvm::format_provider<TimePoint<>>::format(T, OS, "%F %H:%M:%S");
+  llvm::format_provider<TimePoint<>>::format(Time, OS, "%F %H:%M:%S");
   return OS.str();
 }
 
-int64_t eld::TimingSlice::microsToSeconds(uint64_t T) const {
-  microseconds m(T);
-  return duration_cast<seconds>(m).count();
+int64_t eld::TimingSlice::microsToSeconds(uint64_t Micros) const {
+  return duration_cast<seconds>(microseconds(Micros)).count();
 }
 
 int64_t eld::TimingSlice::getDurationSeconds() const {
-  return microsToSeconds(m_Duration);
+  return microsToSeconds(getDuration());
 }
 
 eld::TimingSlice::TimingSlice(llvm::StringRef Slice,
                               llvm::StringRef InputFileName,
                               DiagnosticEngine *DiagEngine) {
-
-  ReadSlice(Slice, InputFileName, DiagEngine);
+  readSlice(Slice, InputFileName, DiagEngine);
 }
 
-eld::TimingSlice::TimingSlice(uint64_t beginningOfTime, uint64_t duration,
-                              llvm::StringRef name)
-    : m_BeginningOfTime(beginningOfTime), m_Duration(duration),
-      m_ModuleName(name) {}
+eld::TimingSlice::TimingSlice(uint64_t StartTime, uint64_t Elapsed,
+                              llvm::StringRef Name)
+    : BeginningOfTime(StartTime), Duration(Elapsed), ModuleName(Name) {}
 
-bool eld::TimingSlice::ReadSlice(llvm::StringRef Slice,
+bool eld::TimingSlice::readSlice(llvm::StringRef Slice,
                                  llvm::StringRef InputFileName,
                                  DiagnosticEngine *DiagEngine) {
   // should hold at least two 8 byte integers plus module name
@@ -56,23 +54,22 @@ bool eld::TimingSlice::ReadSlice(llvm::StringRef Slice,
     return false;
   }
 
-  uint64_t buf[2];
-  std::memcpy(buf, Slice.data(), 16);
-  if (buf[0] > 0 && buf[1] > 0) {
-    m_BeginningOfTime = buf[0];
-    m_Duration = buf[1];
+  uint64_t TimingValues[2];
+  std::memcpy(TimingValues, Slice.data(), sizeof(TimingValues));
+  if (TimingValues[0] > 0 && TimingValues[1] > 0) {
+    setData(TimingValues[0], TimingValues[1]);
   } else {
     DiagEngine->raise(Diag::invalid_timing_value)
-        << buf[0] << getTimingSectionName() << InputFileName;
+        << TimingValues[0] << getTimingSectionName() << InputFileName;
     return false;
   }
 
   // remaining bytes hold module name
-  m_ModuleName = Slice.slice(16, Slice.size());
+  ModuleName = Slice.slice(16, Slice.size());
   return true;
 }
 
-void eld::TimingSlice::setData(uint64_t beginningOfTime, uint64_t duration) {
-  m_BeginningOfTime = beginningOfTime;
-  m_Duration = duration;
+void eld::TimingSlice::setData(uint64_t StartTime, uint64_t Elapsed) {
+  BeginningOfTime = StartTime;
+  Duration = Elapsed;
 }

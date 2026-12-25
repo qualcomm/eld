@@ -29,8 +29,7 @@ class Module;
 
 class SearchDirCmd : public ScriptCommand {
 public:
-  SearchDirCmd(const std::string &PPath);
-
+  SearchDirCmd(const std::string &Directory);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -42,7 +41,7 @@ public:
   }
 
 private:
-  std::string MPath;
+  std::string Directory;
 };
 
 } // namespace eld

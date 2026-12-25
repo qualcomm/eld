@@ -261,7 +261,7 @@ eld::Expected<std::vector<Segment>> LinkerWrapper::getSegmentTable() const {
   CHECK_LINK_STATE(*this, "CreatingSegments", "AfterLayout",
                    "ActBeforeWritingOutput");
   std::vector<Segment> Segments;
-  for (auto *S : m_Module.getBackend().elfSegmentTable().segmentsRange())
+  for (auto *S : m_Module.getBackend().elfSegmentTable().getSegmentRange())
     Segments.push_back(Segment(S));
   return Segments;
 }

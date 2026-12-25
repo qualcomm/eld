@@ -831,23 +831,23 @@ const size_t plugin::Section::SHT_NOBITS = llvm::ELF::SHT_NOBITS;
 //
 //------------------------------------Segment-----------------------------------
 //
-std::string Segment::getName() const { return S->name(); }
+std::string Segment::getName() const { return S->getName(); }
 
-uint32_t Segment::getType() const { return S->type(); }
+uint32_t Segment::getType() const { return S->getType(); }
 
-uint64_t Segment::getOffset() const { return S->offset(); }
+uint64_t Segment::getOffset() const { return S->getOffset(); }
 
-uint64_t Segment::getPhysicalAddress() const { return S->paddr(); }
+uint64_t Segment::getPhysicalAddress() const { return S->getPaddr(); }
 
-uint64_t Segment::getVirtualAddress() const { return S->vaddr(); }
+uint64_t Segment::getVirtualAddress() const { return S->getVaddr(); }
 
-uint64_t Segment::getFileSize() const { return S->filesz(); }
+uint64_t Segment::getFileSize() const { return S->getFilesz(); }
 
-uint64_t Segment::getMemorySize() const { return S->memsz(); }
+uint64_t Segment::getMemorySize() const { return S->getMemsz(); }
 
-uint32_t Segment::getSegmentFlags() const { return S->flag(); }
+uint32_t Segment::getSegmentFlags() const { return S->getFlag(); }
 
-uint64_t Segment::getPageAlignment() const { return S->align(); }
+uint64_t Segment::getPageAlignment() const { return S->getAlign(); }
 
 bool Segment::isLoadSegment() const { return S->isLoadSegment(); }
 
@@ -871,7 +871,7 @@ eld::Expected<std::vector<OutputSection>>
 plugin::Segment::getOutputSections(const LinkerWrapper &LW) const {
   CHECK_LINK_STATE(LW, "CreatingSections", "CreatingSegments", "AfterLayout");
   std::vector<OutputSection> Sections;
-  for (eld::OutputSectionEntry *O : S->sections())
+  for (eld::OutputSectionEntry *O : S->getSections())
     Sections.push_back(OutputSection(O));
   return Sections;
 }
@@ -889,9 +889,9 @@ std::string plugin::MemoryRegion::getAttributes() const {
   if (!m_MemoryRegion)
     return "";
   const auto *Desc = m_MemoryRegion->getMemoryDesc();
-  if (!Desc || !Desc->getMemorySpec())
+  if (!Desc)
     return "";
-  return Desc->getMemorySpec()->getMemoryAttributes();
+  return Desc->getMemorySpec().getMemoryAttributes();
 }
 
 eld::Expected<uint64_t> plugin::MemoryRegion::getOrigin() const {
@@ -1223,7 +1223,7 @@ plugin::InputFile plugin::Symbol::getInputFile() {
 
 plugin::Script::InputSectionSpec LinkerScriptRule::getInputSectionSpec() const {
   return plugin::Script::InputSectionSpec(
-      const_cast<InputSectDesc *>(m_RuleContainer->desc()));
+      const_cast<InputSectDesc *>(m_RuleContainer->getInputDesc()));
 }
 
 plugin::OutputSection LinkerScriptRule::getOutputSection() const {
@@ -1259,7 +1259,7 @@ bool LinkerScriptRule::isKeep() const {
 bool LinkerScriptRule::hasExpressions() const {
   if (!m_RuleContainer)
     return false;
-  return m_RuleContainer->symAssignments().size();
+  return m_RuleContainer->getSymbolAssignments().size();
 }
 
 std::vector<plugin::Section> LinkerScriptRule::getSections() {
@@ -1289,7 +1289,7 @@ std::string LinkerScriptRule::asString() const {
 bool LinkerScriptRule::doesExpressionModifyDot() const {
   if (!hasExpressions())
     return false;
-  for (auto &A : m_RuleContainer->symAssignments()) {
+  for (auto &A : m_RuleContainer->getSymbolAssignments()) {
     if (A->isDot())
       return true;
   }

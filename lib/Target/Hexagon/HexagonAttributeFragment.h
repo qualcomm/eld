@@ -17,7 +17,7 @@ class HexagonAttributeFragment : public TargetFragment {
 public:
   HexagonAttributeFragment(ELFSection *O);
 
-  ~HexagonAttributeFragment();
+  ~HexagonAttributeFragment() override;
 
   size_t size() const override;
 

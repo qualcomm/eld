@@ -228,8 +228,8 @@ SectionMap::insert(const InputSectDesc &pInputDesc,
     // FIXME: Report a warning (-Wlinker-script) if an output section
     // description contain multiple same input section descriptions.
     for (; In != InEnd; ++In) {
-      if ((*In)->policy() == pInputDesc.policy() &&
-          (*In)->spec() == pInputDesc.spec())
+      if ((*In)->getMatchPolicy() == pInputDesc.policy() &&
+          (*In)->getMatchSpec() == pInputDesc.spec())
         break;
     }
 
@@ -331,17 +331,17 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
                          std::string const &Name, uint64_t InputSectionHash,
                          uint64_t FileNameHash, uint64_t NameHash,
                          bool IsCommonSection) const {
-
+  const auto &MatchSpec = PInput.getMatchSpec();
   bool MatchedArchiveMember = false;
 
-  if (IsArchive && PInput.spec().isNonArchiveFile())
+  if (IsArchive && MatchSpec.isNonArchiveFile())
     return false;
 
-  if (PInput.spec().isArchive()) {
+  if (MatchSpec.isArchive()) {
     if (!IsArchive)
       return false;
-    if (PInput.spec().hasArchiveMember()) {
-      const WildcardPattern &ArchiveMemPattern = PInput.spec().archiveMember();
+    if (MatchSpec.hasArchiveMember()) {
+      const WildcardPattern &ArchiveMemPattern = MatchSpec.archiveMember();
       bool Res = false;
       const ArchiveMemberInput *AMI =
           llvm::dyn_cast<ArchiveMemberInput>(I->getInput());
@@ -359,14 +359,14 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
     }
   }
 
-  if (IsArchive && PInput.spec().hasFile()) {
-    const WildcardPattern &FilePattern = PInput.spec().file();
-    if (PInput.spec().isArchive() || FilePattern.hasGlob())
+  if (IsArchive && MatchSpec.hasFile()) {
+    const WildcardPattern &FilePattern = MatchSpec.file();
+    if (MatchSpec.isArchive() || FilePattern.hasGlob())
       MatchedArchiveMember = matched(FilePattern, Name, NameHash);
   }
 
-  if (!MatchedArchiveMember && PInput.spec().hasFile()) {
-    bool Res = matched(PInput.spec().file(), PInputFile, FileNameHash);
+  if (!MatchedArchiveMember && MatchSpec.hasFile()) {
+    bool Res = matched(MatchSpec.file(), PInputFile, FileNameHash);
     if (!Res)
       return false;
   }
@@ -374,16 +374,16 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
   bool DoOnce = false;
   bool MatchedRule = false;
 
-  if (PInput.spec().hasSections()) {
-    for (auto *Sect : PInput.spec().sections().tokens()) {
+  if (MatchSpec.hasSections()) {
+    for (auto *Sect : MatchSpec.sections().tokens()) {
       const WildcardPattern &Pattern = llvm::cast<WildcardPattern>(*Sect);
-      ExcludeFiles EF(PInput.spec().getExcludeFiles(), Pattern.excludeFiles());
+      ExcludeFiles EF(MatchSpec.getExcludeFiles(), Pattern.excludeFiles());
       if (!EF.empty() && !DoOnce) {
         // Try to do only for Archive files and Archive patterns. If the Spec is
         // an archive and this matches any archive member, just reject and move
         // on to the next rule.
         DoOnce = true;
-        if (PInput.spec().isArchive() && IsArchive && MatchedArchiveMember)
+        if (MatchSpec.isArchive() && IsArchive && MatchedArchiveMember)
           MatchedRule = true;
       }
 
@@ -394,9 +394,8 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
 
       // Reject matches against the archive itself but allow
       // a pattern that matches the archive member name.
-      if (!MatchedArchiveMember && EF.empty() && PInput.spec().hasFile() &&
-          PInput.spec().file().name() != "*" && IsArchive &&
-          !PInput.spec().isArchive())
+      if (!MatchedArchiveMember && EF.empty() && MatchSpec.hasFile() &&
+          MatchSpec.file().name() != "*" && IsArchive && !MatchSpec.isArchive())
         return false;
 
       if (matchedSections(Pattern, Name, PInputFile,

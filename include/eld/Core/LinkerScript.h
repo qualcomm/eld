@@ -59,21 +59,12 @@ class InputFile;
 
 class Phdrs {
 public:
-  Phdrs(const PhdrSpec &PPhdrDesc) {
-    ScriptSpec.Name = PPhdrDesc.Name;
-    ScriptSpec.ThisType = PPhdrDesc.ThisType;
-    ScriptSpec.ScriptHasFileHdr = PPhdrDesc.ScriptHasFileHdr;
-    ScriptSpec.ScriptHasPhdr = PPhdrDesc.ScriptHasPhdr;
-    ScriptSpec.FixedAddress = PPhdrDesc.FixedAddress;
-    ScriptSpec.SectionFlags = PPhdrDesc.SectionFlags;
-  }
+  Phdrs(const PhdrSpec &Spec) : HeaderSpec(Spec) {}
 
-  const PhdrSpec &spec() const { return ScriptSpec; }
-
-  const PhdrSpec *getSpec() const { return &ScriptSpec; }
+  const PhdrSpec &getPhdrSpec() const { return HeaderSpec; }
 
 private:
-  PhdrSpec ScriptSpec;
+  PhdrSpec HeaderSpec;
 };
 
 /** \class LinkerScript

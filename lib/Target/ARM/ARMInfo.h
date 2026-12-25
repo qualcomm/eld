@@ -21,7 +21,7 @@ namespace eld {
 
 class ARMInfo : public TargetInfo {
 public:
-  ARMInfo(LinkerConfig &pConfig) : TargetInfo(pConfig) {}
+  ARMInfo(LinkerConfig &Config) : TargetInfo(Config) {}
 
   uint32_t machine() const override { return llvm::ELF::EM_ARM; }
 
@@ -60,7 +60,7 @@ public:
     return 0x0;
   }
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
+  bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCmd,
                 bool isPhdr) override {
     if (m_Config.getTargetOptions().getTriple().isOSLinux()) {
       if (linkerScriptHasSectionsCmd)
@@ -68,13 +68,13 @@ public:
       return true;
     }
     ELFSection *eh_frame_sect =
-        pModule.getScript().sectionMap().find(".eh_frame");
+        LinkModule.getScript().sectionMap().find(".eh_frame");
     if (eh_frame_sect && eh_frame_sect->size())
       return true;
     return false;
   }
 
-  bool InitializeDefaultMappings(Module &pModule) override;
+  bool InitializeDefaultMappings(Module &LinkModule) override;
 
   bool isAndroid() const {
     return (m_Config.getTargetOptions().getTriple().isAndroid());

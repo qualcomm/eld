@@ -19,33 +19,25 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // OutputFormatCmd
 //===----------------------------------------------------------------------===//
-OutputFormatCmd::OutputFormatCmd(const std::string &PFormat)
-    : ScriptCommand(ScriptCommand::OUTPUT_FORMAT) {
-  OutputFormatList.push_back(PFormat);
-}
+OutputFormatCmd::OutputFormatCmd(const std::string &Format)
+    : ScriptCommand(ScriptCommand::OUTPUT_FORMAT), Formats{Format} {}
 
-OutputFormatCmd::OutputFormatCmd(const std::string &PDefault,
-                                 const std::string &PBig,
-                                 const std::string &PLittle)
-    : ScriptCommand(ScriptCommand::OUTPUT_FORMAT) {
-  OutputFormatList.push_back(PDefault);
-  OutputFormatList.push_back(PBig);
-  OutputFormatList.push_back(PLittle);
-}
-
-
+OutputFormatCmd::OutputFormatCmd(const std::string &DefaultFormat,
+                                 const std::string &BigEndianFormat,
+                                 const std::string &LittleEndianFormat)
+    : ScriptCommand(ScriptCommand::OUTPUT_FORMAT),
+      Formats{DefaultFormat, BigEndianFormat, LittleEndianFormat} {}
 
 void OutputFormatCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "OUTPUT_FORMAT(";
-  for (size_t I = 0; I < OutputFormatList.size(); ++I) {
-    if (I != 0)
+  for (size_t Index = 0; Index < Formats.size(); ++Index) {
+    if (Index != 0)
       Outs << ", ";
-    Outs << "\"" << OutputFormatList[I] << "\"";
+    Outs << "\"" << Formats[Index] << "\"";
   }
   Outs << ")\n";
 }
 
-eld::Expected<void> OutputFormatCmd::activate(Module &CurModule,
-                                              LinkerConfig &Config) {
+eld::Expected<void> OutputFormatCmd::activate(Module &, LinkerConfig &) {
   return eld::Expected<void>();
 }

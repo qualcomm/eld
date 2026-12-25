@@ -18,7 +18,7 @@ HexagonAttributeFragment::HexagonAttributeFragment(ELFSection *O)
     : TargetFragment(TargetFragment::Kind::Attributes, O, nullptr,
                      O->getAddrAlign(), 0) {}
 
-HexagonAttributeFragment::~HexagonAttributeFragment() {}
+HexagonAttributeFragment::~HexagonAttributeFragment() = default;
 
 llvm::ArrayRef<uint8_t> HexagonAttributeFragment::getContent() const {
   return {};

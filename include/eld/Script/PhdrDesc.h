@@ -48,17 +48,13 @@ struct PhdrSpec {
 
 class PhdrDesc : public ScriptCommand {
 public:
-  PhdrDesc(const PhdrSpec &PSpec);
-
-
+  PhdrDesc(const PhdrSpec &Spec);
 
   static bool classof(const ScriptCommand *LinkerScriptCommand) {
     return LinkerScriptCommand->getKind() == ScriptCommand::PHDR_DESC;
   }
 
-  const PhdrSpec &spec() const { return InputSpec; }
-
-  const PhdrSpec *getPhdrSpec() const { return &InputSpec; }
+  const PhdrSpec &getPhdrSpec() const { return HeaderSpec; }
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -66,7 +62,7 @@ public:
                                LinkerConfig &Config) override;
 
 private:
-  PhdrSpec InputSpec;
+  PhdrSpec HeaderSpec;
 };
 
 } // namespace eld

@@ -31,22 +31,20 @@ class ProgressBar;
 class OutputTarWriter {
 public:
   /// Create an OutputTarWriter
-  /// \param OutputPath where the tarball should be written
-  /// \param doCompress Compressed Tar files
-  OutputTarWriter(LinkerConfig &Config);
+  OutputTarWriter(LinkerConfig &LinkConfig);
 
   /// Create Output File.
   bool createOutput();
 
   /// Add an inputfile to this tarball
-  /// \param file the file to add to this tarball
-  void addInputFile(const eld::InputFile *file, bool isLTOObject);
+  /// \param File the file to add to this tarball
+  void addInputFile(const eld::InputFile *File, bool IsLTOObject);
 
   /// Adds mapping.ini file to this tarball
   bool createMappingFile();
 
   /// Adds response.txt file to this tarball
-  bool createResponseFile(llvm::StringRef response);
+  bool createResponseFile(llvm::StringRef Response);
 
   /// Adds version.txt file to this tarball
   bool createVersionFile();
@@ -55,7 +53,7 @@ public:
   bool doCompress();
 
   /// Write the tarball to disk
-  bool writeOutput(bool showProgress);
+  bool writeOutput(bool ShowProgress);
 
   /// \returns the name of the version file in this tarball
   llvm::StringRef getVersionFileName() const;
@@ -67,26 +65,26 @@ public:
   llvm::StringRef getMappingFileName() const;
 
   /// creates an inputfile from an existing file and adds it to the tarball
-  void createAndAddFile(std::string filename, std::string resolvedPath,
-                        MappingFile::Kind K, bool isLTOObject);
+  void createAndAddFile(std::string Filename, std::string ResolvedPath,
+                        MappingFile::Kind Kind, bool IsLTOObject);
 
-  void createAndAddPlugin(std::string filename, std::string resolvedPath);
+  void createAndAddPlugin(std::string Filename, std::string ResolvedPath);
 
-  void createAndAddConfigFile(std::string filename, std::string resolvedPath);
+  void createAndAddConfigFile(std::string Filename, std::string ResolvedPath);
 
-  void createAndAddScriptFile(std::string filename, std::string resolvedPath);
+  void createAndAddScriptFile(std::string Filename, std::string ResolvedPath);
 
-  void addPluginGeneratedFile(const std::string &filename);
+  void addPluginGeneratedFile(const std::string &Filename);
 
-  void createAndAddCacheFile(std::string filename);
+  void createAndAddCacheFile(std::string Filename);
 
   // writes a single file and increments the progress bar
-  void writeFile(llvm::StringRef name, llvm::StringRef contents);
+  void writeFile(llvm::StringRef Name, llvm::StringRef Contents);
 
   /// \returns path rewritten as sha2 hash
-  std::string rewritePath(llvm::StringRef s);
+  std::string rewritePath(llvm::StringRef Path);
 
-  bool hasInput(llvm::StringRef s) const { return InputMap.contains(s); }
+  bool hasInput(llvm::StringRef Path) const { return InputMap.contains(Path); }
 
   const std::string getMappings() const;
 
@@ -99,31 +97,31 @@ public:
   void addThinArchiveMembers(const ArchiveFile *AF);
 
   void addStringMapping(const std::string &Key, const std::string &Val) {
-    m_StringMap[Key] = Val;
+    StringMappings[Key] = Val;
   }
 
 private:
-  std::string getHashAndExtension(const Input *ipt) const;
+  std::string getHashAndExtension(const Input *Ipt) const;
 
-  LinkerConfig &m_Config;
-  eld::ProgressBar *m_ProgressBar = nullptr;
+  LinkerConfig &Config;
+  eld::ProgressBar *WriteProgress = nullptr;
   std::unique_ptr<llvm::TarWriter> Tar = nullptr;
   std::unique_ptr<eld::INIWriter> INIFileWriter = nullptr;
   std::vector<std::string> LTOELFFiles;
-  std::unordered_set<eld::Input *> plugins;
+  std::unordered_set<eld::Input *> PluginInputs;
   llvm::StringMap<const eld::InputFile *> InputMap;
-  llvm::StringRef mappingFileName = "mapping.ini";
-  llvm::StringRef versionFileName = "version.txt";
-  llvm::StringRef responseFileName = "response.txt";
-  llvm::StringRef versionContents;
-  llvm::StringRef responseContents;
+  llvm::StringRef MappingFileName = "mapping.ini";
+  llvm::StringRef VersionFileName = "version.txt";
+  llvm::StringRef ResponseFileName = "response.txt";
+  llvm::StringRef VersionContents;
+  llvm::StringRef ResponseContents;
   std::string TemporaryCacheFile;
   std::string tarFileName;
-  std::string m_OutputPath;
-  std::string tarFilePath;
-  bool m_Compress = false;
-  bool m_Verbose = false;
-  std::unordered_map<std::string, std::string> m_StringMap;
+  std::string OutputPath;
+  std::string TarFilePath;
+  bool Compress = false;
+  bool Verbose = false;
+  std::unordered_map<std::string, std::string> StringMappings;
 };
 } // namespace eld
 

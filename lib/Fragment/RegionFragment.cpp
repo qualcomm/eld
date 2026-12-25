@@ -23,9 +23,9 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // RegionFragment
 //===----------------------------------------------------------------------===//
-RegionFragment::RegionFragment(llvm::StringRef PRegion, ELFSection *O,
-                               Fragment::Type K, uint32_t Align)
-    : Fragment(K, O, Align), FragmentRegion(std::move(PRegion)) {}
+RegionFragment::RegionFragment(llvm::StringRef Region, ELFSection *Section,
+                               Fragment::Type RegionKind, uint32_t Align)
+    : Fragment(RegionKind, Section, Align), FragmentRegion(std::move(Region)) {}
 
 RegionFragment::~RegionFragment() {}
 
@@ -76,9 +76,9 @@ eld::Expected<void> RegionFragment::emit(MemoryRegion &Mr, Module &M,
   return {};
 }
 
-void RegionFragment::copyData(void *PDest, uint32_t PNBytes,
-                              uint64_t POffset) const {
-  std::memcpy(PDest, this->getRegion().begin() + POffset, PNBytes);
+void RegionFragment::copyData(void *Dest, uint32_t NumBytes,
+                              uint64_t SourceOffset) const {
+  std::memcpy(Dest, this->getRegion().begin() + SourceOffset, NumBytes);
 }
 
 template <typename T> bool RegionFragment::setContent(T Val) {

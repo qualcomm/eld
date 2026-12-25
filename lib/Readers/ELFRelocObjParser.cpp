@@ -20,21 +20,21 @@
 
 using namespace eld;
 
-ELFRelocObjParser::ELFRelocObjParser(LinkerConfig &Config, Module &module)
-    : m_Config(Config), m_Module(module) {}
+ELFRelocObjParser::ELFRelocObjParser(LinkerConfig &LinkConfig, Module &Mod)
+    : Config(LinkConfig), LinkModule(Mod) {}
 
-eld::Expected<uint16_t> ELFRelocObjParser::getMachine(InputFile &inputFile) {
+eld::Expected<uint16_t> ELFRelocObjParser::getMachine(InputFile &File) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Config, m_Module, inputFile);
+      ELFReaderBase::Create(Config, LinkModule, File);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
   return ELFReader->getMachine();
 }
 
-eld::Expected<bool> ELFRelocObjParser::parseFile(InputFile &inputFile,
+eld::Expected<bool> ELFRelocObjParser::parseFile(InputFile &File,
                                                  bool &ELFOverriddenWithBC) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Config, m_Module, inputFile);
+      ELFReaderBase::Create(Config, LinkModule, File);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
 
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
@@ -44,22 +44,22 @@ eld::Expected<bool> ELFRelocObjParser::parseFile(InputFile &inputFile,
   if (!expCompatibility.value())
     return false;
 
-  PluginManager &PM = m_Module.getPluginManager();
-  if (!PM.callVisitInputHook(inputFile))
+  PluginManager &PM = LinkModule.getPluginManager();
+  if (!PM.callVisitInputHook(File))
     return false;
 
   ELFReader->recordInputActions();
 
-  bool isPostLTOPhase = m_Module.isPostLTOPhase();
+  bool IsPostLTOPhase = LinkModule.isPostLTOPhase();
   eld::Expected<bool> expReadSectHeaders = readSectionHeaders(*ELFReader);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadSectHeaders);
   if (!expReadSectHeaders.value())
     return false;
 
   ELFOverriddenWithBC =
-      !isPostLTOPhase &&
-      m_Module.getLinker()->getObjLinker()->overrideELFObjectWithBitCode(
-          &inputFile);
+      !IsPostLTOPhase &&
+      LinkModule.getLinker()->getObjLinker()->overrideELFObjectWithBitCode(
+          &File);
 
   if (ELFOverriddenWithBC)
     return true;
@@ -69,15 +69,14 @@ eld::Expected<bool> ELFRelocObjParser::parseFile(InputFile &inputFile,
   if (!expReadSections.value())
     return false;
   {
-    LinkerConfig &config = m_Config;
     eld::RegisterTimer T("Read symbols from object files", "Symbol Resolution",
-                         config.getOptions().printTimingStats());
+                         Config.getOptions().printTimingStats());
     eld::Expected<bool> expReadSymbols = ELFReader->readSymbols();
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadSymbols)
     if (!expReadSymbols.value())
       return false;
   }
-  if (isPostLTOPhase)
+  if (IsPostLTOPhase)
     ELFReader->setPostLTOCommonSymbolsOrigin();
 
   eld::Expected<bool> expReadGroups = readGroups(*ELFReader);
@@ -94,15 +93,14 @@ ELFRelocObjParser::readSectionHeaders(ELFReaderBase &ELFReader) {
 }
 
 eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
-  LinkerConfig &config = m_Config;
   eld::RegisterTimer T("Read Sections", "Link Summary",
-                       config.getOptions().printTimingStats());
-  InputFile *inputFile = ELFReader.getInputFile();
-  GNULDBackend &backend = m_Module.getBackend();
+                       Config.getOptions().printTimingStats());
+  InputFile *File = ELFReader.getInputFile();
+  GNULDBackend &Backend = LinkModule.getBackend();
 
-  if (m_Module.getPrinter()->traceFiles())
-    config.raise(Diag::trace_file) << inputFile->getInput()->decoratedPath();
-  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(inputFile);
+  if (LinkModule.getPrinter()->traceFiles())
+    Config.raise(Diag::trace_file) << File->getInput()->decoratedPath();
+  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(File);
   llvm::SmallVector<MergeStringFragment *, 0> mergeStrFragments;
 
   // FIXME: We create section headers (ELFSection) for each section header.
@@ -114,7 +112,7 @@ eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
       continue;
 
     ELFSection *S = llvm::cast<ELFSection>(section);
-    backend.mayWarnSection(S);
+    Backend.mayWarnSection(S);
 
     switch (S->getKind()) {
     case LinkerSectionKind::Group: {
@@ -156,7 +154,7 @@ eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
         eld::Expected<bool> expReadCompressedSection =
             ELFReader.readCompressedSection(S);
         ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadCompressedSection);
-      } else if (!backend.readSection(*inputFile, S)) {
+      } else if (!Backend.readSection(*File, S)) {
         return std::make_unique<plugin::DiagnosticEntry>(
             plugin::DiagnosticEntry(Diag::err_cannot_read_section,
                                     {S->name().str()}));
@@ -183,11 +181,10 @@ eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
     case LinkerSectionKind::GNUProperty:
     case LinkerSectionKind::Target: {
       if (S->isNoteGNUStack() && S->isCode() &&
-          !config.getOptions().hasStackSet() &&
-          !config.getOptions().noGnuStack())
-        config.raise(Diag::warn_execstack)
-            << inputFile->getInput()->decoratedPath();
-      if (!backend.readSection(*inputFile, S)) {
+          !Config.getOptions().hasStackSet() &&
+          !Config.getOptions().noGnuStack())
+        Config.raise(Diag::warn_execstack) << File->getInput()->decoratedPath();
+      if (!Backend.readSection(*File, S)) {
         return std::make_unique<plugin::DiagnosticEntry>(
             plugin::DiagnosticEntry(Diag::err_cannot_read_target_section,
                                     {S->name().str()}));
@@ -208,23 +205,23 @@ eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
     // warning
     case LinkerSectionKind::EhFrameHdr:
     default: {
-      config.raise(Diag::warn_illegal_input_section)
-          << S->name() << inputFile->getInput()->decoratedPath();
+      Config.raise(Diag::warn_illegal_input_section)
+          << S->name() << File->getInput()->decoratedPath();
       break;
     }
     }
-    if (config.getOptions().isSectionTracingRequested() &&
-        config.getOptions().traceSection(S))
-      config.raise(Diag::read_section)
-          << S->getDecoratedName(config.getOptions())
-          << inputFile->getInput()->decoratedPath()
+    if (Config.getOptions().isSectionTracingRequested() &&
+        Config.getOptions().traceSection(S))
+      Config.raise(Diag::read_section)
+          << S->getDecoratedName(Config.getOptions())
+          << File->getInput()->decoratedPath()
           << utility::toHex(S->getAddrAlign()) << utility::toHex(S->size())
           << ELFSection::getELFPermissionsStr(S->getFlags());
   }
   EObj->populateDebugSections();
 
   auto expReadMergeStrings =
-      readMergeStringSections(config, m_Module, *inputFile, mergeStrFragments);
+      readMergeStringSections(Config, LinkModule, *File, mergeStrFragments);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadMergeStrings);
   return true;
 }
@@ -232,13 +229,12 @@ eld::Expected<bool> ELFRelocObjParser::readSections(ELFReaderBase &ELFReader) {
 eld::Expected<bool>
 ELFRelocObjParser::readLinkOnceSection(ELFReaderBase &ELFReader,
                                        ELFSection *S) {
-  GNULDBackend &backend = m_Module.getBackend();
-  bool isPostLTOPhase = m_Module.isPostLTOPhase();
-  InputFile *inputFile = ELFReader.getInputFile();
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
-  LinkerConfig &config = m_Config;
+  GNULDBackend &Backend = LinkModule.getBackend();
+  bool IsPostLTOPhase = LinkModule.isPostLTOPhase();
+  InputFile *File = ELFReader.getInputFile();
+  LayoutInfo *Layout = LinkModule.getLayoutInfo();
 
-  Module::GroupSignatureMap &signatures = m_Module.signatureMap();
+  Module::GroupSignatureMap &signatures = LinkModule.signatureMap();
   bool exist = true;
 
   llvm::StringRef signatureName =
@@ -253,38 +249,38 @@ ELFRelocObjParser::readLinkOnceSection(ELFReaderBase &ELFReader,
 
   ObjectReader::GroupSignatureInfo *signatureInfo = signatures[signatureName];
 
-  if (isPostLTOPhase && exist) {
+  if (IsPostLTOPhase && exist) {
     ELFSection *oldSect = signatureInfo->getSection();
     oldSect->setKind(LinkerSectionKind::Ignore);
     signatureInfo->getInfo()->setResolvedOrigin(ELFReader.getInputFile());
     signatureInfo->setSection(S);
-    if (layoutInfo)
-      layoutInfo->recordSection(oldSect, inputFile);
+    if (Layout)
+      Layout->recordSection(oldSect, File);
     exist = false;
   }
 
   if (!exist) {
     if (S->name().starts_with(".gnu.linkonce.wi")) {
       S->setKind(LinkerSectionKind::Debug);
-      if (config.getOptions().stripDebug())
+      if (Config.getOptions().stripDebug())
         S->setKind(LinkerSectionKind::Ignore);
       else {
-        if (!backend.readSection(*inputFile, S))
+        if (!Backend.readSection(*File, S))
           return std::make_unique<plugin::DiagnosticEntry>(
               plugin::DiagnosticEntry(Diag::err_cannot_read_section,
                                       {S->name().str()}));
       }
     } else {
       S->setKind(LinkerSectionKind::Regular);
-      if (!backend.readSection(*inputFile, S)) {
+      if (!Backend.readSection(*File, S)) {
         return std::make_unique<plugin::DiagnosticEntry>(
             plugin::DiagnosticEntry(Diag::err_cannot_read_section,
                                     {S->name().str()}));
       }
     }
   } else {
-    if (layoutInfo)
-      layoutInfo->recordSection(S, inputFile);
+    if (Layout)
+      Layout->recordSection(S, File);
     S->setKind(LinkerSectionKind::Ignore);
   }
   return true;
@@ -292,7 +288,7 @@ ELFRelocObjParser::readLinkOnceSection(ELFReaderBase &ELFReader,
 
 eld::Expected<bool>
 ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
-  InputFile *inputFile = ELFReader.getInputFile();
+  InputFile *File = ELFReader.getInputFile();
 
   eld::Expected<uint32_t> expGroupFlag = ELFReader.getGroupFlag(S);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expGroupFlag);
@@ -303,7 +299,7 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
     return std::make_unique<plugin::DiagnosticEntry>(
         Diag::error_group_flags,
         std::vector<std::string>{S->name().str(), utility::toHex(S->getIndex()),
-                                 inputFile->getInput()->decoratedPath(),
+                                 File->getInput()->decoratedPath(),
                                  utility::toHex(groupFlag)});
 
   eld::Expected<ResolveInfo *> expGroupSignature =
@@ -314,7 +310,7 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
   bool alreadyExist = false;
   ObjectReader::GroupSignatureInfo *signatureInfo = nullptr;
   if (groupFlag & llvm::ELF::GRP_COMDAT) {
-    Module::GroupSignatureMap &signatures = m_Module.signatureMap();
+    Module::GroupSignatureMap &signatures = LinkModule.signatureMap();
     auto R = signatures.find(groupSignature->getName());
     if (R != signatures.end()) {
       alreadyExist = true;
@@ -325,21 +321,21 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
     }
   }
 
-  bool isPostLTOPhase = m_Module.isPostLTOPhase();
-  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(inputFile);
+  bool IsPostLTOPhase = LinkModule.isPostLTOPhase();
+  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(File);
 
-  if (isPostLTOPhase && alreadyExist && EObj->isLTOObject()) {
+  if (IsPostLTOPhase && alreadyExist && EObj->isLTOObject()) {
     InputFile &oldInput = *(signatureInfo->getInfo()->resolvedOrigin());
     // FIXME: Shouldn't oldInput.isBitcode() be an assert instead?
     if (oldInput.isBitcode()) {
-      signatureInfo->getInfo()->setResolvedOrigin(inputFile);
+      signatureInfo->getInfo()->setResolvedOrigin(File);
       signatureInfo->setSection(S);
       alreadyExist = false;
     }
   }
 
-  bool PartialLinking = m_Config.isLinkPartial();
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  bool PartialLinking = Config.isLinkPartial();
+  LayoutInfo *Layout = LinkModule.getLayoutInfo();
 
   eld::Expected<std::vector<uint32_t>> expIndices =
       ELFReader.getGroupMemberIndices(S);
@@ -354,8 +350,8 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
     // Discard member sections, if the group is preempted.
     if (alreadyExist) {
       groupMemberSect->setKind(LinkerSectionKind::Ignore);
-      if (layoutInfo)
-        layoutInfo->recordSection(groupMemberSect, EObj);
+      if (Layout)
+        Layout->recordSection(groupMemberSect, EObj);
     } else {
       // Otherwise, record group members, only if linking a relocatable.
       if (PartialLinking)
@@ -365,8 +361,8 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
 
   // Group sections must only be added to output image for partial links.
   if (!alreadyExist && PartialLinking) {
-    GNULDBackend &backend = m_Module.getBackend();
-    if (!backend.readSection(*inputFile, S))
+    GNULDBackend &Backend = LinkModule.getBackend();
+    if (!Backend.readSection(*File, S))
       return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
           Diag::err_cannot_read_section, {S->name().str()}));
     EObj->addSectionGroup(S);
@@ -377,11 +373,10 @@ ELFRelocObjParser::readGroupSection(ELFReaderBase &ELFReader, ELFSection *S) {
 
 eld::Expected<bool>
 ELFRelocObjParser::readDebugSection(ELFReaderBase &ELFReader, ELFSection *S) {
-  LinkerConfig &config = m_Config;
-  GNULDBackend &backend = m_Module.getBackend();
-  InputFile *inputFile = ELFReader.getInputFile();
+  GNULDBackend &Backend = LinkModule.getBackend();
+  InputFile *File = ELFReader.getInputFile();
 
-  if (config.getOptions().stripDebug()) {
+  if (Config.getOptions().stripDebug()) {
     S->setKind(LinkerSectionKind::Ignore);
   } else {
     // FIXME: Why don't we call GNULDBackend::readSection when S is compressed?
@@ -389,7 +384,7 @@ ELFRelocObjParser::readDebugSection(ELFReaderBase &ELFReader, ELFSection *S) {
       eld::Expected<bool> expReadCompressed =
           ELFReader.readCompressedSection(S);
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadCompressed);
-    } else if (!backend.readSection(*inputFile, S)) {
+    } else if (!Backend.readSection(*File, S)) {
       return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
           Diag::err_cannot_read_section, {S->name().str()}));
     }
@@ -399,28 +394,26 @@ ELFRelocObjParser::readDebugSection(ELFReaderBase &ELFReader, ELFSection *S) {
 
 eld::Expected<bool>
 ELFRelocObjParser::readTimingSection(ELFReaderBase &ELFReader, ELFSection *S) {
-  LinkerConfig &config = m_Config;
-  InputFile *inputFile = ELFReader.getInputFile();
-  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(inputFile);
+  InputFile *File = ELFReader.getInputFile();
+  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(File);
 
-  llvm::StringRef TimingSectionData =
-      inputFile->getSlice(S->offset(), S->size());
-  EObj->setTimingSection(make<TimingSection>(config.getDiagEngine(),
+  llvm::StringRef TimingSectionData = File->getSlice(S->offset(), S->size());
+  EObj->setTimingSection(make<TimingSection>(Config.getDiagEngine(),
                                              TimingSectionData, S->size(),
-                                             S->getFlags(), inputFile));
+                                             S->getFlags(), File));
   TimingSection *TimingSection = EObj->getTimingSection();
-  if (config.getPrinter()->isVerbose()) {
+  if (Config.getPrinter()->isVerbose()) {
     for (const Fragment *TF : TimingSection->getFragmentList()) {
       const TimingSlice *t =
           llvm::dyn_cast<TimingFragment>(TF)->getTimingSlice();
-      config.raise(Diag::reading_timing_data)
+      Config.raise(Diag::reading_timing_data)
           << t->getModuleName() << std::to_string(t->getBeginningOfTime())
           << std::to_string(t->getDuration())
-          << inputFile->getInput()->decoratedPath();
+          << File->getInput()->decoratedPath();
     }
   }
-  GNULDBackend &backend = m_Module.getBackend();
-  if (!backend.readSection(*inputFile, S)) {
+  GNULDBackend &Backend = LinkModule.getBackend();
+  if (!Backend.readSection(*File, S)) {
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::err_cannot_read_target_section, {S->name().str()}));
   }
@@ -429,31 +422,29 @@ ELFRelocObjParser::readTimingSection(ELFReaderBase &ELFReader, ELFSection *S) {
 
 eld::Expected<bool>
 ELFRelocObjParser::readDiscardSection(ELFReaderBase &ELFReader, ELFSection *S) {
-  LinkerConfig &config = m_Config;
-  GNULDBackend &backend = m_Module.getBackend();
-  InputFile *inputFile = ELFReader.getInputFile();
+  GNULDBackend &Backend = LinkModule.getBackend();
+  InputFile *File = ELFReader.getInputFile();
 
   // Discarded sections will be read, but it will be discarded in the final
   // output.
-  config.raise(Diag::discarding_section)
-      << S->name() << inputFile->getInput()->decoratedPath();
-  if (!backend.readSection(*inputFile, S)) {
+  Config.raise(Diag::discarding_section)
+      << S->name() << File->getInput()->decoratedPath();
+  if (!Backend.readSection(*File, S)) {
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::err_cannot_read_section, {S->name().str()}));
   }
   if (S->name() == ".note.qc.reloc.section.map")
-    config.raise(Diag::discard_reloc_section_map)
-        << inputFile->getInput()->decoratedPath();
+    Config.raise(Diag::discard_reloc_section_map)
+        << File->getInput()->decoratedPath();
   return true;
 }
 
 eld::Expected<bool> ELFRelocObjParser::readGroups(ELFReaderBase &ELFReader) {
-  LinkerConfig &config = m_Config;
-  InputFile *inputFile = ELFReader.getInputFile();
+  InputFile *File = ELFReader.getInputFile();
 
-  if (!config.isLinkPartial())
+  if (!Config.isLinkPartial())
     return true;
-  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(inputFile);
+  ELFObjectFile *EObj = llvm::cast<ELFObjectFile>(File);
   for (Section *S : EObj->getELFSectionGroupSections()) {
     eld::Expected<bool> expReadOneGroup =
         ELFReader.readOneGroup(llvm::cast<ELFSection>(S));
@@ -466,9 +457,9 @@ eld::Expected<bool> ELFRelocObjParser::readGroups(ELFReaderBase &ELFReader) {
   return true;
 }
 
-eld::Expected<bool> ELFRelocObjParser::readRelocations(InputFile &inputFile) {
+eld::Expected<bool> ELFRelocObjParser::readRelocations(InputFile &File) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Config, m_Module, inputFile);
+      ELFReaderBase::Create(Config, LinkModule, File);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
 
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());

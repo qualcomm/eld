@@ -26,13 +26,13 @@ namespace eld {
 
 class FileToken : public InputToken {
 public:
-  explicit FileToken(const std::string &PName, bool PAsNeeded);
+  explicit FileToken(const std::string &Name, bool AsNeeded);
 
-  static bool classof(const InputToken *ThisInputToken) {
-    return ThisInputToken->type() == InputToken::File;
+  static bool classof(const InputToken *Token) {
+    return Token->type() == InputToken::File;
   }
 
-  virtual ~FileToken() {}
+  ~FileToken() override = default;
 };
 
 } // namespace eld

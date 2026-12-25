@@ -36,7 +36,8 @@ public:
   enum ValueType { Default, SymbolValue, TLSStaticSymbolValue };
 
 public:
-  GOT(GOTType T, ELFSection *O, ResolveInfo *R, uint32_t Align, uint32_t Size);
+  GOT(GOTType EntryType, ELFSection *Section, ResolveInfo *Info, uint32_t Align,
+      uint32_t Size);
 
   virtual ~GOT();
 
@@ -49,10 +50,10 @@ public:
   virtual size_t size() const override;
 
   /// symInfo - ResolveInfo of this GOT.
-  ResolveInfo *symInfo() const { return ThisSymInfo; }
+  ResolveInfo *symInfo() const { return EntrySymbol; }
 
   /// ----- modifiers ----- ///
-  void setSymInfo(ResolveInfo *PSymInfo);
+  void setSymInfo(ResolveInfo *Info);
 
   // Stub is a kind of Fragment with type of GOT.
   static bool classof(const Fragment *F) {
@@ -64,19 +65,19 @@ public:
   virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
 
-  void setValueType(ValueType V) { ThisValueType = V; }
+  void setValueType(ValueType Kind) { EntryValueType = Kind; }
 
-  ValueType getValueType() const { return ThisValueType; }
+  ValueType getValueType() const { return EntryValueType; }
 
   // -- GOT Type
   GOTType getType() const { return GotType; }
 
-  static llvm::StringRef getGOTTypeAsStr(GOTType T);
+  static llvm::StringRef getGOTTypeAsStr(GOTType EntryType);
 
 protected:
-  ResolveInfo *ThisSymInfo;
-  size_t ThisSize;
-  ValueType ThisValueType = Default;
+  ResolveInfo *EntrySymbol;
+  size_t EntrySize;
+  ValueType EntryValueType = Default;
   GOTType GotType;
 };
 

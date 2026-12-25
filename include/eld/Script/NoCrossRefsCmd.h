@@ -21,8 +21,7 @@ class Module;
 
 class NoCrossRefsCmd : public ScriptCommand {
 public:
-  NoCrossRefsCmd(StringList &PExtern, size_t PId);
-
+  NoCrossRefsCmd(const StringList &SectionNames, size_t GroupId);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -34,8 +33,8 @@ public:
                                LinkerConfig &Config) override;
 
 private:
-  StringList ThisSectionions;
-  size_t CurID;
+  StringList SectionNames;
+  size_t GroupId;
 };
 
 } // namespace eld

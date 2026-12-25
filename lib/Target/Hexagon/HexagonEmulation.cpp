@@ -17,11 +17,11 @@ using namespace llvm;
 
 namespace eld {
 
-static bool ELDEmulateHexagonELF(LinkerScript &pScript, LinkerConfig &pConfig) {
+static bool ELDEmulateHexagonELF(LinkerScript &Script, LinkerConfig &Config) {
   // set up bitclass and endian
-  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
-  pConfig.getTargetOptions().setBitClass(32);
-  llvm::StringRef Emulation = pConfig.getOptions().getEmulation();
+  Config.getTargetOptions().setEndian(TargetOptions::Little);
+  Config.getTargetOptions().setBitClass(32);
+  llvm::StringRef Emulation = Config.getOptions().getEmulation();
   if (!Emulation.empty()) {
     llvm::StringRef flag = llvm::StringSwitch<StringRef>(Emulation)
                                .Cases({"v68", "hexagonelf"}, "hexagonv68")
@@ -41,24 +41,24 @@ static bool ELDEmulateHexagonELF(LinkerScript &pScript, LinkerConfig &pConfig) {
                                .Case("v93", "hexagonv93")
                                .Default("invalid");
     if (flag == "deprecated") {
-      pConfig.raise(Diag::deprecated_emulation)
-          << pConfig.getOptions().getEmulation();
+      Config.raise(Diag::deprecated_emulation)
+          << Config.getOptions().getEmulation();
       return false;
     }
     if (flag == "invalid") {
-      pConfig.raise(Diag::fatal_unsupported_emulation)
-          << pConfig.getOptions().getEmulation();
+      Config.raise(Diag::fatal_unsupported_emulation)
+          << Config.getOptions().getEmulation();
       return false;
     }
-    TargetOptions &TargetOpts = pConfig.getTargetOptions();
+    TargetOptions &TargetOpts = Config.getTargetOptions();
     const std::string &CurTargetCPU = TargetOpts.getTargetCPU();
     // -m hexagonelf -mcpu hexagonvx should be allowed and
     // -mcpu should be given priority over hexagonelf.
     if (Emulation != "hexagonelf" ||
         (Emulation == "hexagonelf" && CurTargetCPU.empty()))
-      pConfig.getTargetOptions().setTargetCPU(flag.str());
+      Config.getTargetOptions().setTargetCPU(flag.str());
   }
-  if (!ELDEmulateELF(pScript, pConfig))
+  if (!ELDEmulateELF(Script, Config))
     return false;
 
   return true;
@@ -67,8 +67,8 @@ static bool ELDEmulateHexagonELF(LinkerScript &pScript, LinkerConfig &pConfig) {
 //===----------------------------------------------------------------------===//
 // emulateHexagonLD - the help function to emulate Hexagon ld
 //===----------------------------------------------------------------------===//
-bool emulateHexagonLD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  return ELDEmulateHexagonELF(pScript, pConfig);
+bool emulateHexagonLD(LinkerScript &Script, LinkerConfig &Config) {
+  return ELDEmulateHexagonELF(Script, Config);
 }
 
 } // namespace eld

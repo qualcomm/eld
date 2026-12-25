@@ -219,7 +219,7 @@ void TextLayoutPrinter::printSegments(GNULDBackend const &Backend,
                   Output << Seg->getSpec()->name() << ", ";
                 });
   if (!Segments.back()->getSpec())
-    Output << Segments.back()->name();
+    Output << Segments.back()->getName();
   else
     Output << Segments.back()->getSpec()->name();
   outputStream() << ", Segments : [ " << Output.str() << " ]";
@@ -459,12 +459,12 @@ bool TextLayoutPrinter::printChangeOutputSectionPluginOpDetailed(
   outputStream() << "\n";
   outputStream() << "#\tOriginal Rule : ";
   RuleContainer *Orig = Op->getOrigRule();
-  if (Orig && Orig->desc())
-    Orig->desc()->dumpMap(outputStream());
+  if (Orig && Orig->getInputDesc())
+    Orig->getInputDesc()->dumpMap(outputStream());
   outputStream() << "#\tModified Rule : ";
   RuleContainer *Mod = Op->getModifiedRule();
-  if (Mod->desc())
-    Mod->desc()->dumpMap(outputStream());
+  if (Mod->getInputDesc())
+    Mod->getInputDesc()->dumpMap(outputStream());
   return true;
 }
 
@@ -482,8 +482,8 @@ bool TextLayoutPrinter::printAddChunkPluginOp(PluginOp *Pop) const {
   outputStream() << "\n";
   outputStream() << "#\tRule : ";
   RuleContainer *Orig = Op->getRule();
-  if (Orig->desc())
-    Orig->desc()->dumpMap(outputStream());
+  if (Orig->getInputDesc())
+    Orig->getInputDesc()->dumpMap(outputStream());
   return true;
 }
 
@@ -501,8 +501,8 @@ bool TextLayoutPrinter::printRemoveChunkPluginOp(PluginOp *Pop) const {
   outputStream() << "\n";
   outputStream() << "#\tRule : ";
   RuleContainer *Orig = Op->getRule();
-  if (Orig->desc())
-    Orig->desc()->dumpMap(outputStream());
+  if (Orig->getInputDesc())
+    Orig->getInputDesc()->dumpMap(outputStream());
   return true;
 }
 
@@ -1438,13 +1438,13 @@ void TextLayoutPrinter::printLayout(eld::Module &Module) {
          in != InEnd; ++in) {
       ELFSection *IS = (*in)->getSection();
       // Evaluate all assignments at the beginning of input section.
-      for (auto *Assign : (*in)->symAssignmentsRange()) {
+      for (auto *Assign : (*in)->getSymbolAssignmentsRange()) {
         printAssignment(*Assign, Module, UseColor);
       }
-      if ((*in)->desc()) {
-        (*in)->desc()->dumpMap(outputStream(), UseColor, false);
+      if ((*in)->getInputDesc()) {
+        (*in)->getInputDesc()->dumpMap(outputStream(), UseColor, false);
         if (!ThisLayoutInfo->dontShowTiming() &&
-            !llvm::isa<OutputSectData>((*in)->desc()))
+            !llvm::isa<OutputSectData>((*in)->getInputDesc()))
           (*in)->dumpMap(outputStream());
         outputStream() << "\n";
       }
@@ -1468,7 +1468,8 @@ void TextLayoutPrinter::printLayout(eld::Module &Module) {
       // Do not print fragments of OutputSectData commands.
       // Fragments and sections of OutputSectData is an internal
       // implementation and may confuse the users.
-      if ((*in)->desc() && llvm::isa<OutputSectData>((*in)->desc()))
+      if ((*in)->getInputDesc() &&
+          llvm::isa<OutputSectData>((*in)->getInputDesc()))
         continue;
       printFragments(Module, *Cur, **in, UseColor);
       // print padding between current rule and next rule with content

@@ -14,12 +14,12 @@
 #include <memory>
 using namespace eld;
 
-ELFExecObjParser::ELFExecObjParser(LinkerConfig &Config, Module &module)
-    : m_Config(Config), m_Module(module) {}
+ELFExecObjParser::ELFExecObjParser(LinkerConfig &Config, Module &LinkModule)
+    : Config(Config), LinkModule(LinkModule) {}
 
-eld::Expected<uint16_t> ELFExecObjParser::getMachine(InputFile &inputFile) {
+eld::Expected<uint16_t> ELFExecObjParser::getMachine(InputFile &Input) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Config, m_Module, inputFile);
+      ELFReaderBase::Create(getConfig(), getModule(), Input);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
   return ELFReader->getMachine();
@@ -27,9 +27,9 @@ eld::Expected<uint16_t> ELFExecObjParser::getMachine(InputFile &inputFile) {
 
 /// Executable inputs are only usable via --just-symbols, which only needs
 /// each symbol's name, type, and value.
-eld::Expected<bool> ELFExecObjParser::parseFile(InputFile &inputFile) {
+eld::Expected<bool> ELFExecObjParser::parseFile(InputFile &Input) {
   eld::Expected<std::unique_ptr<ELFReaderBase>> expReader =
-      ELFReaderBase::Create(m_Config, m_Module, inputFile);
+      ELFReaderBase::Create(getConfig(), getModule(), Input);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReader);
   std::unique_ptr<ELFReaderBase> ELFReader = std::move(expReader.value());
 
@@ -38,8 +38,7 @@ eld::Expected<bool> ELFExecObjParser::parseFile(InputFile &inputFile) {
   if (!expCompatibility.value())
     return false;
 
-  PluginManager &PM = m_Module.getPluginManager();
-  if (!PM.callVisitInputHook(inputFile))
+  if (!getModule().getPluginManager().callVisitInputHook(Input))
     return false;
 
   ELFReader->recordInputActions();
@@ -49,7 +48,7 @@ eld::Expected<bool> ELFExecObjParser::parseFile(InputFile &inputFile) {
   if (!expReadSectHeaders.value())
     return false;
 
-  inputFile.setToSkip();
+  Input.setToSkip();
 
   eld::Expected<bool> expReadSymbols = ELFReader->readSymbols();
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadSymbols)

@@ -26,9 +26,9 @@ class ResolveInfo;
  */
 class HexagonAbsoluteStub : public Stub {
 public:
-  HexagonAbsoluteStub(bool pIsOutputPIC);
+  HexagonAbsoluteStub(bool IsOutputPIC);
 
-  ~HexagonAbsoluteStub();
+  ~HexagonAbsoluteStub() override;
 
   // observers
   const std::string &name() const override;
@@ -42,11 +42,11 @@ public:
   HexagonAbsoluteStub &operator=(const HexagonAbsoluteStub &);
 
   /// for doClone
-  HexagonAbsoluteStub(const uint8_t *pData, size_t pSize,
-                      const_fixup_iterator pBegin, const_fixup_iterator pEnd,
+  HexagonAbsoluteStub(const uint8_t *Data, size_t Size,
+                      const_fixup_iterator Begin, const_fixup_iterator End,
                       size_t align);
 
-  HexagonAbsoluteStub(const uint8_t *pData, size_t pSize, uint32_t align);
+  HexagonAbsoluteStub(const uint8_t *Data, size_t Size, uint32_t align);
 
   virtual Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
                       const LinkerConfig &Config) override;
@@ -54,7 +54,7 @@ public:
   virtual Stub *clone(InputFile *, Relocation *, Fragment *frag,
                       eld::IRBuilder *, const LinkerConfig &Config) override;
 
-  virtual bool isRelocInRange(const Relocation *pReloc, int64_t targetAddr,
+  virtual bool isRelocInRange(const Relocation *Reloc, int64_t targetAddr,
                               int64_t &Offset, Module &Module,
                               const LinkerConfig &Config) const override;
 
@@ -64,10 +64,10 @@ public:
   bool isCompatible(Stub *S) const override { return true; }
 
 private:
-  std::string m_Name;
+  std::string StubName = "__trampoline";
   static const uint32_t TEMPLATE[];
   static const uint32_t TEMPLATE_PIC[];
-  const uint8_t *m_pData;
+  const uint8_t *Instructions = nullptr;
   std::mutex Mutex;
 };
 
