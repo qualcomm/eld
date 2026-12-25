@@ -131,12 +131,12 @@ public:
   DiagnosticEngine(const DiagnosticEngine &) = delete;
   DiagnosticEngine &operator=(const DiagnosticEngine &) = delete;
 
-  void setInfoMap(std::unique_ptr<DiagnosticInfos> PInfo);
+  void setInfoMap(std::unique_ptr<DiagnosticInfos> Infos);
 
   DiagnosticPrinter *getPrinter() const { return Printer; }
 
   // report - issue the message to the printer
-  MsgHandler raise(DiagIDType PId);
+  MsgHandler raise(DiagIDType ID);
 
   /// Raise a plugin diagnostic.
   /// Plugin diagnostic function has two differences from the already

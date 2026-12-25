@@ -26,14 +26,13 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // DiagnosticEngine
 //===----------------------------------------------------------------------===//
-DiagnosticEngine::DiagnosticEngine(bool UseColor) {
-  Printer = new DiagnosticPrinter(llvm::errs(), UseColor);
-}
+DiagnosticEngine::DiagnosticEngine(bool UseColor)
+    : Printer(new DiagnosticPrinter(llvm::errs(), UseColor)) {}
 
 DiagnosticEngine::~DiagnosticEngine() { delete Printer; }
 
-void DiagnosticEngine::setInfoMap(std::unique_ptr<DiagnosticInfos> PInfo) {
-  InfoMap = std::move(PInfo);
+void DiagnosticEngine::setInfoMap(std::unique_ptr<DiagnosticInfos> Infos) {
+  InfoMap = std::move(Infos);
 }
 
 // emit - process current diagnostic.
@@ -51,9 +50,9 @@ bool DiagnosticEngine::emit(std::unique_lock<std::timed_mutex> Lock) {
   return true;
 }
 
-MsgHandler DiagnosticEngine::raise(DiagIDType PId) {
+MsgHandler DiagnosticEngine::raise(DiagIDType ID) {
   std::unique_lock<std::timed_mutex> Lock(Mutex);
-  State.ID = PId;
+  State.ID = ID;
   State.ThreadID = std::this_thread::get_id();
   return MsgHandler(*this, std::move(Lock));
 }

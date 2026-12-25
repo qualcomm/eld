@@ -33,8 +33,8 @@ public:
 public:
   llvm::StringRef getDescription() const { return DescriptionStr; }
 
-  bool operator<(const DiagStaticInfo &PRhs) const {
-    return (BaseDiagID < PRhs.BaseDiagID);
+  bool operator<(const DiagStaticInfo &Other) const {
+    return (BaseDiagID < Other.BaseDiagID);
   }
 };
 
@@ -111,9 +111,9 @@ static const unsigned int DiagLoCInfoSize =
     sizeof(DiagLoCInfo) / sizeof(DiagLoCInfo[0]) - 1;
 
 static const DiagStaticInfo *getDiagInfo(DiagnosticEngine::DiagIDType ID,
-                                         bool PInLoC = false) {
-  const DiagStaticInfo *StaticInfo = (PInLoC) ? DiagLoCInfo : DiagCommonInfo;
-  unsigned int InfoSize = (PInLoC) ? DiagLoCInfoSize : DiagCommonInfoSize;
+                                         bool UseLoC = false) {
+  const DiagStaticInfo *StaticInfo = (UseLoC) ? DiagLoCInfo : DiagCommonInfo;
+  unsigned int InfoSize = (UseLoC) ? DiagLoCInfoSize : DiagCommonInfoSize;
   DiagnosticEngine::DiagIDType BaseDiagId = DiagnosticEngine::getBaseDiagID(ID);
   DiagStaticInfo Key = {BaseDiagId, ""};
   // FIXME: Why don't we simply use static_info[baseDiagID] here?
@@ -129,21 +129,21 @@ static const DiagStaticInfo *getDiagInfo(DiagnosticEngine::DiagIDType ID,
 //===----------------------------------------------------------------------===//
 //  DiagnosticInfos
 //===----------------------------------------------------------------------===//
-DiagnosticInfos::DiagnosticInfos(LinkerConfig &PConfig) : Config(PConfig) {}
+DiagnosticInfos::DiagnosticInfos(LinkerConfig &LinkConfig)
+    : Config(LinkConfig) {}
 
-DiagnosticInfos::~DiagnosticInfos() {}
+DiagnosticInfos::~DiagnosticInfos() = default;
 
 eld::Expected<llvm::StringRef>
-DiagnosticInfos::getDescription(DiagnosticEngine::DiagIDType PId,
-                                bool PInLoC) const {
-  DiagnosticEngine::DiagIDType BaseDiagId =
-      DiagnosticEngine::getBaseDiagID(PId);
+DiagnosticInfos::getDescription(DiagnosticEngine::DiagIDType ID,
+                                bool UseLoC) const {
+  DiagnosticEngine::DiagIDType BaseDiagId = DiagnosticEngine::getBaseDiagID(ID);
   if (BaseDiagId >= numOfDiags()) {
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
-        Diag::fatal_invalid_diag_id, {std::to_string(PId)}));
+        Diag::fatal_invalid_diag_id, {std::to_string(ID)}));
   }
   if (BaseDiagId < Diag::NumOfBuildinDiagnosticInfo)
-    return getDiagInfo(BaseDiagId, PInLoC)->getDescription();
+    return getDiagInfo(BaseDiagId, UseLoC)->getDescription();
   return CustomDiags[BaseDiagId - Diag::NumOfBuildinDiagnosticInfo]
       .getDescription();
 }
@@ -154,8 +154,8 @@ DiagnosticInfos::getSeverity(const Diagnostic &Diagnostic, bool Loc) const {
   return DiagnosticEngine::getSeverity(Id);
 }
 
-eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &PEngine) const {
-  Diagnostic Info(PEngine);
+eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &Engine) const {
+  Diagnostic Info(Engine);
   DiagnosticEngine::DiagIDType ID = Info.getID();
   DiagnosticEngine::DiagIDType BaseDiagId = DiagnosticEngine::getBaseDiagID(ID);
   if (BaseDiagId >= numOfDiags()) {
@@ -202,7 +202,7 @@ eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &PEngine) const {
 
   // finally, report it.
   eld::Expected<void> ExpReportRes =
-      PEngine.getPrinter()->handleDiagnostic(Severity, Info);
+      Engine.getPrinter()->handleDiagnostic(Severity, Info);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpReportRes);
   return {};
 }
