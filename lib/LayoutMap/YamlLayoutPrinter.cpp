@@ -264,7 +264,7 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
     }
     for (auto J = I->begin(), N = I->end(); J != N; ++J) {
       ELFSection *IS = (*J)->getSection();
-      for (auto *Assign : (*J)->symAssignmentsRange()) {
+      for (auto *Assign : (*J)->getSymbolAssignmentsRange()) {
         std::string Text;
         {
           llvm::raw_string_ostream Stream(Text);
@@ -316,7 +316,7 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
               BCInput.Offset = Frag->getOffset(DiagEngine);
               BCInput.Size = Frag->size();
             }
-            const auto *Desc = (*J)->desc();
+            const auto *Desc = (*J)->getInputDesc();
             if (Desc != nullptr) {
               if (!IsBitcode) {
                 llvm::raw_string_ostream Stream(Input.LinkerScript);
@@ -379,9 +379,9 @@ eld::YamlLayoutPrinter::buildYaml(eld::Module &Module,
           FoundFrag = true;
         }
       }
-      if (!FoundFrag && (*J)->desc()) {
+      if (!FoundFrag && (*J)->getInputDesc()) {
         eld::LDYAML::LinkerScriptRule EmptyRule;
-        const auto *Desc = (*J)->desc();
+        const auto *Desc = (*J)->getInputDesc();
         llvm::raw_string_ostream Stream(EmptyRule.LinkerScript);
         Desc->dumpMap(Stream, false, false);
         Stream.flush();

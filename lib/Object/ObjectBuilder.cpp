@@ -628,10 +628,10 @@ void ObjectBuilder::printStats() {
         LayoutInfo->recordNoLinkerScriptRuleMatch();
       if (!ThisModule.getPrinter()->allStats())
         continue;
-      if (In->desc()) {
+      if (In->getInputDesc()) {
         std::string Str;
         llvm::raw_string_ostream Ss(Str);
-        In->desc()->dumpMap(Ss, false, false);
+        In->getInputDesc()->dumpMap(Ss, false, false);
         ThisConfig.raise(Diag::linker_script_rule_matching_stats)
             << Ss.str() << In->getMatchCount()
             << static_cast<int>(

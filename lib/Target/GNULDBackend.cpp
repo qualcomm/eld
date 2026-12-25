@@ -2003,7 +2003,7 @@ void GNULDBackend::changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *out) {
                        config().getOptions().printTimingStats());
   for (OutputSectionEntry::iterator in = out->begin(), inEnd = out->end();
        in != inEnd; ++in) {
-    for (auto *Assign : (*in)->symAssignmentsRange()) {
+    for (auto *Assign : (*in)->getSymbolAssignmentsRange()) {
       LDSymbol *symbol = Assign->symbol();
       if (symbol && symbol->resolveInfo()->isAbsolute()) {
         symbol->resolveInfo()->setBinding(ResolveInfo::Global);
@@ -2019,10 +2019,8 @@ static void checkFragOffset(const Fragment *F, DiagnosticEngine *DiagEngine) {
     std::string RuleStr;
     if (I) {
       llvm::raw_string_ostream S(RuleStr);
-      if ((reinterpret_cast<RuleContainer *>(I))->desc())
-        (reinterpret_cast<RuleContainer *>(I))
-            ->desc()
-            ->dumpMap(S, false, false);
+      if (const auto *Desc = I->getInputDesc())
+        Desc->dumpMap(S, false, false);
     }
     if (F->getOwningSection()->isDiscard()) {
       DiagEngine->raise(Diag::offset_not_assigned)
@@ -2091,7 +2089,7 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
     RuleContainer *CurRule = (*in);
     ELFSection *InSection = CurRule->getSection();
     // Evaluate all assignments at the beginning of input section.
-    for (auto *assign : (*in)->symAssignmentsRange()) {
+    for (auto *assign : (*in)->getSymbolAssignmentsRange()) {
       if (shouldskipAssert(assign))
         continue;
       // We do not need to evaluate PROVIDE expressions for PROVIDE

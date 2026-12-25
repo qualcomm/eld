@@ -1223,7 +1223,7 @@ plugin::InputFile plugin::Symbol::getInputFile() {
 
 plugin::Script::InputSectionSpec LinkerScriptRule::getInputSectionSpec() const {
   return plugin::Script::InputSectionSpec(
-      const_cast<InputSectDesc *>(m_RuleContainer->desc()));
+      const_cast<InputSectDesc *>(m_RuleContainer->getInputDesc()));
 }
 
 plugin::OutputSection LinkerScriptRule::getOutputSection() const {
@@ -1259,7 +1259,7 @@ bool LinkerScriptRule::isKeep() const {
 bool LinkerScriptRule::hasExpressions() const {
   if (!m_RuleContainer)
     return false;
-  return m_RuleContainer->symAssignments().size();
+  return m_RuleContainer->getSymbolAssignments().size();
 }
 
 std::vector<plugin::Section> LinkerScriptRule::getSections() {
@@ -1289,7 +1289,7 @@ std::string LinkerScriptRule::asString() const {
 bool LinkerScriptRule::doesExpressionModifyDot() const {
   if (!hasExpressions())
     return false;
-  for (auto &A : m_RuleContainer->symAssignments()) {
+  for (auto &A : m_RuleContainer->getSymbolAssignments()) {
     if (A->isDot())
       return true;
   }

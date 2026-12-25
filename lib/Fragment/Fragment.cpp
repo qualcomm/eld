@@ -42,10 +42,8 @@ uint32_t Fragment::getOffset(DiagnosticEngine *DiagEngine) const {
     std::string RuleStr;
     if (I) {
       llvm::raw_string_ostream S(RuleStr);
-      if ((reinterpret_cast<RuleContainer *>(I))->desc())
-        (reinterpret_cast<RuleContainer *>(I))
-            ->desc()
-            ->dumpMap(S, false, false);
+      if (const auto *Desc = I->getInputDesc())
+        Desc->dumpMap(S, false, false);
     }
     if (getOwningSection()->isDiscard()) {
       DiagEngine->raise(Diag::offset_not_assigned)
