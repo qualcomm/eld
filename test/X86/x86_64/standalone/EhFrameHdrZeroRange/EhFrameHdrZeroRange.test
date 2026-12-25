@@ -1,0 +1,24 @@
+# An empty function shares its address with the function that follows it.
+# .eh_frame_hdr has one entry for that address. It must point to the FDE that
+# covers code, not to the one with an empty range, in either input order.
+RUN: %llvm-mc -filetype=obj -triple=x86_64 %p/Inputs/empty-first.s -o %t.first.o
+RUN: %link %linkopts --eh-frame-hdr %t.first.o -o %t.first.out
+RUN: %readelf --unwind %t.first.out | %filecheck %s
+RUN: %llvm-mc -filetype=obj -triple=x86_64 %p/Inputs/empty-last.s -o %t.last.o
+RUN: %link %linkopts --eh-frame-hdr %t.last.o -o %t.last.out
+RUN: %readelf --unwind %t.last.out | %filecheck %s
+
+# An empty function that shares its address with nothing keeps its entry.
+RUN: %llvm-mc -filetype=obj -triple=x86_64 %p/Inputs/empty-only.s -o %t.only.o
+RUN: %link %linkopts --eh-frame-hdr %t.only.o -o %t.only.out
+RUN: %readelf --unwind %t.only.out | %filecheck %s --check-prefix=ONLY
+
+# CHECK: fde_count: 1
+# CHECK: initial_location: [[PC:0x[0-9a-f]+]]
+# CHECK-NEXT: address: [[FDE:0x[0-9a-f]+]]
+# CHECK: [[FDE]]] FDE length
+# CHECK-NEXT: initial_location: [[PC]]
+# CHECK-NEXT: address_range: 0x1 (end
+
+# ONLY: fde_count: 1
+# ONLY: address_range: 0x0 (end
