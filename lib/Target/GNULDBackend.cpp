@@ -2643,8 +2643,8 @@ bool GNULDBackend::setupProgramHdrs() {
       // An empty section in PT_TLS can sit at an unrelated address. Start the
       // segment at the first section with content, which is where
       // setupSegment starts measuring.
-      if (Seg->type() == llvm::ELF::PT_TLS) {
-        for (auto *OS : Seg->sections()) {
+      if (Seg->getType() == llvm::ELF::PT_TLS) {
+        for (auto *OS : Seg->getSections()) {
           if (OS->getSection()->size()) {
             FirstSec = OS->getSection();
             break;

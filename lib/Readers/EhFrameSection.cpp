@@ -28,20 +28,19 @@ llvm::DenseMap<std::pair<llvm::ArrayRef<uint8_t>, ResolveInfo *>, EhFrameCIE *>
     CieMap;
 } // namespace
 
-EhFrameSection::EhFrameSection(std::string Name, DiagnosticEngine *E,
-                               uint32_t Type, uint32_t Flags, uint32_t EntSize,
-                               uint64_t Size)
+EhFrameSection::EhFrameSection(std::string Name, DiagnosticEngine *DiagEngine,
+                               uint32_t Type, uint32_t Flags,
+                               uint32_t EntrySize, uint64_t Size)
     : ELFSection(Section::Kind::EhFrame, LinkerSectionKind::EhFrame, Name,
-                 Flags, EntSize, /*AddrAlign=*/0, Type, /*Info=*/0,
+                 Flags, EntrySize, /*AddrAlign=*/0, Type, /*Info=*/0,
                  /*Link=*/nullptr, Size, /*PAddr=*/0),
-      m_DiagEngine(E) {}
+      DiagEngine(DiagEngine) {}
 
-size_t EhFrameSection::readEhRecordSize(size_t Off) {
-  llvm::ArrayRef<uint8_t> SectionData = getData();
-  llvm::ArrayRef<uint8_t> D = SectionData.slice(Off);
+size_t EhFrameSection::readEhRecordSize(size_t Offset) {
+  llvm::ArrayRef<uint8_t> RecordData = getData().slice(Offset);
 
-  if (D.size() < 4) {
-    m_DiagEngine->raise(Diag::eh_frame_read_error)
+  if (RecordData.size() < 4) {
+    getDiagEngine()->raise(Diag::eh_frame_read_error)
         << "CIE/FDE too small" << getInputFile()->getInput()->decoratedPath();
     return -1;
   }
@@ -49,15 +48,15 @@ size_t EhFrameSection::readEhRecordSize(size_t Off) {
   // First 4 bytes of CIE/FDE is the size of the record.
   // If it is 0xFFFFFFFF, the next 8 bytes contain the size instead,
   // but we do not support that format yet.
-  uint64_t V = llvm::support::endian::read32le(D.data());
-  if (V == UINT32_MAX) {
-    m_DiagEngine->raise(Diag::eh_frame_read_error)
+  uint64_t PayloadSize = llvm::support::endian::read32le(RecordData.data());
+  if (PayloadSize == UINT32_MAX) {
+    getDiagEngine()->raise(Diag::eh_frame_read_error)
         << "CIE/FDE too large" << getInputFile()->getInput()->decoratedPath();
     return -1;
   }
-  uint64_t Size = V + 4;
-  if (Size > D.size()) {
-    m_DiagEngine->raise(Diag::eh_frame_read_error)
+  uint64_t Size = PayloadSize + 4;
+  if (Size > RecordData.size()) {
+    getDiagEngine()->raise(Diag::eh_frame_read_error)
         << "CIE/FDE ends past the end of the section"
         << getInputFile()->getInput()->decoratedPath();
     return -1;
@@ -69,28 +68,29 @@ bool EhFrameSection::splitEhFrameSection() {
   if (!size())
     return true;
 
-  if (m_EhFrame == nullptr) {
+  if (!getEhFrameFragment()) {
     if (Fragments.empty())
       return false;
     assert(Fragments.front()->getKind() == Fragment::Type::Region &&
            "EhFrameSection must start with a Region-like fragment");
-    m_EhFrame = static_cast<eld::EhFrameFragment *>(Fragments.front());
+    setEhFrameFragment(static_cast<EhFrameFragment *>(Fragments.front()));
     Fragments.clear();
   }
 
-  if (!m_EhFrame)
+  EhFrameFragment *Frame = getEhFrameFragment();
+  if (!Frame)
     return false;
 
-  llvm::StringRef Region = m_EhFrame->getRegion();
+  llvm::StringRef Region = Frame->getRegion();
   for (size_t Off = 0, End = Region.size(); Off != End;) {
     size_t Size = readEhRecordSize(Off);
     if (Size == (size_t)-1)
       return false;
 
     Relocation *Reloc = getReloc(Off, Size);
-    m_EhFrame->addPiece(Off, Size, Reloc);
+    Frame->addPiece(Off, Size, Reloc);
     if (Reloc && getDiagPrinter()->isVerbose())
-      m_DiagEngine->raise(Diag::verbose_ehframe)
+      getDiagEngine()->raise(Diag::verbose_ehframe)
           << Reloc->symInfo()->name() << Off << Size;
     // The empty record is the end marker.
     if (Size == 4)
@@ -100,22 +100,23 @@ bool EhFrameSection::splitEhFrameSection() {
   return true;
 }
 
-Relocation *EhFrameSection::getReloc(size_t Off, size_t Size) {
-  for (auto &R : Relocations) {
-    if (R->getOffset() < Off)
+Relocation *EhFrameSection::getReloc(size_t Offset, size_t Size) {
+  for (Relocation *Reloc : Relocations) {
+    if (Reloc->getOffset() < Offset)
       continue;
-    if (R->getOffset() < Off + Size)
-      return R;
+    if (Reloc->getOffset() < Offset + Size)
+      return Reloc;
   }
   return nullptr;
 }
 
 bool EhFrameSection::createCIEAndFDEFragments() {
   llvm::DenseMap<size_t, EhFrameCIE *> OffsetToCie;
-  if (!m_EhFrame)
+  EhFrameFragment *Frame = getEhFrameFragment();
+  if (!Frame)
     return true;
-  llvm::StringRef Region = m_EhFrame->getRegion();
-  for (auto &Piece : m_EhFrame->getPieces()) {
+  llvm::StringRef Region = Frame->getRegion();
+  for (auto &Piece : Frame->getPieces()) {
     if (Piece.getSize() == 4)
       return true;
     size_t Offset = Piece.getOffset();
@@ -129,7 +130,7 @@ bool EhFrameSection::createCIEAndFDEFragments() {
     uint32_t CieOffset = Offset + 4 - ID;
     EhFrameCIE *Cie = OffsetToCie[CieOffset];
     if (!Cie) {
-      m_DiagEngine->raise(Diag::eh_frame_read_error)
+      getDiagEngine()->raise(Diag::eh_frame_read_error)
           << "Invalid CIE Reference"
           << getInputFile()->getInput()->decoratedPath();
       return false;
@@ -137,63 +138,65 @@ bool EhFrameSection::createCIEAndFDEFragments() {
 
     if (!isFdeLive(Piece)) {
       if (Piece.getRelocation() && getDiagPrinter()->isVerbose())
-        m_DiagEngine->raise(Diag::verbose_ehframe_remove_fde)
+        getDiagEngine()->raise(Diag::verbose_ehframe_remove_fde)
             << std::string("Removing FDE entry for ") +
                    Piece.getRelocation()->symInfo()->name();
       continue;
     }
 
     if (getDiagPrinter()->isVerbose())
-      m_DiagEngine->raise(Diag::verbose_ehframe_read_fde)
+      getDiagEngine()->raise(Diag::verbose_ehframe_read_fde)
           << "Reading FDE of size " + std::to_string(Piece.getSize());
     Cie->appendFDE(make<eld::FDEPiece>(Piece));
   }
   return true;
 }
 
-EhFrameCIE *EhFrameSection::addCie(EhFramePiece &P) {
-  ResolveInfo *R = nullptr;
-  if (P.getRelocation())
-    R = P.getRelocation()->symInfo();
-  EhFrameCIE *E = CieMap[{P.getData(m_EhFrame->getRegion()), R}];
-  if (!E) {
+EhFrameCIE *EhFrameSection::addCie(EhFramePiece &Piece) {
+  ResolveInfo *Symbol = nullptr;
+  if (const Relocation *Reloc = Piece.getRelocation())
+    Symbol = Reloc->symInfo();
+  EhFrameFragment *Frame = getEhFrameFragment();
+  EhFrameCIE *Cie = CieMap[{Piece.getData(Frame->getRegion()), Symbol}];
+  if (!Cie) {
     if (getDiagPrinter()->isVerbose())
-      m_DiagEngine->raise(Diag::verbose_ehframe_read_cie)
-          << "Reading CIE of size " + std::to_string(P.getSize());
-    E = make<eld::EhFrameCIE>(P);
-    m_EhFrame->getCIEs().push_back(E);
+      getDiagEngine()->raise(Diag::verbose_ehframe_read_cie)
+          << "Reading CIE of size " + std::to_string(Piece.getSize());
+    Cie = make<eld::EhFrameCIE>(Piece);
+    Frame->getCIEs().push_back(Cie);
   }
-  return E;
+  return Cie;
 }
 
 // Handle fake eh_frame sections.
-void EhFrameSection::finishAddingFragments(Module &ThisModule) {
+void EhFrameSection::finishAddingFragments(Module &LinkModule) {
   if (!size()) {
     setKind(LinkerSectionKind::Regular);
     return;
   }
-  if (m_EhFrame->getCIEs().empty()) {
+  EhFrameFragment *Frame = getEhFrameFragment();
+  if (Frame->getCIEs().empty()) {
     setKind(LinkerSectionKind::Regular);
-    Fragments.push_back(m_EhFrame);
-    if (ThisModule.getLayoutInfo())
-      ThisModule.getLayoutInfo()->recordFragment(getInputFile(), this, m_EhFrame);
+    Fragments.push_back(Frame);
+    if (LayoutInfo *Layout = LinkModule.getLayoutInfo())
+      Layout->recordFragment(getInputFile(), this, Frame);
     return;
   }
-  if (ThisModule.getLayoutInfo())
-    ThisModule.getLayoutInfo()->recordFragment(getInputFile(), this, m_EhFrame);
-  Fragments.push_back(m_EhFrame);
+  if (LayoutInfo *Layout = LinkModule.getLayoutInfo())
+    Layout->recordFragment(getInputFile(), this, Frame);
+  Fragments.push_back(Frame);
 }
 
-bool EhFrameSection::isFdeLive(EhFramePiece &P) {
-  Relocation *R = P.getRelocation();
-  if (!R)
+bool EhFrameSection::isFdeLive(EhFramePiece &Piece) {
+  Relocation *Reloc = Piece.getRelocation();
+  if (!Reloc)
     return false;
-  ResolveInfo *symInfo = R->symInfo();
+  ResolveInfo *symInfo = Reloc->symInfo();
   if (!symInfo->outSymbol()->hasFragRef())
     return false;
-  if (R->targetRef()->frag()->getOwningSection()->isIgnore())
+  if (Reloc->targetRef()->frag()->getOwningSection()->isIgnore())
     return false;
-  if (R->targetRef()->frag()->getOwningSection()->isDiscard())
+  if (Reloc->targetRef()->frag()->getOwningSection()->isDiscard())
     return false;
   if (symInfo->outSymbol()->shouldIgnore())
     return false;
@@ -206,12 +209,13 @@ bool EhFrameSection::isFdeLive(EhFramePiece &P) {
 }
 
 llvm::ArrayRef<uint8_t> EhFrameSection::getData() const {
-  assert(m_EhFrame && "EhFrame fragment must be initialized");
-  llvm::StringRef Region = m_EhFrame->getRegion();
+  const EhFrameFragment *Frame = getEhFrameFragment();
+  assert(Frame && "EhFrame fragment must be initialized");
+  llvm::StringRef Region = Frame->getRegion();
   return llvm::ArrayRef<uint8_t>(
       reinterpret_cast<const uint8_t *>(Region.data()), Region.size());
 }
 
-DiagnosticPrinter *EhFrameSection::getDiagPrinter() {
-  return m_DiagEngine->getPrinter();
+DiagnosticPrinter *EhFrameSection::getDiagPrinter() const {
+  return getDiagEngine()->getPrinter();
 }
