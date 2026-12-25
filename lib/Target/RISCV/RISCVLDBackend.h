@@ -24,6 +24,7 @@ class LinkerConfig;
 class RISCVInfo;
 class RISCVAttributeFragment;
 class RISCVTableJumpFragment;
+class RISCVILUTFragment;
 class RISCVPLT;
 class RISCVRelaxationStats;
 
@@ -125,6 +126,10 @@ public:
   void recordPLT(ResolveInfo *, RISCVPLT *);
 
   RISCVPLT *findEntryInPLT(ResolveInfo *) const;
+
+  void notePendingRelaxation(RegionFragmentEx &Region) {
+    FragmentsWithPendingRelaxEdits.insert(&Region);
+  }
 
   // ---------------------  Dynamic relocation support ------------
   bool hasSymInfo(const Relocation *X) const override {
@@ -233,6 +238,7 @@ public:
 
 private:
   void initTableJump();
+  void initILUT();
 
   // This is `handleRelocation` for internal RISC-V relocations IDs.
   bool handleVendorRelocation(ELFSection *RelocSection,
@@ -416,11 +422,17 @@ private:
 
   ELFSection *RISCVAttributeSection = nullptr;
   ELFSection *TableJumpSection = nullptr;
+  ELFSection *ILUTSection = nullptr;
   /// RISCV Attribute Fragment
   RISCVAttributeFragment *AttributeFragment = nullptr;
   RISCVTableJumpFragment *TableJumpFragment = nullptr;
+  RISCVILUTFragment *ILUTFragment = nullptr;
   bool TableJumpInitialized = false;
+  bool ILUTInitialized = false;
+  bool ILUTApplied = false;
   LDSymbol *JumpVectorTableBaseSymbol = nullptr;
+  LDSymbol *ILUTBaseSymbol = nullptr;
+  LDSymbol *ILUTDoubleEntryEndSymbol = nullptr;
 
   llvm::DenseMap<ResolveInfo *, RISCVGOT *> GOTEntries;
   llvm::DenseMap<ResolveInfo *, RISCVGOT *> GOTPLTEntries;

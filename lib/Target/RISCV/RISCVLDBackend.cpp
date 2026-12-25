@@ -8,6 +8,7 @@
 #include "RISCV.h"
 #include "RISCVAttributeFragment.h"
 #include "RISCVGOT.h"
+#include "RISCVILUT.h"
 #include "RISCVLLVMExtern.h"
 #include "RISCVPLT.h"
 #include "RISCVRelaxationStats.h"
@@ -24,7 +25,10 @@
 #include "eld/Input/ELFObjectFile.h"
 #include "eld/Object/ObjectBuilder.h"
 #include "eld/Object/ObjectLinker.h"
+#include "eld/Object/OutputSectionEntry.h"
+#include "eld/Object/RuleContainer.h"
 #include "eld/Readers/ELFSection.h"
+#include "eld/Readers/Relocation.h"
 #include "eld/Support/Memory.h"
 #include "eld/Support/MemoryArea.h"
 #include "eld/Support/MsgHandling.h"
@@ -122,6 +126,19 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &Builder) {
       layoutInfo->recordFragment(TableJumpSection->getInputFile(),
                                  TableJumpSection, TableJumpFragment);
   }
+
+  if (getConfig().getOptions().getRISCVRelaxIlut() &&
+      getConfig().getTargetOptions().is32Bits()) {
+    ILUTSection = getModule().createInternalSection(
+        Module::InternalInputType::ILUT, LinkerSectionKind::Internal,
+        ".riscv.ilut", llvm::ELF::SHT_PROGBITS,
+        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Align=*/64);
+    ILUTFragment = make<RISCVILUTFragment>(*this, ILUTSection);
+    ILUTSection->addFragmentAndUpdateSize(ILUTFragment);
+    if (layoutInfo)
+      layoutInfo->recordFragment(ILUTSection->getInputFile(), ILUTSection,
+                                 ILUTFragment);
+  }
 }
 
 void RISCVLDBackend::initTargetSymbols() {
@@ -160,6 +177,43 @@ void RISCVLDBackend::initTargetSymbols() {
         make<FragmentRef>(*TableJumpFragment, 0x0), ResolveInfo::Default);
   }
 
+  if (ILUTFragment) {
+    std::string IlutName = "__ilut_base$";
+    ILUTBaseSymbol =
+        getModule()
+            .getIRBuilder()
+            ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+                getModule().getInternalInput(Module::InternalInputType::ILUT),
+                IlutName, ResolveInfo::Object, ResolveInfo::Define,
+                ResolveInfo::Global, /*Size=*/0, /*Value=*/0,
+                make<FragmentRef>(*ILUTFragment, 0), ResolveInfo::Hidden);
+    if (ILUTBaseSymbol)
+      ILUTBaseSymbol->setShouldIgnore(false);
+
+    // The ILUT payload contains executable instructions. Mark the start of
+    // `.riscv.ilut` so disassemblers recognize the copied entries as code.
+    std::string IlutMarkerName = "$x";
+    getModule().getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+        getModule().getInternalInput(Module::InternalInputType::ILUT),
+        IlutMarkerName, ResolveInfo::NoType, ResolveInfo::Define,
+        ResolveInfo::Local, /*Size=*/0, /*Value=*/0,
+        make<FragmentRef>(*ILUTFragment, 0x0), ResolveInfo::Default);
+
+    // PIC code can derive qc.itdec from the difference between this address
+    // and __ilut_base$, divided by the eight-byte double-entry slot size.
+    std::string DeEndName = "__ilut_de_end$";
+    ILUTDoubleEntryEndSymbol =
+        getModule()
+            .getIRBuilder()
+            ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+                getModule().getInternalInput(Module::InternalInputType::ILUT),
+                DeEndName, ResolveInfo::NoType, ResolveInfo::Define,
+                ResolveInfo::Global, /*Size=*/0, /*Value=*/0,
+                make<FragmentRef>(*ILUTFragment, 0), ResolveInfo::Hidden);
+    if (ILUTDoubleEntryEndSymbol)
+      ILUTDoubleEntryEndSymbol->setShouldIgnore(false);
+  }
+
   if (getModule().getScript().getLinkerScriptHasSectionsCommand()) {
     GlobalPointerSymbol =
         getModule().getNamePool().findSymbol("__global_pointer$");
@@ -180,6 +234,74 @@ void RISCVLDBackend::initTargetSymbols() {
   if (getConfig().getOptions().isSymbolTracingRequested() &&
       getConfig().getOptions().traceSymbol(SymbolName))
     getConfig().raise(Diag::target_specific_symbol) << SymbolName;
+}
+
+void RISCVLDBackend::initILUT() {
+  if (ILUTInitialized || !ILUTFragment)
+    return;
+
+  if (ILUTSection && (ILUTSection->isIgnore() || ILUTSection->isDiscard())) {
+    ILUTSection->setSize(0);
+    ILUTInitialized = true;
+    return;
+  }
+
+  llvm::DenseSet<const ELFSection *> Visited;
+  llvm::DenseSet<const Relocation *> SeenRelocations;
+  std::vector<ELFSection *> CodeSections;
+  std::vector<const Relocation *> CodeRelocations;
+  auto ScanOutput = [&](OutputSectionEntry *O) {
+    if (!O || !O->getSection() || !O->getSection()->isCode())
+      return;
+    for (RuleContainer *R : *O) {
+      ELFSection *Code = R->getSection();
+      if (!Code || Code == ILUTSection || !Code->isCode() || Code->isIgnore() ||
+          Code->isDiscard())
+        continue;
+      for (const Relocation *Reloc : Code->getRelocations())
+        if (SeenRelocations.insert(Reloc).second)
+          CodeRelocations.push_back(Reloc);
+      for (ELFSection *InputCode : R->getMatchedInputSections()) {
+        if (!InputCode || !InputCode->isCode())
+          continue;
+        for (const Relocation *Reloc : InputCode->getRelocations())
+          if (SeenRelocations.insert(Reloc).second)
+            CodeRelocations.push_back(Reloc);
+      }
+      if (Visited.insert(Code).second)
+        CodeSections.push_back(Code);
+    }
+  };
+
+  // sectionMap owns the complete set of output sections, including sections
+  // created by the linker. Walking it once avoids rescanning outputs reached
+  // through both module input sections and the script map.
+  for (OutputSectionEntry *O : getModule().getScript().getSectionMap())
+    ScanOutput(O);
+  // Relocations can target a different RegionFragmentEx or input section.
+  // Collect every direct target before selecting any paired payloads so a
+  // branch into the second instruction prevents that occurrence being packed.
+  RISCVILUTFragment::RelocationIndex RelocationIndex;
+  for (const Relocation *Reloc : CodeRelocations) {
+    if (!Reloc || !Reloc->getTargetRef() ||
+        !Reloc->getTargetRef()->getFragment())
+      continue;
+    RelocationIndex[Reloc->getTargetRef()->getFragment()]
+                   [Reloc->getTargetRef()->getOffset()]
+                       .push_back(Reloc);
+  }
+  for (ELFSection *Code : CodeSections)
+    ILUTFragment->collectBranchTargets(*Code, RelocationIndex);
+  ILUTFragment->scanCodeSections(CodeSections, RelocationIndex);
+  ILUTFragment->finalizeContents();
+  if (ILUTSection)
+    ILUTSection->setSize(ILUTFragment->getSize());
+  if (ILUTBaseSymbol)
+    ILUTBaseSymbol->setSize(ILUTFragment->getSize());
+  if (ILUTDoubleEntryEndSymbol)
+    ILUTDoubleEntryEndSymbol->getFragRef()->setOffset(ILUTFragment->getDEC() *
+                                                      8);
+  ILUTInitialized = true;
 }
 
 void RISCVLDBackend::initTableJump() {
@@ -1647,7 +1769,8 @@ void RISCVLDBackend::translatePseudoRelocation(Relocation *reloc) {
 }
 
 enum RelaxationPass {
-  RELAXATION_CALL, // Must start at zero
+  RELAXATION_ILUT, // Must start at zero
+  RELAXATION_CALL,
   RELAXATION_PC,
   RELAXATION_LUI,
   RELAXATION_TLSDESC,
@@ -1659,17 +1782,27 @@ void RISCVLDBackend::preRelaxation() {
   // Table-jump candidates require full relocation/symbol state, so defer this
   // initialization until just before the relaxation pass.
   initTableJump();
+  initILUT();
 }
 
 void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
   Finished = true;
+
+  if (relaxation_pass == RELAXATION_ILUT) {
+    if (ILUTFragment && !ILUTApplied) {
+      ILUTApplied = true;
+      ILUTFragment->applyRelaxations();
+    }
+    Finished = false;
+    return;
+  }
 
   // TLSDESC relaxations only apply to executables.
   if (relaxation_pass == RELAXATION_TLSDESC &&
       !getConfig().isBuildingExecutable())
     return;
 
-  // RELAXATION_ALIGN pass, which is the last pass, will set pFinished to
+  // RELAXATION_ALIGN pass, which is the last pass, will set Finished to
   // false if it has made changes. It is needed to call createProgramHdrs()
   // again in the outer loop. Therefore, this function may be entered once more,
   // for no good reason.
@@ -1966,8 +2099,20 @@ void RISCVLDBackend::postRelax(bool &Finished) {
     return;
   }
 
-  for (RegionFragmentEx *Frag : FragmentsWithPendingRelaxEdits)
+  for (RegionFragmentEx *Frag : FragmentsWithPendingRelaxEdits) {
+    // Some direct branches have no relocation describing their target, so
+    // relocation application cannot adjust their encoded displacement after
+    // ILUT deletions. Repair these branches for existing objects as well as
+    // objects from assemblers that omit these relocations. Relocated branches
+    // receive their final displacement during normal relocation application.
+    if (RISCVILUTFragment::hasPendingILUTEdit(*Frag) &&
+        !RISCVILUTFragment::fixupPCRelativeInstructions(*Frag)) {
+      getConfig().raise(Diag::riscv_relaxation_error);
+      getModule().setFailure(true);
+      return;
+    }
     Frag->commitRelaxEdits();
+  }
   FragmentsWithPendingRelaxEdits.clear();
 }
 

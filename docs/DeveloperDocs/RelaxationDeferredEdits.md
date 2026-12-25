@@ -220,6 +220,11 @@ ranges must not overlap. In debug builds, `addEdit()` checks this invariant
 against the edits currently stored in the map. `wouldOverlap()` is used by
 alignment relaxation to reject duplicate or intersecting padding deletions.
 
+ILUT candidate discovery excludes the entire padding range reserved by each
+`R_RISCV_ALIGN` relocation, from its offset through its offset plus addend.
+These bytes remain available for the later alignment pass instead of becoming
+ILUT payloads.
+
 For example, an existing deletion of original bytes 100 through 107 overlaps
 an attempted deletion beginning at 104, but it does not overlap an attempted
 deletion beginning at 108. Two zero-byte rewrites at the same offset do not
@@ -228,3 +233,33 @@ consume a range and therefore do not create a deletion overlap.
 When the derived cache is prepared, overlap checks use the sorted neighboring
 ranges. Before preparation, they conservatively scan the map. This preserves
 the simple mutation path while retaining ordered checks for the commit phase.
+
+## ILUT Symbols and Position Independent Executables
+
+`--relax-ilut=xqccmi` explicitly selects Xqccmi instruction lookup table
+relaxation. Bare `--relax-ilut` currently selects the same mode; other extension
+values are rejected until they are supported. `--no-relax-ilut` disables the
+feature, and the last ILUT option takes precedence.
+
+ILUT relaxation supports executables, including PIEs, and is rejected for shared
+libraries. The current ABI provides no mechanism for switching `qc.itba` and
+`qc.itdec` before and after calls between independently linked modules.
+Consequently, a library with its own ILUT could execute with the caller's table
+state. This is the same ABI constraint that affects Zcmt table state and the
+`__global_pointer$` register. Supporting separate ILUTs would require an ABI
+convention for preserving and switching their state across module boundaries.
+
+The linker emits two hidden symbols for the table:
+
+| Symbol | Type | Meaning |
+| --- | --- | --- |
+| `__ilut_base$` | Object | Table base address, with the table size as its symbol size |
+| `__ilut_de_end$` | NoType | Address immediately after the double entries |
+
+PIC code can load `__ilut_base$` and `__ilut_de_end$` using PC-relative address
+sequences, then calculate the count for `qc.itdec` as
+`(__ilut_de_end$ - __ilut_base$) / 8`, or shift the byte difference right by three.
+The end symbol belongs to the same section as the base, so the difference is
+unchanged when the executable is relocated. For an empty table or a table with
+only single entries, the two addresses are equal. For a table with only double
+entries, the end symbol points just past the table.

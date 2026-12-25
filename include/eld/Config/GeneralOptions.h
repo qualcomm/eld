@@ -1031,6 +1031,10 @@ public:
     return RiscvRelaxTbljal == RISCVRelaxTbljalMode::Xqccmt;
   }
 
+  void setRISCVRelaxIlut(bool Value) { RiscvRelaxIlut = Value; }
+
+  bool getRISCVRelaxIlut() const { return RiscvRelaxIlut; }
+
   void setRISCVRelaxGOT(bool Value) { RiscvRelaxGOT = Value; }
 
   bool getRISCVRelaxGOT() const { return RiscvRelaxGOT; }
@@ -1417,7 +1421,9 @@ private:
   bool RiscvRelaxTLSDESC = true; // enable riscv relaxations for TLSDESC
   RISCVRelaxTbljalMode RiscvRelaxTbljal =
       RISCVRelaxTbljalMode::None; // enable Zcmt/Xqccmt table jump relaxation
-  bool RiscvRelaxGOT = true;      // enable RISC-V GOT load relaxations
+  bool RiscvRelaxIlut =
+      false; // enable Xqccmi instruction lookup table relaxation
+  bool RiscvRelaxGOT = true; // enable RISC-V GOT load relaxations
   bool AllowIncompatibleSectionsMix = false; // Allow incompatibleSections;
   bool ProgressBar = false;                  // Show progressbar.
   bool RecordInputFiles = false;             // --reproduce

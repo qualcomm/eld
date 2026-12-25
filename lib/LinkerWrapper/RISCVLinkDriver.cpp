@@ -146,6 +146,29 @@ RISCVLinkDriver::parseOptions(ArrayRef<const char *> Args,
   }
   Config.getOptions().setRISCVRelaxTbljal(TbljalMode);
 
+  // --relax-ilut[=xqccmi], --no-relax-ilut (default)
+  bool RelaxIlut = false;
+  if (llvm::opt::Arg *Arg =
+          ArgList.getLastArg(OPT_RISCVLinkOptTable::relax_ilut,
+                             OPT_RISCVLinkOptTable::relax_ilut_eq,
+                             OPT_RISCVLinkOptTable::no_relax_ilut)) {
+    if (!Arg->getOption().matches(OPT_RISCVLinkOptTable::no_relax_ilut)) {
+      if (Arg->getOption().matches(OPT_RISCVLinkOptTable::relax_ilut_eq) &&
+          !llvm::StringRef(Arg->getValue()).equals_insensitive("xqccmi")) {
+        Config.raise(Diag::invalid_value_for_option)
+            << Arg->getOption().getPrefixedName() << Arg->getValue();
+        return LINK_FAIL;
+      }
+      RelaxIlut = true;
+    }
+  }
+  if (RelaxIlut && ArgList.hasArg(OPT_RISCVLinkOptTable::shared)) {
+    Config.raise(Diag::not_supported)
+        << "Xqccmi instruction lookup table relaxation" << "shared libraries";
+    return LINK_FAIL;
+  }
+  Config.getOptions().setRISCVRelaxIlut(RelaxIlut);
+
   // --no-relax-got
   if (ArgList.hasArg(OPT_RISCVLinkOptTable::no_relax_got))
     Config.getOptions().setRISCVRelaxGOT(false);
