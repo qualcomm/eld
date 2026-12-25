@@ -1141,7 +1141,7 @@ TEST(CreateProgramHeaders, EmptyTbssDoesNotIncreasePTTLSMemorySize) {
       H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TLSSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TLSSeg, ".tbss"));
-  EXPECT_EQ(TLSSeg->memsz(), 4u);
+  EXPECT_EQ(TLSSeg->getMemsz(), 4u);
 }
 
 TEST(CreateProgramHeaders, EmptyLeadingTbssDoesNotMoveTLSStart) {
@@ -1166,8 +1166,8 @@ TEST(CreateProgramHeaders, EmptyLeadingTbssDoesNotMoveTLSStart) {
       H.Backend->elfSegmentTable().find(llvm::ELF::PT_TLS);
   ASSERT_NE(TLSSeg, nullptr);
   EXPECT_TRUE(segmentContains(*TLSSeg, ".tbss"));
-  EXPECT_EQ(TLSSeg->vaddr(), 0x20000u);
-  EXPECT_EQ(TLSSeg->memsz(), 4u);
+  EXPECT_EQ(TLSSeg->getVaddr(), 0x20000u);
+  EXPECT_EQ(TLSSeg->getMemsz(), 4u);
 }
 
 TEST(CreateProgramHeaders, NonAllocSectionInMiddleNotInLoadSegment) {

@@ -319,7 +319,7 @@ protected:
       auto *Sections = llvm::dyn_cast<SectionsCmd>(Command);
       if (!Sections)
         continue;
-      for (auto *SectionCommand : Sections->commands()) {
+      for (auto *SectionCommand : Sections->getCommands()) {
         auto *Output = llvm::dyn_cast<OutputSectDesc>(SectionCommand);
         if (!Output)
           continue;
@@ -550,20 +550,20 @@ TEST_F(RuleMatchingTest, LookupDoesNotMatchUnlistedSections) {
 TEST_F(RuleMatchingTest, KeepPolicyPreservesNonArchiveRestriction) {
   auto Rules = parseRules("KEEP(:*file.o(.text*))");
   ASSERT_EQ(Rules.size(), 1u);
-  EXPECT_EQ(Rules.front()->policy(), InputSectDesc::Keep);
-  EXPECT_TRUE(Rules.front()->spec().isNonArchiveFile());
-  EXPECT_FALSE(Rules.front()->spec().isArchive());
-  EXPECT_FALSE(Rules.front()->spec().hasArchiveMember());
-  EXPECT_EQ(Rules.front()->spec().file().name(), "*file.o");
+  EXPECT_EQ(Rules.front()->getMatchPolicy(), InputSectDesc::Keep);
+  EXPECT_TRUE(Rules.front()->getMatchSpec().isNonArchiveFile());
+  EXPECT_FALSE(Rules.front()->getMatchSpec().isArchive());
+  EXPECT_FALSE(Rules.front()->getMatchSpec().hasArchiveMember());
+  EXPECT_EQ(Rules.front()->getMatchSpec().file().name(), "*file.o");
 }
 
 TEST_F(RuleMatchingTest, RuleSpecEqualityIncludesNonArchiveRestriction) {
   auto Rules = parseRules(":*(.text*)");
   ASSERT_EQ(Rules.size(), 1u);
-  InputSectDesc::Spec Same = Rules.front()->spec();
-  EXPECT_TRUE(Same == Rules.front()->spec());
+  InputSectDesc::Spec Same = Rules.front()->getMatchSpec();
+  EXPECT_TRUE(Same == Rules.front()->getMatchSpec());
   Same.InputIsNonArchiveFile = false;
-  EXPECT_FALSE(Same == Rules.front()->spec());
+  EXPECT_FALSE(Same == Rules.front()->getMatchSpec());
 }
 
 TEST_F(RuleMatchingTest,
@@ -571,8 +571,8 @@ TEST_F(RuleMatchingTest,
   auto Rules = parseRules("*(EXCLUDE_FILE(:file.o lib.a:file.o lib.a: file.o) "
                           ".text*)");
   ASSERT_EQ(Rules.size(), 1u);
-  auto *Pattern =
-      llvm::cast<WildcardPattern>(Rules.front()->spec().sections().front());
+  auto *Pattern = llvm::cast<WildcardPattern>(
+      Rules.front()->getMatchSpec().sections().front());
   const ExcludeFiles *Exclusions = Pattern->excludeFiles();
   ASSERT_NE(Exclusions, nullptr);
   ASSERT_EQ(Exclusions->size(), 4u);
@@ -601,16 +601,16 @@ TEST_F(RuleMatchingTest, DumpPreservesFilePatternSyntax) {
     ASSERT_EQ(Rules.size(), 1u);
     std::string Text;
     llvm::raw_string_ostream Stream(Text);
-    Rules.front()->desc()->dumpSpec(Stream);
+    Rules.front()->getInputDesc()->dumpSpec(Stream);
     EXPECT_EQ(Text, Pattern);
     auto RoundTrip = parseRules(Text);
     ASSERT_EQ(RoundTrip.size(), 1u);
-    EXPECT_EQ(RoundTrip.front()->spec().isNonArchiveFile(),
-              Rules.front()->spec().isNonArchiveFile());
-    EXPECT_EQ(RoundTrip.front()->spec().isArchive(),
-              Rules.front()->spec().isArchive());
-    EXPECT_EQ(RoundTrip.front()->spec().file().name(),
-              Rules.front()->spec().file().name());
+    EXPECT_EQ(RoundTrip.front()->getMatchSpec().isNonArchiveFile(),
+              Rules.front()->getMatchSpec().isNonArchiveFile());
+    EXPECT_EQ(RoundTrip.front()->getMatchSpec().isArchive(),
+              Rules.front()->getMatchSpec().isArchive());
+    EXPECT_EQ(RoundTrip.front()->getMatchSpec().file().name(),
+              Rules.front()->getMatchSpec().file().name());
   }
 }
 
@@ -621,7 +621,7 @@ TEST_F(RuleMatchingTest, DumpPreservesInsideAndOutsideNonArchiveExclusions) {
     ASSERT_EQ(Rules.size(), 1u);
     std::string Text;
     llvm::raw_string_ostream Stream(Text);
-    Rules.front()->desc()->dumpMap(Stream, false, false, false, false);
+    Rules.front()->getInputDesc()->dumpMap(Stream, false, false, false, false);
     EXPECT_NE(Text.find("EXCLUDE_FILE ( :dir/file.o )"), std::string::npos);
     auto RoundTrip = parseRules(Text);
     ASSERT_EQ(RoundTrip.size(), 1u);
