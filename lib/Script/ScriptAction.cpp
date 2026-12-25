@@ -27,14 +27,13 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // ScriptAction
 //===----------------------------------------------------------------------===//
-ScriptAction::ScriptAction(const std::string &PFileName, ScriptFile::Kind PKind,
+ScriptAction::ScriptAction(const std::string &FileName, ScriptFile::Kind Kind,
                            DiagnosticPrinter *Printer)
-    : InputFileAction(PFileName, InputAction::Script, Printer),
-      ScriptFileKind(PKind) {}
+    : InputFileAction(FileName, InputAction::Script, Printer),
+      ScriptFileKind(Kind) {}
 
-bool ScriptAction::activate(InputBuilder &PBuilder,
-                            const LinkerConfig &Config) {
-  std::string Path = Name;
+bool ScriptAction::activate(InputBuilder &Builder, const LinkerConfig &Config) {
+  std::string Path = getFileName();
   auto &SearchDirs = Config.getSearchDirs();
   const ReproduceTarReader *TarReader = Config.getReproduceTarReader();
   bool FoundInReplay = TarReader && TarReader->hasFile(Path);
@@ -70,19 +69,21 @@ bool ScriptAction::activate(InputBuilder &PBuilder,
   // SearchDirs already checked host paths; do not probe them under chroot
   // again.
   if (FoundInReplay || FoundInSearchDirs)
-    I = PBuilder.createInputNode(Path);
-  else if (!InputFileAction::activate(PBuilder, Config))
+    setInput(Builder.createInputNode(Path));
+  else if (!InputFileAction::activate(Builder, Config))
     return false;
 
   // Resolve the path so that the appropriate file has been read and the memory
   // area created for it.
-  if (!I->resolvePath(Config, /*PathAlreadyResolved=*/FoundInSearchDirs))
+  Input *ScriptInput = getInput();
+  if (!ScriptInput->resolvePath(Config,
+                                /*PathAlreadyResolved=*/FoundInSearchDirs))
     return false;
 
   // Create an InputFile and set the Input back.
   LinkerScriptFile *LSFile =
-      make<eld::LinkerScriptFile>(I, Config.getDiagEngine());
-  I->setInputFile(LSFile);
+      make<eld::LinkerScriptFile>(ScriptInput, Config.getDiagEngine());
+  ScriptInput->setInputFile(LSFile);
 
   return true;
 }

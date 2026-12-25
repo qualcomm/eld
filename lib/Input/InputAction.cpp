@@ -31,11 +31,11 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // Base Positional Option
 //===----------------------------------------------------------------------===//
-InputAction::InputAction(InputAction::InputActionKind K,
+InputAction::InputAction(InputAction::InputActionKind Kind,
                          DiagnosticPrinter *Printer)
-    : K(K) {}
+    : Kind(Kind) {}
 
-InputAction::~InputAction() {}
+InputAction::~InputAction() = default;
 
 //===----------------------------------------------------------------------===//
 // InputFileAction
@@ -44,54 +44,55 @@ InputFileAction::InputFileAction(std::string Name, DiagnosticPrinter *Printer)
     : InputAction(InputAction::InputFile, Printer), Name(Name) {}
 
 InputFileAction::InputFileAction(std::string Name,
-                                 InputAction::InputActionKind K,
+                                 InputAction::InputActionKind Kind,
                                  DiagnosticPrinter *Printer)
-    : InputAction(K, Printer), Name(Name) {}
+    : InputAction(Kind, Printer), Name(Name) {}
 
-bool InputFileAction::activate(InputBuilder &PBuilder,
+bool InputFileAction::activate(InputBuilder &Builder,
                                const LinkerConfig &Config) {
   // Skip null file.
-  if (eld::utility::isNullDevice(Name))
+  if (eld::utility::isNullDevice(getFileName()))
     return true;
 
   std::string ExpandedName = Input::expandSysrootMarkers(
-      Name, Config.getSearchDirs(), *Config.getDiagEngine());
+      getFileName(), Config.getSearchDirs(), *Config.getDiagEngine());
 
   std::string CheckPath = Config.applyChroot(ExpandedName);
   auto File = llvm::sys::fs::openNativeFileForRead(CheckPath);
   if (!File) {
     llvm::consumeError(File.takeError());
-    PBuilder.getDiagEngine()->raise(Diag::fatal_cannot_read_input)
+    Builder.getDiagEngine()->raise(Diag::fatal_cannot_read_input)
         << ExpandedName;
     return false;
   }
   llvm::sys::fs::closeFile(*File);
-  I = PBuilder.createInputNode(Name);
+  setInput(Builder.createInputNode(getFileName()));
   return true;
 }
 
-bool ReplayInputFileAction::activate(InputBuilder &PBuilder,
+bool ReplayInputFileAction::activate(InputBuilder &Builder,
                                      const LinkerConfig &Config) {
   const ReproduceTarReader *TarReader = Config.getReproduceTarReader();
   // Replay-sourced positional inputs must come from the replay tarball.
-  if (TarReader && TarReader->hasFile(Name)) {
-    I = PBuilder.createInputNode(Name);
+  if (TarReader && TarReader->hasFile(getFileName())) {
+    setInput(Builder.createInputNode(getFileName()));
     return true;
   }
-  PBuilder.getDiagEngine()->raise(Diag::fatal_cannot_read_input) << Name;
+  Builder.getDiagEngine()->raise(Diag::fatal_cannot_read_input)
+      << getFileName();
   return false;
 }
 
 //===----------------------------------------------------------------------===//
 // NamespecAction
 //===----------------------------------------------------------------------===//
-NamespecAction::NamespecAction(const std::string &PNamespec,
+NamespecAction::NamespecAction(const std::string &LibraryNamespec,
                                DiagnosticPrinter *Printer)
-    : InputAction(InputAction::Namespec, Printer), MNamespec(PNamespec) {}
+    : InputAction(InputAction::Namespec, Printer),
+      NamespecValue(LibraryNamespec) {}
 
-bool NamespecAction::activate(InputBuilder &PBuilder,
-                              const LinkerConfig &Config) {
-  I = PBuilder.createDeferredInput(MNamespec, Input::Namespec);
+bool NamespecAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  InputNode = Builder.createDeferredInput(getNamespec(), Input::Namespec);
   return true;
 }
 
@@ -101,9 +102,8 @@ bool NamespecAction::activate(InputBuilder &PBuilder,
 StartGroupAction::StartGroupAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::StartGroup, Printer) {}
 
-bool StartGroupAction::activate(InputBuilder &PBuilder,
-                                const LinkerConfig &Config) {
-  PBuilder.enterGroup();
+bool StartGroupAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.enterGroup();
   return true;
 }
 
@@ -113,9 +113,8 @@ bool StartGroupAction::activate(InputBuilder &PBuilder,
 StartLibAction::StartLibAction(DiagnosticPrinter *Printer, bool IsThin)
     : InputAction(InputAction::StartLib, Printer), IsThin(IsThin) {}
 
-bool StartLibAction::activate(InputBuilder &PBuilder,
-                              const LinkerConfig &Config) {
-  PBuilder.enterLib(IsThin);
+bool StartLibAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.enterLib(IsThin);
   return true;
 }
 
@@ -125,9 +124,8 @@ bool StartLibAction::activate(InputBuilder &PBuilder,
 EndGroupAction::EndGroupAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::EndGroup, Printer) {}
 
-bool EndGroupAction::activate(InputBuilder &PBuilder,
-                              const LinkerConfig &Config) {
-  PBuilder.exitGroup();
+bool EndGroupAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.exitGroup();
   return true;
 }
 
@@ -137,9 +135,8 @@ bool EndGroupAction::activate(InputBuilder &PBuilder,
 EndLibAction::EndLibAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::EndLib, Printer) {}
 
-bool EndLibAction::activate(InputBuilder &PBuilder,
-                            const LinkerConfig &Config) {
-  PBuilder.exitLib();
+bool EndLibAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.exitLib();
   return true;
 }
 
@@ -149,9 +146,8 @@ bool EndLibAction::activate(InputBuilder &PBuilder,
 WholeArchiveAction::WholeArchiveAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::WholeArchive, Printer) {}
 
-bool WholeArchiveAction::activate(InputBuilder &PBuilder,
-                                  const LinkerConfig &Config) {
-  PBuilder.getAttributes().setWholeArchive();
+bool WholeArchiveAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.getAttributes().setWholeArchive();
   return true;
 }
 
@@ -161,9 +157,9 @@ bool WholeArchiveAction::activate(InputBuilder &PBuilder,
 NoWholeArchiveAction::NoWholeArchiveAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::NoWholeArchive, Printer) {}
 
-bool NoWholeArchiveAction::activate(InputBuilder &PBuilder,
-                                    const LinkerConfig &Config) {
-  PBuilder.getAttributes().unsetWholeArchive();
+bool NoWholeArchiveAction::activate(InputBuilder &Builder,
+                                    const LinkerConfig &) {
+  Builder.getAttributes().unsetWholeArchive();
   return true;
 }
 
@@ -173,9 +169,8 @@ bool NoWholeArchiveAction::activate(InputBuilder &PBuilder,
 AsNeededAction::AsNeededAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::AsNeeded, Printer) {}
 
-bool AsNeededAction::activate(InputBuilder &PBuilder,
-                              const LinkerConfig &Config) {
-  PBuilder.getAttributes().setAsNeeded();
+bool AsNeededAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.getAttributes().setAsNeeded();
   return true;
 }
 
@@ -185,9 +180,8 @@ bool AsNeededAction::activate(InputBuilder &PBuilder,
 NoAsNeededAction::NoAsNeededAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::NoAsNeeded, Printer) {}
 
-bool NoAsNeededAction::activate(InputBuilder &PBuilder,
-                                const LinkerConfig &Config) {
-  PBuilder.getAttributes().unsetAsNeeded();
+bool NoAsNeededAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.getAttributes().unsetAsNeeded();
   return true;
 }
 
@@ -197,9 +191,8 @@ bool NoAsNeededAction::activate(InputBuilder &PBuilder,
 PushStateAction::PushStateAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::PushState, Printer) {}
 
-bool PushStateAction::activate(InputBuilder &PBuilder,
-                               const LinkerConfig &Config) {
-  PBuilder.pushState();
+bool PushStateAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.pushState();
   return true;
 }
 
@@ -209,9 +202,8 @@ bool PushStateAction::activate(InputBuilder &PBuilder,
 PopStateAction::PopStateAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::PopState, Printer) {}
 
-bool PopStateAction::activate(InputBuilder &PBuilder,
-                              const LinkerConfig &Config) {
-  PBuilder.popState();
+bool PopStateAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.popState();
   return true;
 }
 
@@ -221,9 +213,8 @@ bool PopStateAction::activate(InputBuilder &PBuilder,
 AddNeededAction::AddNeededAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::AddNeeded, Printer) {}
 
-bool AddNeededAction::activate(InputBuilder &PBuilder,
-                               const LinkerConfig &Config) {
-  PBuilder.getAttributes().setAddNeeded();
+bool AddNeededAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.getAttributes().setAddNeeded();
   return true;
 }
 
@@ -233,9 +224,8 @@ bool AddNeededAction::activate(InputBuilder &PBuilder,
 NoAddNeededAction::NoAddNeededAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::NoAddNeeded, Printer) {}
 
-bool NoAddNeededAction::activate(InputBuilder &PBuilder,
-                                 const LinkerConfig &Config) {
-  PBuilder.getAttributes().unsetAddNeeded();
+bool NoAddNeededAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.getAttributes().unsetAddNeeded();
   return true;
 }
 
@@ -245,13 +235,13 @@ bool NoAddNeededAction::activate(InputBuilder &PBuilder,
 BDynamicAction::BDynamicAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::BDynamic, Printer) {}
 
-bool BDynamicAction::activate(InputBuilder &PBuilder,
+bool BDynamicAction::activate(InputBuilder &Builder,
                               const LinkerConfig &Config) {
   // For partial links prefer archive libraries over shared objects
   if (Config.isLinkPartial())
-    PBuilder.getAttributes().setStatic();
+    Builder.getAttributes().setStatic();
   else
-    PBuilder.getAttributes().setDynamic();
+    Builder.getAttributes().setDynamic();
   return true;
 }
 
@@ -261,35 +251,34 @@ bool BDynamicAction::activate(InputBuilder &PBuilder,
 BStaticAction::BStaticAction(DiagnosticPrinter *Printer)
     : InputAction(InputAction::BStatic, Printer) {}
 
-bool BStaticAction::activate(InputBuilder &PBuilder,
-                             const LinkerConfig &Config) {
-  PBuilder.getAttributes().setStatic();
+bool BStaticAction::activate(InputBuilder &Builder, const LinkerConfig &) {
+  Builder.getAttributes().setStatic();
   return true;
 }
 
 //===----------------------------------------------------------------------===//
 // DefSymAction
 //===----------------------------------------------------------------------===//
-DefSymAction::DefSymAction(std::string PAssignment, DiagnosticPrinter *Printer)
-    : InputAction(InputAction::DefSym, Printer), MAssignment(PAssignment) {}
+DefSymAction::DefSymAction(std::string AssignmentText,
+                           DiagnosticPrinter *Printer)
+    : InputAction(InputAction::DefSym, Printer), Assignment(AssignmentText) {}
 
 // FIXME: add an assignment of type DefSym. This is so strange to create a
 // Defsym Expression and create an input for it.
-bool DefSymAction::activate(InputBuilder &PBuilder,
-                            const LinkerConfig &Config) {
+bool DefSymAction::activate(InputBuilder &Builder, const LinkerConfig &) {
   std::string FileName =
-      (llvm::Twine("Expression(Defsym)") + llvm::Twine(MAssignment)).str();
-  Input *Inp = PBuilder.createInputNode(FileName, true /*isSpecial*/);
-  Inp->setInputType(Input::Script);
-  Inp->setIsDefSym();
-  Inp->setRuleMatchingPathAndHash(FileName);
-  Inp->setResolvedPath(FileName);
-  auto pos = MAssignment.find("=");
-  if (pos != std::string::npos)
-    MAssignment =
-        MAssignment.substr(0, pos) + " = " + MAssignment.substr(pos + 1);
-  MAssignment.append(";");
-  PBuilder.setMemory(*Inp, &MAssignment[0], MAssignment.size());
+      (llvm::Twine("Expression(Defsym)") + llvm::Twine(getAssignment())).str();
+  Input *ScriptInput = Builder.createInputNode(FileName, true /*isSpecial*/);
+  ScriptInput->setInputType(Input::Script);
+  ScriptInput->setIsDefSym();
+  ScriptInput->setRuleMatchingPathAndHash(FileName);
+  ScriptInput->setResolvedPath(FileName);
+  auto EqualsPos = Assignment.find('=');
+  if (EqualsPos != std::string::npos)
+    Assignment = Assignment.substr(0, EqualsPos) + " = " +
+                 Assignment.substr(EqualsPos + 1);
+  Assignment.append(";");
+  Builder.setMemory(*ScriptInput, &Assignment[0], Assignment.size());
   return true;
 }
 
@@ -298,8 +287,7 @@ InputFormatAction::InputFormatAction(const std::string &InputFormat,
     : InputAction(InputAction::InputActionKind::InputFormat, Printer),
       InputFormat(InputFormat) {}
 
-bool InputFormatAction::activate(InputBuilder &Builder,
-                                 const LinkerConfig &Config) {
+bool InputFormatAction::activate(InputBuilder &Builder, const LinkerConfig &) {
   if (InputFormat == "binary")
     Builder.getAttributes().setIsBinary(true);
   else if (InputFormat == "default")

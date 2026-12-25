@@ -57,17 +57,17 @@ public:
   };
 
 protected:
-  explicit InputAction(InputActionKind K, DiagnosticPrinter *Printer);
+  explicit InputAction(InputActionKind Kind, DiagnosticPrinter *Printer);
 
 public:
   virtual ~InputAction();
 
   virtual bool activate(InputBuilder &, const LinkerConfig &Config) = 0;
 
-  InputActionKind getInputActionKind() const { return K; }
+  InputActionKind getInputActionKind() const { return Kind; }
 
   // Helper functions.
-  virtual bool isScript() const { return K == Script; }
+  virtual bool isScript() const { return getInputActionKind() == Script; }
 
   virtual Input *getInput() const { return nullptr; }
 
@@ -77,7 +77,7 @@ private:
   InputAction &operator=(const InputAction &); // DO_NOT_IMPLEMENT
 
 private:
-  InputActionKind K;
+  InputActionKind Kind;
 };
 
 /// InputFileAction
@@ -85,29 +85,34 @@ class InputFileAction : public InputAction {
 public:
   explicit InputFileAction(std::string Name, DiagnosticPrinter *Printer);
 
-  explicit InputFileAction(std::string Name, InputAction::InputActionKind K,
+  explicit InputFileAction(std::string Name, InputAction::InputActionKind Kind,
                            DiagnosticPrinter *Printer);
 
-  virtual bool activate(InputBuilder &, const LinkerConfig &Config) override;
+  bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  Input *getInput() const override { return I; }
+  Input *getInput() const override { return InputNode; }
 
-  virtual ~InputFileAction() {}
+  ~InputFileAction() override = default;
 
   // Matches actions that are represented by InputFileAction
   // (plain file, script file, or just-symbols file).
-  static bool classof(const InputAction *I) {
-    auto K = I->getInputActionKind();
-    return K == InputAction::InputActionKind::InputFile ||
-           K == InputAction::InputActionKind::Script ||
-           K == InputAction::InputActionKind::JustSymbols;
+  static bool classof(const InputAction *Action) {
+    auto Kind = Action->getInputActionKind();
+    return Kind == InputAction::InputActionKind::InputFile ||
+           Kind == InputAction::InputActionKind::Script ||
+           Kind == InputAction::InputActionKind::JustSymbols;
   }
+
+  const std::string &getFileName() const { return Name; }
 
   void setFileName(std::string FileName) { Name = FileName; }
 
 protected:
+  void setInput(Input *NewInput) { InputNode = NewInput; }
+
+private:
   std::string Name;
-  Input *I = nullptr;
+  Input *InputNode = nullptr;
 };
 
 /// ReplayInputFileAction
@@ -122,23 +127,25 @@ public:
 /// NamespecAction
 class NamespecAction : public InputAction {
 public:
-  NamespecAction(const std::string &PNamespec, DiagnosticPrinter *Printer);
+  NamespecAction(const std::string &LibraryNamespec,
+                 DiagnosticPrinter *Printer);
 
-  const std::string &namespec() const { return MNamespec; }
+  const std::string &getNamespec() const { return NamespecValue; }
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~NamespecAction() {}
+  ~NamespecAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::Namespec;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::Namespec;
   }
 
-  Input *getInput() const override { return I; }
+  Input *getInput() const override { return InputNode; }
 
 private:
-  std::string MNamespec;
-  Input *I = nullptr;
+  std::string NamespecValue;
+  Input *InputNode = nullptr;
 };
 
 /// StartGroupAction
@@ -148,10 +155,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~StartGroupAction() {}
+  ~StartGroupAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::StartGroup;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::StartGroup;
   }
 };
 
@@ -162,10 +170,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~StartLibAction() {}
+  ~StartLibAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::StartLib;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::StartLib;
   }
 
   bool isThin() const { return IsThin; }
@@ -181,10 +190,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~EndGroupAction() {}
+  ~EndGroupAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::EndGroup;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::EndGroup;
   }
 };
 
@@ -195,10 +205,10 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~EndLibAction() {}
+  ~EndLibAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::EndLib;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() == InputAction::InputActionKind::EndLib;
   }
 };
 
@@ -209,10 +219,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~WholeArchiveAction() {}
+  ~WholeArchiveAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::WholeArchive;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::WholeArchive;
   }
 };
 
@@ -223,10 +234,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~NoWholeArchiveAction() {}
+  ~NoWholeArchiveAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::NoWholeArchive;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::NoWholeArchive;
   }
 };
 
@@ -237,10 +249,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~AsNeededAction() {}
+  ~AsNeededAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::AsNeeded;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::AsNeeded;
   }
 };
 
@@ -251,10 +264,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~PushStateAction() {}
+  ~PushStateAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::PushState;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::PushState;
   }
 };
 
@@ -265,10 +279,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~PopStateAction() {}
+  ~PopStateAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::PopState;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::PopState;
   }
 };
 
@@ -279,10 +294,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~NoAsNeededAction() {}
+  ~NoAsNeededAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::NoAsNeeded;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::NoAsNeeded;
   }
 };
 
@@ -293,10 +309,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~AddNeededAction() {}
+  ~AddNeededAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::AddNeeded;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::AddNeeded;
   }
 };
 
@@ -307,10 +324,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~NoAddNeededAction() {}
+  ~NoAddNeededAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::NoAddNeeded;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::NoAddNeeded;
   }
 };
 
@@ -321,10 +339,11 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~BDynamicAction() {}
+  ~BDynamicAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::BDynamic;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::BDynamic;
   }
 };
 
@@ -335,30 +354,31 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  virtual ~BStaticAction() {}
+  ~BStaticAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::BStatic;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() ==
+           InputAction::InputActionKind::BStatic;
   }
 };
 
 /// DefSymAction
 class DefSymAction : public InputAction {
 public:
-  explicit DefSymAction(std::string PAssignment, DiagnosticPrinter *Printer);
+  explicit DefSymAction(std::string AssignmentText, DiagnosticPrinter *Printer);
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  const std::string &assignment() const { return MAssignment; }
+  const std::string &getAssignment() const { return Assignment; }
 
-  virtual ~DefSymAction() {}
+  ~DefSymAction() override = default;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputAction::InputActionKind::DefSym;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() == InputAction::InputActionKind::DefSym;
   }
 
 private:
-  std::string MAssignment;
+  std::string Assignment;
 };
 
 /// InputFormatAction handles the processing of '--format|-b <input_format>'
@@ -370,8 +390,8 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputActionKind::InputFormat;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() == InputActionKind::InputFormat;
   }
 
 private:
@@ -388,8 +408,8 @@ public:
 
   bool activate(InputBuilder &, const LinkerConfig &Config) override;
 
-  static bool classof(const InputAction *I) {
-    return I->getInputActionKind() == InputActionKind::Version;
+  static bool classof(const InputAction *Action) {
+    return Action->getInputActionKind() == InputActionKind::Version;
   }
 
 private:
