@@ -16,15 +16,15 @@ namespace eld {
 
 class HexagonStandaloneInfo : public HexagonInfo {
 public:
-  HexagonStandaloneInfo(LinkerConfig &pConfig) : HexagonInfo(pConfig) {}
+  HexagonStandaloneInfo(LinkerConfig &Config) : HexagonInfo(Config) {}
 
   uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
                      bool loadPhdr) const override {
     return 0;
   }
 
-  void initializeAttributes(InputBuilder &pBuilder) override {
-    pBuilder.makeBStatic();
+  void initializeAttributes(InputBuilder &Builder) override {
+    Builder.makeBStatic();
   }
 };
 

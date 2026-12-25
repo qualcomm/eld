@@ -28,7 +28,7 @@ public:
     return 0;
   }
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCommand,
+  bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCommand,
                 bool isPhdr) override {
     // When linker script is present, unless SIZEOF_HEADERS is used in the
     // linker script, the linker really doesn't know whether to load the program
@@ -42,7 +42,7 @@ public:
   // linker supported is musl.
   const char *getDyld() const override { return "/lib/ld-musl-hexagon.so.1"; }
 
-  void initializeAttributes(InputBuilder &pBuilder) override {
+  void initializeAttributes(InputBuilder &Builder) override {
     if (!m_Config.getOptions().isEhFrameHdrSet())
       m_Config.getOptions().setEhFrameHdr(true);
   }

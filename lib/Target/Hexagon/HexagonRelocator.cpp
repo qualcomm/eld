@@ -24,12 +24,13 @@ namespace {
 //===--------------------------------------------------------------------===//
 /// helper_DynRel - Get an relocation entry in .rela.dyn
 Relocation *helper_DynRel_init(ELFObjectFile *Obj, const Relocation *R,
-                               ResolveInfo *pSym, Fragment *F, uint32_t pOffset,
-                               Relocator::Type pType, HexagonLDBackend &B) {
+                               ResolveInfo *Symbol, Fragment *F,
+                               uint32_t Offset, Relocator::Type pType,
+                               HexagonLDBackend &B) {
   Relocation *rela_entry = B.getRelaDyn()->createOneReloc();
   rela_entry->setType(pType);
-  rela_entry->setTargetRef(make<FragmentRef>(*F, pOffset));
-  rela_entry->setSymInfo(pSym);
+  rela_entry->setTargetRef(make<FragmentRef>(*F, Offset));
+  rela_entry->setSymInfo(Symbol);
   if (R)
     rela_entry->setAddend(R->addend());
 
@@ -46,8 +47,8 @@ Relocation *helper_DynRel_init(ELFObjectFile *Obj, const Relocation *R,
 } // namespace
 
 void HexagonRelocator::CreateGOTAbsolute(ELFObjectFile *Obj,
-                                         const Relocation &pReloc) {
-  ResolveInfo *rsym = pReloc.symInfo();
+                                         const Relocation &RelocToProcess) {
+  ResolveInfo *rsym = RelocToProcess.symInfo();
 
   // return if we already create GOT for this symbol
   if (rsym->reserved() & Relocator::ReserveGOT)
@@ -55,14 +56,14 @@ void HexagonRelocator::CreateGOTAbsolute(ELFObjectFile *Obj,
   rsym->setReserved(rsym->reserved() | Relocator::ReserveGOT);
 
   // Symbol needs GOT entry, reserve entry in .got
-  HexagonGOT *G = m_Target.createGOT(GOT::Regular, rsym);
+  HexagonGOT *G = getTarget().createGOT(GOT::Regular, rsym);
 
   // If the GOT is used in statically linked binaries,
   // the GOT entry is enough and no relocation is needed.
   if (config().isStaticLink()) {
     if (!rsym->isWeakUndef() ||
-        m_Target.isSectionMagicSymbol(rsym->getName()) ||
-        m_Target.isStandardSymbol(rsym->getName()))
+        getTarget().isSectionMagicSymbol(rsym->getName()) ||
+        getTarget().isStandardSymbol(rsym->getName()))
       G->setValueType(GOT::SymbolValue);
     return;
   }
@@ -77,11 +78,11 @@ void HexagonRelocator::CreateGOTAbsolute(ELFObjectFile *Obj,
   // hidden otherwise.
   bool useRelative =
       (rsym->isHidden() || (!config().isNonPIEExecutable() &&
-                            !m_Target.isSymbolPreemptible(*rsym)));
-  helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0,
+                            !getTarget().isSymbolPreemptible(*rsym)));
+  helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
                      useRelative ? llvm::ELF::R_HEX_RELATIVE
                                  : llvm::ELF::R_HEX_GLOB_DAT,
-                     m_Target);
+                     getTarget());
   if (useRelative) {
     G->setValueType(GOT::SymbolValue);
   }
@@ -91,31 +92,32 @@ void HexagonRelocator::CreateGOTAbsolute(ELFObjectFile *Obj,
 // Rewriting code is very hard in VLIW
 // we set up got to have offset from TP (fill slots with value)
 // then we call a stub instead of __tls_get_addr within the executable
-void HexagonRelocator::CreateGOTGD(ELFObjectFile *Obj, const Relocation &pReloc,
+void HexagonRelocator::CreateGOTGD(ELFObjectFile *Obj,
+                                   const Relocation &RelocToProcess,
                                    bool Global) {
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
 
   if (rsym->outSymbol()->type() != llvm::ELF::STT_TLS)
     config().raise(Diag::tls_non_tls_mix)
-        << (int)pReloc.type() << pReloc.symInfo()->name();
+        << (int)RelocToProcess.type() << RelocToProcess.symInfo()->name();
 
   if (rsym->reserved() & Relocator::ReserveGOT)
     return;
   rsym->setReserved(rsym->reserved() | Relocator::ReserveGOT);
 
   if (config().isStaticLink()) {
-    m_Target.createTLSStub(HexagonTLSStub::GDtoIE);
-    HexagonGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
+    getTarget().createTLSStub(HexagonTLSStub::GDtoIE);
+    HexagonGOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
     G->setValueType(GOT::TLSStaticSymbolValue);
   } else {
     // set up a pair of got entries and a pair of dyn rel
-    HexagonGOT *G = m_Target.createGOT(GOT::TLS_GD, rsym);
+    HexagonGOT *G = getTarget().createGOT(GOT::TLS_GD, rsym);
     // setup dyn rel for got entries against rsym
-    helper_DynRel_init(Obj, &pReloc, rsym, G->getFirst(), 0x0,
-                       llvm::ELF::R_HEX_DTPMOD_32, m_Target);
+    helper_DynRel_init(Obj, &RelocToProcess, rsym, G->getFirst(), 0x0,
+                       llvm::ELF::R_HEX_DTPMOD_32, getTarget());
     if (Global)
-      helper_DynRel_init(Obj, &pReloc, rsym, G->getNext(), 0x0,
-                         llvm::ELF::R_HEX_DTPREL_32, m_Target);
+      helper_DynRel_init(Obj, &RelocToProcess, rsym, G->getNext(), 0x0,
+                         llvm::ELF::R_HEX_DTPREL_32, getTarget());
     else
       // The second slot has the symbol value (TLS Offset).
       G->getNext()->setValueType(GOT::SymbolValue);
@@ -123,63 +125,65 @@ void HexagonRelocator::CreateGOTGD(ELFObjectFile *Obj, const Relocation &pReloc,
 }
 
 void HexagonRelocator::CreateGOTIE(ELFObjectFile *Obj,
-                                   const Relocation &pReloc) {
-  ResolveInfo *rsym = pReloc.symInfo();
+                                   const Relocation &RelocToProcess) {
+  ResolveInfo *rsym = RelocToProcess.symInfo();
 
   if (rsym->outSymbol()->type() != llvm::ELF::STT_TLS)
     config().raise(Diag::tls_non_tls_mix)
-        << (int)pReloc.type() << pReloc.symInfo()->name();
+        << (int)RelocToProcess.type() << RelocToProcess.symInfo()->name();
 
-  m_Target.setHasStaticTLS();
+  getTarget().setHasStaticTLS();
 
   if (rsym->reserved() & Relocator::ReserveGOT)
     return;
   rsym->setReserved(rsym->reserved() | Relocator::ReserveGOT);
 
   // set up the got and the corresponding rel entry
-  HexagonGOT *G = m_Target.createGOT(GOT::TLS_IE, rsym);
-  if (config().isStaticLink() ||
-      (config().isBuildingExecutable() && !m_Target.isSymbolPreemptible(*rsym)))
+  HexagonGOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
+  if (config().isStaticLink() || (config().isBuildingExecutable() &&
+                                  !getTarget().isSymbolPreemptible(*rsym)))
     G->setValueType(GOT::TLSStaticSymbolValue);
   else
-    helper_DynRel_init(Obj, &pReloc, rsym, G, 0x0, llvm::ELF::R_HEX_TPREL_32,
-                       m_Target);
+    helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
+                       llvm::ELF::R_HEX_TPREL_32, getTarget());
 }
 
-void HexagonRelocator::CreatePLT(ELFObjectFile *Obj, ResolveInfo *pInfo) {
-  if (pInfo->reserved() & ReservePLT)
+void HexagonRelocator::CreatePLT(ELFObjectFile *Obj,
+                                 ResolveInfo *TargetDetails) {
+  if (TargetDetails->reserved() & ReservePLT)
     return;
-  m_Target.createPLT(pInfo);
-  pInfo->setReserved(pInfo->reserved() | ReservePLT);
+  getTarget().createPLT(TargetDetails);
+  TargetDetails->setReserved(TargetDetails->reserved() | ReservePLT);
 }
 
-void HexagonRelocator::CreateTLSPLT(ELFObjectFile *Obj, Relocation &pReloc,
+void HexagonRelocator::CreateTLSPLT(ELFObjectFile *Obj,
+                                    Relocation &RelocToProcess,
                                     HexagonTLSStub::StubType StaticStub,
                                     HexagonTLSStub::StubType DynStub) {
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
   if (rsym->outSymbol()->type() != llvm::ELF::STT_TLS)
     config().raise(Diag::tls_non_tls_mix)
-        << (int)pReloc.type() << pReloc.symInfo()->name();
+        << (int)RelocToProcess.type() << RelocToProcess.symInfo()->name();
 
   if (config().isStaticLink()) {
-    HexagonTLSStub *T = m_Target.createTLSStub(StaticStub);
-    pReloc.setSymInfo(T->symInfo());
+    HexagonTLSStub *T = getTarget().createTLSStub(StaticStub);
+    RelocToProcess.setSymInfo(T->symInfo());
     return;
   }
-  HexagonTLSStub *T = m_Target.createTLSStub(DynStub);
+  HexagonTLSStub *T = getTarget().createTLSStub(DynStub);
   rsym = T->symInfo();
-  pReloc.setSymInfo(rsym);
+  RelocToProcess.setSymInfo(rsym);
   CreatePLT(Obj, rsym);
 }
 
 //===--------------------------------------------------------------------===//
 // HexagonRelocator
 //===--------------------------------------------------------------------===//
-HexagonRelocator::HexagonRelocator(HexagonLDBackend &pParent,
-                                   LinkerConfig &pConfig, Module &pModule)
-    : Relocator(pConfig, pModule), m_Target(pParent) {
+HexagonRelocator::HexagonRelocator(HexagonLDBackend &TargetReloc,
+                                   LinkerConfig &Config, Module &LinkModule)
+    : Relocator(Config, LinkModule), TargetBackend(TargetReloc) {
   // Mark force verify bit for specified relcoations
-  if (m_Module.getPrinter()->verifyReloc() &&
+  if (module().getPrinter()->verifyReloc() &&
       config().getOptions().getVerifyRelocList().size()) {
     auto &list = config().getOptions().getVerifyRelocList();
     for (auto &i : RelocDesc) {
@@ -189,10 +193,11 @@ HexagonRelocator::HexagonRelocator(HexagonLDBackend &pParent,
   }
 }
 
-Relocator::Result HexagonRelocator::applyRelocation(Relocation &pRelocation) {
-  Relocation::Type type = pRelocation.type();
+Relocator::Result
+HexagonRelocator::applyRelocation(Relocation &RelocationToProcess) {
+  Relocation::Type type = RelocationToProcess.type();
 
-  ResolveInfo *symInfo = pRelocation.symInfo();
+  ResolveInfo *symInfo = RelocationToProcess.symInfo();
 
   if (type > HEXAGON_MAXRELOCS)
     return Relocator::Unknown;
@@ -204,14 +209,14 @@ Relocator::Result HexagonRelocator::applyRelocation(Relocation &pRelocation) {
       if (S->isDiscard() ||
           (S->getOutputSection() && S->getOutputSection()->isDiscard())) {
         std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
-        issueUndefRef(pRelocation, *S->getInputFile(), S);
+        issueUndefRef(RelocationToProcess, *S->getInputFile(), S);
         return Relocator::OK;
       }
     }
   }
 
   // apply the relocation
-  return RelocDesc[type].func(pRelocation, *this, RelocDesc[type]);
+  return RelocDesc[type].func(RelocationToProcess, *this, RelocDesc[type]);
 }
 
 const char *HexagonRelocator::getName(Relocation::Type pType) const {
@@ -299,7 +304,7 @@ bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
   switch (Kind) {
   case RelocationScanKind::Absolute:
     return config().isSharedLibraryOrPIE() ||
-           m_Target.isSymbolPreemptible(*Sym);
+           getTarget().isSymbolPreemptible(*Sym);
   case RelocationScanKind::GOTRelative:
   case RelocationScanKind::GOT:
   case RelocationScanKind::TLSGD:
@@ -311,7 +316,7 @@ bool HexagonRelocator::needsSerialScan(const Relocation &Reloc,
   case RelocationScanKind::Branch:
   case RelocationScanKind::PCRelative:
     if (!config().isStaticLink())
-      return m_Target.isSymbolPreemptible(*Sym);
+      return getTarget().isSymbolPreemptible(*Sym);
     return !config().getOptions().getDisableGuardForWeakUndefs() &&
            Sym->isWeak() && Sym->isUndef();
   case RelocationScanKind::None:
@@ -425,69 +430,73 @@ void HexagonRelocator::scanDeferredRelocation(InputFile &Input,
     scanGlobalReloc(Input, Reloc, Linker, Section, CopyRelocSet);
 }
 
-void HexagonRelocator::scanLocalReloc(InputFile &InputFile, Relocation &pReloc,
-                                      eld::IRBuilder &pBuilder,
-                                      ELFSection &pSection) {
+void HexagonRelocator::scanLocalReloc(InputFile &InputFile,
+                                      Relocation &RelocToProcess,
+                                      eld::IRBuilder &Builder,
+                                      ELFSection &RelocSection) {
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&InputFile);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
 
   // Special case when the linker makes a symbol local for example linker
   // defined symbols such as _DYNAMIC
-  if (getRelocationScanKind(pReloc.type()) == RelocationScanKind::GOT &&
-      (pReloc.type() == llvm::ELF::R_HEX_GOT_32_6_X ||
-       pReloc.type() == llvm::ELF::R_HEX_GOT_11_X)) {
-    CreateGOTAbsolute(Obj, pReloc);
+  if (getRelocationScanKind(RelocToProcess.type()) == RelocationScanKind::GOT &&
+      (RelocToProcess.type() == llvm::ELF::R_HEX_GOT_32_6_X ||
+       RelocToProcess.type() == llvm::ELF::R_HEX_GOT_11_X)) {
+    CreateGOTAbsolute(Obj, RelocToProcess);
     return;
   }
 
   if (rsym && (ResolveInfo::Hidden == rsym->visibility()))
     return;
 
-  switch (getRelocationScanKind(pReloc.type())) {
+  switch (getRelocationScanKind(RelocToProcess.type())) {
   case RelocationScanKind::Absolute:
-    if (pReloc.type() != llvm::ELF::R_HEX_32)
+    if (RelocToProcess.type() != llvm::ELF::R_HEX_32)
       return;
     // If building PIC object (shared library or PIC executable),
     // a dynamic relocations with RELATIVE type to this location is needed.
     // Reserve an entry in .rel.dyn
     if (config().isSharedLibraryOrPIE()) {
-      if (!checkDynamicRelocAllowed(pReloc, pSection, true))
+      if (!checkDynamicRelocAllowed(RelocToProcess, RelocSection, true))
         return;
-      helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
-                         pReloc.targetRef()->offset(),
-                         llvm::ELF::R_HEX_RELATIVE, m_Target);
-      getTarget().checkAndSetHasTextRel(pSection);
+      helper_DynRel_init(Obj, &RelocToProcess, rsym,
+                         RelocToProcess.targetRef()->frag(),
+                         RelocToProcess.targetRef()->offset(),
+                         llvm::ELF::R_HEX_RELATIVE, getTarget());
+      getTarget().checkAndSetHasTextRel(RelocSection);
     }
     return;
   case RelocationScanKind::TLSGD:
-    CreateGOTGD(Obj, pReloc, false);
+    CreateGOTGD(Obj, RelocToProcess, false);
     return;
   case RelocationScanKind::TLSLD:
     if (rsym->outSymbol()->type() != llvm::ELF::STT_TLS)
       config().raise(Diag::tls_non_tls_mix)
-          << (int)pReloc.type() << pReloc.symInfo()->name();
+          << (int)RelocToProcess.type() << RelocToProcess.symInfo()->name();
     getTLSModuleID(rsym);
     return;
 
   case RelocationScanKind::TLSGDPLT:
-    CreateTLSPLT(Obj, pReloc, HexagonTLSStub::GDtoIE, HexagonTLSStub::GD);
+    CreateTLSPLT(Obj, RelocToProcess, HexagonTLSStub::GDtoIE,
+                 HexagonTLSStub::GD);
     return;
 
   case RelocationScanKind::TLSLDPLT:
-    CreateTLSPLT(Obj, pReloc, HexagonTLSStub::LDtoLE, HexagonTLSStub::GD);
+    CreateTLSPLT(Obj, RelocToProcess, HexagonTLSStub::LDtoLE,
+                 HexagonTLSStub::GD);
     return;
 
   case RelocationScanKind::GOTRelative: {
     // This assumes that GOT exists, so we should handle the assumption as well.
-    m_Target.createGOT(GOT::GOTPLT0, nullptr);
+    getTarget().createGOT(GOT::GOTPLT0, nullptr);
     return;
   }
 
   case RelocationScanKind::GOT:
     return;
   case RelocationScanKind::IE:
-    CreateGOTIE(Obj, pReloc);
+    CreateGOTIE(Obj, RelocToProcess);
     return;
   case RelocationScanKind::None:
   case RelocationScanKind::Branch:
@@ -496,19 +505,20 @@ void HexagonRelocator::scanLocalReloc(InputFile &InputFile, Relocation &pReloc,
   }
 }
 
-void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
-                                       eld::IRBuilder &pBuilder,
-                                       ELFSection &pSection,
+void HexagonRelocator::scanGlobalReloc(InputFile &InputFile,
+                                       Relocation &RelocToProcess,
+                                       eld::IRBuilder &Builder,
+                                       ELFSection &RelocSection,
                                        CopyRelocs &CopyRelocs) {
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&InputFile);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = pReloc.symInfo();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
   HexagonLDBackend &ld_backend = getTarget();
   bool isBranchReloc = false;
 
-  switch (getRelocationScanKind(pReloc.type())) {
+  switch (getRelocationScanKind(RelocToProcess.type())) {
   case RelocationScanKind::Absolute: {
-    bool isSymbolPreemptible = m_Target.isSymbolPreemptible(*rsym);
+    bool isSymbolPreemptible = getTarget().isSymbolPreemptible(*rsym);
 
     // Absolute relocation type, symbol may needs PLT entry or
     // dynamic relocation entry
@@ -519,7 +529,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
 
     if (ld_backend.symbolNeedsDynRel(*rsym, (rsym->reserved() & ReservePLT),
                                      true)) {
-      if (ld_backend.symbolNeedsCopyReloc(pReloc, *rsym)) {
+      if (ld_backend.symbolNeedsCopyReloc(RelocToProcess, *rsym)) {
         // check if the option -z nocopyreloc is given
         if (config().getOptions().hasNoCopyReloc()) {
           config().raise(Diag::copyrelocs_is_error)
@@ -529,14 +539,15 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
         }
         CopyRelocs.insert(rsym);
       } else {
-        if (!checkDynamicRelocAllowed(pReloc, pSection, true))
+        if (!checkDynamicRelocAllowed(RelocToProcess, RelocSection, true))
           return;
-        helper_DynRel_init(Obj, &pReloc, rsym, pReloc.targetRef()->frag(),
-                           pReloc.targetRef()->offset(),
+        helper_DynRel_init(Obj, &RelocToProcess, rsym,
+                           RelocToProcess.targetRef()->frag(),
+                           RelocToProcess.targetRef()->offset(),
                            isSymbolPreemptible ? llvm::ELF::R_HEX_32
                                                : llvm::ELF::R_HEX_RELATIVE,
-                           m_Target);
-        getTarget().checkAndSetHasTextRel(pSection);
+                           getTarget());
+        getTarget().checkAndSetHasTextRel(RelocSection);
       }
     }
   }
@@ -544,31 +555,33 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
 
   case RelocationScanKind::GOTRelative: {
     // This assumes that GOT exists, so we should handle the assumption as well.
-    m_Target.createGOT(GOT::GOTPLT0, nullptr);
+    getTarget().createGOT(GOT::GOTPLT0, nullptr);
     return;
   }
 
   case RelocationScanKind::GOT:
-    CreateGOTAbsolute(Obj, pReloc);
+    CreateGOTAbsolute(Obj, RelocToProcess);
     return;
 
   case RelocationScanKind::TLSGD:
-    CreateGOTGD(Obj, pReloc, true);
+    CreateGOTGD(Obj, RelocToProcess, true);
     return;
 
   case RelocationScanKind::TLSLD:
     if (rsym->outSymbol()->type() != llvm::ELF::STT_TLS)
       config().raise(Diag::tls_non_tls_mix)
-          << (int)pReloc.type() << pReloc.symInfo()->name();
+          << (int)RelocToProcess.type() << RelocToProcess.symInfo()->name();
     getTLSModuleID(rsym);
     return;
 
   case RelocationScanKind::TLSGDPLT:
-    CreateTLSPLT(Obj, pReloc, HexagonTLSStub::GDtoIE, HexagonTLSStub::GD);
+    CreateTLSPLT(Obj, RelocToProcess, HexagonTLSStub::GDtoIE,
+                 HexagonTLSStub::GD);
     return;
 
   case RelocationScanKind::TLSLDPLT:
-    CreateTLSPLT(Obj, pReloc, HexagonTLSStub::LDtoLE, HexagonTLSStub::GD);
+    CreateTLSPLT(Obj, RelocToProcess, HexagonTLSStub::LDtoLE,
+                 HexagonTLSStub::GD);
     return;
 
   case RelocationScanKind::Branch:
@@ -577,16 +590,16 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
   case RelocationScanKind::PCRelative: {
     // By default, the code is assumed to be data. If the user needs an
     // explicit stub, the symbol must be a function.
-    if (getRelocationScanKind(pReloc.type()) ==
+    if (getRelocationScanKind(RelocToProcess.type()) ==
             RelocationScanKind::PCRelative &&
-        pReloc.type() != llvm::ELF::R_HEX_32_PCREL &&
-        pReloc.type() != llvm::ELF::R_HEX_6_PCREL_X &&
+        RelocToProcess.type() != llvm::ELF::R_HEX_32_PCREL &&
+        RelocToProcess.type() != llvm::ELF::R_HEX_6_PCREL_X &&
         rsym->type() == ResolveInfo::Function)
       isBranchReloc = true;
     if (config().isStaticLink() && isBranchReloc &&
         !config().getOptions().getDisableGuardForWeakUndefs() &&
         (rsym->isWeak() && rsym->isUndef())) {
-      defineSymbolforGuard(pBuilder, rsym, getTarget());
+      defineSymbolforGuard(Builder, rsym, getTarget());
       // There is really no need to create a PLT here as the symbols are
       // resolved internally to the linker defined symbol.
       return;
@@ -599,7 +612,7 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
   }
 
   case RelocationScanKind::IE:
-    CreateGOTIE(Obj, pReloc);
+    CreateGOTIE(Obj, RelocToProcess);
     return;
   case RelocationScanKind::None:
     break;
@@ -607,25 +620,25 @@ void HexagonRelocator::scanGlobalReloc(InputFile &InputFile, Relocation &pReloc,
   } // end of switch
 }
 
-void HexagonRelocator::defineSymbolforGuard(eld::IRBuilder &pBuilder,
-                                            ResolveInfo *pSym,
-                                            HexagonLDBackend &pTarget) {
+void HexagonRelocator::defineSymbolforGuard(eld::IRBuilder &Builder,
+                                            ResolveInfo *Symbol,
+                                            HexagonLDBackend &Target) {
   static const uint8_t jmprr31[] = {0x00, 0xc0, 0x9f, 0x52};
   auto SymbolName = "__linker_guard_weak_undef";
   // Create a fragment containing jumpr r31.
-  if (!m_Guard) {
-    LayoutInfo *layoutInfo = pBuilder.getModule().getLayoutInfo();
-    ELFSection *guardSection = pTarget.getGuard();
+  if (!GuardSymbol) {
+    LayoutInfo *layoutInfo = Builder.getModule().getLayoutInfo();
+    ELFSection *guardSection = Target.getGuard();
     Fragment *frag = make<RegionFragment>(
         llvm::StringRef((const char *)jmprr31, sizeof(jmprr31)), guardSection,
         Fragment::Type::Region, 4);
     guardSection->addFragmentAndUpdateSize(frag);
-    m_Guard = pBuilder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+    GuardSymbol = Builder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
         frag->getOwningSection()->getInputFile(), SymbolName,
         ResolveInfo::Function, ResolveInfo::Define, ResolveInfo::Global, 4, 0,
         make<FragmentRef>(*frag, 0), ResolveInfo::Default,
         true /* isPostLTOPhase */);
-    m_Guard->setShouldIgnore(false);
+    GuardSymbol->setShouldIgnore(false);
     if (config().getOptions().isSymbolTracingRequested() &&
         config().getOptions().traceSymbol(SymbolName))
       config().raise(Diag::target_specific_symbol) << SymbolName;
@@ -634,28 +647,28 @@ void HexagonRelocator::defineSymbolforGuard(eld::IRBuilder &pBuilder,
                                  frag);
   }
   config().raise(Diag::resolve_undef_weak_guard)
-      << pSym->name() << pSym->resolvedOrigin()->getInput()->decoratedPath()
+      << Symbol->name() << Symbol->resolvedOrigin()->getInput()->decoratedPath()
       << SymbolName;
-  pSym->outSymbol()->setFragmentRef(m_Guard->fragRef());
+  Symbol->outSymbol()->setFragmentRef(GuardSymbol->fragRef());
   return;
 }
 
-void HexagonRelocator::partialScanRelocation(Relocation &pReloc,
-                                             const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module, config());
+void HexagonRelocator::partialScanRelocation(Relocation &RelocToProcess,
+                                             const ELFSection &RelocSection) {
+  RelocToProcess.updateAddend(module(), config());
 
   // if we meet a section symbol
-  if (pReloc.symInfo()->type() == ResolveInfo::Section) {
-    LDSymbol *input_sym = pReloc.symInfo()->outSymbol();
+  if (RelocToProcess.symInfo()->type() == ResolveInfo::Section) {
+    LDSymbol *input_sym = RelocToProcess.symInfo()->outSymbol();
 
     // 1. update the relocation target offset
     assert(input_sym->hasFragRef());
     // 2. get the output ELFSection which the symbol defined in
     ELFSection *out_sect = input_sym->fragRef()->getOutputELFSection();
 
-    ResolveInfo *sym_info = m_Module.getSectionSymbol(out_sect);
+    ResolveInfo *sym_info = module().getSectionSymbol(out_sect);
     // set relocation target symbol to the output section symbol's resolveInfo
-    pReloc.setSymInfo(sym_info);
+    RelocToProcess.setSymInfo(sym_info);
   }
 }
 
@@ -663,13 +676,13 @@ HexagonGOT *HexagonRelocator::getTLSModuleID(ResolveInfo *R) {
   static HexagonGOT *G = nullptr;
   if (!G) {
     // Allocate 2 got entries and 1 dynamic reloc for R_HEX_LD_GOT*
-    G = m_Target.createGOT(GOT::TLS_LD, nullptr);
+    G = getTarget().createGOT(GOT::TLS_LD, nullptr);
 
     helper_DynRel_init(nullptr, nullptr, nullptr, G, 0x0,
-                       llvm::ELF::R_HEX_DTPMOD_32, m_Target);
+                       llvm::ELF::R_HEX_DTPMOD_32, getTarget());
   }
 
-  m_Target.recordGOT(R, G);
+  getTarget().recordGOT(R, G);
   return G;
 }
 
@@ -698,22 +711,22 @@ static bool isExtendedBranchLowRelocation(uint32_t Type) {
   }
 }
 
-Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
-                             const RelocationDescription &pRelocDesc,
+Relocator::Result ApplyReloc(Relocation &RelocToProcess, uint32_t Result,
+                             const RelocationDescription &RelocDescriptor,
                              DiagnosticEngine *DiagEngine,
                              const GeneralOptions &options,
                              HexagonRelocator &Parent) {
-  const uint32_t RelocType = pReloc.type();
+  const uint32_t RelocType = RelocToProcess.type();
   LLVMHexagonRelocInfo Info;
   if (!LLVMHexagonGetRelocationInfo(RelocType, &Info))
     return Relocator::Unknown;
 
-  if ((Info.VerifyAlignment || pRelocDesc.forceVerify) &&
+  if ((Info.VerifyAlignment || RelocDescriptor.forceVerify) &&
       !LLVMHexagonVerifyAlignment(RelocType, Result))
     DiagEngine->raise(Diag::not_aligned)
-        << Info.Name << pReloc.symInfo()->name()
-        << pReloc.getTargetPath(options) << pReloc.getSourcePath(options)
-        << Info.Alignment;
+        << Info.Name << RelocToProcess.symInfo()->name()
+        << RelocToProcess.getTargetPath(options)
+        << RelocToProcess.getSourcePath(options) << Info.Alignment;
 
   const uint32_t Shifted = Info.IsSigned
                                ? static_cast<int32_t>(Result) >> Info.Shift
@@ -723,23 +736,24 @@ Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
   if (CheckRange && !LLVMHexagonVerifyRange(RelocType, Shifted)) {
     const unsigned Bits = Info.EffectiveBits + Info.Shift;
     if (Info.IsSigned)
-      pReloc.issueSignedOverflow(Parent, Parent.config(),
-                                 static_cast<int32_t>(Result),
-                                 llvm::minIntN(Bits), llvm::maxIntN(Bits));
+      RelocToProcess.issueSignedOverflow(
+          Parent, Parent.config(), static_cast<int32_t>(Result),
+          llvm::minIntN(Bits), llvm::maxIntN(Bits));
     else
-      pReloc.issueUnsignedOverflow(Parent, Parent.config(), Result, 0,
-                                   llvm::maxUIntN(Bits));
+      RelocToProcess.issueUnsignedOverflow(Parent, Parent.config(), Result, 0,
+                                           llvm::maxUIntN(Bits));
     return Relocator::Overflow;
   }
 
-  if (!CheckRange && pRelocDesc.forceVerify &&
+  if (!CheckRange && RelocDescriptor.forceVerify &&
       LLVMHexagonIsTruncated(RelocType, Shifted))
     DiagEngine->raise(Diag::reloc_truncated)
-        << Info.Name << pReloc.symInfo()->name()
-        << pReloc.getTargetPath(options) << pReloc.getSourcePath(options);
+        << Info.Name << RelocToProcess.symInfo()->name()
+        << RelocToProcess.getTargetPath(options)
+        << RelocToProcess.getSourcePath(options);
 
-  pReloc.target() =
-      LLVMHexagonApplyRelocation(RelocType, pReloc.target(), Result);
+  RelocToProcess.target() =
+      LLVMHexagonApplyRelocation(RelocType, RelocToProcess.target(), Result);
   return Relocator::OK;
 }
 
@@ -747,51 +761,59 @@ Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
 // Each relocation function implementation //
 //=========================================//
 // R_HEX_NONE
-Relocator::Result none(Relocation &pReloc, HexagonRelocator &pParent,
-                       RelocationDescription &pRelocDesc) {
+Relocator::Result none(Relocation &RelocToProcess,
+                       HexagonRelocator &TargetReloc,
+                       RelocationDescription &RelocDescriptor) {
   return Relocator::OK;
 }
 
-Relocator::Result relocAbs(Relocation &pReloc, HexagonRelocator &pParent,
-                           RelocationDescription &pRelocDesc) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *rsym = pReloc.symInfo();
-  Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
+Relocator::Result relocAbs(Relocation &RelocToProcess,
+                           HexagonRelocator &TargetReloc,
+                           RelocationDescription &RelocDescriptor) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
+  Relocator::Address S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
 
-  const GeneralOptions &options = pParent.config().getOptions();
+  const GeneralOptions &options = TargetReloc.config().getOptions();
   // For absolute relocations, and If we are building a static executable and if
   // the symbol is a weak undefined symbol, it should still use the undefined
   // symbol value which is 0. For non absolute relocations, the call is set to a
   // symbol defined by the linker which returns back to the caller.
-  if (rsym && rsym->isWeakUndef() && pParent.config().isNonPIEExecutable()) {
+  if (rsym && rsym->isWeakUndef() &&
+      TargetReloc.config().isNonPIEExecutable()) {
     S = 0;
-    return ApplyReloc(pReloc, S + A, pRelocDesc, DiagEngine, options, pParent);
+    return ApplyReloc(RelocToProcess, S + A, RelocDescriptor, DiagEngine,
+                      options, TargetReloc);
   }
 
   // if the flag of target section is not ALLOC, we perform only static
   // relocation.
-  if (!pReloc.targetRef()->getOutputELFSection()->isAlloc()) {
-    return ApplyReloc(pReloc, S + A, pRelocDesc, DiagEngine, options, pParent);
+  if (!RelocToProcess.targetRef()->getOutputELFSection()->isAlloc()) {
+    return ApplyReloc(RelocToProcess, S + A, RelocDescriptor, DiagEngine,
+                      options, TargetReloc);
   }
 
   if (rsym && rsym->reserved() & Relocator::ReservePLT)
-    S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
+    S = TargetReloc.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
 
-  return ApplyReloc(pReloc, S + A, pRelocDesc, DiagEngine, options, pParent);
+  return ApplyReloc(RelocToProcess, S + A, RelocDescriptor, DiagEngine, options,
+                    TargetReloc);
 }
 
-Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
-                             RelocationDescription &pRelocDesc) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *rsym = pReloc.symInfo();
+Relocator::Result relocPCREL(Relocation &RelocToProcess,
+                             HexagonRelocator &TargetReloc,
+                             RelocationDescription &RelocDescriptor) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
   uint32_t Result;
 
-  Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+  Relocator::Address S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
+  Relocator::DWord P =
+      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
 
-  FragmentRef *target_fragref = pReloc.targetRef();
+  FragmentRef *target_fragref = RelocToProcess.targetRef();
   Fragment *target_frag = target_fragref->frag();
   ELFSection *target_sect = target_frag->getOutputELFSection();
 
@@ -799,8 +821,9 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
 
   // for relocs inside non ALLOC, just apply
   if (!target_sect->isAlloc()) {
-    Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                                     pParent.config().getOptions(), pParent);
+    Relocator::Result R =
+        ApplyReloc(RelocToProcess, Result, RelocDescriptor, DiagEngine,
+                   TargetReloc.config().getOptions(), TargetReloc);
     if (R == Relocator::Overflow)
       DiagEngine->raise(Diag::pcrel_reloc_overflow)
           << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -810,11 +833,12 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
 
   if (!rsym->isLocal()) {
     if (rsym->reserved() & Relocator::ReservePLT) {
-      S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-          pParent.config().getDiagEngine());
+      S = TargetReloc.getTarget().findEntryInPLT(rsym)->getAddr(
+          TargetReloc.config().getDiagEngine());
       Result = S + A - P;
-      Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                                       pParent.config().getOptions(), pParent);
+      Relocator::Result R =
+          ApplyReloc(RelocToProcess, Result, RelocDescriptor, DiagEngine,
+                     TargetReloc.config().getOptions(), TargetReloc);
       if (R == Relocator::Overflow)
         DiagEngine->raise(Diag::pcrel_reloc_overflow)
             << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -823,8 +847,9 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
     }
   }
 
-  Relocator::Result R = ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                                   pParent.config().getOptions(), pParent);
+  Relocator::Result R =
+      ApplyReloc(RelocToProcess, Result, RelocDescriptor, DiagEngine,
+                 TargetReloc.config().getOptions(), TargetReloc);
   if (R == Relocator::Overflow)
     DiagEngine->raise(Diag::pcrel_reloc_overflow)
         << llvm::utohexstr(S) << llvm::utohexstr(A) << llvm::utohexstr(P)
@@ -833,66 +858,71 @@ Relocator::Result relocPCREL(Relocation &pReloc, HexagonRelocator &pParent,
 }
 
 // R_HEX_GPREL16_0 and its class : Unsigned Verify
-Relocator::Result relocGPREL(Relocation &pReloc, HexagonRelocator &pParent,
-                             RelocationDescription &pRelocDesc) {
-  Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord GP = pParent.getTarget().getGP();
+Relocator::Result relocGPREL(Relocation &RelocToProcess,
+                             HexagonRelocator &TargetReloc,
+                             RelocationDescription &RelocDescriptor) {
+  Relocator::Address S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
+  Relocator::DWord GP = TargetReloc.getTarget().getGP();
   uint32_t Result = (uint32_t)(S + A - GP);
-  return ApplyReloc(pReloc, Result, pRelocDesc,
-                    pParent.config().getDiagEngine(),
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor,
+                    TargetReloc.config().getDiagEngine(),
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_PLT_B22_PCREL: PLT(S) + A - P
-Relocator::Result relocPLTB22PCREL(Relocation &pReloc,
-                                   HexagonRelocator &pParent,
-                                   RelocationDescription &pRelocDesc) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
+Relocator::Result relocPLTB22PCREL(Relocation &RelocToProcess,
+                                   HexagonRelocator &TargetReloc,
+                                   RelocationDescription &RelocDescriptor) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
   // PLT_S depends on if there is a PLT entry.
   Relocator::Address PLT_S;
-  if ((pReloc.symInfo()->reserved() & Relocator::ReservePLT))
-    PLT_S = pParent.getTarget()
-                .findEntryInPLT(pReloc.symInfo())
+  if ((RelocToProcess.symInfo()->reserved() & Relocator::ReservePLT))
+    PLT_S = TargetReloc.getTarget()
+                .findEntryInPLT(RelocToProcess.symInfo())
                 ->getAddr(DiagEngine);
   else
-    PLT_S = pParent.getSymValue(&pReloc);
-  Relocator::Address P = pReloc.place(pParent.module(), pParent.config());
-  uint32_t Result = (PLT_S + pReloc.addend() - P);
-  return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().getOptions(), pParent);
+    PLT_S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::Address P =
+      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
+  uint32_t Result = (PLT_S + RelocToProcess.addend() - P);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor, DiagEngine,
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_GOT_LO16 and its class : (G) Signed Truncate
 // Exception: R_HEX_GOT_11_X : unsigned truncate
-Relocator::Result relocGOT(Relocation &pReloc, HexagonRelocator &pParent,
-                           RelocationDescription &pRelocDesc) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  if (!(pReloc.symInfo()->reserved() & Relocator::ReserveGOT)) {
+Relocator::Result relocGOT(Relocation &RelocToProcess,
+                           HexagonRelocator &TargetReloc,
+                           RelocationDescription &RelocDescriptor) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  if (!(RelocToProcess.symInfo()->reserved() & Relocator::ReserveGOT)) {
     return Relocator::BadReloc;
   }
 
-  Relocator::Address GOT_S = pParent.getTarget()
-                                 .findEntryInGOT(pReloc.symInfo())
-                                 ->getAddr(pParent.config().getDiagEngine());
-  Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
+  Relocator::Address GOT_S =
+      TargetReloc.getTarget()
+          .findEntryInGOT(RelocToProcess.symInfo())
+          ->getAddr(TargetReloc.config().getDiagEngine());
+  Relocator::Address GOT = TargetReloc.getTarget().getGOTSymbolAddr();
   uint32_t Result = (int32_t)(GOT_S - GOT);
-  return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor, DiagEngine,
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_GOTREL_LO16: and its class of relocs
 // (S + A - GOT) : Signed Truncate
-Relocator::Result relocGOTREL(Relocation &pReloc, HexagonRelocator &pParent,
-                              RelocationDescription &pRelocDesc) {
-  Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
-  Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
+Relocator::Result relocGOTREL(Relocation &RelocToProcess,
+                              HexagonRelocator &TargetReloc,
+                              RelocationDescription &RelocDescriptor) {
+  Relocator::Address S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
+  Relocator::Address GOT = TargetReloc.getTarget().getGOTSymbolAddr();
 
   uint32_t Result = (int32_t)(S + A - GOT);
-  return ApplyReloc(pReloc, Result, pRelocDesc,
-                    pParent.config().getDiagEngine(),
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor,
+                    TargetReloc.config().getDiagEngine(),
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_TPREL* : Signed truncate
@@ -903,103 +933,110 @@ Relocator::Result relocGOTREL(Relocation &pReloc, HexagonRelocator &pParent,
 // Static (initial) block    Dynamic loaded blocks
 // ========================
 // Initial TLS template
-Relocator::Result relocTPREL(Relocation &pReloc, HexagonRelocator &pParent,
-                             RelocationDescription &pRelocDesc) {
-  Relocator::Address BaseSize = pParent.getTarget().getTLSTemplateSize();
-  uint32_t S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
+Relocator::Result relocTPREL(Relocation &RelocToProcess,
+                             HexagonRelocator &TargetReloc,
+                             RelocationDescription &RelocDescriptor) {
+  Relocator::Address BaseSize = TargetReloc.getTarget().getTLSTemplateSize();
+  uint32_t S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
 
   uint32_t Result = (S + A - BaseSize);
 
-  return ApplyReloc(pReloc, Result, pRelocDesc,
-                    pParent.config().getDiagEngine(),
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor,
+                    TargetReloc.config().getDiagEngine(),
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_IE_GOT* : Signed Truncate
 // Exception R_HEX_IE_GOT_16 : Signed verify
 // R_HEX_IE_GOT_1*_X: Unsigned truncate
-Relocator::Result relocIEGOT(Relocation &pReloc, HexagonRelocator &pParent,
-                             RelocationDescription &pRelocDesc) {
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  ResolveInfo *rsym = pReloc.symInfo();
+Relocator::Result relocIEGOT(Relocation &RelocToProcess,
+                             HexagonRelocator &TargetReloc,
+                             RelocationDescription &RelocDescriptor) {
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  ResolveInfo *rsym = RelocToProcess.symInfo();
   if (!(rsym->reserved() & Relocator::ReserveGOT)) {
     return Relocator::BadReloc;
   }
 
   Relocator::Address GOT_S =
-      pParent.getTarget().findEntryInGOT(rsym)->getAddr(DiagEngine);
-  Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
+      TargetReloc.getTarget().findEntryInGOT(rsym)->getAddr(DiagEngine);
+  Relocator::Address GOT = TargetReloc.getTarget().getGOTSymbolAddr();
   uint32_t Result = (int32_t)(GOT_S - GOT);
-  return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor, DiagEngine,
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_IE* : Signed Truncate
 // Exception R_HEX_IE_16_X : Unsigned truncate
-Relocator::Result relocIE(Relocation &pReloc, HexagonRelocator &pParent,
-                          RelocationDescription &pRelocDesc) {
-  ResolveInfo *rsym = pReloc.symInfo();
+Relocator::Result relocIE(Relocation &RelocToProcess,
+                          HexagonRelocator &TargetReloc,
+                          RelocationDescription &RelocDescriptor) {
+  ResolveInfo *rsym = RelocToProcess.symInfo();
   if (!(rsym->reserved() & Relocator::ReserveGOT)) {
     return Relocator::BadReloc;
   }
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
   // set up the got and dynamic relocation entries if not exist
-  HexagonGOT *entry = pParent.getTarget().findEntryInGOT(rsym);
+  HexagonGOT *entry = TargetReloc.getTarget().findEntryInGOT(rsym);
   Relocator::Address G =
       entry->getOffset(DiagEngine) + entry->getOutputELFSection()->addr();
 
   uint32_t Result = G;
-  return ApplyReloc(pReloc, Result, pRelocDesc,
-                    pParent.config().getDiagEngine(),
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor,
+                    TargetReloc.config().getDiagEngine(),
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_GD_GOT* : Signed Truncate
 // Exception R_HEX_GD_GOT_16: Signed Verify
 // R_HEX_GD_GOT_??_X Unsigned Truncate
-Relocator::Result relocGDLDGOT(Relocation &pReloc, HexagonRelocator &pParent,
-                               RelocationDescription &pRelocDesc) {
-  ResolveInfo *rsym = pReloc.symInfo();
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  HexagonGOT *entry1 = pParent.getTarget().findEntryInGOT(rsym);
+Relocator::Result relocGDLDGOT(Relocation &RelocToProcess,
+                               HexagonRelocator &TargetReloc,
+                               RelocationDescription &RelocDescriptor) {
+  ResolveInfo *rsym = RelocToProcess.symInfo();
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  HexagonGOT *entry1 = TargetReloc.getTarget().findEntryInGOT(rsym);
   Relocator::Address GOT_S =
       entry1->getOffset(DiagEngine) + entry1->getOutputELFSection()->addr();
-  Relocator::Address GOT = pParent.getTarget().getGOTSymbolAddr();
+  Relocator::Address GOT = TargetReloc.getTarget().getGOTSymbolAddr();
   uint32_t Result = (GOT_S - GOT);
-  return ApplyReloc(pReloc, Result, pRelocDesc,
-                    pParent.config().getDiagEngine(),
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor,
+                    TargetReloc.config().getDiagEngine(),
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 // R_HEX_GD_PLT_B22_PCREL
-Relocator::Result relocGDLDPLT(Relocation &pReloc, HexagonRelocator &pParent,
-                               RelocationDescription &pRelocDesc) {
-  Relocator::DWord A = pReloc.addend();
-  DiagnosticEngine *DiagEngine = pParent.config().getDiagEngine();
-  Relocator::DWord P = pReloc.place(pParent.module(), pParent.config());
+Relocator::Result relocGDLDPLT(Relocation &RelocToProcess,
+                               HexagonRelocator &TargetReloc,
+                               RelocationDescription &RelocDescriptor) {
+  Relocator::DWord A = RelocToProcess.addend();
+  DiagnosticEngine *DiagEngine = TargetReloc.config().getDiagEngine();
+  Relocator::DWord P =
+      RelocToProcess.place(TargetReloc.module(), TargetReloc.config());
   uint32_t Result = 0;
 
-  if (pParent.config().isStaticLink()) {
-    HexagonRelocator::Address S = pParent.getSymValue(&pReloc);
+  if (TargetReloc.config().isStaticLink()) {
+    HexagonRelocator::Address S = TargetReloc.getSymValue(&RelocToProcess);
     Result = S + A - P;
   } else {
     Relocator::Address L = 0;
-    if ((pReloc.symInfo()->reserved() & Relocator::ReservePLT))
-      L = pParent.getTarget()
-              .findEntryInPLT(pReloc.symInfo())
+    if ((RelocToProcess.symInfo()->reserved() & Relocator::ReservePLT))
+      L = TargetReloc.getTarget()
+              .findEntryInPLT(RelocToProcess.symInfo())
               ->getAddr(DiagEngine);
     else
-      L = pParent.getSymValue(&pReloc);
+      L = TargetReloc.getSymValue(&RelocToProcess);
     Result = (L + A - P);
   }
 
-  return ApplyReloc(pReloc, Result, pRelocDesc, DiagEngine,
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor, DiagEngine,
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
-Relocator::Result unsupport(Relocation &pReloc, HexagonRelocator &pParent,
-                            RelocationDescription &pRelocDesc) {
+Relocator::Result unsupport(Relocation &RelocToProcess,
+                            HexagonRelocator &TargetReloc,
+                            RelocationDescription &RelocDescriptor) {
   return HexagonRelocator::Unsupport;
 }
 
@@ -1007,35 +1044,38 @@ Relocator::Result unsupport(Relocation &pReloc, HexagonRelocator &pParent,
 // Exceptions: R_HEX_DTPREL_16_X and R_HEX_DTPREL_11_X : unsigned truncate
 // TLS local template relative relocation
 // S + A - T where S is address (not offset in TLS)
-Relocator::Result relocDTPREL(Relocation &pReloc, HexagonRelocator &pParent,
-                              RelocationDescription &pRelocDesc) {
-  Relocator::DWord A = pReloc.addend();
+Relocator::Result relocDTPREL(Relocation &RelocToProcess,
+                              HexagonRelocator &TargetReloc,
+                              RelocationDescription &RelocDescriptor) {
+  Relocator::DWord A = RelocToProcess.addend();
   Relocator::DWord S;
-  if (pParent.config().isStaticLink()) {
+  if (TargetReloc.config().isStaticLink()) {
     // since this transformation, this is an address
     // of the stub symbol
-    S = pParent.getSymValue(&pReloc) - pParent.getTarget().getTLSTemplateSize();
+    S = TargetReloc.getSymValue(&RelocToProcess) -
+        TargetReloc.getTarget().getTLSTemplateSize();
   } else {
     // S is already offset into TLS template. Hence we do not
     // need to subtract T from it.
-    S = pParent.getSymValue(&pReloc);
+    S = TargetReloc.getSymValue(&RelocToProcess);
   }
   uint32_t Result = (int32_t)(S + A);
-  return ApplyReloc(pReloc, Result, pRelocDesc,
-                    pParent.config().getDiagEngine(),
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor,
+                    TargetReloc.config().getDiagEngine(),
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
-Relocator::Result relocMsg(Relocation &pReloc, HexagonRelocator &pParent,
-                           RelocationDescription &pRelocDesc) {
-  Relocator::Address S = pParent.getSymValue(&pReloc);
-  Relocator::DWord A = pReloc.addend();
-  Relocator::DWord MB = pParent.getTarget().getMsgBase();
+Relocator::Result relocMsg(Relocation &RelocToProcess,
+                           HexagonRelocator &TargetReloc,
+                           RelocationDescription &RelocDescriptor) {
+  Relocator::Address S = TargetReloc.getSymValue(&RelocToProcess);
+  Relocator::DWord A = RelocToProcess.addend();
+  Relocator::DWord MB = TargetReloc.getTarget().getMsgBase();
 
   uint32_t Result = (uint32_t)(S + A - MB);
-  return ApplyReloc(pReloc, Result, pRelocDesc,
-                    pParent.config().getDiagEngine(),
-                    pParent.config().getOptions(), pParent);
+  return ApplyReloc(RelocToProcess, Result, RelocDescriptor,
+                    TargetReloc.config().getDiagEngine(),
+                    TargetReloc.config().getOptions(), TargetReloc);
 }
 
 } // anonymous namespace

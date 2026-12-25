@@ -33,7 +33,7 @@ class HexagonInfo;
 ///
 class HexagonLDBackend : public GNULDBackend {
 public:
-  HexagonLDBackend(LinkerConfig &Config, Module &pModule, HexagonInfo *pInfo);
+  HexagonLDBackend(LinkerConfig &Config, Module &LinkModule, HexagonInfo *Info);
 
   uint32_t machine() const;
 
@@ -50,7 +50,8 @@ public:
   void doPostLayout() override;
 
   /// postProcessing - Backend can do any needed modification in the final stage
-  eld::Expected<void> postProcessing(llvm::FileOutputBuffer &pOutput) override;
+  eld::Expected<void>
+  postProcessing(llvm::FileOutputBuffer &OutputSection) override;
 
   void reserveTargetDynamicEntries() override;
   void applyTargetDynamicEntries() override;
@@ -71,9 +72,9 @@ public:
   std::optional<bool>
   shouldProcessSectionForGC(const ELFSection &S) const override;
 
-  bool validateArchOpts() const override { return m_pInfo->initialize(); }
+  bool validateArchOpts() const override { return getInfo().initialize(); }
 
-  void initTargetSections(ObjectBuilder &pBuilder) override;
+  void initTargetSections(ObjectBuilder &Builder) override;
 
   void initDynamicSections(InputFile &) override;
 
@@ -83,22 +84,22 @@ public:
 
   bool initStubFactory() override;
 
-  void mayBeRelax(int pass, bool &pFinished) override;
+  void mayBeRelax(int pass, bool &Finished) override;
 
   bool initTargetStubs() override;
 
   /// getTargetSectionOrder - compute the layout order of Hexagon target section
-  unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const override;
+  unsigned int getTargetSectionOrder(const ELFSection &Section) const override;
 
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
 
-  bool DoesOverrideMerge(ELFSection *pSection) const override;
+  bool DoesOverrideMerge(ELFSection *RelocSection) const override;
 
   /// mergeSection - merge target dependent sections
-  ELFSection *mergeSection(ELFSection *pSection) override;
+  ELFSection *mergeSection(ELFSection *RelocSection) override;
 
-  bool MoveSectionAndSort(ELFSection *pFrom, ELFSection *pTo);
+  bool MoveSectionAndSort(ELFSection *From, ELFSection *To);
 
   bool SetSDataSection();
 
@@ -116,7 +117,7 @@ public:
 
   void AddLTOOptions(std::vector<std::string> &) override;
 
-  ELFSection *getGuard() const { return m_pguard; }
+  ELFSection *getGuard() const { return GuardSection; }
 
   uint64_t getDefaultTombstoneValue(const Relocation *R) const override;
 
@@ -148,30 +149,30 @@ private:
     if (isSmallData) {
       switch (shndx) {
       case llvm::ELF::SHN_HEXAGON_SCOMMON_1:
-        return m_scommon_1_hash;
+        return SmallCommon1Hash;
       case llvm::ELF::SHN_HEXAGON_SCOMMON_2:
-        return m_scommon_2_hash;
+        return SmallCommon2Hash;
       case llvm::ELF::SHN_HEXAGON_SCOMMON_4:
-        return m_scommon_4_hash;
+        return SmallCommon4Hash;
       default:
-        return m_scommon_8_hash;
+        return SmallCommon8Hash;
       }
     }
 
     int32_t sz = sym->size();
 
     if (maxGPSize < sz)
-      return m_common_hash;
+      return CommonHash;
 
     if (sz <= 1)
-      return m_scommon_1_hash;
+      return SmallCommon1Hash;
     else if (sz <= 2)
-      return m_scommon_2_hash;
+      return SmallCommon2Hash;
     else if (sz <= 4)
-      return m_scommon_4_hash;
+      return SmallCommon4Hash;
     else if (sz <= 8)
-      return m_scommon_8_hash;
-    return m_common_hash;
+      return SmallCommon8Hash;
+    return CommonHash;
   }
 
   std::string getCommonSectionName(LDSymbol *sym) {
@@ -268,19 +269,19 @@ public:
     return DynRelocType::DEFAULT;
   }
 
-  Stub *getBranchIslandStub(Relocation *pReloc,
-                            int64_t pTargetValue) const override;
+  Stub *getBranchIslandStub(Relocation *Reloc,
+                            int64_t TargetValue) const override;
 
   /// readSection - read target dependent sections
-  bool readSection(InputFile &pInput, ELFSection *S) override;
+  bool readSection(InputFile &LinkInput, ELFSection *S) override;
 
   bool addSymbols() override;
 
   bool finalizeLayout() override;
 
-  std::size_t PLTEntriesCount() const override { return m_PLTMap.size(); }
+  std::size_t PLTEntriesCount() const override { return PLTEntries.size(); }
 
-  std::size_t GOTEntriesCount() const override { return m_GOTMap.size(); }
+  std::size_t GOTEntriesCount() const override { return GOTEntries.size(); }
 
 private:
   /// SHN_HEXAGON_SCOMMON_X, then returns the corresponding small common section
@@ -297,39 +298,39 @@ private:
   void setOptions() override;
 
 private:
-  Relocator *m_pRelocator = nullptr;
+  Relocator *TargetRelocator = nullptr;
 
-  ELFSection *m_psdata = nullptr;
-  ELFSection *m_pscommon_1 = nullptr;
-  ELFSection *m_pscommon_2 = nullptr;
-  ELFSection *m_pscommon_4 = nullptr;
-  ELFSection *m_pscommon_8 = nullptr;
-  ELFSection *m_pstart = nullptr;
-  ELFSection *m_pguard = nullptr;
-  LDSymbol *m_psdabase = nullptr;
+  ELFSection *SmallDataSection = nullptr;
+  ELFSection *SmallCommon1Section = nullptr;
+  ELFSection *SmallCommon2Section = nullptr;
+  ELFSection *SmallCommon4Section = nullptr;
+  ELFSection *SmallCommon8Section = nullptr;
+  ELFSection *StartSection = nullptr;
+  ELFSection *GuardSection = nullptr;
+  LDSymbol *SmallDataBaseSymbol = nullptr;
 
   // .hexagon.attributes section
   ELFSection *AttributeSection = nullptr;
   HexagonAttributeFragment *AttributeFragment = nullptr;
 
-  LDSymbol *m_pBSSEnd;
-  LDSymbol *m_pTLSBASE = nullptr;
-  LDSymbol *m_pTDATAEND = nullptr;
-  LDSymbol *m_pTLSEND = nullptr;
+  LDSymbol *BSSEndSymbol;
+  LDSymbol *TLSBaseSymbol = nullptr;
+  LDSymbol *TLSDataEndSymbol = nullptr;
+  LDSymbol *TLSEndSymbol = nullptr;
 
-  uint64_t m_scommon_1_hash = 0;
-  uint64_t m_scommon_2_hash = 0;
-  uint64_t m_scommon_4_hash = 0;
-  uint64_t m_scommon_8_hash = 0;
-  uint64_t m_common_hash = 0;
-  LDSymbol *m_pMSGBase = nullptr;
-  LDSymbol *m_pEndOfImage = nullptr;
+  uint64_t SmallCommon1Hash = 0;
+  uint64_t SmallCommon2Hash = 0;
+  uint64_t SmallCommon4Hash = 0;
+  uint64_t SmallCommon8Hash = 0;
+  uint64_t CommonHash = 0;
+  LDSymbol *MSGBaseSymbol = nullptr;
+  LDSymbol *EndOfImageSymbol = nullptr;
 
-  llvm::DenseMap<ResolveInfo *, HexagonGOT *> m_GOTMap;
-  llvm::DenseMap<ResolveInfo *, HexagonGOT *> m_GOTPLTMap;
-  llvm::DenseMap<ResolveInfo *, HexagonPLT *> m_PLTMap;
-  llvm::StringMap<HexagonTLSStub *> m_TLSStubMap;
-  llvm::StringMap<ELFSection *> m_TLSStubs;
+  llvm::DenseMap<ResolveInfo *, HexagonGOT *> GOTEntries;
+  llvm::DenseMap<ResolveInfo *, HexagonGOT *> GOTPLTEntries;
+  llvm::DenseMap<ResolveInfo *, HexagonPLT *> PLTEntries;
+  llvm::StringMap<HexagonTLSStub *> TLSStubsByName;
+  llvm::StringMap<ELFSection *> TLSStubSections;
   std::mutex Mutex;
 };
 } // namespace eld
