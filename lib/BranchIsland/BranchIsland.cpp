@@ -22,18 +22,19 @@ using namespace eld;
 //==========================
 // BranchIsland
 
-BranchIsland::BranchIsland(Stub *Stub) : S(Stub) {}
+BranchIsland::BranchIsland(Stub *TargetStub) : IslandStub(TargetStub) {}
 
-BranchIsland::~BranchIsland() {}
+BranchIsland::~BranchIsland() = default;
 
-int64_t BranchIsland::branchIslandAddr(Module &M, const LinkerConfig &Config) {
-  ResolveInfo *BranchIslandInfo = S->symInfo();
+int64_t BranchIsland::branchIslandAddr(Module &LinkModule,
+                                       const LinkerConfig &Config) {
+  ResolveInfo *BranchIslandInfo = symInfo();
   if (BranchIslandInfo->outSymbol()->hasFragRef()) {
     const FragmentRef *FragRef = BranchIslandInfo->outSymbol()->fragRef();
     return FragRef->getOutputELFSection()->addr() +
-           FragRef->getOutputOffset(M, Config);
+           FragRef->getOutputOffset(LinkModule, Config);
   }
   return BranchIslandInfo->outSymbol()->value();
 }
 
-ResolveInfo *BranchIsland::symInfo() const { return S->symInfo(); }
+ResolveInfo *BranchIsland::symInfo() const { return stub()->symInfo(); }

@@ -40,7 +40,7 @@ public:
   using RelocationRange = llvm::iterator_range<RelocationListType::iterator>;
 
 public:
-  BranchIsland(Stub *Stub);
+  BranchIsland(Stub *TargetStub);
 
   ~BranchIsland();
 
@@ -49,56 +49,53 @@ public:
     return llvm::make_range(Relocations.begin(), Relocations.end());
   }
 
-  bool canReuseBranchIsland(ResolveInfo *PInfo, int64_t PAddend,
-                            bool UseAddends, Stub *PS) {
-    if (S && !S->isCompatible(PS))
+  bool canReuseBranchIsland(ResolveInfo *SymbolInfo, int64_t RelocAddend,
+                            bool UseAddends, Stub *CandidateStub) {
+    if (stub() && !stub()->isCompatible(CandidateStub))
       return false;
+    ResolveInfo *SavedInfo = stub()->savedSymInfo();
     // For local symbols, the filename should also match.
-    if (PInfo->type() == ResolveInfo::Section ||
-        PInfo->binding() == ResolveInfo::Local) {
-      if (S->savedSymInfo() &&
-          (PInfo->resolvedOrigin() != S->savedSymInfo()->resolvedOrigin()))
+    if (SymbolInfo->type() == ResolveInfo::Section ||
+        SymbolInfo->binding() == ResolveInfo::Local) {
+      if (SavedInfo &&
+          SymbolInfo->resolvedOrigin() != SavedInfo->resolvedOrigin())
         return false;
     }
-    if (!S->savedSymInfo() || S->savedSymInfo()->name() != PInfo->name())
+    if (!SavedInfo || SavedInfo->name() != SymbolInfo->name())
       return false;
-    if (!UseAddends)
-      return true;
-    if (PAddend == Addend)
-      return true;
-    return false;
+    return !UseAddends || RelocAddend == Addend;
   }
 
   /// addRelocation - add a relocation into island
-  void addRelocation(Relocation &PReloc) { Relocations.push_back(&PReloc); }
+  void addRelocation(Relocation &Reloc) { Relocations.push_back(&Reloc); }
 
   /// save relocation.
-  bool saveTrampolineInfo(Relocation &R, int64_t PAddend) {
-    Reloc = &R;
-    Addend = PAddend;
+  bool saveTrampolineInfo(Relocation &Reloc, int64_t RelocAddend) {
+    OriginalRelocation = &Reloc;
+    Addend = RelocAddend;
     return true;
   }
 
-  int64_t branchIslandAddr(Module &M, const LinkerConfig &Config);
+  int64_t branchIslandAddr(Module &LinkModule, const LinkerConfig &Config);
 
   ResolveInfo *symInfo() const;
 
-  Stub *stub() const { return S; }
+  Stub *stub() const { return IslandStub; }
 
-  eld::Relocation *getOrigRelocation() const { return Reloc; }
+  eld::Relocation *getOrigRelocation() const { return OriginalRelocation; }
 
   uint64_t getAddend() const { return Addend; }
 
-  void addReuse(Relocation *R) { Reuse.insert(R); }
+  void addReuse(Relocation *Reloc) { ReusedBy.insert(Reloc); }
 
-  const std::set<Relocation *> &getReuses() const { return Reuse; }
+  const std::set<Relocation *> &getReuses() const { return ReusedBy; }
 
-protected:
-  Stub *S;
-  eld::Relocation *Reloc = nullptr;
-  int64_t Addend;
+private:
+  Stub *IslandStub;
+  eld::Relocation *OriginalRelocation = nullptr;
+  int64_t Addend = 0;
   RelocationListType Relocations;
-  std::set<Relocation *> Reuse;
+  std::set<Relocation *> ReusedBy;
 };
 
 } // namespace eld

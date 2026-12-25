@@ -28,19 +28,21 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // StubFactory
 //===----------------------------------------------------------------------===//
-StubFactory::StubFactory(Stub *TargetStub) { Stubs.emplace_back(TargetStub); }
+StubFactory::StubFactory(Stub *TargetStub) : Stubs{TargetStub} {}
 
-StubFactory::StubFactory() {}
+StubFactory::StubFactory() = default;
 
-StubFactory::~StubFactory() {}
+StubFactory::~StubFactory() = default;
 
-void StubFactory::registerStub(Stub *PStub) { Stubs.emplace_back(PStub); }
+void StubFactory::registerStub(Stub *TargetStub) {
+  Stubs.emplace_back(TargetStub);
+}
 
 /// create - create a stub if needed, otherwise return nullptr
 std::pair<BranchIsland *, bool>
-StubFactory::create(Relocation &PReloc, eld::IRBuilder &PBuilder,
-                    BranchIslandFactory &PBrIslandFactory,
-                    GNULDBackend &PBackend, const LinkerConfig &Config) {
+StubFactory::create(Relocation &BranchReloc, eld::IRBuilder &Builder,
+                    BranchIslandFactory &IslandFactory, GNULDBackend &Backend,
+                    const LinkerConfig &Config) {
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   // If the target has not registered a stub to check relocations
   // against, we cannot create a stub.
@@ -51,59 +53,59 @@ StubFactory::create(Relocation &PReloc, eld::IRBuilder &PBuilder,
 
   int64_t TargetSymbolValue = 0;
 
-  LDSymbol *Symbol = PReloc.symInfo()->outSymbol();
+  LDSymbol *Symbol = BranchReloc.symInfo()->outSymbol();
   if (Symbol->hasFragRef()) {
     uint64_t Value =
-        Symbol->fragRef()->getOutputOffset(PBuilder.getModule(), Config);
+        Symbol->fragRef()->getOutputOffset(Builder.getModule(), Config);
     uint64_t Addr = Symbol->fragRef()->getOutputELFSection()->addr();
     TargetSymbolValue = Addr + Value;
   } else
     TargetSymbolValue = Symbol->value();
 
-  Stub *Stub = PBackend.getBranchIslandStub(&PReloc, TargetSymbolValue);
+  Stub *Stub = Backend.getBranchIslandStub(&BranchReloc, TargetSymbolValue);
 
   if (!Stub)
     return std::make_pair(nullptr, false);
 
   // Check the range to the address that the relocation actually targets.
-  if (Stub->shouldUsePLTAddrForRangeCheck() && PReloc.shouldUsePLTAddr())
-    TargetSymbolValue = PBackend.getPLTAddr(PReloc.symInfo());
+  if (Stub->shouldUsePLTAddrForRangeCheck() && BranchReloc.shouldUsePLTAddr())
+    TargetSymbolValue = Backend.getPLTAddr(BranchReloc.symInfo());
 
   int64_t Offset = 0;
-  if (!Stub->isNeeded(&PReloc, TargetSymbolValue, PBuilder.getModule(),
+  if (!Stub->isNeeded(&BranchReloc, TargetSymbolValue, Builder.getModule(),
                       Config) &&
-      Stub->isRelocInRange(&PReloc, TargetSymbolValue, Offset,
-                           PBuilder.getModule(), Config))
+      Stub->isRelocInRange(&BranchReloc, TargetSymbolValue, Offset,
+                           Builder.getModule(), Config))
     return std::make_pair(nullptr, false);
 
   std::pair<BranchIsland *, bool> BranchIsland =
-      PBrIslandFactory.createBranchIsland(PReloc, Stub, PBuilder,
-                                          PBackend.getRelocator());
+      IslandFactory.createBranchIsland(BranchReloc, Stub, Builder,
+                                       Backend.getRelocator());
 
   if (BranchIsland.first) {
-    if (PBuilder.getModule().getPrinter()->traceTrampolines()) {
+    if (Builder.getModule().getPrinter()->traceTrampolines()) {
       std::lock_guard<std::mutex> Guard(Mutex);
-      DiagEngine->raise(Diag::trampoline_symbol) << PReloc.getSymbolName(
-          PReloc.symInfo(), Config.getOptions().shouldDemangle());
+      DiagEngine->raise(Diag::trampoline_symbol) << BranchReloc.getSymbolName(
+          BranchReloc.symInfo(), Config.getOptions().shouldDemangle());
       llvm::outs() << " ";
       if (BranchIsland.second) {
         DiagEngine->raise(Diag::reuse_stub)
-            << PReloc.getSymbolName(BranchIsland.first->symInfo(),
-                                    Config.getOptions().shouldDemangle());
+            << BranchReloc.getSymbolName(BranchIsland.first->symInfo(),
+                                         Config.getOptions().shouldDemangle());
       } else {
         DiagEngine->raise(Diag::create_stub)
-            << PReloc.getSymbolName(BranchIsland.first->symInfo(),
-                                    Config.getOptions().shouldDemangle());
+            << BranchReloc.getSymbolName(BranchIsland.first->symInfo(),
+                                         Config.getOptions().shouldDemangle());
       }
       DiagEngine->raise(Diag::set_call_from_stub)
-          << PReloc.getFragmentPath(nullptr, PReloc.targetRef()->frag(),
-                                    Config.getOptions())
-          << PReloc.getSymbolName(BranchIsland.first->symInfo(),
-                                  Config.getOptions().shouldDemangle());
+          << BranchReloc.getFragmentPath(
+                 nullptr, BranchReloc.targetRef()->frag(), Config.getOptions())
+          << BranchReloc.getSymbolName(BranchIsland.first->symInfo(),
+                                       Config.getOptions().shouldDemangle());
       DiagEngine->raise(Diag::destination_stub) << llvm::utohexstr(
-          PReloc.place(PBuilder.getModule(), Config), /*LowerCase*/ true);
+          BranchReloc.place(Builder.getModule(), Config), /*LowerCase*/ true);
     }
-    PReloc.setSymInfo(BranchIsland.first->symInfo());
+    BranchReloc.setSymInfo(BranchIsland.first->symInfo());
     return BranchIsland;
   }
 

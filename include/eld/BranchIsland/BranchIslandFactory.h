@@ -32,25 +32,25 @@ class FragmentRef;
  */
 class BranchIslandFactory {
 public:
-  BranchIslandFactory(bool UseAddends, LinkerConfig &Config);
+  BranchIslandFactory(bool MatchAddends, LinkerConfig &LinkConfig);
 
   ~BranchIslandFactory();
 
   // Create a branch island.
   std::pair<BranchIsland *, bool>
-  createBranchIsland(Relocation &PReloc, Stub *Stub, eld::IRBuilder &PBuilder,
-                     const Relocator *PRelocator);
+  createBranchIsland(Relocation &BranchReloc, Stub *TargetStub,
+                     eld::IRBuilder &Builder, const Relocator *TargetRelocator);
 
 private:
-  BranchIsland *findBranchIsland(Module &PModule, Relocation &PReloc,
-                                 Stub *Stub, int64_t Addend);
+  BranchIsland *findBranchIsland(Module &LinkModule, Relocation &BranchReloc,
+                                 Stub *TargetStub, int64_t Addend);
 
-  LDSymbol *createSymbol(Module &PModule, InputFile *PInput,
-                         const std::string &Name, ResolveInfo::SizeType PSize,
-                         LDSymbol::ValueType PValue, FragmentRef *PFragmentRef);
+  LDSymbol *createSymbol(Module &LinkModule, InputFile *Input,
+                         const std::string &Name, ResolveInfo::SizeType Size,
+                         LDSymbol::ValueType Value, FragmentRef *TargetRef);
 
-  int64_t NumBranchIsland = 0;
-  int64_t NumClone = 0;
+  int64_t NumBranchIslands = 0;
+  int64_t NumClones = 0;
   bool UseAddends;
   std::mutex Mutex;
   LinkerConfig &Config;
