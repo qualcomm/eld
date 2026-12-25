@@ -203,7 +203,7 @@ bool GNULDBackend::createScriptProgramHdrs() {
     // Check if the user specified MEMORY
     if ((*out)->epilog().hasRegion() && !scriptvma) {
       ScriptMemoryRegion &R = (*out)->epilog().region();
-      vma = R.getVirtualAddr(*out);
+      vma = R.getVirtualAddr();
       if (isCurAllocSection)
         dotSymbol->setValue(vma);
       hasVMARegion = true;

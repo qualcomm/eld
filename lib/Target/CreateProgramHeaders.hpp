@@ -354,7 +354,7 @@ bool GNULDBackend::createProgramHdrs() {
     if ((*out)->epilog().hasRegion() && !scriptvma) {
       hasVMARegion = true;
       ScriptMemoryRegion &R = (*out)->epilog().region();
-      vma = R.getVirtualAddr(*out);
+      vma = R.getVirtualAddr();
       if (isCurAlloc)
         dotSymbol->setValue(vma);
     }
