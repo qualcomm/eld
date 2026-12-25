@@ -15,16 +15,16 @@ using namespace llvm;
 
 namespace eld {
 
-static bool ELDEmulateRISCVELF(LinkerScript &pScript, LinkerConfig &pConfig) {
+static bool ELDEmulateRISCVELF(LinkerScript &Script, LinkerConfig &Config) {
   // RISCV is little endian for now.
-  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
-  if (pConfig.getTargetOptions().getArch() == "riscv32")
-    pConfig.getTargetOptions().setBitClass(32);
+  Config.getTargetOptions().setEndian(TargetOptions::Little);
+  if (Config.getTargetOptions().getArch() == "riscv32")
+    Config.getTargetOptions().setBitClass(32);
 
-  if (pConfig.getTargetOptions().getArch() == "riscv64")
-    pConfig.getTargetOptions().setBitClass(64);
+  if (Config.getTargetOptions().getArch() == "riscv64")
+    Config.getTargetOptions().setBitClass(64);
 
-  if (!ELDEmulateELF(pScript, pConfig))
+  if (!ELDEmulateELF(Script, Config))
     return false;
 
   return true;
@@ -33,8 +33,8 @@ static bool ELDEmulateRISCVELF(LinkerScript &pScript, LinkerConfig &pConfig) {
 //===----------------------------------------------------------------------===//
 // emulateRISCVLD - the help function to emulate RISCV ld
 //===----------------------------------------------------------------------===//
-bool emulateRISCVLD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  return ELDEmulateRISCVELF(pScript, pConfig);
+bool emulateRISCVLD(LinkerScript &Script, LinkerConfig &Config) {
+  return ELDEmulateRISCVELF(Script, Config);
 }
 
 } // namespace eld

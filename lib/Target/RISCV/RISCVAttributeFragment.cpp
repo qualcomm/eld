@@ -30,13 +30,13 @@ RISCVAttributeFragment::RISCVAttributeFragment(ELFSection *O)
     : TargetFragment(TargetFragment::Kind::Attributes, O, nullptr,
                      O->getAddrAlign(), 0) {}
 
-RISCVAttributeFragment::~RISCVAttributeFragment() {}
+RISCVAttributeFragment::~RISCVAttributeFragment() = default;
 
 const std::string RISCVAttributeFragment::name() const {
   return "Fragment for RISCV Attributes";
 }
 
-size_t RISCVAttributeFragment::size() const { return m_Size; }
+size_t RISCVAttributeFragment::size() const { return Size; }
 
 eld::Expected<void> RISCVAttributeFragment::emit(MemoryRegion &mr, Module &M,
                                                  const LinkerConfig &Config) {
@@ -315,7 +315,7 @@ eld::Expected<void> RISCVAttributeFragment::mergeRISCVAttributes(
   for (auto &attr : StringAttributes)
     if (!attr.second.empty())
       size += llvm::getULEB128Size(attr.first) + attr.second.size() + 1;
-  m_Size = size;
+  Size = size;
   return eld::Expected<void>();
 }
 

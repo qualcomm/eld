@@ -15,7 +15,7 @@ namespace eld {
 
 class RISCVStandaloneInfo : public RISCVInfo {
 public:
-  RISCVStandaloneInfo(LinkerConfig &pConfig) : RISCVInfo(pConfig) {}
+  RISCVStandaloneInfo(LinkerConfig &Config) : RISCVInfo(Config) {}
 
   uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
                      bool loadPhdr) const override {
