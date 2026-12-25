@@ -20,15 +20,14 @@ class InputFile;
 class BitcodeReader {
 
 public:
-  BitcodeReader(LinkerConfig &Config, Module &);
+  BitcodeReader(LinkerConfig &LinkConfig, Module &Mod);
   ~BitcodeReader();
 
-  bool readInput(InputFile &pFile, plugin::LinkerPlugin *LTOPlugin);
+  bool readInput(InputFile &File, plugin::LinkerPlugin *LTOPlugin);
 
 private:
-  LinkerConfig &m_Config;
-  Module &m_Module;
-  bool m_TraceLTO;
+  LinkerConfig &Config;
+  Module &LinkModule;
 };
 
 } // namespace eld
