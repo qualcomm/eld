@@ -28,21 +28,21 @@ public:
   /// Add a pair to this section
   /// \param item ini item key
   /// \returns the associated value for item as an std::string
-  std::string &operator[](std::string item) {
-    if (section.find(item) == section.end())
-      section[item] = "";
-    return section[item];
+  std::string &operator[](std::string Item) {
+    if (Section.find(Item) == Section.end())
+      Section[Item] = "";
+    return Section[Item];
   }
 
   /// \returns layout of this INISection in the form of an std::ostream
-  friend std::ostream &operator<<(std::ostream &os, INISection const &m) {
-    for (auto pair : m.section)
-      os << pair.first << '=' << pair.second << "\n";
-    return os;
+  friend std::ostream &operator<<(std::ostream &Os, INISection const &M) {
+    for (auto pair : M.Section)
+      Os << pair.first << '=' << pair.second << "\n";
+    return Os;
   }
 
 private:
-  std::map<std::string, std::string> section;
+  std::map<std::string, std::string> Section;
 };
 
 /// \class INIWriter
@@ -55,58 +55,58 @@ public:
   INIWriter &operator=(const INIWriter &) = delete;
 
   ~INIWriter() {
-    for (auto &section : ini)
+    for (auto &section : Ini)
       delete section.second;
   }
 
   /// Utility function for writing output
-  llvm::raw_ostream &outputStream() const {
-    if (file) {
-      file->flush();
-      return *file;
+  llvm::raw_ostream &getOutputStream() const {
+    if (File) {
+      File->flush();
+      return *File;
     }
     return llvm::errs();
   }
 
   /// \returns layout of this ini file in the form of an std::ostream
-  friend std::ostream &operator<<(std::ostream &os, INIWriter const &m) {
-    for (auto &section : m.ini) {
-      os << "[" << section.first << "]\n";
-      os << *section.second;
-      os << "\n";
+  friend std::ostream &operator<<(std::ostream &Os, INIWriter const &M) {
+    for (auto &section : M.Ini) {
+      Os << "[" << section.first << "]\n";
+      Os << *section.second;
+      Os << "\n";
     }
-    return os;
+    return Os;
   }
 
   /// Write this ini file to disk
   /// \param filename output file name
-  std::error_code writeFile(llvm::StringRef filename) {
-    if (file == nullptr) {
+  std::error_code writeFile(llvm::StringRef Filename) {
+    if (File == nullptr) {
       std::error_code error;
-      file = std::unique_ptr<llvm::raw_fd_ostream>(
-          new llvm::raw_fd_ostream(filename, error, llvm::sys::fs::OF_None));
+      File = std::unique_ptr<llvm::raw_fd_ostream>(
+          new llvm::raw_fd_ostream(Filename, error, llvm::sys::fs::OF_None));
       if (error)
         return error;
     }
-    std::stringstream ss;
-    ss << *this;
-    outputStream() << ss.str();
-    outputStream().flush();
+    std::stringstream Ss;
+    Ss << *this;
+    getOutputStream() << Ss.str();
+    getOutputStream().flush();
     return std::error_code();
   }
 
   /// create a section in the ini file
   /// \param section name of the section
   /// \returns an INISection
-  INISection &operator[](std::string section) {
-    if (ini[section] == nullptr)
-      ini[section] = new INISection();
-    return *ini[section];
+  INISection &operator[](std::string Section) {
+    if (Ini[Section] == nullptr)
+      Ini[Section] = new INISection();
+    return *Ini[Section];
   }
 
 private:
-  std::map<std::string, INISection *> ini;
-  std::unique_ptr<llvm::raw_fd_ostream> file = nullptr;
+  std::map<std::string, INISection *> Ini;
+  std::unique_ptr<llvm::raw_fd_ostream> File = nullptr;
 };
 } // namespace eld
 

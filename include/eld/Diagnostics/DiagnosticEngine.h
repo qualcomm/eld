@@ -171,7 +171,7 @@ public:
     void reset() {
       NumArgs = 0;
       ID.reset();
-      severity = None;
+      Severity = None;
       File = nullptr;
       Plugin = nullptr;
       Location.reset();
@@ -185,7 +185,7 @@ public:
     uint8_t ArgumentKinds[MaxArguments];
     int8_t NumArgs = 0;
     std::optional<DiagIDType> ID;
-    Severity severity = Severity::None;
+    Severity Severity = Severity::None;
     Input *File = nullptr;
     const eld::Plugin *Plugin = nullptr;
     std::optional<DiagnosticLocation> Location;
@@ -287,7 +287,7 @@ private:
 
   /// In severity mask, the severity associated bits are 1 valued and
   /// the other bits are 0 valued.
-  static constexpr DiagIDType SeverityMask = ((1 << NumOfSeverityBits) - 1)
+  static constexpr DiagIDType severityMask = ((1 << NumOfSeverityBits) - 1)
                                              << NumOfBaseDiagBits;
   friend class MsgHandler;
   friend class Diagnostic;

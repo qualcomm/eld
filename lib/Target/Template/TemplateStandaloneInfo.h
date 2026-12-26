@@ -14,15 +14,15 @@ namespace eld {
 
 class TemplateStandaloneInfo : public TemplateInfo {
 public:
-  TemplateStandaloneInfo(LinkerConfig &pConfig) : TemplateInfo(pConfig) {}
+  TemplateStandaloneInfo(LinkerConfig &config) : TemplateInfo(config) {}
 
   uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
                      bool loadPhdr) const override {
     return 0;
   }
 
-  void initializeAttributes(InputBuilder &pBuilder) override {
-    pBuilder.makeBStatic();
+  void initializeAttributes(InputBuilder &builder) override {
+    builder.makeBStatic();
   }
 };
 

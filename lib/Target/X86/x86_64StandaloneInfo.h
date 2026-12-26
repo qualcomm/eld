@@ -17,9 +17,9 @@ class x86_64StandaloneInfo : public x86_64Info {
 public:
   x86_64StandaloneInfo(LinkerConfig &Config) : x86_64Info(Config) {}
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
-                     bool loadPhdr) const override {
-    if (linkerScriptHasSectionsCmd)
+  uint64_t startAddr(bool LinkerScriptHasSectionsCmd, bool IsDynExec,
+                     bool LoadPhdr) const override {
+    if (LinkerScriptHasSectionsCmd)
       return 0;
 
     if (getConfig().isNonPIEExecutable()) {

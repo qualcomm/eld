@@ -625,12 +625,12 @@ uint64_t plugin::Script::InputSectionSpec::getHash() const {
 }
 
 std::string
-plugin::Script::InputSectionSpec::getAsString(bool useNewLine, bool withValues,
-                                              bool addIndent) const {
+plugin::Script::InputSectionSpec::getAsString(bool UseNewLine, bool WithValues,
+                                              bool AddIndent) const {
   std::string outs;
   llvm::raw_string_ostream ostream(outs);
-  m_InputSectionSpec->dumpMap(ostream, /*useColor*/ false, useNewLine,
-                              withValues, addIndent);
+  m_InputSectionSpec->dumpMap(ostream, /*useColor*/ false, UseNewLine,
+                              WithValues, AddIndent);
   return outs;
 }
 
@@ -818,9 +818,9 @@ std::string plugin::LinkerScript::getHash() const {
 }
 
 plugin::Script::OutputSectionData::OutputSectionData(
-    eld::OutputSectData *outputSectData)
+    eld::OutputSectData *OutputSectData)
     : ScriptCommand(plugin::Script::ScriptCommand::OutputSectionData),
-      m_OutputSectData(outputSectData) {}
+      m_OutputSectData(OutputSectData) {}
 
 eld::ScriptCommand *plugin::Script::OutputSectionData::getCommand() const {
   return m_OutputSectData;

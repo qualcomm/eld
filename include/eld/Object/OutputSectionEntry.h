@@ -47,12 +47,12 @@ public:
   using BranchIslandsRange =
       llvm::iterator_range<std::vector<BranchIsland *>::iterator>;
 
-  OutputSectionEntry(SectionMap *, std::string PName);
+  OutputSectionEntry(SectionMap *, std::string Name);
   OutputSectionEntry(SectionMap *, ELFSection *);
-  OutputSectionEntry(SectionMap *, OutputSectDesc &POutputDesc);
-  OutputSectionEntry(SectionMap *Parent, std::string PName,
-                     LinkerSectionKind PKind, uint32_t PType, uint32_t PFlag,
-                     uint32_t PAlign);
+  OutputSectionEntry(SectionMap *, OutputSectDesc &OutputDesc);
+  OutputSectionEntry(SectionMap *Parent, std::string Name,
+                     LinkerSectionKind Kind, uint32_t Type, uint32_t Flags,
+                     uint32_t Alignment);
 
   llvm::StringRef getName() const { return Name; }
 
@@ -70,15 +70,15 @@ public:
 
   bool hasOrder() const { return (Order != UINT_MAX); }
 
-  void setOrder(size_t POrder) { Order = POrder; }
+  void setOrder(size_t NewOrder) { Order = NewOrder; }
 
   bool hasContent() const;
 
   const ELFSection *getSection() const { return OutputELFSection; }
   ELFSection *getSection() { return OutputELFSection; }
 
-  void setSection(ELFSection *PSection) {
-    OutputELFSection = PSection;
+  void setSection(ELFSection *Section) {
+    OutputELFSection = Section;
     computeHash();
   }
   void computeHash();
@@ -101,27 +101,27 @@ public:
 
   bool isDiscard() const { return IsDiscard; }
 
-  void append(RuleContainer *PInput) { Inputs.push_back(PInput); }
+  void append(RuleContainer *Input) { Inputs.push_back(Input); }
 
   const SymbolAssignments &getPostOutputSectionAssignments() const {
-    return postOutputSectionAssignments;
+    return PostOutputSectionAssignments;
   }
   SymbolAssignments &getPostOutputSectionAssignments() {
-    return postOutputSectionAssignments;
+    return PostOutputSectionAssignments;
   }
 
   PostOutputSectionAssignmentsRange getPostOutputSectionAssignmentRange() {
-    return llvm::make_range(postOutputSectionAssignments.begin(),
-                            postOutputSectionAssignments.end());
+    return llvm::make_range(PostOutputSectionAssignments.begin(),
+                            PostOutputSectionAssignments.end());
   }
 
   void movePostOutputSectionAssignments(OutputSectionEntry *Out) {
-    postOutputSectionAssignments = Out->getPostOutputSectionAssignments();
+    PostOutputSectionAssignments = Out->getPostOutputSectionAssignments();
     Out->getPostOutputSectionAssignments().clear();
   }
 
   template <typename Func> void forEachPostOutputSectionAssignment(Func F) {
-    for (auto *A : postOutputSectionAssignments)
+    for (auto *A : PostOutputSectionAssignments)
       F(A);
   }
 
@@ -151,9 +151,9 @@ public:
 
   void addBranchIsland(BranchIsland *B) { BranchIslands.push_back(B); }
 
-  void addBranchIsland(ResolveInfo *PSym, BranchIsland *B) {
-    BranchIslandForSymbol[PSym];
-    BranchIslandForSymbol[PSym].push_back(B);
+  void addBranchIsland(ResolveInfo *Symbol, BranchIsland *B) {
+    BranchIslandForSymbol[Symbol];
+    BranchIslandForSymbol[Symbol].push_back(B);
     BranchIslands.push_back(B);
   }
 
@@ -167,8 +167,8 @@ public:
     return Hash;
   }
 
-  uint64_t getPAddr() const { return PAddr; }
-  void setPaddr(uint64_t A) { PAddr = A; }
+  uint64_t getPAddr() const { return PhysicalAddress; }
+  void setPaddr(uint64_t A) { PhysicalAddress = A; }
 
   bool hasOverlayDesc() const { return ThisOverlayDesc != nullptr; }
 
@@ -180,9 +180,9 @@ public:
 
   // ----------------------Reuse trampolines optimization---------------
   std::vector<BranchIsland *>
-  getBranchIslandsForSymbol(ResolveInfo *PSym) const {
+  getBranchIslandsForSymbol(ResolveInfo *Symbol) const {
     std::vector<BranchIsland *> Islands;
-    auto Iter = BranchIslandForSymbol.find(PSym);
+    auto Iter = BranchIslandForSymbol.find(Symbol);
     if (Iter == BranchIslandForSymbol.end())
       return Islands;
     return Iter->second;
@@ -269,7 +269,7 @@ private:
   size_t Order = UINT_MAX;
   bool IsDiscard;
   InputList Inputs;
-  SymbolAssignments postOutputSectionAssignments;
+  SymbolAssignments PostOutputSectionAssignments;
   RuleContainer *FirstNonEmptyRule = nullptr;
   RuleContainer *LastRule = nullptr;
   std::vector<BranchIsland *> BranchIslands;
@@ -281,7 +281,7 @@ private:
   llvm::SmallVector<MergeableConstant *, 0> AllConstants;
   uint64_t Hash = 0;
   llvm::StringMap<uint64_t> TrampolineNameToCountMap;
-  uint64_t PAddr = 0;
+  uint64_t PhysicalAddress = 0;
   OverlayDesc *ThisOverlayDesc = nullptr;
 };
 

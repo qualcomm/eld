@@ -23,28 +23,28 @@ ELFReaderBase::ELFReaderBase(LinkerConfig &Config, Module &LinkModule,
     : LinkConfig(Config), LinkModule(LinkModule), SourceInput(Source) {}
 
 eld::Expected<std::unique_ptr<ELFReaderBase>>
-ELFReaderBase::Create(LinkerConfig &Config, Module &module,
-                      InputFile &inputFile) {
+ELFReaderBase::Create(LinkerConfig &Config, Module &Module,
+                      InputFile &InputFile) {
   plugin::DiagnosticEntry diagEntry;
   std::unique_ptr<ELFReaderBase> reader;
 
   eld::Expected<ObjectFile::ELFKind> fileKind =
-      ELFReaderBase::inspectELFKind(inputFile);
+      ELFReaderBase::inspectELFKind(InputFile);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(fileKind);
 
   // Set the ELF kind in the object file
-  llvm::dyn_cast<ObjectFile>(&inputFile)->setELFKind(*fileKind);
+  llvm::dyn_cast<ObjectFile>(&InputFile)->setELFKind(*fileKind);
 
   if ((*fileKind == ObjectFile::ELFKind::ELF32BEKind) ||
       (*fileKind == ObjectFile::ELFKind::ELF64BEKind))
     return std::make_unique<plugin::DiagnosticEntry>(
         plugin::DiagnosticEntry(Diag::fatal_big_endian_target,
-                                {inputFile.getInput()->decoratedPath()}));
+                                {InputFile.getInput()->decoratedPath()}));
 
   if (*fileKind == ObjectFile::ELFKind::ELF32LEKind)
-    return createImpl<llvm::object::ELF32LE>(Config, module, inputFile);
+    return createImpl<llvm::object::ELF32LE>(Config, Module, InputFile);
   else if (*fileKind == ObjectFile::ELFKind::ELF64LEKind)
-    return createImpl<llvm::object::ELF64LE>(Config, module, inputFile);
+    return createImpl<llvm::object::ELF64LE>(Config, Module, InputFile);
   return {};
 }
 
@@ -78,62 +78,62 @@ void ELFReaderBase::setSymbolsAliasInfo() {
          "setSymbolsAliasInfo must only be called for dynamic object files.");
 }
 
-ResolveInfo::Type ELFReaderBase::getSymbolType(uint8_t info, uint32_t shndx) {
-  ResolveInfo::Type result = static_cast<ResolveInfo::Type>(info & 0xF);
-  if (shndx == llvm::ELF::SHN_ABS && result == ResolveInfo::Section) {
+ResolveInfo::Type ELFReaderBase::getSymbolType(uint8_t Info, uint32_t Shndx) {
+  ResolveInfo::Type result = static_cast<ResolveInfo::Type>(Info & 0xF);
+  if (Shndx == llvm::ELF::SHN_ABS && result == ResolveInfo::Section) {
     return ResolveInfo::Object;
   }
   return result;
 }
 
-ResolveInfo::Desc ELFReaderBase::getSymbolDesc(const GNULDBackend &backend,
-                                               uint32_t shndx, uint8_t binding,
-                                               InputFile &inputFile,
-                                               bool isOrdinary) {
-  if (isOrdinary) {
-    if (shndx == llvm::ELF::SHN_UNDEF)
+ResolveInfo::Desc ELFReaderBase::getSymbolDesc(const GNULDBackend &Backend,
+                                               uint32_t Shndx, uint8_t Binding,
+                                               InputFile &InputFile,
+                                               bool IsOrdinary) {
+  if (IsOrdinary) {
+    if (Shndx == llvm::ELF::SHN_UNDEF)
       return ResolveInfo::Undefined;
 
-    if (shndx == llvm::ELF::SHN_ABS)
+    if (Shndx == llvm::ELF::SHN_ABS)
       return ResolveInfo::Define;
 
-    if (shndx == llvm::ELF::SHN_COMMON)
+    if (Shndx == llvm::ELF::SHN_COMMON)
       return ResolveInfo::Common;
 
-    if (shndx >= llvm::ELF::SHN_LOPROC && shndx <= llvm::ELF::SHN_HIPROC) {
-      ResolveInfo::Desc desc = backend.getSymDesc(shndx);
+    if (Shndx >= llvm::ELF::SHN_LOPROC && Shndx <= llvm::ELF::SHN_HIPROC) {
+      ResolveInfo::Desc desc = Backend.getSymDesc(Shndx);
       if (desc != ResolveInfo::NoneDesc)
         return desc;
     }
   }
 
-  ELFFileBase *ObjFile = llvm::dyn_cast<ELFFileBase>(&inputFile);
+  ELFFileBase *ObjFile = llvm::dyn_cast<ELFFileBase>(&InputFile);
   // an ELF symbol defined in a section which we are not including
   // must be treated as undefined.
-  if (nullptr == ObjFile->getELFSection(shndx) ||
-      (binding != llvm::ELF::STB_LOCAL &&
-       (ObjFile->getELFSection(shndx)->isIgnore() ||
-        ObjFile->getELFSection(shndx)->isDiscard()))) {
+  if (nullptr == ObjFile->getELFSection(Shndx) ||
+      (Binding != llvm::ELF::STB_LOCAL &&
+       (ObjFile->getELFSection(Shndx)->isIgnore() ||
+        ObjFile->getELFSection(Shndx)->isDiscard()))) {
     return ResolveInfo::Undefined;
   }
 
   return ResolveInfo::Define;
 }
 
-ResolveInfo::Binding ELFReaderBase::getSymbolBinding(uint8_t binding,
-                                                     uint32_t shndx,
+ResolveInfo::Binding ELFReaderBase::getSymbolBinding(uint8_t Binding,
+                                                     uint32_t Shndx,
                                                      ELFFileBase &EFileBase) {
-  switch (binding) {
+  switch (Binding) {
   case llvm::ELF::STB_LOCAL:
     return ResolveInfo::Local;
   case llvm::ELF::STB_GLOBAL: {
-    ELFSection *S = EFileBase.getELFSection(shndx);
+    ELFSection *S = EFileBase.getELFSection(Shndx);
     // If we have a section by that section index, the symbol is not really an
     // absolute symbol. Its still associated as a GLOBAL symbol by what the
     // object file contained binding was.
     if (S && !S->isIgnore() && !S->isDiscard())
       return ResolveInfo::Global;
-    if (shndx == llvm::ELF::SHN_ABS)
+    if (Shndx == llvm::ELF::SHN_ABS)
       return ResolveInfo::Absolute;
     return ResolveInfo::Global;
   }
@@ -202,10 +202,10 @@ ELFReaderBase::inspectELFKind(const InputFile &I) {
 
   std::tie(size, endian) = llvm::object::getElfArchType(MB.getBuffer());
 
-  auto reportDiag = [&](llvm::StringRef msg) {
+  auto reportDiag = [&](llvm::StringRef Msg) {
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::corrupt_input_file,
-        {I.getInput()->decoratedPath(), std::string(msg)}));
+        {I.getInput()->decoratedPath(), std::string(Msg)}));
   };
 
   if (endian != llvm::ELF::ELFDATA2LSB && endian != llvm::ELF::ELFDATA2MSB)

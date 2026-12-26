@@ -25,23 +25,23 @@ public:
     return llvm::ArrayRef<uint8_t>();
   }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override = 0;
 
   ~RISCVPLT() override = default;
 
   static RISCVPLT *CreatePLT0(RISCVLDBackend &Backend, RISCVGOT *G,
-                              ELFSection *O, bool is32bit);
+                              ELFSection *O, bool Is32bit);
   static RISCVPLT *CreatePLTN(RISCVGOT *G, ELFSection *O, ResolveInfo *R,
-                              bool is32bit);
+                              bool Is32bit);
 };
 
 template <typename T, uint32_t Align, uint32_t Size>
 class RISCVTPLT : public RISCVPLT {
 public:
   // Going to be used by GOTPLT0
-  RISCVTPLT(PLT::PLTType pltType, RISCVGOT *G, ELFSection *O, ResolveInfo *R)
-      : RISCVPLT(pltType, G, O, R, Align, Size) {}
+  RISCVTPLT(PLT::PLTType PltType, RISCVGOT *G, ELFSection *O, ResolveInfo *R)
+      : RISCVPLT(PltType, G, O, R, Align, Size) {}
 
   ~RISCVTPLT() override = default;
 };
@@ -54,7 +54,7 @@ public:
 
   ~RISCVPLT0() override = default;
 
-  eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;
 
 private:
@@ -69,7 +69,7 @@ public:
 
   ~RISCVPLTN() override = default;
 
-  eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                            const LinkerConfig &Config) override;
 };
 

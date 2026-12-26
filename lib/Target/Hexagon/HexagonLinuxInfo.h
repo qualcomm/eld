@@ -14,26 +14,26 @@ namespace eld {
 
 class HexagonLinuxInfo : public HexagonInfo {
 public:
-  HexagonLinuxInfo(LinkerConfig &config) : HexagonInfo(config) {}
+  HexagonLinuxInfo(LinkerConfig &Config) : HexagonInfo(Config) {}
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCommand, bool IsDynExec,
+                     bool LoadPhdr) const override {
     // When linker script presents, the start address is 0x0
-    if (linkerScriptHasSectionsCommand || getConfig().isSharedLibraryOrPIE())
+    if (LinkerScriptHasSectionsCommand || getConfig().isSharedLibraryOrPIE())
       return 0x0;
     // Everything that loads the program headers, returns 4MB as the initial
     // start address. (This is only on Hexagon Linux to trap on accessing NULL).
-    if (getConfig().getOptions().isPIE() || loadPhdr || isDynExec)
+    if (getConfig().getOptions().isPIE() || LoadPhdr || IsDynExec)
       return 0x400000;
     return 0;
   }
 
-  bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCommand,
-                bool isPhdr) override {
+  bool needEhdr(Module &LinkModule, bool LinkerScriptHasSectionsCommand,
+                bool IsPhdr) override {
     // When linker script is present, unless SIZEOF_HEADERS is used in the
     // linker script, the linker really doesn't know whether to load the program
     // headers or not.
-    if (linkerScriptHasSectionsCommand)
+    if (LinkerScriptHasSectionsCommand)
       return false;
     return true;
   }

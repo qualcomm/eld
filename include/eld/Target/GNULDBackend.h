@@ -88,13 +88,13 @@ public:
   // Support for Fill Patterns.
   typedef struct PaddingT {
     Expression *Exp = nullptr;
-    int64_t startOffset = -1;
-    int64_t endOffset = -1;
+    int64_t StartOffset = -1;
+    int64_t EndOffset = -1;
   } PaddingT;
 
   struct SectionOffset {
-    ELFSection *sec = nullptr;
-    uint64_t offset = 0;
+    ELFSection *Sec = nullptr;
+    uint64_t Offset = 0;
   };
 
   typedef std::tuple<ResolveInfo::Type, uint64_t, InputFile *> SymDefInfo;
@@ -163,9 +163,9 @@ public:
   virtual eld::Expected<void> initStdSections();
 
   /// createOutputSection - helper to create and register an output section
-  ELFSection *createOutputSection(llvm::StringRef pName,
-                                  LinkerSectionKind pKind, uint32_t pType,
-                                  uint32_t pFlag, uint32_t pAlign);
+  ELFSection *createOutputSection(llvm::StringRef Name, LinkerSectionKind Kind,
+                                  uint32_t Type, uint32_t Flags,
+                                  uint32_t Alignment);
 
   ELFSection *getShStrTab() const { return SectionNameTable; }
   ELFSection *getStrTab() const { return StringTableSection; }
@@ -205,7 +205,7 @@ public:
   /// reference to `__init_array_begin'".
   virtual bool initStandardSymbols();
 
-  /// finalizeSymbol - Linker checks pSymbol.reserved() if it's not zero,
+  /// finalizeSymbol - Linker checks symbol.reserved() if it's not zero,
   /// then it will ask backend to finalize the symbol value.
   /// @return ture - if backend set the symbol value sucessfully
   /// @return false - if backend do not recognize the symbol
@@ -230,7 +230,7 @@ public:
   void finalizeIRelativeRange();
 
   /// finalizeTLSSymbol - set the value of a TLS symbol
-  virtual uint64_t finalizeTLSSymbol(LDSymbol *pSymbol);
+  virtual uint64_t finalizeTLSSymbol(LDSymbol *Symbol);
 
   virtual size_t sectionStartOffset() const;
 
@@ -250,7 +250,7 @@ public:
   /// readSection - read a target dependent section
   virtual bool readSection(InputFile &Input, ELFSection *Section);
 
-  virtual void mayWarnSection(ELFSection *section) const;
+  virtual void mayWarnSection(ELFSection *Section) const;
 
   /// sizeShstrtab - compute the size of .shstrtab
   void sizeShstrtab();
@@ -274,28 +274,29 @@ public:
                                               MemoryRegion &Region) const;
 
   /// emitRegNamePools - emit regular name pools - .symtab, .strtab
-  virtual eld::Expected<void> emitRegNamePools(llvm::FileOutputBuffer &pOutput);
+  virtual eld::Expected<void> emitRegNamePools(llvm::FileOutputBuffer &Output);
 
   void setHasStaticTLS(bool Enabled = true) { HasStaticTLS = Enabled; }
 
   /// getSectionOrder - compute the layout order of the section
-  /// Layout calls this function to get the default order of the pSectHdr.
-  /// If the pSectHdr.type() is LinkerSectionKind::Target, then
+  /// Layout calls this function to get the default order of the sectionHeader.
+  /// If the sectionHeader.type() is LinkerSectionKind::Target, then
   /// getSectionOrder() will call getTargetSectionOrder().
   ///
   /// If targets favors certain order for general sections, please override
   /// this function.
   ///
   /// @see getTargetSectionOrder
-  virtual unsigned int getSectionOrder(const ELFSection &pSectHdr) const;
+  virtual unsigned int getSectionOrder(const ELFSection &SectionHeader) const;
 
   /// getTargetSectionOrder - compute the layout order of target section
   /// If the target favors certain order for the given gSectHdr, please
   /// override this function.
   ///
-  /// By default, this function returns the maximun order, and pSectHdr
+  /// By default, this function returns the maximun order, and sectionHeader
   /// will be the last section to be laid out.
-  virtual unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const {
+  virtual unsigned int
+  getTargetSectionOrder(const ELFSection &SectionHeader) const {
     return (unsigned int)-1;
   }
 
@@ -311,10 +312,10 @@ public:
   int64_t getSectionIdx(ELFSection *S) const;
 
   /// getSymbolIdx - get the symbol index of output static symbol table
-  size_t getSymbolIdx(LDSymbol *pSymbol, bool IgnoreUnknown = false) const;
+  size_t getSymbolIdx(LDSymbol *Symbol, bool IgnoreUnknown = false) const;
 
   /// getDynSymbolIdx - get the symbol index of output dynamic symbol table
-  size_t getDynSymbolIdx(LDSymbol *pSymbol) const;
+  size_t getDynSymbolIdx(LDSymbol *Symbol) const;
 
   /// Allocates common symbols. More precisely, create a section and
   /// a fragment for each common symbol in the link module.
@@ -325,63 +326,61 @@ public:
   /// input sections are part of 'CommonSymbols' internal input file.
   virtual bool allocateCommonSymbols();
 
-  virtual bool DoesOverrideMerge(ELFSection *pInputSection) const {
+  virtual bool DoesOverrideMerge(ELFSection *InputSection) const {
     return false;
   }
 
   /// merge Input Sections
-  virtual ELFSection *mergeSection(ELFSection *pInputSection) {
-    return nullptr;
-  }
+  virtual ELFSection *mergeSection(ELFSection *InputSection) { return nullptr; }
 
   /// setUpReachedSectionsForGC - set the reference between two sections for
   /// some special target sections. GC will set up the reference for the Regular
   /// and BSS sections. Backends can also set up the reference if need.
   virtual void setUpReachedSectionsForGC(
-      GarbageCollection::SectionReachedListMap &pSectReachedListMap) const {}
+      GarbageCollection::SectionReachedListMap &SectReachedListMap) const {}
 
   /// readRelocation - read ELF32_Rel entry
-  virtual bool readRelocation(const llvm::ELF::Elf32_Rel &pRel,
-                              Relocation::Type &pType, uint32_t &pSymIdx,
-                              uint32_t &pOffset) const;
+  virtual bool readRelocation(const llvm::ELF::Elf32_Rel &Rel,
+                              Relocation::Type &Type, uint32_t &SymbolIndex,
+                              uint32_t &Offset) const;
 
   /// readRelocation - read ELF32_Rela entry
-  virtual bool readRelocation(const llvm::ELF::Elf32_Rela &pRel,
-                              Relocation::Type &pType, uint32_t &pSymIdx,
-                              uint32_t &pOffset, int32_t &pAddend) const;
+  virtual bool readRelocation(const llvm::ELF::Elf32_Rela &Rel,
+                              Relocation::Type &Type, uint32_t &SymbolIndex,
+                              uint32_t &Offset, int32_t &Addend) const;
 
   /// readRelocation - read ELF64_Rel entry
-  virtual bool readRelocation(const llvm::ELF::Elf64_Rel &pRel,
-                              Relocation::Type &pType, uint32_t &pSymIdx,
-                              uint64_t &pOffset) const;
+  virtual bool readRelocation(const llvm::ELF::Elf64_Rel &Rel,
+                              Relocation::Type &Type, uint32_t &SymbolIndex,
+                              uint64_t &Offset) const;
 
   /// readRel - read ELF64_Rela entry
-  virtual bool readRelocation(const llvm::ELF::Elf64_Rela &pRel,
-                              Relocation::Type &pType, uint32_t &pSymIdx,
-                              uint64_t &pOffset, int64_t &pAddend) const;
+  virtual bool readRelocation(const llvm::ELF::Elf64_Rela &Rel,
+                              Relocation::Type &Type, uint32_t &SymbolIndex,
+                              uint64_t &Offset, int64_t &Addend) const;
 
   /// symbolNeedsPLT - return whether the symbol needs a PLT entry
-  bool symbolNeedsPLT(const ResolveInfo &pSym) const;
+  bool symbolNeedsPLT(const ResolveInfo &Sym) const;
 
   /// symbolNeedsCopyReloc - return whether the symbol needs a copy relocation
-  bool symbolNeedsCopyReloc(const Relocation &pReloc,
-                            const ResolveInfo &pSym) const;
+  bool symbolNeedsCopyReloc(const Relocation &Reloc,
+                            const ResolveInfo &Sym) const;
 
   /// symbolNeedsDynRel - return whether the symbol needs a dynamic relocation
-  bool symbolNeedsDynRel(const ResolveInfo &pSym, bool pSymHasPLT,
-                         bool isAbsReloc) const;
+  bool symbolNeedsDynRel(const ResolveInfo &Sym, bool SymHasPLT,
+                         bool IsAbsReloc) const;
 
   /// isSymbolPreemtible - whether the symbol can be preemted by other
   /// link unit
-  bool isSymbolPreemptible(const ResolveInfo &pSym) const;
+  bool isSymbolPreemptible(const ResolveInfo &Sym) const;
 
   /// symbolHasFinalValue - return true if the symbol's value can be decided at
   /// link time
-  bool symbolFinalValueIsKnown(const ResolveInfo &pSym) const;
+  bool symbolFinalValueIsKnown(const ResolveInfo &Sym) const;
 
-  bool canIssueUndef(const ResolveInfo *pSym);
+  bool canIssueUndef(const ResolveInfo *Sym);
 
-  virtual ResolveInfo::Desc getSymDesc(uint32_t pShndx) const {
+  virtual ResolveInfo::Desc getSymDesc(uint32_t Shndx) const {
     return ResolveInfo::Define;
   }
 
@@ -415,14 +414,14 @@ public:
   /// Target can override this function if needed.
   virtual uint64_t maxBranchOffset() { return (uint64_t)-1; }
 
-  bool isTargetReadOnly(const ELFSection &input) const;
+  bool isTargetReadOnly(const ELFSection &Input) const;
 
-  /// checkAndSetHasTextRel - check pSection flag to set HasTextRel
-  void checkAndSetHasTextRel(const ELFSection &pSection);
+  /// checkAndSetHasTextRel - check section flag to set HasTextRel
+  void checkAndSetHasTextRel(const ELFSection &Section);
 
   /// sortRelocation - sort the dynamic relocations to let dynamic linker
   /// process relocations more efficiently
-  virtual void sortRelocation(ELFSection &pSection);
+  virtual void sortRelocation(ELFSection &Section);
 
   /// Whether the relocation belongs in the DT_REL[A]COUNT prefix, not
   /// IRELATIVE.
@@ -430,23 +429,23 @@ public:
 
   virtual bool maySkipRelocProcessing(Relocation *Reloc) const;
 
-  virtual int64_t getPLTAddr(ResolveInfo *pInfo) const;
+  virtual int64_t getPLTAddr(ResolveInfo *Info) const;
 
-  virtual Stub *getBranchIslandStub(Relocation *pReloc,
-                                    int64_t pTargetValue) const = 0;
+  virtual Stub *getBranchIslandStub(Relocation *Reloc,
+                                    int64_t TargetValue) const = 0;
 
   MemoryRegion getFileOutputRegion(llvm::FileOutputBuffer &Buffer,
                                    size_t Offset, size_t Length);
 
   // Set the TLS size.
-  static void setTLSTemplateSize(uint64_t sz) { TLSBaseSize = sz; }
+  static void setTLSTemplateSize(uint64_t Sz) { TLSBaseSize = Sz; }
 
   static uint64_t getTLSTemplateSize() { return TLSBaseSize; }
 
-  virtual int32_t getPacketOffset(const Relocation &pReloc) const { return 0; }
+  virtual int32_t getPacketOffset(const Relocation &Reloc) const { return 0; }
 
-  std::string getOutputRelocSectName(std::string baseName, uint32_t type) {
-    return (type == llvm::ELF::SHT_RELA ? ".rela" : ".rel") + baseName;
+  std::string getOutputRelocSectName(std::string BaseName, uint32_t Type) {
+    return (Type == llvm::ELF::SHT_RELA ? ".rela" : ".rel") + BaseName;
   }
 
   /// LTO Flow Setup
@@ -460,15 +459,15 @@ public:
 
   virtual void AddLTOOptions(std::vector<std::string> &) {}
 
-  virtual void fillValuesFromUser(llvm::FileOutputBuffer &pOutput);
+  virtual void fillValuesFromUser(llvm::FileOutputBuffer &Output);
 
-  void fillRegion(MemoryRegion &mr, const std::vector<PaddingT> &FillV) const;
+  void fillRegion(MemoryRegion &Mr, const std::vector<PaddingT> &FillV) const;
 
   void maybeFillRegion(const OutputSectionEntry *O, MemoryRegion R) const;
 
   virtual bool initRelocator() = 0;
 
-  virtual void initTargetSections(ObjectBuilder &pBuilder) = 0;
+  virtual void initTargetSections(ObjectBuilder &Builder) = 0;
 
   virtual void initDynamicSections(InputFile &) {}
 
@@ -495,25 +494,23 @@ public:
 
   virtual Relocation::Type getCopyRelType() const;
 
-  uint64_t getSymbolSize(LDSymbol *pSymbol) const;
+  uint64_t getSymbolSize(LDSymbol *Symbol) const;
 
-  uint64_t getSymbolInfo(LDSymbol *pSymbol) const;
+  uint64_t getSymbolInfo(LDSymbol *Symbol) const;
 
-  uint8_t getSymbolBinding(LDSymbol *pSymbol) const;
+  uint8_t getSymbolBinding(LDSymbol *Symbol) const;
 
-  uint64_t getSymbolValue(LDSymbol *pSymbol) const;
+  uint64_t getSymbolValue(LDSymbol *Symbol) const;
 
-  std::pair<uint16_t, uint32_t> getSymbolShndx(LDSymbol *pSymbol) const;
+  std::pair<uint16_t, uint32_t> getSymbolShndx(LDSymbol *Symbol) const;
 
   /// emitSymbol32 - emit an ELF32 symbol
-  void emitSymbol32(llvm::ELF::Elf32_Sym &pSym32, LDSymbol *pSymbol,
-                    char *pStrtab, size_t pStrtabsize, size_t pSymtabIdx,
-                    bool isDynSymTab);
+  void emitSymbol32(llvm::ELF::Elf32_Sym &Sym32, LDSymbol *Symbol, char *Strtab,
+                    size_t StringTableSize, size_t SymtabIdx, bool IsDynSymTab);
 
   /// emitSymbol64 - emit an ELF64 symbol
-  void emitSymbol64(llvm::ELF::Elf64_Sym &pSym64, LDSymbol *pSymbol,
-                    char *pStrtab, size_t pStrtabsize, size_t pSymtabIdx,
-                    bool isDynSymTab);
+  void emitSymbol64(llvm::ELF::Elf64_Sym &Sym64, LDSymbol *Symbol, char *Strtab,
+                    size_t StringTableSize, size_t SymtabIdx, bool IsDynSymTab);
 
   /// createProgramHdrs - base on output sections to create the program headers
   bool createProgramHdrs();
@@ -526,20 +523,20 @@ public:
 
   bool assignOffsets(uint64_t Offset);
 
-  void evaluateAssignments(OutputSectionEntry *output);
+  void evaluateAssignments(OutputSectionEntry *Output);
 
-  void evaluatePostOutputSectionAssignments(OutputSectionEntry *output);
+  void evaluatePostOutputSectionAssignments(OutputSectionEntry *Output);
 
   // Print padding between end and start fragments of adjacent rules
   std::vector<PaddingT>
-  getPaddingBetweenFragments(ELFSection *section, const Fragment *StartFrag,
+  getPaddingBetweenFragments(ELFSection *Section, const Fragment *StartFrag,
                              const Fragment *EndFrag) const;
 
   /// createScriptProgramHdrs - Create program headers mentioned in Linker
   /// Script
   bool createSegmentsFromLinkerScript();
 
-  virtual void initSegmentFromLinkerScript(ELFSegment *pSegment) {}
+  virtual void initSegmentFromLinkerScript(ELFSegment *Segment) {}
 
   /// setupOutputAddresses - assign sections addresses/offsets when using pre-
   /// defiend program headers from LinkerScript
@@ -558,7 +555,7 @@ public:
 
   /// getSegmentFlag - give a section flag and return the corresponding segment
   /// flag
-  inline uint32_t getSegmentFlag(const uint32_t pSectionFlag);
+  inline uint32_t getSegmentFlag(const uint32_t SectionFlag);
 
   virtual bool finalizeScanRelocations() { return true; }
 
@@ -577,7 +574,7 @@ public:
   /// postLayout -Backend can do any needed modification after layout
   bool postLayout();
 
-  void printCref(bool pLTOPhase) const;
+  void printCref(bool LTOPhase) const;
 
   /// printLayout
   bool printLayout();
@@ -589,7 +586,7 @@ public:
   virtual void doPostLayout();
 
   /// postProcessing - Backend can do any needed modification in the final stage
-  virtual eld::Expected<void> postProcessing(llvm::FileOutputBuffer &pOutput);
+  virtual eld::Expected<void> postProcessing(llvm::FileOutputBuffer &Output);
 
   /// copy plugin provided replacement content (registered via
   /// LinkerWrapper::replaceSymbolContent) into the output
@@ -615,14 +612,14 @@ public:
   virtual void preRelaxation() {}
 
   /// mayBeRelax - Backend can orevride this function to add its relaxation
-  /// implementation. Set pFinished to true if no more passes are needed.
-  virtual void mayBeRelax(int pass, bool &pFinished) { pFinished = true; }
+  /// implementation. Set finished to true if no more passes are needed.
+  virtual void mayBeRelax(int Pass, bool &Finished) { Finished = true; }
 
   /// postRelax - Called once after relax()'s fixed-point loop finishes, and
-  /// then repeatedly while pFinished is false, with createProgramHdrs() run
+  /// then repeatedly while finished is false, with createProgramHdrs() run
   /// by the caller between calls. Backends that defer relaxation edits can
   /// override this to commit them.
-  virtual void postRelax(bool &pFinished) { pFinished = true; }
+  virtual void postRelax(bool &Finished) { Finished = true; }
 
   virtual void setOptions() {}
 
@@ -644,12 +641,12 @@ public:
   virtual DynRelocType getDynRelocType(const Relocation *X) const {
     return DEFAULT;
   }
-  LDSymbol &defineSymbolforCopyReloc(eld::IRBuilder &pBuilder,
-                                     ResolveInfo *pSym, ResolveInfo *origSym);
+  LDSymbol &defineSymbolforCopyReloc(eld::IRBuilder &Builder, ResolveInfo *Sym,
+                                     ResolveInfo *OrigSym);
 
   // Find segment with a name segmentName.
-  ELFSegment *findSegment(std::string segmentName) const {
-    auto seg = ScriptSegmentsByName.find(segmentName);
+  ELFSegment *findSegment(std::string SegmentName) const {
+    auto seg = ScriptSegmentsByName.find(SegmentName);
     if (seg == ScriptSegmentsByName.end())
       return nullptr;
     return seg->getValue();
@@ -667,9 +664,9 @@ public:
   void addSymbolScope(ResolveInfo *R, VersionSymbol *V) { SymbolScopes[R] = V; }
 
   VersionSymbol *getSymbolScope(const ResolveInfo *R) const {
-    auto it = SymbolScopes.find(R);
-    if (it != SymbolScopes.end())
-      return it->second;
+    auto It = SymbolScopes.find(R);
+    if (It != SymbolScopes.end())
+      return It->second;
     return nullptr;
   }
 
@@ -684,8 +681,8 @@ public:
   virtual bool updateTargetSections() { return false; }
 
   // The target can decide on how we want to handle BSS sections.
-  virtual bool handleBSS(const ELFSection *prev, const ELFSection *cur) const {
-    return (prev->isNoBits() && !cur->isNoBits());
+  virtual bool handleBSS(const ELFSection *Prev, const ELFSection *Cur) const {
+    return (Prev->isNoBits() && !Cur->isNoBits());
   }
 
   bool RunPluginsAndProcessHelper(SectionMap::OutputSectionEntryDescList &M,
@@ -700,26 +697,26 @@ public:
   void pluginLinkSections(OutputSectionEntry *A, OutputSectionEntry *B);
 
   // -----------------Support for Provide-----------------------------
-  void addProvideSymbol(llvm::StringRef symName, Assignment *provideCmd) {
-    ASSERT(!ProvideMap.count(symName),
+  void addProvideSymbol(llvm::StringRef SymName, Assignment *ProvideCmd) {
+    ASSERT(!ProvideMap.count(SymName),
            "Provide symbol of the same name already exists!");
-    ProvideMap[symName] = provideCmd;
+    ProvideMap[SymName] = ProvideCmd;
   }
 
-  bool isSymInProvideMap(llvm::StringRef symName) {
-    return ProvideMap.count(symName);
+  bool isSymInProvideMap(llvm::StringRef SymName) {
+    return ProvideMap.count(SymName);
   }
 
-  void addSymDefProvideSymbol(llvm::StringRef symName,
-                              ResolveInfo::Type resolverType, uint64_t symVal,
-                              InputFile *file) {
-    if (!SymDefProvideMap.count(symName))
-      SymDefProvideMap[symName] = std::make_tuple(resolverType, symVal, file);
+  void addSymDefProvideSymbol(llvm::StringRef SymName,
+                              ResolveInfo::Type ResolverType, uint64_t SymVal,
+                              InputFile *File) {
+    if (!SymDefProvideMap.count(SymName))
+      SymDefProvideMap[SymName] = std::make_tuple(ResolverType, SymVal, File);
   }
 
   LDSymbol *canProvideSymbol(ResolveInfo *R);
 
-  LDSymbol *canProvideSymbol(llvm::StringRef name);
+  LDSymbol *canProvideSymbol(llvm::StringRef Name);
   // ----------------Linker emitted comment section ---------------------
   virtual void makeVersionString();
 
@@ -766,9 +763,9 @@ public:
 
   /// Handle a target-specific relocation. Return true if a relocation was
   /// handled here, false otherwise.
-  virtual bool handleRelocation(ELFSection *pSection, Relocation::Type pType,
-                                LDSymbol &pSym, uint32_t pOffset,
-                                Relocation::Address pAddend) {
+  virtual bool handleRelocation(ELFSection *Section, Relocation::Type Type,
+                                LDSymbol &Sym, uint32_t Offset,
+                                Relocation::Address Addend) {
     return false;
   }
 
@@ -780,8 +777,8 @@ public:
   // Vendor/Internal relocations), This maps the internal relocation type back
   // to the external relocation type it came from, for emit-relocs.
   virtual Relocation::Type
-  getRemappedInternalRelocationType(Relocation::Type t) const {
-    return t;
+  getRemappedInternalRelocationType(Relocation::Type T) const {
+    return T;
   }
 
   // ------------------- EhFrame Hdr -------------------------------
@@ -801,14 +798,14 @@ public:
 
   // Relocator support for accessing Section Information from Linker script
   // symbol.
-  ELFSection *getSectionInfo(LDSymbol *symbol) const;
+  ELFSection *getSectionInfo(LDSymbol *Symbol) const;
 
   // ------------------------- Get Segments for Section ----------------
   const std::vector<ELFSegment *>
   getSegmentsForSection(const OutputSectionEntry *O) const;
 
   // -----------------Decide to emit symbol in the Output -------------------
-  virtual bool addSymbolToOutput(ResolveInfo *pInfo) { return true; }
+  virtual bool addSymbolToOutput(ResolveInfo *Info) { return true; }
 
   // --------------------Input file special processing -------------------
   virtual bool processInputFiles(std::vector<InputFile *> &Inputs) {
@@ -827,7 +824,7 @@ public:
   // section name. Otherwise, return an empty string.
   static llvm::StringRef parseSectionMagicSymbol(llvm::StringRef SymbolName);
 
-  static bool isSectionMagicSymbol(llvm::StringRef pName);
+  static bool isSectionMagicSymbol(llvm::StringRef Name);
 
   // Scan global symbols after layout and define section magic symbols.
   bool defineStandardAndSectionMagicSymbols();
@@ -839,18 +836,18 @@ public:
   virtual bool finalizeLayout() { return true; }
 
   struct SectionAddrs {
-    uint64_t vma = 0;
-    uint64_t lma = 0;
+    uint64_t Vma = 0;
+    uint64_t Lma = 0;
   };
 
   struct LayoutSnapshot {
-    llvm::DenseMap<const OutputSectionEntry *, SectionAddrs> outSections;
-    std::vector<uint64_t> assignmentValues;
+    llvm::DenseMap<const OutputSectionEntry *, SectionAddrs> OutSections;
+    std::vector<uint64_t> AssignmentValues;
   };
 
   struct DivergenceResult {
-    const OutputSectionEntry *outputSection = nullptr;
-    const Assignment *assignment = nullptr;
+    const OutputSectionEntry *OutputSection = nullptr;
+    const Assignment *Assignment = nullptr;
   };
 
   bool convergeLayout();
@@ -900,7 +897,7 @@ public:
   uint64_t getSizeOfHeaders() const;
 
   /// Returns the common symbol associated with the section 'commonSection'.
-  LDSymbol *getCommonSymbol(const CommonELFSection *commonSection) const;
+  LDSymbol *getCommonSymbol(const CommonELFSection *CommonSection) const;
 
   /// Returns the image start virtual memory address.
   uint64_t getImageStartVMA() const;
@@ -917,7 +914,7 @@ public:
   // -------------------------------MEMORY Support ------------------------
   eld::Expected<bool> createMemoryRegions();
 
-  eld::Expected<bool> addScriptMemoryRegion(MemoryDesc &memDesc);
+  eld::Expected<bool> addScriptMemoryRegion(MemoryDesc &MemDesc);
 
   /// Returns number of symbols in the PLT.
   virtual std::size_t PLTEntriesCount() const = 0;
@@ -934,7 +931,7 @@ public:
   virtual void setDefaultConfigs();
 
   // ----------------------- BuildID Support --------------------
-  eld::Expected<void> finalizeAndEmitBuildID(llvm::FileOutputBuffer &pOutput);
+  eld::Expected<void> finalizeAndEmitBuildID(llvm::FileOutputBuffer &Output);
 
   void setNeedEhdr() { NeedEhdr = true; }
 
@@ -960,17 +957,17 @@ public:
     return ShouldEmitVersioningSections;
   }
   std::optional<uint16_t> getSymbolVersionID(const ResolveInfo *R) const {
-    auto it = OutputVersionIDs.find(R);
-    if (it == OutputVersionIDs.end())
+    auto It = OutputVersionIDs.find(R);
+    if (It == OutputVersionIDs.end())
       return std::nullopt;
-    return it->second;
+    return It->second;
   }
 #endif
 
   const Assignment *getLatestAssignment(llvm::StringRef SymName) {
-    auto it = SymbolNameToLatestAssignment.find(SymName);
-    if (it != SymbolNameToLatestAssignment.end())
-      return it->getValue();
+    auto It = SymbolNameToLatestAssignment.find(SymName);
+    if (It != SymbolNameToLatestAssignment.end())
+      return It->getValue();
     return nullptr;
   }
 
@@ -984,8 +981,8 @@ protected:
   void DefineStandardSymFromSegment(llvm::StringRef Start, llvm::StringRef SymB,
                                     uint32_t IncludePermissions,
                                     uint32_t ExcludePermissions,
-                                    int SymBAlign = 0, bool isBSS = false,
-                                    bool searchBackwards = false,
+                                    int SymBAlign = 0, bool IsBSS = false,
+                                    bool SearchBackwards = false,
                                     uint32_t SegType = llvm::ELF::PT_LOAD);
 
   void setStartOffset(int64_t Off) { StartOffset = Off; }
@@ -993,11 +990,11 @@ protected:
   // ------------------ Target Specific segment support ------------
   virtual void addTargetSpecificSegments();
 
-  void addSectionInfo(LDSymbol *symbol, ELFSection *section);
+  void addSectionInfo(LDSymbol *Symbol, ELFSection *Section);
 
   /// Returns the name of the common symbol associated with the section
   /// 'commonSection'.
-  std::string getCommonSymbolName(const CommonELFSection *commonSection) const;
+  std::string getCommonSymbolName(const CommonELFSection *CommonSection) const;
 
 private:
   uint32_t getOneEhdrSize() const;
@@ -1011,19 +1008,19 @@ private:
 
   bool checkCrossReferences();
 
-  void checkCrossReferencesHelper(InputFile *input);
+  void checkCrossReferencesHelper(InputFile *Input);
 
-  bool canSkipSymbolFromExport(ResolveInfo *R, bool isEntry = false) const;
+  bool canSkipSymbolFromExport(ResolveInfo *R, bool IsEntry = false) const;
 
   inline static uint64_t TLSBaseSize = 0;
 
-  void changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *out);
+  void changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *Out);
 
   // Evaluate defsym assignments and script assignments that appear outside
   // sections.
-  void evaluateBeforeSectionsAssignments(bool evaluateAsserts = true);
+  void evaluateBeforeSectionsAssignments(bool EvaluateAsserts = true);
 
-  bool isRelROSection(const ELFSection *sect) const;
+  bool isRelROSection(const ELFSection *Sect) const;
 
   bool applyVersionScriptScopes();
 
@@ -1054,7 +1051,7 @@ private:
   void evaluateAsserts();
 
   // ----------------------- Unique output section support --------------------
-  ELFSection *getOutputRelocationSection(ELFSection *S, ELFSection *rs);
+  ELFSection *getOutputRelocationSection(ELFSection *S, ELFSection *Rs);
 
   // ----------------------- MEMORY Support --------------------
   void clearMemoryRegions();
@@ -1066,22 +1063,22 @@ private:
   bool assignMemoryRegions();
 
   // ---------------------------Section Overlap----------------------------
-  void checkOverlap(llvm::StringRef name, std::vector<SectionOffset> &sections,
-                    bool isVirtualAddr);
+  void checkOverlap(llvm::StringRef Name, std::vector<SectionOffset> &Sections,
+                    bool IsVirtualAddr);
 
-  std::string rangeToString(uint64_t addr, uint64_t len);
+  std::string rangeToString(uint64_t Addr, uint64_t Len);
 
   /// Returns all the symbols on which the PROVIDE symbol 'symName' depends upon
   /// but which are not referenced anywhere in the user program.
   /// Indirectly reference here implies that the user-program indirectly depends
   /// upon these symbols.
   void findIndirectlyReferencedProvideSyms(
-      llvm::StringRef symName,
-      std::unordered_set<std::string> &indirectReferenceProvideSyms);
+      llvm::StringRef SymName,
+      std::unordered_set<std::string> &IndirectReferenceProvideSyms);
 
   /// Returns true if the provide symbol provided by the provideCmd is actually
   /// being used for the link.
-  bool isProvideSymBeingUsed(const Assignment *provideCmd) const;
+  bool isProvideSymBeingUsed(const Assignment *ProvideCmd) const;
 
   // --------------------------Provide target specific symbol values -------
   void resolveTargetDefinedSymbols();
@@ -1112,11 +1109,11 @@ private:
   // It returns true if the orphan handling flag is set to "error"
   // and false otherwise. This function also emits appropriate diagnostics
   // in case the flag is set to "warn" or "error".
-  bool handleOrphanSection(const ELFSection *elem) const;
+  bool handleOrphanSection(const ELFSection *Elem) const;
 
-  bool isSymbolStringTableSection(const ELFSection *elem) const;
+  bool isSymbolStringTableSection(const ELFSection *Elem) const;
 
-  bool isNonDymSymbolStringTableSection(const ELFSection *elem) const;
+  bool isNonDymSymbolStringTableSection(const ELFSection *Elem) const;
 
   // This is used as a communication mechanism between when a new section is
   // added to the image layout, causing image layout to resume from start

@@ -25,7 +25,7 @@ template <class ELFT> class DynamicELFReader : public ELFReader<ELFT> {
 public:
   /// Creates and returns an instance of DynamicELFReader<ELFT>.
   static eld::Expected<std::unique_ptr<DynamicELFReader<ELFT>>>
-  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &Module, InputFile &InputFile);
 
   /// defaulted copy-constructor.
   DynamicELFReader(const DynamicELFReader &) = default;
@@ -51,20 +51,20 @@ public:
   void setSymbolsAliasInfo() override;
 
   eld::Expected<ELFSection *>
-  createSection(typename ELFReader<ELFT>::Elf_Shdr rawSectHdr) override;
+  createSection(typename ELFReader<ELFT>::Elf_Shdr RawSectHdr) override;
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   void
   setSectionInInputFile(ELFSection *S,
-                        typename ELFReader<ELFT>::Elf_Shdr rawSectHdr) override;
+                        typename ELFReader<ELFT>::Elf_Shdr RawSectHdr) override;
 
   eld::Expected<void> readSections() override;
 #endif
 
 protected:
-  explicit DynamicELFReader(LinkerConfig &Config, Module &module,
-                            InputFile &inputFile,
-                            plugin::DiagnosticEntry &diagEntry);
+  explicit DynamicELFReader(LinkerConfig &Config, Module &Module,
+                            InputFile &InputFile,
+                            plugin::DiagnosticEntry &DiagEntry);
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
 private:
   eld::Expected<void> readVerDefSection();

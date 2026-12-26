@@ -37,9 +37,9 @@ public:
   RISCVLinkDriver(eld::LinkerConfig &C,
                   std::string InferredArchFromProgramName);
 
-  static RISCVLinkDriver *Create(eld::LinkerConfig &C, bool is64bit);
+  static RISCVLinkDriver *Create(eld::LinkerConfig &C, bool Is64bit);
 
-  RISCVLinkDriver(eld::LinkerConfig &C, bool is64bit);
+  RISCVLinkDriver(eld::LinkerConfig &C, bool Is64bit);
 
   virtual ~RISCVLinkDriver() {}
 
@@ -68,7 +68,7 @@ public:
 
   template <class T = OPT_RISCVLinkOptTable>
   bool createInputActions(llvm::opt::InputArgList &Args,
-                          std::vector<eld::InputAction *> &actions);
+                          std::vector<eld::InputAction *> &Actions);
 
   static bool isValidEmulation(llvm::StringRef Emulation) {
     return Emulation == "elf64lriscv" || Emulation == "elf32lriscv";

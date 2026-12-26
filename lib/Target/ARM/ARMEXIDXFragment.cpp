@@ -180,26 +180,26 @@ void EXIDXFragment::dump(llvm::raw_ostream &OS) {
       OS.write_hex(Dedup.Addend);
     }
     OS << "\tkept=";
-    const EXIDXFragment *keptFragment = Dedup.KeptFragment;
-    uint32_t keptInputOffset = Dedup.KeptInputOffset;
+    const EXIDXFragment *KeptFragment = Dedup.KeptFragment;
+    uint32_t KeptInputOffset = Dedup.KeptInputOffset;
     // Later layout passes can remove an entry that previously survived.
-    while (keptFragment) {
-      const auto &deduplicatedPieces = keptFragment->DeduplicatedPieces;
+    while (KeptFragment) {
+      const auto &DeduplicatedPieces = KeptFragment->DeduplicatedPieces;
       const auto it = llvm::find_if(
-          deduplicatedPieces, [&](const DeduplicatedPiece &piece) {
-            return piece.Piece.InputOffset == keptInputOffset;
+          DeduplicatedPieces, [&](const DeduplicatedPiece &Piece) {
+            return Piece.Piece.InputOffset == KeptInputOffset;
           });
-      if (it == deduplicatedPieces.end())
+      if (it == DeduplicatedPieces.end())
         break;
-      keptFragment = it->KeptFragment;
-      keptInputOffset = it->KeptInputOffset;
+      KeptFragment = it->KeptFragment;
+      KeptInputOffset = it->KeptInputOffset;
     }
     const ELFSection *KeptSection =
-        keptFragment ? keptFragment->getOutputELFSection() : nullptr;
-    if (KeptSection && keptFragment->hasOffset()) {
+        KeptFragment ? KeptFragment->getOutputELFSection() : nullptr;
+    if (KeptSection && KeptFragment->hasOffset()) {
       const uint64_t KeptAddress =
-          KeptSection->getAddr() + keptFragment->getOffset() +
-          keptFragment->translateInputOffset(keptInputOffset);
+          KeptSection->getAddr() + KeptFragment->getOffset() +
+          KeptFragment->translateInputOffset(KeptInputOffset);
       OS << "0x";
       OS.write_hex(KeptAddress);
     } else {

@@ -30,7 +30,7 @@
 
 class CommonTargetInfo : public eld::TargetInfo {
 public:
-  CommonTargetInfo(eld::LinkerConfig &config) : eld::TargetInfo(config) {}
+  CommonTargetInfo(eld::LinkerConfig &Config) : eld::TargetInfo(Config) {}
 
   uint64_t getELFFlags() const override { return 0; }
 
@@ -38,91 +38,90 @@ public:
 
   std::string getMachineStr() const override { return ""; }
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCommand, bool IsDynExec,
+                     bool LoadPhdr) const override {
     return 0;
   }
 };
 
 class CommonLDBackend : public eld::GNULDBackend {
 public:
-  CommonLDBackend(eld::LinkerConfig &Config, eld::Module &module,
-                  eld::TargetInfo *info)
-      : GNULDBackend(Config, module, info) {}
+  CommonLDBackend(eld::LinkerConfig &Config, eld::Module &Module,
+                  eld::TargetInfo *Info)
+      : GNULDBackend(Config, Module, Info) {}
 
   bool finalizeTargetSymbols() override { return false; }
   eld::Relocator *getRelocator() const override { return nullptr; }
   bool initRelocator() override { return false; }
-  void initTargetSections(eld::ObjectBuilder &pBuilder) override { return; }
+  void initTargetSections(eld::ObjectBuilder &Builder) override { return; }
   void initTargetSymbols() override { return; }
   size_t getRelEntrySize() override { return 0; }
   size_t getRelaEntrySize() override { return 0; }
   eld::ELFDynamic *getDynamicTable() override { return nullptr; }
   std::size_t PLTEntriesCount() const override { return 0; }
   std::size_t GOTEntriesCount() const override { return 0; }
-  eld::Stub *getBranchIslandStub(eld::Relocation *pReloc,
-                                 int64_t pTargetValue) const override {
+  eld::Stub *getBranchIslandStub(eld::Relocation *Reloc,
+                                 int64_t TargetValue) const override {
     return nullptr;
   }
 };
 
 class LinkerModel {
-  eld::DiagnosticEngine m_DiagEngine;
-  eld::LinkerConfig *m_Config = nullptr;
-  eld::LinkerScript *m_LinkerScript = nullptr;
-  eld::Module *m_Module = nullptr;
-  eld::GNULDBackend *m_Backend = nullptr;
-  CommonTargetInfo *targetInfo = nullptr;
-  eld::ScriptReader m_ScriptReader;
-  eld::IRBuilder *m_Builder = nullptr;
+  eld::DiagnosticEngine DiagEngine{/*useColor=*/false};
+  eld::LinkerConfig *Config = nullptr;
+  eld::LinkerScript *LinkerScript = nullptr;
+  eld::Module *Module = nullptr;
+  eld::GNULDBackend *Backend = nullptr;
+  CommonTargetInfo *TargetInfo = nullptr;
+  eld::ScriptReader ScriptReader;
+  eld::IRBuilder *Builder = nullptr;
 
 public:
-  LinkerModel() : m_DiagEngine(/*useColor=*/false) {}
-
-  ~LinkerModel() {}
-
-  void Initialize() {
-    m_Config = eld::make<eld::LinkerConfig>(&m_DiagEngine);
-    std::unique_ptr<eld::DiagnosticInfos> diagInfo =
-        std::make_unique<eld::DiagnosticInfos>(*m_Config);
-    m_DiagEngine.setInfoMap(std::move(diagInfo));
-    m_LinkerScript = eld::make<eld::LinkerScript>(*m_Config);
-    m_Module = eld::make<eld::Module>(*m_LinkerScript, *m_Config,
-                                      /*layoutInfo=*/nullptr);
-    targetInfo = eld::make<CommonTargetInfo>(*m_Config);
-    m_Backend = eld::make<CommonLDBackend>(*m_Config, *m_Module, targetInfo);
-    m_Builder = eld::make<eld::IRBuilder>(*m_Module, *m_Config);
+  void initialize() {
+    Config = eld::make<eld::LinkerConfig>(&DiagEngine);
+    std::unique_ptr<eld::DiagnosticInfos> DiagInfo =
+        std::make_unique<eld::DiagnosticInfos>(*Config);
+    DiagEngine.setInfoMap(std::move(DiagInfo));
+    LinkerScript = eld::make<eld::LinkerScript>(*Config);
+    Module = eld::make<eld::Module>(*LinkerScript, *Config,
+                                    /*layoutInfo=*/nullptr);
+    TargetInfo = eld::make<CommonTargetInfo>(*Config);
+    Backend = eld::make<CommonLDBackend>(*Config, *Module, TargetInfo);
+    Builder = eld::make<eld::IRBuilder>(*Module, *Config);
   }
 
-  eld::LinkerScriptFile *CreateLinkerScriptFile(const std::string &filename) {
-    eld::Input *I = eld::make<eld::Input>(filename, &m_DiagEngine);
-    if (!I->resolvePath(*m_Config))
+  eld::LinkerScriptFile *createLinkerScriptFile(const std::string &Filename) {
+    eld::Input *I = eld::make<eld::Input>(Filename, &DiagEngine);
+    if (!I->resolvePath(*Config))
       return nullptr;
-    eld::InputFile *IF = eld::InputFile::create(I, &m_DiagEngine);
+    eld::InputFile *IF = eld::InputFile::create(I, &DiagEngine);
     I->setInputFile(IF);
     return llvm::cast<eld::LinkerScriptFile>(IF);
   }
 
-  eld::ScriptFile CreateScriptFile(const std::string &filename) {
-    eld::LinkerScriptFile *IF = CreateLinkerScriptFile(filename);
+  eld::ScriptFile createScriptFile(const std::string &Filename) {
+    eld::LinkerScriptFile *IF = createLinkerScriptFile(Filename);
     assert(IF && "IF must not be null!!");
-    return eld::ScriptFile(eld::ScriptFile::LDScript, *m_Config, *m_Module, *IF,
-                           m_Builder->getInputBuilder());
+    return eld::ScriptFile(eld::ScriptFile::LDScript, *Config, *Module, *IF,
+                           Builder->getInputBuilder());
   }
 
-  eld::LinkerConfig *getConfig() { return m_Config; }
+  eld::LinkerConfig &getConfig() {
+    assert(Config && "initialize() must run before accessing the config");
+    return *Config;
+  }
 
-  eld::ScriptReader &getScriptReader() { return m_ScriptReader; }
+  eld::ScriptReader &getScriptReader() { return ScriptReader; }
 };
 
 int main(int argc, char **argv) {
-  LinkerModel linkerModel;
-  linkerModel.Initialize();
-  std::string filename;
-  eld::LinkerConfig &config = *linkerModel.getConfig();
+  LinkerModel LinkerModel;
+  LinkerModel.initialize();
+  std::string Filename;
+  eld::LinkerConfig &Config = LinkerModel.getConfig();
   for (int i = 1; i < argc; ++i)
-    filename = argv[i];
-  eld::ScriptFile SF = linkerModel.CreateScriptFile(filename);
-  bool res = linkerModel.getScriptReader().readScript(config, SF);
+    Filename = argv[i];
+  eld::ScriptFile SF = LinkerModel.createScriptFile(Filename);
+  bool res = LinkerModel.getScriptReader().readScript(Config, SF);
   return res == 0;
 }

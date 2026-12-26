@@ -56,15 +56,15 @@ static inline Section *getInputSectionForSymbol(ResolveInfo &SymbolInfo) {
 } // namespace
 
 /// shouldProcessGC - check if the section kind is handled in GC
-bool GarbageCollection::mayProcessGC(ELFSection &CurSection) {
+bool GarbageCollection::mayProcessGC(const ELFSection &Section) const {
   bool Ret = false;
-  if (CurSection.isExcludedFromGC())
+  if (Section.isExcludedFromGC())
     return false;
   std::optional<bool> BackendShouldProcess =
-      Backend.shouldProcessSectionForGC(CurSection);
+      Backend.shouldProcessSectionForGC(Section);
   if (BackendShouldProcess)
     return *BackendShouldProcess;
-  switch (CurSection.getKind()) {
+  switch (Section.getKind()) {
   case LinkerSectionKind::Ignore:
     Ret = false;
     break;
@@ -90,7 +90,7 @@ bool GarbageCollection::mayProcessGC(ELFSection &CurSection) {
     Ret = true;
     break;
   case LinkerSectionKind::MergeStr:
-    if (CurSection.isAlloc())
+    if (Section.isAlloc())
       return true;
     LLVM_FALLTHROUGH;
   case LinkerSectionKind::Note:
@@ -171,7 +171,7 @@ void GarbageCollection::SectionReachedListMap::
           // If the bitcode section has already been traversed, just
           // continue;
           if (!findReachedList(*SectionForSymbol))
-            enqueueBitcodeSection(SectionForSymbol);
+            enqueueBitcodeSection(*SectionForSymbol);
         }
       }
     };
@@ -327,7 +327,7 @@ void GarbageCollection::setUpReachedSectionsAndSymbols() {
 
             ReachedSects->insert(Bs);
 
-            Reachability.enqueueBitcodeSection(Bs);
+            Reachability.enqueueBitcodeSection(*Bs);
             return;
           }
           // If symbol is script defined, traverse over the symbols that is

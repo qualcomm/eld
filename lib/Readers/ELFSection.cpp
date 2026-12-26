@@ -185,9 +185,9 @@ void ELFSection::setOffsetAndAddr(uint64_t SectionOffset) {
   Addr = SectionOffset + OutputEntry->getSection()->getAddr();
 }
 
-std::string ELFSection::getDecoratedName(const GeneralOptions &options) const {
+std::string ELFSection::getDecoratedName(const GeneralOptions &Options) const {
   std::string decoratedName = SectionName;
-  if (!options.shouldShowRMSectNameInDiag())
+  if (!Options.shouldShowRMSectNameInDiag())
     return decoratedName;
   std::optional<std::string> RMSectName;
   RMSectName = getRMSectName();

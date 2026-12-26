@@ -33,7 +33,7 @@ public:
   enum StubType { GD, GDtoIE, LDtoLE };
 
   HexagonTLSStub(StubType T, ELFSection *O, ResolveInfo *R, uint32_t Align,
-                 uint32_t size);
+                 uint32_t Size);
 
   ~HexagonTLSStub() override = default;
 
@@ -64,7 +64,7 @@ public:
 
   ~HexagonGDStub() override = default;
 
-  virtual const std::string name() const override {
+  virtual const std::string getName() const override {
     return HexagonTLSStub::stubName(HexagonTLSStub::GD).str();
   }
 
@@ -80,7 +80,7 @@ public:
 
   ~HexagonGDIEStub() override = default;
 
-  virtual const std::string name() const override {
+  virtual const std::string getName() const override {
     return HexagonTLSStub::stubName(HexagonTLSStub::GDtoIE).str();
   }
 
@@ -100,7 +100,7 @@ public:
 
   ~HexagonLDLEStub() override = default;
 
-  virtual const std::string name() const override {
+  virtual const std::string getName() const override {
     return HexagonTLSStub::stubName(HexagonTLSStub::LDtoLE).str();
   }
 

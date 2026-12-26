@@ -39,9 +39,9 @@ public:
   x86_64LinkDriver(eld::LinkerConfig &C,
                    std::string InferredArchFromProgramName);
 
-  x86_64LinkDriver(eld::LinkerConfig &C, bool is64bit);
+  x86_64LinkDriver(eld::LinkerConfig &C, bool Is64bit);
 
-  static x86_64LinkDriver *Create(eld::LinkerConfig &C, bool is64bit);
+  static x86_64LinkDriver *Create(eld::LinkerConfig &C, bool Is64bit);
 
   virtual ~x86_64LinkDriver() {}
 
@@ -72,7 +72,7 @@ public:
 
   template <class T = OPT_x86_64LinkOptTable>
   bool createInputActions(llvm::opt::InputArgList &Args,
-                          std::vector<eld::InputAction *> &actions);
+                          std::vector<eld::InputAction *> &Actions);
 
   static std::string getInferredArch(llvm::StringRef Emulation) {
     return "x86_64";

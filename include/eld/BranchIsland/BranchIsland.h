@@ -49,11 +49,11 @@ public:
     return llvm::make_range(Relocations.begin(), Relocations.end());
   }
 
-  bool canReuseBranchIsland(ResolveInfo *SymbolInfo, int64_t RelocAddend,
-                            bool UseAddends, Stub *CandidateStub) {
-    if (getStub() && !getStub()->isCompatible(CandidateStub))
+  bool canReuseBranchIsland(const ResolveInfo *SymbolInfo, int64_t RelocAddend,
+                            bool UseAddends, Stub &CandidateStub) const {
+    if (getStub() && !getStub()->isCompatible(&CandidateStub))
       return false;
-    ResolveInfo *SavedInfo = getStub()->getSavedSymInfo();
+    const ResolveInfo *SavedInfo = getStub()->getSavedSymInfo();
     // For local symbols, the filename should also match.
     if (SymbolInfo->getType() == ResolveInfo::Section ||
         SymbolInfo->getBinding() == ResolveInfo::Local) {

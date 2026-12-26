@@ -12,7 +12,7 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // IncludeCmd
 //===----------------------------------------------------------------------===//
-IncludeCmd::IncludeCmd(const std::string FileName, bool IsOptional)
+IncludeCmd::IncludeCmd(const std::string &FileName, bool IsOptional)
     : ScriptCommand(ScriptCommand::INCLUDE), FileName(FileName),
       IsOptional(IsOptional) {}
 

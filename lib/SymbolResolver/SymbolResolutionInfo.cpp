@@ -60,7 +60,7 @@ void SymbolResolutionInfo::setupLTOObjectSymbolInfo() {
 }
 
 std::string SymbolResolutionInfo::getSymbolSectionName(
-    const LDSymbol *Sym, const SymbolInfo &SymInfo,
+    const LDSymbol &Symbol, const SymbolInfo &SymInfo,
     const GeneralOptions &Options) const {
   if (SymInfo.getSymbolSectionIndexKind() != SymbolInfo::SectionIndexKind::Def)
     return "";
@@ -68,8 +68,8 @@ std::string SymbolResolutionInfo::getSymbolSectionName(
   if (SymInfo.isBitcodeSymbol()) {
     const BitcodeFile *BitcodeInputFile =
         llvm::cast<const BitcodeFile>(SymInfo.getInputFile());
-    Section *BitcodeSect =
-        BitcodeInputFile->getInputSectionForSymbol(*Sym->getResolveInfo());
+    const Section *BitcodeSect =
+        BitcodeInputFile->getInputSectionForSymbol(*Symbol.getResolveInfo());
     // The check is required here because it is undefined behavior to
     // initialize std::string with nullptr.
     // bitcodeSect can be nullptr in cases where bitcode section cannot be
@@ -77,16 +77,16 @@ std::string SymbolResolutionInfo::getSymbolSectionName(
     if (BitcodeSect)
       SectName = BitcodeSect->getName();
   } else {
-    const FragmentRef *FragRef = Sym->getFragRef();
+    const FragmentRef *FragRef = Symbol.getFragRef();
     if (FragRef != FragmentRef::null() && FragRef != FragmentRef::discard() &&
         FragRef != nullptr && FragRef->getFragment()) {
-      Section *S = FragRef->getFragment()->getOwningSection();
+      const Section *Section = FragRef->getFragment()->getOwningSection();
       // Ideally, we should never have a fragment without an owning section.
       // Thus, this can be an assert. However, if in some corner case this
       // condition is not satisfied, then I don't think we should fail
       // the link because of some information required for diagnostics.
-      if (S)
-        SectName = S->getDecoratedName(Options);
+      if (Section)
+        SectName = Section->getDecoratedName(Options);
     }
   }
   return SectName;
@@ -128,20 +128,20 @@ const LDSymbol *SymbolResolutionInfo::getCorrespondingLTOObjectSymIfAny(
 /// }
 /// clang-format on
 llvm::json::Object SymbolResolutionInfo::buildSymbolObject(
-    const LDSymbol *Sym, const SymbolInfo &SymInfo,
-    const GeneralOptions &Options, bool IsSelected) {
+    const LDSymbol &Symbol, const SymbolInfo &SymInfo,
+    const GeneralOptions &Options, bool IsSelected) const {
   llvm::json::Object Obj;
   Obj["Name"] =
       SymInfo.getName().empty()
-          ? Sym->getResolveInfo()->getDecoratedName(/*DoDemangle=*/false)
+          ? Symbol.getResolveInfo()->getDecoratedName(/*DoDemangle=*/false)
           : SymInfo.getName();
-  Obj["GroupKey"] = Sym->getResolveInfo()->getNameData();
+  Obj["GroupKey"] = Symbol.getResolveInfo()->getNameData();
   Obj["InputFile"] = SymInfo.getInputFile()->getInput()->decoratedPath();
-  std::string SectName = getSymbolSectionName(Sym, SymInfo, Options);
+  std::string SectName = getSymbolSectionName(Symbol, SymInfo, Options);
   if (!SectName.empty())
     Obj["Section"] = SectName;
-  if (const Plugin *P = getSymbolPlugin(Sym))
-    Obj["Plugin"] = P->getPluginName();
+  if (const Plugin *Plugin = getSymbolPlugin(&Symbol))
+    Obj["Plugin"] = Plugin->getPluginName();
   Obj["Size"] = static_cast<int64_t>(SymInfo.getSize());
   Obj["Bitcode"] = SymInfo.isBitcodeSymbol();
   Obj["SectionIndexKind"] = SymInfo.getSymbolSectionIndexKindAsStr();
@@ -175,15 +175,15 @@ bool SymbolResolutionInfo::emitSymbolResolutionReport(
          SymInfo.getInputFile() == Sym->getResolveInfo()->getResolvedOrigin());
 
     llvm::json::Object SymObj =
-        buildSymbolObject(Sym, SymInfo, Options, IsSelected);
+        buildSymbolObject(*Sym, SymInfo, Options, IsSelected);
 
     if (SymInfo.isBitcodeSymbol()) {
       if (const LDSymbol *LTOSym = getCorrespondingLTOObjectSymIfAny(Sym)) {
         if (std::optional<SymbolInfo> LTOInfo = getSymbolInfo(LTOSym)) {
           bool LTOIsSelected =
               LTOSym->getResolveInfo()->getOutputSymbol() == LTOSym;
-          SymObj["LTOObjectSymbol"] = buildSymbolObject(LTOSym, LTOInfo.value(),
-                                                        Options, LTOIsSelected);
+          SymObj["LTOObjectSymbol"] = buildSymbolObject(
+              *LTOSym, LTOInfo.value(), Options, LTOIsSelected);
         }
       }
     }

@@ -61,7 +61,7 @@ public:
 
   bool hasGlob() const;
 
-  llvm::StringRef prefix() const {
+  llvm::StringRef getPrefix() const {
     if (PatternIsPrefix)
       return llvm::StringRef(Name.c_str(), Name.length() - 1);
     return "";

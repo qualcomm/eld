@@ -137,13 +137,13 @@ public:
 
   void setVerify(uint32_t VerifyMask) { Verify |= VerifyMask; }
 
-  uint32_t getVerify() { return Verify; }
+  uint32_t getVerify() const { return Verify; }
 
-  bool verifyReloc() { return Verify & VerifyReloc; }
+  bool verifyReloc() const { return getVerify() & VerifyReloc; }
 
   void setStats(uint32_t StatsMask) { Stats = StatsMask; }
 
-  bool allStats() { return (Stats & AllStats); }
+  bool allStats() const { return (Stats & AllStats); }
 
   void clear() {
     NumErrors.store(0);

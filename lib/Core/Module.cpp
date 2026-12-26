@@ -57,7 +57,7 @@ static llvm::StringRef getSectionTypeName(const Linker *L, uint32_t Type) {
 Module::Module(LinkerScript &CurScript, LinkerConfig &Config,
                LayoutInfo *LayoutInfo)
     : UserLinkerScript(CurScript), ThisConfig(Config),
-      ThisLayoutInfo(LayoutInfo), Saver(BAlloc),
+      ThisLayoutInfo(LayoutInfo), Saver(StringAllocator),
       PM(CurScript, *Config.getDiagEngine(),
          Config.getOptions().printTimingStats()),
       SymbolNamePool(Config, PM) {
@@ -107,16 +107,17 @@ eld::IRBuilder *Module::getIRBuilder() const {
 
 /// createSection - create an output section.
 ELFSection *Module::createOutputSection(const std::string &Name,
-                                        LinkerSectionKind PKind, uint32_t Type,
-                                        uint32_t PFlag, uint32_t PAlign) {
-  ELFSection *OutputSect = getScript().getSectionMap().createOutputSectionEntry(
-      Name, PKind, Type, PFlag, PAlign);
-  addOutputSection(OutputSect);
+                                        LinkerSectionKind Kind, uint32_t Type,
+                                        uint32_t Flags, uint32_t Alignment) {
+  ELFSection *OutputSection =
+      getScript().getSectionMap().createOutputSectionEntry(Name, Kind, Type,
+                                                           Flags, Alignment);
+  addOutputSection(OutputSection);
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::creating_output_section)
         << Name << getSectionTypeName(L, Type)
-        << ELFSection::getELFPermissionsStr(PFlag) << PAlign;
-  return OutputSect;
+        << ELFSection::getELFPermissionsStr(Flags) << Alignment;
+  return OutputSection;
 }
 
 InputFile *Module::createInternalInputFile(Input *I, bool CreateElfObjectFile) {
@@ -284,11 +285,11 @@ bool Module::createInternalInputs() {
 
 ELFSection *Module::createInternalSection(InputFile &I, LinkerSectionKind K,
                                           std::string Name, uint32_t Type,
-                                          uint32_t PFlag, uint32_t PAlign,
+                                          uint32_t Flags, uint32_t Alignment,
                                           uint32_t EntSize) {
   ELFSection *InputSect = getScript().getSectionMap().createELFSection(
-      Name, K, Type, PFlag, /*EntSize=*/0);
-  InputSect->setAddrAlign(PAlign);
+      Name, K, Type, Flags, /*EntSize=*/0);
+  InputSect->setAddrAlign(Alignment);
   InputSect->setEntSize(EntSize);
   if (ThisConfig.getOptions().isSectionTracingRequested() &&
       ThisConfig.getOptions().traceSection(Name))
@@ -307,7 +308,7 @@ ELFSection *Module::createInternalSection(InputFile &I, LinkerSectionKind K,
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::created_internal_section)
         << Name << getSectionTypeName(L, Type)
-        << ELFSection::getELFPermissionsStr(PFlag) << PAlign << EntSize;
+        << ELFSection::getELFPermissionsStr(Flags) << Alignment << EntSize;
   return InputSect;
 }
 
@@ -315,18 +316,18 @@ ELFSection *Module::createInternalSection(InputFile &I, LinkerSectionKind K,
 EhFrameHdrSection *Module::createEhFrameHdrSection(InternalInputType IType,
                                                    std::string Name,
                                                    uint32_t Type,
-                                                   uint32_t PFlag,
-                                                   uint32_t PAlign) {
+                                                   uint32_t Flags,
+                                                   uint32_t Alignment) {
   EhFrameHdrSection *InputSect =
-      getScript().getSectionMap().createEhFrameHdrSection(Name, Type, PFlag);
-  InputSect->setAddrAlign(PAlign);
+      getScript().getSectionMap().createEhFrameHdrSection(Name, Type, Flags);
+  InputSect->setAddrAlign(Alignment);
   InputSect->setInputFile(InternalFiles[Type]);
   llvm::dyn_cast<eld::InternalInputFile>(InternalFiles[IType])
       ->addSection(InputSect);
   if (getPrinter()->isVerbose())
     ThisConfig.raise(Diag::created_eh_frame_hdr)
         << Name << getSectionTypeName(L, Type)
-        << ELFSection::getELFPermissionsStr(PFlag) << PAlign;
+        << ELFSection::getELFPermissionsStr(Flags) << Alignment;
   return InputSect;
 }
 
@@ -681,7 +682,7 @@ LDSymbol *Module::addSymbolFromBitCode(
     ObjectFile &CurInput, const std::string &Name, ResolveInfo::Type Type,
     ResolveInfo::Desc Desc, ResolveInfo::Binding Binding,
     ResolveInfo::SizeType Size, ResolveInfo::Visibility Visibility,
-    unsigned int PIdx) {
+    unsigned int Index) {
 
   // insert symbol and resolve it immediately
   // resolved_result is a triple <resolved_info, existent, override>
@@ -697,7 +698,7 @@ LDSymbol *Module::addSymbolFromBitCode(
   } else {
     getNamePool().insertSymbol(&CurInput, Name, false, Type, Desc, Binding,
                                Size, 0, Visibility, nullptr, ResolvedResult,
-                               false /*isPostLTOPhase*/, true, PIdx,
+                               false /*isPostLTOPhase*/, true, Index,
                                getPrinter());
     if (!ThisConfig.getOptions().getRenameMap().empty() &&
         Desc == ResolveInfo::Undefined) {
@@ -806,7 +807,9 @@ void Module::addPluginFrag(Fragment *F) {
       ->addSection(F->getOwningSection());
 }
 
-char *Module::getUninitBuffer(size_t Sz) { return BAlloc.Allocate<char>(Sz); }
+char *Module::getUninitBuffer(size_t Sz) {
+  return StringAllocator.Allocate<char>(Sz);
+}
 
 bool Module::resetSymbol(ResolveInfo *R, Fragment *F) {
   if (!R->getOutputSymbol())

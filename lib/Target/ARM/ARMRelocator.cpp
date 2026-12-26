@@ -27,7 +27,7 @@
 
 // ApplyReloc Mutex.
 namespace {
-std::mutex m_ApplyRelocMutex;
+std::mutex applyRelocMutex;
 }
 
 using namespace eld;
@@ -35,7 +35,7 @@ using namespace eld;
 //=========================================//
 // Relocation helper function              //
 //=========================================//
-static Relocator::DWord getThumbBit(ARMRelocator &pParent,
+static Relocator::DWord getThumbBit(ARMRelocator &Parent,
                                     Relocation &RelocToApply, bool IsJump) {
   if (!RelocToApply.getSymInfo())
     return 0;
@@ -44,19 +44,19 @@ static Relocator::DWord getThumbBit(ARMRelocator &pParent,
   //
   // If the relocation is a jump, pretend the target is STT_FUNC even if it
   // isn't marked that way; otherwise, we would just throw away bit 0.
-  Relocator::DWord thumbBit =
+  Relocator::DWord ThumbBit =
       ((!RelocToApply.getSymInfo()->isUndef() ||
         RelocToApply.getSymInfo()->isDyn()) &&
        (RelocToApply.getSymInfo()->getType() == ResolveInfo::Function ||
         IsJump) &&
-       ((pParent.getSymValue(&RelocToApply) & 0x1) != 0))
+       ((Parent.getSymValue(&RelocToApply) & 0x1) != 0))
           ? 1
           : 0;
-  return thumbBit;
+  return ThumbBit;
 }
 
-static uint64_t helper_bit_select(uint64_t pA, uint64_t pB, uint64_t Mask) {
-  return (pA & ~Mask) | (pB & Mask);
+static uint64_t helper_bit_select(uint64_t A, uint64_t B, uint64_t Mask) {
+  return (A & ~Mask) | (B & Mask);
 }
 
 // Strip LSB (THUMB bit) if "S" is a THUMB target.
@@ -76,9 +76,9 @@ static uint32_t helper_get_rem_for_group(unsigned Group, uint32_t RelocValue) {
   return Rem;
 }
 
-// Get an relocation entry in .rel.dyn and set its type to pType,
-// its FragmentRef to pReloc->targetFrag() and its ResolveInfo to
-// pReloc->symInfo()
+// Get an relocation entry in .rel.dyn and set its type to type,
+// its FragmentRef to reloc->targetFrag() and its ResolveInfo to
+// reloc->symInfo()
 static Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
                                       ResolveInfo *Symbol, Fragment *F,
                                       uint32_t Offset,
@@ -104,10 +104,10 @@ static Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
 }
 
 static ARMGOT *CreateGOT(ELFObjectFile *Obj, Relocation &RelocToApply,
-                         bool HasRel, ARMGNULDBackend &B, bool isExec) {
+                         bool HasRel, ARMGNULDBackend &B, bool IsExec) {
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  ARMGOT *G = B.createGOT(GOT::Regular, rsym);
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  ARMGOT *G = B.createGOT(GOT::Regular, Rsym);
 
   if (!HasRel) {
     G->setValueType(GOT::SymbolValue);
@@ -116,19 +116,19 @@ static ARMGOT *CreateGOT(ELFObjectFile *Obj, Relocation &RelocToApply,
 
   // A non-default-visibility weak undefined symbol resolves to 0; no dynamic
   // relocation needed.
-  if ((rsym->isHidden() || rsym->isProtected()) && rsym->isWeakUndef())
+  if ((Rsym->isHidden() || Rsym->isProtected()) && Rsym->isWeakUndef())
     return G;
 
   // If the symbol is not preemptible and we are not building an executable,
   // then try to use a relative reloc. We use a relative reloc if the symbol is
   // hidden otherwise.
-  bool useRelative =
-      (rsym->isHidden() || (!isExec && !B.isSymbolPreemptible(*rsym)));
+  bool UseRelative =
+      (Rsym->isHidden() || (!IsExec && !B.isSymbolPreemptible(*Rsym)));
 
   helper_DynRel_init(
-      Obj, &RelocToApply, rsym, G, 0x0,
-      useRelative ? llvm::ELF::R_ARM_RELATIVE : llvm::ELF::R_ARM_GLOB_DAT, B);
-  if (useRelative)
+      Obj, &RelocToApply, Rsym, G, 0x0,
+      UseRelative ? llvm::ELF::R_ARM_RELATIVE : llvm::ELF::R_ARM_GLOB_DAT, B);
+  if (UseRelative)
     G->setValueType(GOT::SymbolValue);
   return G;
 }
@@ -142,11 +142,11 @@ helper_extract_movw_movt_addend(Relocator::DWord Target) {
 
 static Relocator::DWord
 helper_insert_val_movw_movt_inst(Relocator::DWord Target,
-                                 Relocator::DWord pImm) {
+                                 Relocator::DWord Immediate) {
   // imm16: [19-16][11-0]
   Target &= 0xfff0f000U;
-  Target |= pImm & 0x0fffU;
-  Target |= (pImm & 0xf000U) << 4;
+  Target |= Immediate & 0x0fffU;
+  Target |= (Immediate & 0xf000U) << 4;
   return Target;
 }
 
@@ -161,29 +161,29 @@ helper_extract_thumb_movw_movt_addend(Relocator::DWord RelocValue) {
 
 static Relocator::DWord
 helper_insert_val_thumb_movw_movt_inst(Relocator::DWord RelocValue,
-                                       Relocator::DWord pImm) {
+                                       Relocator::DWord Immediate) {
   // imm16: [19-16][26][14-12][7-0]
   RelocValue &= 0xfbf08f00U;
-  RelocValue |= (pImm & 0xf000U) << 4;
-  RelocValue |= (pImm & 0x0800U) << 15;
-  RelocValue |= (pImm & 0x0700U) << 4;
-  RelocValue |= (pImm & 0x00ffU);
+  RelocValue |= (Immediate & 0xf000U) << 4;
+  RelocValue |= (Immediate & 0x0800U) << 15;
+  RelocValue |= (Immediate & 0x0700U) << 4;
+  RelocValue |= (Immediate & 0x00ffU);
   return RelocValue;
 }
 
 static Relocator::DWord helper_thumb32_branch_offset(Relocator::DWord Upper16,
                                                      Relocator::DWord Lower16) {
-  Relocator::DWord s = (Upper16 & (1U << 10)) >> 10, // 26 bit
+  Relocator::DWord S = (Upper16 & (1U << 10)) >> 10, // 26 bit
       u = Upper16 & 0x3ffU,                          // 25-16
       l = Lower16 & 0x7ffU,                          // 10-0
       j1 = (Lower16 & (1U << 13)) >> 13,             // 13
       j2 = (Lower16 & (1U << 11)) >> 11;             // 11
-  Relocator::DWord i1 = j1 ^ s ? 0 : 1, i2 = j2 ^ s ? 0 : 1;
+  Relocator::DWord i1 = j1 ^ S ? 0 : 1, i2 = j2 ^ S ? 0 : 1;
 
   // [31-25][24][23][22][21-12][11-1][0]
   //      0   s  i1  i2      u     l  0
   return llvm::SignExtend64(
-      (s << 24) | (i1 << 23) | (i2 << 22) | (u << 12) | (l << 1), 25);
+      (S << 24) | (i1 << 23) | (i2 << 22) | (u << 12) | (l << 1), 25);
 }
 
 static Relocator::DWord helper_thumb32_branch_upper(Relocator::DWord Upper16,
@@ -202,11 +202,11 @@ static Relocator::DWord helper_thumb32_branch_lower(Relocator::DWord Lower16,
 static Relocator::DWord
 helper_thumb32_cond_branch_offset(Relocator::DWord Upper16,
                                   Relocator::DWord Lower16) {
-  uint32_t s = (Upper16 & 0x0400U) >> 10;
+  uint32_t S = (Upper16 & 0x0400U) >> 10;
   uint32_t j1 = (Lower16 & 0x2000U) >> 13;
   uint32_t j2 = (Lower16 & 0x0800U) >> 11;
   uint32_t lower = (Lower16 & 0x07ffU);
-  uint32_t upper = (s << 8) | (j2 << 7) | (j1 << 6) | (Upper16 & 0x003fU);
+  uint32_t upper = (S << 8) | (j2 << 7) | (j1 << 6) | (Upper16 & 0x003fU);
   return llvm::SignExtend64((upper << 12) | (lower << 1), 21);
 }
 
@@ -226,7 +226,7 @@ helper_thumb32_cond_branch_lower(Relocator::DWord Lower16,
   return (Lower16 & 0xd000U) | (j1 << 13) | (j2 << 11) | lo;
 }
 
-ARMGOT *ARMRelocator::getTLSModuleID(ResolveInfo *R, bool isStatic) {
+ARMGOT *ARMRelocator::getTLSModuleID(ResolveInfo *R, bool IsStatic) {
   static ARMGOT *G = nullptr;
   if (G != nullptr) {
     getTarget().recordGOT(R, G);
@@ -235,7 +235,7 @@ ARMGOT *ARMRelocator::getTLSModuleID(ResolveInfo *R, bool isStatic) {
 
   G = getTarget().createGOT(GOT::TLS_LD, nullptr);
 
-  if (!isStatic)
+  if (!IsStatic)
     helper_DynRel_init(nullptr, nullptr, nullptr, G, 0x0,
                        llvm::ELF::R_ARM_TLS_DTPMOD32, getTarget());
 
@@ -250,15 +250,15 @@ DECL_ARM_APPLY_RELOC_FUNCS
 
 /// the prototype of applying function
 typedef Relocator::Result (*ApplyFunctionType)(Relocation &RelocToApply,
-                                               ARMRelocator &pParent);
+                                               ARMRelocator &Parent);
 
 // The table entry of applying functions.
 struct ApplyFunctionEntry {
   ApplyFunctionEntry() = default;
-  ApplyFunctionEntry(ApplyFunctionType pFunc, const char *pName)
-      : func(pFunc), name(pName) {}
-  ApplyFunctionType func = nullptr;
-  const char *name = nullptr;
+  ApplyFunctionEntry(ApplyFunctionType Apply, const char *RelocName)
+      : Func(Apply), Name(RelocName) {}
+  ApplyFunctionType Func = nullptr;
+  const char *Name = nullptr;
 };
 
 static constexpr size_t ARM_MAXRELOCS = llvm::ELF::R_ARM_TLS_IE32_FDPIC + 1;
@@ -286,12 +286,12 @@ static const auto ApplyFunctions = createApplyFunctions();
 //===--------------------------------------------------------------------===//
 // ARMRelocator
 //===--------------------------------------------------------------------===//
-ARMRelocator::ARMRelocator(ARMGNULDBackend &pParent, LinkerConfig &Config,
+ARMRelocator::ARMRelocator(ARMGNULDBackend &Parent, LinkerConfig &Config,
                            Module &LinkModule)
-    : Relocator(Config, LinkModule), TargetBackend(pParent) {}
+    : Relocator(Config, LinkModule), TargetBackend(Parent) {}
 
-bool ARMRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
-  switch (reloc.getType()) {
+bool ARMRelocator::isPICRelocTypeSupported(const Relocation &Reloc) const {
+  switch (Reloc.getType()) {
   case llvm::ELF::R_ARM_ABS16:
   case llvm::ELF::R_ARM_ABS12:
   case llvm::ELF::R_ARM_THM_ABS5:
@@ -313,34 +313,34 @@ bool ARMRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
 
 Relocator::Result
 ARMRelocator::applyRelocation(Relocation &RelocationToProcess) {
-  Relocation::Type type = RelocationToProcess.getType();
-  if (type >= ApplyFunctions.size() || !ApplyFunctions[type].func) {
+  Relocation::Type Type = RelocationToProcess.getType();
+  if (Type >= ApplyFunctions.size() || !ApplyFunctions[Type].Func) {
     return Relocator::Unknown;
   }
 
-  ResolveInfo *symInfo = RelocationToProcess.getSymInfo();
+  ResolveInfo *SymInfo = RelocationToProcess.getSymInfo();
 
-  if (symInfo) {
-    LDSymbol *outSymbol = symInfo->getOutputSymbol();
-    if (outSymbol && outSymbol->hasFragRef()) {
+  if (SymInfo) {
+    LDSymbol *OutSymbol = SymInfo->getOutputSymbol();
+    if (OutSymbol && OutSymbol->hasFragRef()) {
       ELFSection *S =
-          outSymbol->getFragRef()->getFragment()->getOwningSection();
+          OutSymbol->getFragRef()->getFragment()->getOwningSection();
       if (S->isDiscard() ||
           (S->getOutputSection() && S->getOutputSection()->isDiscard())) {
-        std::lock_guard<std::mutex> relocGuard(RelocationMutex);
+        std::lock_guard<std::mutex> RelocGuard(RelocationMutex);
         issueUndefRef(RelocationToProcess, *S->getInputFile(), S);
         return Relocator::OK;
       }
     }
   }
 
-  return ApplyFunctions[type].func(RelocationToProcess, *this);
+  return ApplyFunctions[Type].Func(RelocationToProcess, *this);
 }
 
 const char *ARMRelocator::getName(Relocator::Type RelocType) const {
-  return RelocType >= ApplyFunctions.size() || !ApplyFunctions[RelocType].name
+  return RelocType >= ApplyFunctions.size() || !ApplyFunctions[RelocType].Name
              ? "INVALID_RELOC"
-             : ApplyFunctions[RelocType].name;
+             : ApplyFunctions[RelocType].Name;
 }
 
 uint32_t ARMRelocator::getNumRelocs() const { return ApplyFunctions.size(); }
@@ -349,8 +349,8 @@ Relocator::Size ARMRelocator::getSize(Relocation::Type RelocType) const {
   return 32;
 }
 
-bool ARMRelocator::isDynamicRelocSupported(const Relocation &reloc) const {
-  switch (reloc.getType()) {
+bool ARMRelocator::isDynamicRelocSupported(const Relocation &Reloc) const {
+  switch (Reloc.getType()) {
   case llvm::ELF::R_ARM_RELATIVE:
   case llvm::ELF::R_ARM_COPY:
   case llvm::ELF::R_ARM_GLOB_DAT:
@@ -372,7 +372,7 @@ void ARMRelocator::scanLocalReloc(InputFile &LinkInput, Relocation::Type Type,
                                   const ELFSection &RelocSection) {
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&LinkInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
 
   switch (getRelocationScanKind(Type)) {
   case RelocationScanKind::Absolute:
@@ -382,11 +382,11 @@ void ARMRelocator::scanLocalReloc(InputFile &LinkInput, Relocation::Type Type,
       if (getConfig().isSharedLibraryOrPIE()) {
         if (!checkDynamicRelocAllowed(RelocToApply, RelocSection, true))
           return;
-        helper_DynRel_init(Obj, &RelocToApply, rsym,
+        helper_DynRel_init(Obj, &RelocToApply, Rsym,
                            RelocToApply.getTargetRef()->getFragment(),
                            RelocToApply.getTargetRef()->getOffset(),
                            llvm::ELF::R_ARM_RELATIVE, getTarget());
-        rsym->setReserved(rsym->reserved() | ReserveRel);
+        Rsym->setReserved(Rsym->reserved() | ReserveRel);
         getTarget().checkAndSetHasTextRel(RelocSection);
       }
       return;
@@ -409,12 +409,12 @@ void ARMRelocator::scanLocalReloc(InputFile &LinkInput, Relocation::Type Type,
       return;
     // A GOT entry is needed for these relocation type.
     // return if we already create GOT for this symbol
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
     CreateGOT(Obj, RelocToApply, false, getTarget(),
               getConfig().isNonPIEExecutable());
     // set GOT bit
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   }
 
@@ -423,9 +423,9 @@ void ARMRelocator::scanLocalReloc(InputFile &LinkInput, Relocation::Type Type,
       return;
     // FIXME: Currently we only support R_ARM_BASE_PREL against
     // symbol _GLOBAL_OFFSET_TABLE_
-    if (rsym != getTarget().getGOTSymbol()->getResolveInfo())
+    if (Rsym != getTarget().getGOTSymbol()->getResolveInfo())
       getConfig().raise(Diag::base_relocation)
-          << (int)RelocToApply.getType() << rsym->getNameData();
+          << (int)RelocToApply.getType() << Rsym->getNameData();
     return;
   }
   case RelocationScanKind::Dynamic: {
@@ -437,35 +437,35 @@ void ARMRelocator::scanLocalReloc(InputFile &LinkInput, Relocation::Type Type,
   }
 
   case RelocationScanKind::TLSGD: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToApply.getType()
           << RelocToApply.getSymInfo()->getNameData();
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
 
     // set up a pair of got entries and a pair of dyn rel
-    ARMGOT *G = getTarget().createGOT(GOT::TLS_GD, rsym);
+    ARMGOT *G = getTarget().createGOT(GOT::TLS_GD, Rsym);
     if (getConfig().isStaticLink()) {
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+      Rsym->setReserved(Rsym->reserved() | ReserveGOT);
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
       G->getNext()->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
     // setup dyn rel for got entries against rsym
-    helper_DynRel_init(Obj, &RelocToApply, rsym, G->getFirst(), 0x0,
+    helper_DynRel_init(Obj, &RelocToApply, Rsym, G->getFirst(), 0x0,
                        llvm::ELF::R_ARM_TLS_DTPMOD32, getTarget());
-    helper_DynRel_init(Obj, &RelocToApply, rsym, G->getNext(), 0x0,
+    helper_DynRel_init(Obj, &RelocToApply, Rsym, G->getNext(), 0x0,
                        llvm::ELF::R_ARM_TLS_DTPOFF32, getTarget());
 
     // set GOT bit
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   }
 
   case RelocationScanKind::TLSLDM: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToApply.getType()
           << RelocToApply.getSymInfo()->getNameData();
@@ -474,34 +474,34 @@ void ARMRelocator::scanLocalReloc(InputFile &LinkInput, Relocation::Type Type,
     if (getConfig().isStaticLink()) {
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+      Rsym->setReserved(Rsym->reserved() | ReserveGOT);
       return;
     }
     return;
   }
 
   case RelocationScanKind::TLSIE: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToApply.getType()
           << RelocToApply.getSymInfo()->getNameData();
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
 
     // set up the got and the corresponding rel entry
-    ARMGOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
+    ARMGOT *G = getTarget().createGOT(GOT::TLS_IE, Rsym);
     if (getConfig().isStaticLink() || getConfig().isBuildingExecutable()) {
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+      Rsym->setReserved(Rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
     // The symbol-zero REL relocation needs the TLS offset as its GOT addend.
     G->setValueType(GOT::SymbolValue);
-    helper_DynRel_init(Obj, &RelocToApply, rsym, G, 0x0,
+    helper_DynRel_init(Obj, &RelocToApply, Rsym, G, 0x0,
                        llvm::ELF::R_ARM_TLS_TPOFF32, getTarget());
     getTarget().setHasStaticTLS();
-    if (rsym->reserved() == Relocator::None)
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+    if (Rsym->reserved() == Relocator::None)
+      Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   }
 
@@ -520,46 +520,46 @@ void ARMRelocator::scanGlobalReloc(InputFile &LinkInput, Relocation::Type Type,
                                    CopyRelocs &CopyRelocs) {
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&LinkInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
 
   switch (getRelocationScanKind(Type)) {
   case RelocationScanKind::Absolute: {
-    bool isSymbolPreemptible = getTarget().isSymbolPreemptible(*rsym);
+    bool IsSymbolPreemptible = getTarget().isSymbolPreemptible(*Rsym);
     // Absolute relocation type, symbol may needs PLT entry or
     // dynamic relocation entry
-    if (isSymbolPreemptible && (rsym->getType() == ResolveInfo::Function)) {
+    if (IsSymbolPreemptible && (Rsym->getType() == ResolveInfo::Function)) {
       // create plt for this symbol if it does not have one
-      if (!(rsym->reserved() & ReservePLT)) {
+      if (!(Rsym->reserved() & ReservePLT)) {
         // Symbol needs PLT entry, we need to reserve a PLT entry
         // and the corresponding GOT and dynamic relocation entry
         // in .got and .rel.plt.
-        getTarget().createPLT(rsym);
+        getTarget().createPLT(Rsym);
         // set PLT bit
-        rsym->setReserved(rsym->reserved() | ReservePLT);
+        Rsym->setReserved(Rsym->reserved() | ReservePLT);
       }
     }
 
-    if (getTarget().symbolNeedsDynRel(*rsym, (rsym->reserved() & ReservePLT),
+    if (getTarget().symbolNeedsDynRel(*Rsym, (Rsym->reserved() & ReservePLT),
                                       true)) {
-      if (getTarget().symbolNeedsCopyReloc(RelocToApply, *rsym)) {
+      if (getTarget().symbolNeedsCopyReloc(RelocToApply, *Rsym)) {
         // check if the option -z nocopyreloc is given
         if (getConfig().getOptions().hasNoCopyReloc()) {
           getConfig().raise(Diag::copyrelocs_is_error)
-              << rsym->getNameData() << LinkInput.getInput()->decoratedPath()
-              << rsym->getResolvedOrigin()->getInput()->decoratedPath();
+              << Rsym->getNameData() << LinkInput.getInput()->decoratedPath()
+              << Rsym->getResolvedOrigin()->getInput()->decoratedPath();
           return;
         }
-        CopyRelocs.insert(rsym);
+        CopyRelocs.insert(Rsym);
       } else {
         if (!checkDynamicRelocAllowed(RelocToApply, RelocSection, true))
           return;
-        helper_DynRel_init(Obj, &RelocToApply, rsym,
+        helper_DynRel_init(Obj, &RelocToApply, Rsym,
                            RelocToApply.getTargetRef()->getFragment(),
                            RelocToApply.getTargetRef()->getOffset(),
-                           isSymbolPreemptible ? llvm::ELF::R_ARM_ABS32
+                           IsSymbolPreemptible ? llvm::ELF::R_ARM_ABS32
                                                : llvm::ELF::R_ARM_RELATIVE,
                            getTarget());
-        rsym->setReserved(rsym->reserved() | ReserveRel);
+        Rsym->setReserved(Rsym->reserved() | ReserveRel);
         getTarget().checkAndSetHasTextRel(RelocSection);
       }
     }
@@ -574,9 +574,9 @@ void ARMRelocator::scanGlobalReloc(InputFile &LinkInput, Relocation::Type Type,
   case RelocationScanKind::BaseRelative:
     // FIXME: Currently we only support these relocations against
     // symbol _GLOBAL_OFFSET_TABLE_
-    if (rsym != getTarget().getGOTSymbol()->getResolveInfo()) {
+    if (Rsym != getTarget().getGOTSymbol()->getResolveInfo()) {
       getConfig().raise(Diag::base_relocation)
-          << (int)RelocToApply.getType() << rsym->getNameData()
+          << (int)RelocToApply.getType() << Rsym->getNameData()
           << "ARM/Hexagon Support";
       getTarget().getModule().setFailure(true);
       return;
@@ -585,15 +585,15 @@ void ARMRelocator::scanGlobalReloc(InputFile &LinkInput, Relocation::Type Type,
   case RelocationScanKind::Relative: {
     // Relative addressing relocation, may needs dynamic relocation
 
-    if (getTarget().symbolNeedsDynRel(*rsym, (rsym->reserved() & ReservePLT),
+    if (getTarget().symbolNeedsDynRel(*Rsym, (Rsym->reserved() & ReservePLT),
                                       false)) {
       // symbol needs dynamic relocation entry, reserve an entry in .rel.dyn
-      if (getTarget().symbolNeedsCopyReloc(RelocToApply, *rsym)) {
-        CopyRelocs.insert(rsym);
+      if (getTarget().symbolNeedsCopyReloc(RelocToApply, *Rsym)) {
+        CopyRelocs.insert(Rsym);
       } else {
         if (!checkDynamicRelocAllowed(RelocToApply, RelocSection, false))
           return;
-        rsym->setReserved(rsym->reserved() | ReserveRel);
+        Rsym->setReserved(Rsym->reserved() | ReserveRel);
         getTarget().checkAndSetHasTextRel(RelocSection);
       }
     }
@@ -605,37 +605,37 @@ void ARMRelocator::scanGlobalReloc(InputFile &LinkInput, Relocation::Type Type,
     // A PLT entry is needed when building shared library
 
     // return if we already create plt for this symbol
-    if (rsym->reserved() & ReservePLT)
+    if (Rsym->reserved() & ReservePLT)
       return;
 
     // if symbol is defined in the output file and it's not
     // preemptible, no need plt
-    if (!getTarget().isSymbolPreemptible(*rsym))
+    if (!getTarget().isSymbolPreemptible(*Rsym))
       return;
     // Hidden symbol will not go into dynsym
-    if (rsym->getVisibility() == ResolveInfo::Hidden)
+    if (Rsym->getVisibility() == ResolveInfo::Hidden)
       return;
 
     // Symbol needs PLT entry, we need to reserve a PLT entry
     // and the corresponding GOT and dynamic relocation entry
     // in .got and .rel.plt.
-    getTarget().createPLT(rsym);
+    getTarget().createPLT(Rsym);
     // set PLT bit
-    rsym->setReserved(rsym->reserved() | ReservePLT);
+    Rsym->setReserved(Rsym->reserved() | ReservePLT);
     return;
   }
 
   case RelocationScanKind::GOT: {
     // Symbol needs GOT entry, reserve entry in .got
     // return if we already create GOT for this symbol
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
     // if the symbol cannot be fully resolved at link time, then we need a
     // dynamic relocation
     CreateGOT(Obj, RelocToApply, !getConfig().isStaticLink(), getTarget(),
               getConfig().isNonPIEExecutable());
     // set GOT bit
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   }
 
@@ -648,36 +648,36 @@ void ARMRelocator::scanGlobalReloc(InputFile &LinkInput, Relocation::Type Type,
   }
 
   case RelocationScanKind::TLSGD: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToApply.getType()
           << RelocToApply.getSymInfo()->getNameData();
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
 
     // set up a pair of got entries and a pair of dyn rel
-    ARMGOT *G = getTarget().createGOT(GOT::TLS_GD, rsym);
+    ARMGOT *G = getTarget().createGOT(GOT::TLS_GD, Rsym);
 
     if (getConfig().isStaticLink()) {
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+      Rsym->setReserved(Rsym->reserved() | ReserveGOT);
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
       G->getNext()->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
     // setup dyn rel for got entries against rsym
-    helper_DynRel_init(Obj, &RelocToApply, rsym, G->getFirst(), 0x0,
+    helper_DynRel_init(Obj, &RelocToApply, Rsym, G->getFirst(), 0x0,
                        llvm::ELF::R_ARM_TLS_DTPMOD32, getTarget());
-    helper_DynRel_init(Obj, &RelocToApply, rsym, G->getNext(), 0x0,
+    helper_DynRel_init(Obj, &RelocToApply, Rsym, G->getNext(), 0x0,
                        llvm::ELF::R_ARM_TLS_DTPOFF32, getTarget());
 
     // set GOT bit
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   } break;
 
   case RelocationScanKind::TLSLDM: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToApply.getType()
           << RelocToApply.getSymInfo()->getNameData();
@@ -686,33 +686,33 @@ void ARMRelocator::scanGlobalReloc(InputFile &LinkInput, Relocation::Type Type,
     if (getConfig().isStaticLink()) {
       G->getFirst()->setReservedValue(1);
       G->getFirst()->setValueType(GOT::TLSStaticSymbolValue);
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+      Rsym->setReserved(Rsym->reserved() | ReserveGOT);
       return;
     }
     return;
   }
 
   case RelocationScanKind::TLSIE: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToApply.getType()
           << RelocToApply.getSymInfo()->getNameData();
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
 
     // set up the got and the corresponding rel entry
-    ARMGOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
+    ARMGOT *G = getTarget().createGOT(GOT::TLS_IE, Rsym);
     if (getConfig().isStaticLink() ||
         (getConfig().isBuildingExecutable() &&
-         !getTarget().isSymbolPreemptible(*rsym))) {
-      rsym->setReserved(rsym->reserved() | ReserveGOT);
+         !getTarget().isSymbolPreemptible(*Rsym))) {
+      Rsym->setReserved(Rsym->reserved() | ReserveGOT);
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
-    helper_DynRel_init(Obj, &RelocToApply, rsym, G, 0x0,
+    helper_DynRel_init(Obj, &RelocToApply, Rsym, G, 0x0,
                        llvm::ELF::R_ARM_TLS_TPOFF32, getTarget());
     getTarget().setHasStaticTLS();
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::None:
@@ -721,8 +721,8 @@ void ARMRelocator::scanGlobalReloc(InputFile &LinkInput, Relocation::Type Type,
   }
 }
 
-bool ARMRelocator::isControlFlowRelocation(Relocation::Type relocType) const {
-  switch (relocType) {
+bool ARMRelocator::isControlFlowRelocation(Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_ARM_PC24:
   case llvm::ELF::R_ARM_CALL:
   case llvm::ELF::R_ARM_JUMP24:
@@ -738,8 +738,8 @@ bool ARMRelocator::isControlFlowRelocation(Relocation::Type relocType) const {
   return false;
 }
 
-bool ARMRelocator::isAbsDataRelocation(Relocation::Type relocType) const {
-  switch (relocType) {
+bool ARMRelocator::isAbsDataRelocation(Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_ARM_ABS8:
   case llvm::ELF::R_ARM_ABS16:
   case llvm::ELF::R_ARM_ABS32:
@@ -751,8 +751,8 @@ bool ARMRelocator::isAbsDataRelocation(Relocation::Type relocType) const {
 }
 
 bool ARMRelocator::isAbsOrPCRELAddressInstrRelocation(
-    Relocation::Type relocType) const {
-  switch (relocType) {
+    Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_ARM_REL32:
   case llvm::ELF::R_ARM_PREL31:
   case llvm::ELF::R_ARM_MOVW_ABS_NC:
@@ -769,8 +769,8 @@ bool ARMRelocator::isAbsOrPCRELAddressInstrRelocation(
 }
 
 bool ARMRelocator::isRegularGOTInstrRelocation(
-    Relocation::Type relocType) const {
-  switch (relocType) {
+    Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_ARM_GOT_BREL:
   case llvm::ELF::R_ARM_GOT_ABS:
   case llvm::ELF::R_ARM_GOT_PREL:
@@ -780,8 +780,8 @@ bool ARMRelocator::isRegularGOTInstrRelocation(
 }
 
 bool ARMRelocator::isUnsupportedIFuncRelocation(
-    Relocation::Type relocType) const {
-  switch (relocType) {
+    Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_ARM_THM_JUMP19:
   case llvm::ELF::R_ARM_THM_JUMP11:
   case llvm::ELF::R_ARM_THM_JUMP8:
@@ -795,11 +795,11 @@ void ARMRelocator::handleScanForNonPreemptibleIFunc(Relocation &R,
   ResolveInfo *RI = R.getSymInfo();
   Relocation::Type RType = R.getType();
 
-  bool isValidRelocForIFunc = isControlFlowRelocation(RType) ||
+  bool IsValidRelocForIFunc = isControlFlowRelocation(RType) ||
                               isAbsDataRelocation(RType) ||
                               isAbsOrPCRELAddressInstrRelocation(RType) ||
                               isRegularGOTInstrRelocation(RType);
-  if (!isValidRelocForIFunc)
+  if (!IsValidRelocForIFunc)
     getConfig().raise(Diag::warn_invalid_reloc_for_ifunc)
         << getName(RType)
         << RI->getDecoratedName(getConfig().getOptions().shouldDemangle());
@@ -1021,16 +1021,16 @@ void ARMRelocator::scanDeferredRelocation(InputFile &Input, Relocation &Reloc,
 //=========================================//
 
 // R_ARM_NONE
-Relocator::Result none(Relocation &RelocToApply, ARMRelocator &pParent) {
+Relocator::Result none(Relocation &RelocToApply, ARMRelocator &Parent) {
   return Relocator::OK;
 }
 
 static Relocator::Result ldr_pc_group(Relocation &RelocToApply,
-                                      ARMRelocator &pParent, unsigned Group) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+                                      ARMRelocator &Parent, unsigned Group) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
-  if (getThumbBit(pParent, RelocToApply, /*IsJump*/ false))
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
+  if (getThumbBit(Parent, RelocToApply, /*IsJump*/ false))
     helper_clear_thumb_bit(S);
 
   // Extract the signed addend encoded by the LDR literal immediate.
@@ -1051,7 +1051,7 @@ static Relocator::Result ldr_pc_group(Relocation &RelocToApply,
   // R_ARM_LDR_PC_Gn encodes the group residual in the imm12 field.
   uint32_t Imm = helper_get_rem_for_group(Group, X);
   if (!llvm::isUInt<12>(Imm))
-    return reportUnsignedOverflow(RelocToApply, pParent, Imm, 12);
+    return reportUnsignedOverflow(RelocToApply, Parent, Imm, 12);
 
   // Preserve the instruction opcode/register fields and replace only U+imm12.
   RelocToApply.getTarget() = (I & 0xff7ff000) | U | Imm;
@@ -1059,46 +1059,46 @@ static Relocator::Result ldr_pc_group(Relocation &RelocToApply,
 }
 
 // R_ARM_LDR_PC_G0: S + A - P
-Relocator::Result ldr_pc_g0(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldr_pc_group(RelocToApply, pParent, 0);
+Relocator::Result ldr_pc_g0(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldr_pc_group(RelocToApply, Parent, 0);
 }
 
 // R_ARM_LDR_PC_G1: S + A - P
-Relocator::Result ldr_pc_g1(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldr_pc_group(RelocToApply, pParent, 1);
+Relocator::Result ldr_pc_g1(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldr_pc_group(RelocToApply, Parent, 1);
 }
 
 // R_ARM_LDR_PC_G2: S + A - P
-Relocator::Result ldr_pc_g2(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldr_pc_group(RelocToApply, pParent, 2);
+Relocator::Result ldr_pc_g2(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldr_pc_group(RelocToApply, Parent, 2);
 }
 
-Relocator::Result thm_pc8(Relocation &RelocToApply, ARMRelocator &pParent) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+Relocator::Result thm_pc8(Relocation &RelocToApply, ARMRelocator &Parent) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   // Pa = (PC + 4) & ~3 per ARM ABI for Thumb PC8 relocation
   Relocator::Address Pa = (P + 4) & ~3;
   Relocator::DWord A = RelocToApply.getAddend();
-  if (getThumbBit(pParent, RelocToApply, /*IsJump*/ false))
+  if (getThumbBit(Parent, RelocToApply, /*IsJump*/ false))
     helper_clear_thumb_bit(S);
-  int64_t val = (int64_t)(S + A) - (int64_t)Pa;
-  if (val < 0 || val > 0x3ff) {
-    RelocToApply.issueUnsignedOverflow(pParent, pParent.getConfig(), val, 0,
+  int64_t Val = (int64_t)(S + A) - (int64_t)Pa;
+  if (Val < 0 || Val > 0x3ff) {
+    RelocToApply.issueUnsignedOverflow(Parent, Parent.getConfig(), Val, 0,
                                        0x3ff);
     return ARMRelocator::Overflow;
   }
-  if (val & 0x3)
+  if (Val & 0x3)
     return ARMRelocator::BadReloc;
   RelocToApply.getTarget() =
-      (RelocToApply.getTarget() & 0xff00) | ((val & 0x3fc) >> 2);
+      (RelocToApply.getTarget() & 0xff00) | ((Val & 0x3fc) >> 2);
   return Relocator::OK;
 }
 
-Relocator::Result thm_pc12(Relocation &RelocToApply, ARMRelocator &pParent) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+Relocator::Result thm_pc12(Relocation &RelocToApply, ARMRelocator &Parent) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   Relocator::Address Pa = P & ~3;
 
   // 32-bit Thumb instruction stored as two 16-bit halfwords.
@@ -1118,32 +1118,32 @@ Relocator::Result thm_pc12(Relocation &RelocToApply, ARMRelocator &pParent) {
   A += RelocToApply.getAddend();
 
   // Thumb state bit.
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
 
   // R_ARM_THM_PC12:
   // X = ((S + A) | T) - Pa
-  int64_t val = static_cast<int64_t>((S + A) | T) - static_cast<int64_t>(Pa);
+  int64_t Val = static_cast<int64_t>((S + A) | T) - static_cast<int64_t>(Pa);
 
   // Match LLD: ignore Thumb bit after forming the displacement.
   if (T)
-    val &= ~0x1;
+    Val &= ~0x1;
 
   uint16_t u_bit = 0x0080;
-  if (val < 0) {
-    val = -val;
+  if (Val < 0) {
+    Val = -Val;
     u_bit = 0;
   }
 
   // imm12 must fit in 12 bits.
-  if (val > 0xfff) {
-    RelocToApply.issueUnsignedOverflow(pParent, pParent.getConfig(), val, 0,
+  if (Val > 0xfff) {
+    RelocToApply.issueUnsignedOverflow(Parent, Parent.getConfig(), Val, 0,
                                        0xfff);
     return ARMRelocator::Overflow;
   }
 
   // Encode U and imm12 back into the Thumb-32 instruction.
   upper_inst = (upper_inst & 0xff7f) | u_bit;
-  lower_inst = (lower_inst & 0xf000) | static_cast<uint16_t>(val);
+  lower_inst = (lower_inst & 0xf000) | static_cast<uint16_t>(Val);
 
   *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = upper_inst;
   *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1) = lower_inst;
@@ -1152,12 +1152,12 @@ Relocator::Result thm_pc12(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 // R_ARM_ABS32: (S + A) | T
-Relocator::Result abs32(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+Relocator::Result abs32(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord A = RelocToApply.getTarget() + RelocToApply.getAddend();
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   if (T != 0x0)
     helper_clear_thumb_bit(S);
 
@@ -1169,16 +1169,16 @@ Relocator::Result abs32(Relocation &RelocToApply, ARMRelocator &pParent) {
     return Relocator::OK;
   }
 
-  if (rsym && (rsym->reserved() & Relocator::ReserveRel) &&
-      (pParent.getTarget().isSymbolPreemptible(*rsym)))
+  if (Rsym && (Rsym->reserved() & Relocator::ReserveRel) &&
+      (Parent.getTarget().isSymbolPreemptible(*Rsym)))
     return Relocator::OK;
 
-  if (rsym && rsym->reserved() & Relocator::ReservePLT) {
-    S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
+  if (Rsym && Rsym->reserved() & Relocator::ReservePLT) {
+    S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(DiagEngine);
     T = 0;
   }
 
-  if (rsym && rsym->isWeakUndef() && pParent.getConfig().isNonPIEExecutable())
+  if (Rsym && Rsym->isWeakUndef() && Parent.getConfig().isNonPIEExecutable())
     S = 0;
 
   // perform static relocation
@@ -1187,12 +1187,12 @@ Relocator::Result abs32(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 static Relocator::Result getSBRelBase(Relocation &RelocToApply,
-                                      ARMRelocator &pParent,
+                                      ARMRelocator &Parent,
                                       Relocator::Address &Base) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
 
-  std::lock_guard<std::mutex> relocGuard(m_ApplyRelocMutex);
-  ELFSegment *SBRelSeg = pParent.getSBRELSegment();
+  std::lock_guard<std::mutex> RelocGuard(applyRelocMutex);
+  ELFSegment *SBRelSeg = Parent.getSBRELSegment();
   ELFSegment *RSeg = nullptr;
 
   // If the symbol is not associated with any fragment, the symbol
@@ -1202,7 +1202,7 @@ static Relocator::Result getSBRelBase(Relocation &RelocToApply,
            ->getOutputSymbol()
            ->getFragRef()
            ->getFragment()) {
-    ELFSection *SInfo = pParent.getTarget().getSectionInfo(
+    ELFSection *SInfo = Parent.getTarget().getSectionInfo(
         RelocToApply.getSymInfo()->getOutputSymbol());
     if (!SInfo || !SInfo->getOutputSection()) {
       DiagEngine->raise(Diag::sbrel_reloc_no_section)
@@ -1216,13 +1216,13 @@ static Relocator::Result getSBRelBase(Relocation &RelocToApply,
 
   if (!SBRelSeg) {
     SBRelSeg = RSeg;
-    pParent.setSBRELSegment(RSeg);
+    Parent.setSBRELSegment(RSeg);
   }
 
   if (RSeg && RSeg != SBRelSeg) {
     DiagEngine->raise(Diag::sbrel_reloc_different_seg)
         << RelocToApply.getSymInfo()->getNameData()
-        << RelocToApply.getSourcePath(pParent.getConfig().getOptions());
+        << RelocToApply.getSourcePath(Parent.getConfig().getOptions());
     return Relocator::BadReloc;
   }
 
@@ -1232,19 +1232,19 @@ static Relocator::Result getSBRelBase(Relocation &RelocToApply,
 
 // R_ARM_REL32: ((S + A) | T) - P
 // R_ARM_SBREL32: ((S + A) | T) - B(S)
-Relocator::Result rel32(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+Relocator::Result rel32(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
   // perform static relocation
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord A = RelocToApply.getTarget() + RelocToApply.getAddend();
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
 
   // An external symbol may need PLT (this reloc is from a stub/veneer)
   if (!RelocToApply.getSymInfo()->isLocal()) {
     if (RelocToApply.getSymInfo()->reserved() & Relocator::ReservePLT) {
-      S = pParent.getTarget()
+      S = Parent.getTarget()
               .findEntryInPLT(RelocToApply.getSymInfo())
               ->getAddr(DiagEngine);
       T = 0; // PLT is not thumb.
@@ -1256,7 +1256,7 @@ Relocator::Result rel32(Relocation &RelocToApply, ARMRelocator &pParent) {
 
   // perform relocation
   if (RelocToApply.getType() == llvm::ELF::R_ARM_SBREL32) {
-    Relocator::Result Result = getSBRelBase(RelocToApply, pParent, P);
+    Relocator::Result Result = getSBRelBase(RelocToApply, Parent, P);
     if (Result != Relocator::OK)
       return Result;
   }
@@ -1266,104 +1266,104 @@ Relocator::Result rel32(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 // R_ARM_BASE_PREL: B(S) + A - P
-Relocator::Result base_prel(Relocation &RelocToApply, ARMRelocator &pParent) {
+Relocator::Result base_prel(Relocation &RelocToApply, ARMRelocator &Parent) {
   // perform static relocation
   Relocator::DWord A = RelocToApply.getTarget() + RelocToApply.getAddend();
   RelocToApply.getTarget() =
-      pParent.getSymValue(&RelocToApply) + A -
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      Parent.getSymValue(&RelocToApply) + A -
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   return Relocator::OK;
 }
 
 // R_ARM_GOTOFF32: ((S + A) | T) - GOT_ORG
-Relocator::Result gotoff32(Relocation &RelocToApply, ARMRelocator &pParent) {
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+Relocator::Result gotoff32(Relocation &RelocToApply, ARMRelocator &Parent) {
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord A = RelocToApply.getTarget() + RelocToApply.getAddend();
-  Relocator::Address GOT_ORG = pParent.getTarget().getGOTSymbolAddr();
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address GOTORG = Parent.getTarget().getGOTSymbolAddr();
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   if (T != 0x0)
     helper_clear_thumb_bit(S);
 
-  RelocToApply.getTarget() = ((S + A) | T) - GOT_ORG;
+  RelocToApply.getTarget() = ((S + A) | T) - GOTORG;
   return Relocator::OK;
 }
 
 // R_ARM_GOT_BREL: GOT(S) + A - GOT_ORG
-Relocator::Result got_brel(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  bool isStaticIFunc = rsym->isIFunc() && pParent.getConfig().isStaticLink();
+Relocator::Result got_brel(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  bool IsStaticIFunc = Rsym->isIFunc() && Parent.getConfig().isStaticLink();
   // For a static-context ifunc, the GOT reference resolves to its dedicated
   // GOT slot when one exists (direct reference present, for pointer equality);
   // otherwise it falls back to the GOTPLT slot of PLT[ifunc].
-  if ((!isStaticIFunc && !(rsym->reserved() & Relocator::ReserveGOT)) ||
-      (isStaticIFunc && !(rsym->reserved() & Relocator::ReservePLT)))
+  if ((!IsStaticIFunc && !(Rsym->reserved() & Relocator::ReserveGOT)) ||
+      (IsStaticIFunc && !(Rsym->reserved() & Relocator::ReservePLT)))
     return Relocator::BadReloc;
 
-  GOT *G = pParent.getTarget().findEntryInGOT(rsym);
+  GOT *G = Parent.getTarget().findEntryInGOT(Rsym);
   if (!G) {
-    ASSERT(isStaticIFunc,
+    ASSERT(IsStaticIFunc,
            "Non-ifunc symbols reaching here must always have a GOT entry!");
-    ARMPLT *P = pParent.getTarget().findEntryInPLT(rsym);
+    ARMPLT *P = Parent.getTarget().findEntryInPLT(Rsym);
     G = P->getGOT();
   }
-  Relocator::Address GOT_S = G->getAddr(DiagEngine);
+  Relocator::Address GOTS = G->getAddr(DiagEngine);
 
   Relocator::DWord A = RelocToApply.getTarget() + RelocToApply.getAddend();
-  Relocator::Address GOT_ORG = pParent.getTarget().getGOTSymbolAddr();
+  Relocator::Address GOTORG = Parent.getTarget().getGOTSymbolAddr();
   // Apply relocation.
-  RelocToApply.getTarget() = GOT_S + A - GOT_ORG;
+  RelocToApply.getTarget() = GOTS + A - GOTORG;
 
   return Relocator::OK;
 }
 
 // R_ARM_GOT_PREL: GOT(S) + A - P
-Relocator::Result got_prel(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  bool isStaticIFunc = rsym->isIFunc() && pParent.getConfig().isStaticLink();
-  if ((!isStaticIFunc && !(rsym->reserved() & Relocator::ReserveGOT)) ||
-      (isStaticIFunc && !(rsym->reserved() & Relocator::ReservePLT))) {
+Relocator::Result got_prel(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  bool IsStaticIFunc = Rsym->isIFunc() && Parent.getConfig().isStaticLink();
+  if ((!IsStaticIFunc && !(Rsym->reserved() & Relocator::ReserveGOT)) ||
+      (IsStaticIFunc && !(Rsym->reserved() & Relocator::ReservePLT))) {
     return Relocator::BadReloc;
   }
-  GOT *G = pParent.getTarget().findEntryInGOT(rsym);
+  GOT *G = Parent.getTarget().findEntryInGOT(Rsym);
   if (!G) {
-    ASSERT(isStaticIFunc,
+    ASSERT(IsStaticIFunc,
            "Non-ifunc symbols reaching here must always have a GOT entry!");
-    ARMPLT *P = pParent.getTarget().findEntryInPLT(rsym);
+    ARMPLT *P = Parent.getTarget().findEntryInPLT(Rsym);
     G = P->getGOT();
   }
-  Relocator::Address GOT_S = G->getAddr(DiagEngine);
+  Relocator::Address GOTS = G->getAddr(DiagEngine);
 
   Relocator::DWord A = RelocToApply.getAddend() + RelocToApply.getTarget();
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
 
   // Apply relocation.
-  RelocToApply.getTarget() = GOT_S + A - P;
+  RelocToApply.getTarget() = GOTS + A - P;
 
   return Relocator::OK;
 }
 
 // R_ARM_THM_JUMP8: S + A - P
-Relocator::Result thm_jump8(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+Relocator::Result thm_jump8(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   Relocator::DWord A =
       llvm::SignExtend64((RelocToApply.getTarget() & 0x00ff) << 1, 8) +
       RelocToApply.getAddend();
   // S depends on PLT exists or not
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   if (RelocToApply.getSymInfo()->reserved() & Relocator::ReservePLT)
-    S = pParent.getTarget()
+    S = Parent.getTarget()
             .findEntryInPLT(RelocToApply.getSymInfo())
             ->getAddr(DiagEngine);
 
   Relocator::DWord X = S + A - P;
   int32_t SignedValue = static_cast<int32_t>(X);
   if (!llvm::isInt<9>(SignedValue))
-    return checkSignedRange(RelocToApply, pParent, SignedValue, 9);
+    return checkSignedRange(RelocToApply, Parent, SignedValue, 9);
   //                    Make sure the Imm is 0.          Result Mask.
   RelocToApply.getTarget() =
       (RelocToApply.getTarget() & 0xFFFFFF00u) | ((X & 0x01FEu) >> 1);
@@ -1371,24 +1371,24 @@ Relocator::Result thm_jump8(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 // R_ARM_THM_JUMP11: S + A - P
-Relocator::Result thm_jump11(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+Relocator::Result thm_jump11(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   Relocator::DWord A =
       llvm::SignExtend64((RelocToApply.getTarget() & 0x07ff) << 1, 11) +
       RelocToApply.getAddend();
   // S depends on PLT exists or not
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   if (RelocToApply.getSymInfo()->reserved() & Relocator::ReservePLT)
-    S = pParent.getTarget()
+    S = Parent.getTarget()
             .findEntryInPLT(RelocToApply.getSymInfo())
             ->getAddr(DiagEngine);
 
   Relocator::DWord X = S + A - P;
   int32_t SignedValue = static_cast<int32_t>(X);
   if (!llvm::isInt<12>(SignedValue))
-    return checkSignedRange(RelocToApply, pParent, SignedValue, 12);
+    return checkSignedRange(RelocToApply, Parent, SignedValue, 12);
   //                    Make sure the Imm is 0.          Result Mask.
   RelocToApply.getTarget() =
       (RelocToApply.getTarget() & 0xFFFFF800u) | ((X & 0x0FFEu) >> 1);
@@ -1396,28 +1396,28 @@ Relocator::Result thm_jump11(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 // R_ARM_THM_JUMP19: ((S + A) | T) - P
-Relocator::Result thm_jump19(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+Relocator::Result thm_jump19(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
   // get lower and upper 16 bit instructions from relocation targetData
   uint16_t upper_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()));
   uint16_t lower_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1);
 
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ true);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ true);
   Relocator::DWord A =
       helper_thumb32_cond_branch_offset(upper_inst, lower_inst);
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   Relocator::Address S;
   // if symbol has plt
   if (RelocToApply.getSymInfo()->reserved() & Relocator::ReservePLT) {
-    S = pParent.getTarget()
+    S = Parent.getTarget()
             .findEntryInPLT(RelocToApply.getSymInfo())
             ->getAddr(DiagEngine);
     T = 0; // PLT is not thumb.
   } else {
-    S = pParent.getSymValue(&RelocToApply);
+    S = Parent.getSymValue(&RelocToApply);
     if (T != 0x0)
       helper_clear_thumb_bit(S);
   }
@@ -1432,7 +1432,7 @@ Relocator::Result thm_jump19(Relocation &RelocToApply, ARMRelocator &pParent) {
   Relocator::DWord X = ((S + A) | T) - P;
   int32_t SignedValue = static_cast<int32_t>(X);
   if (!llvm::isInt<21>(SignedValue))
-    return checkSignedRange(RelocToApply, pParent, SignedValue, 21);
+    return checkSignedRange(RelocToApply, Parent, SignedValue, 21);
 
   upper_inst = helper_thumb32_cond_branch_upper(upper_inst, X);
   lower_inst = helper_thumb32_cond_branch_lower(lower_inst, X);
@@ -1445,11 +1445,11 @@ Relocator::Result thm_jump19(Relocation &RelocToApply, ARMRelocator &pParent) {
 
 // R_ARM_LDRS_PC_Gn: S + A - P
 static Relocator::Result ldrs_pc_group(Relocation &RelocToApply,
-                                       ARMRelocator &pParent, unsigned Group) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+                                       ARMRelocator &Parent, unsigned Group) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
 
   uint32_t I = RelocToApply.getTarget();
 
@@ -1483,7 +1483,7 @@ static Relocator::Result ldrs_pc_group(Relocation &RelocToApply,
 
   // LDRS group relocations encode an 8-bit magnitude in imm4H:imm4L.
   if (!llvm::isUInt<8>(Imm))
-    return reportUnsignedOverflow(RelocToApply, pParent, Imm, 8);
+    return reportUnsignedOverflow(RelocToApply, Parent, Imm, 8);
 
   I = (I & 0xff7ff0f0) | UBit | ((Imm & 0xf0) << 4) | (Imm & 0xf);
 
@@ -1492,26 +1492,26 @@ static Relocator::Result ldrs_pc_group(Relocation &RelocToApply,
 }
 
 // R_ARM_LDRS_PC_G0: S + A - P
-Relocator::Result ldrs_pc_g0(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldrs_pc_group(RelocToApply, pParent, /*pGroup=*/0);
+Relocator::Result ldrs_pc_g0(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldrs_pc_group(RelocToApply, Parent, /*Group=*/0);
 }
 
 // R_ARM_LDRS_PC_G1: S + A - P
-Relocator::Result ldrs_pc_g1(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldrs_pc_group(RelocToApply, pParent, /*pGroup=*/1);
+Relocator::Result ldrs_pc_g1(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldrs_pc_group(RelocToApply, Parent, /*Group=*/1);
 }
 
 // R_ARM_LDRS_PC_G2: S + A - P
-Relocator::Result ldrs_pc_g2(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldrs_pc_group(RelocToApply, pParent, /*pGroup=*/2);
+Relocator::Result ldrs_pc_g2(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldrs_pc_group(RelocToApply, Parent, /*Group=*/2);
 }
 
 static Relocator::Result ldc_group(Relocation &RelocToApply,
-                                   ARMRelocator &pParent, unsigned Group,
+                                   ARMRelocator &Parent, unsigned Group,
                                    Relocator::Address Base) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
 
-  if (getThumbBit(pParent, RelocToApply, /*IsJump*/ false))
+  if (getThumbBit(Parent, RelocToApply, /*IsJump*/ false))
     helper_clear_thumb_bit(S);
 
   uint32_t I = RelocToApply.getTarget();
@@ -1536,8 +1536,8 @@ static Relocator::Result ldc_group(Relocation &RelocToApply,
       helper_get_rem_for_group(Group, static_cast<uint32_t>(Magnitude));
 
   if (Residual >= 0x400) {
-    RelocToApply.issueUnsignedOverflow(pParent, pParent.getConfig(), Residual,
-                                       0, 0x3ff);
+    RelocToApply.issueUnsignedOverflow(Parent, Parent.getConfig(), Residual, 0,
+                                       0x3ff);
     return Relocator::Overflow;
   }
 
@@ -1551,47 +1551,44 @@ static Relocator::Result ldc_group(Relocation &RelocToApply,
 }
 
 // R_ARM_LDC_PC_G0: S + A - P
-Relocator::Result ldc_pc_g0(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldc_group(
-      RelocToApply, pParent, /*pGroup=*/0,
-      RelocToApply.place(pParent.getModule(), pParent.getConfig()));
+Relocator::Result ldc_pc_g0(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldc_group(RelocToApply, Parent, /*Group=*/0,
+                   RelocToApply.place(Parent.getModule(), Parent.getConfig()));
 }
 
 // R_ARM_LDC_PC_G1: S + A - P
-Relocator::Result ldc_pc_g1(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldc_group(
-      RelocToApply, pParent, /*pGroup=*/1,
-      RelocToApply.place(pParent.getModule(), pParent.getConfig()));
+Relocator::Result ldc_pc_g1(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldc_group(RelocToApply, Parent, /*Group=*/1,
+                   RelocToApply.place(Parent.getModule(), Parent.getConfig()));
 }
 
 // R_ARM_LDC_SB_G0: S + A - B(S)
-Relocator::Result ldc_sb_g0(Relocation &RelocToApply, ARMRelocator &pParent) {
+Relocator::Result ldc_sb_g0(Relocation &RelocToApply, ARMRelocator &Parent) {
   Relocator::Address B;
-  Relocator::Result Result = getSBRelBase(RelocToApply, pParent, B);
+  Relocator::Result Result = getSBRelBase(RelocToApply, Parent, B);
   if (Result != Relocator::OK)
     return Result;
 
-  return ldc_group(RelocToApply, pParent, /*pGroup=*/0, B);
+  return ldc_group(RelocToApply, Parent, /*Group=*/0, B);
 }
 
 // R_ARM_LDC_PC_G2: S + A - P
-Relocator::Result ldc_pc_g2(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return ldc_group(
-      RelocToApply, pParent, /*pGroup=*/2,
-      RelocToApply.place(pParent.getModule(), pParent.getConfig()));
+Relocator::Result ldc_pc_g2(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return ldc_group(RelocToApply, Parent, /*Group=*/2,
+                   RelocToApply.place(Parent.getModule(), Parent.getConfig()));
 }
 
 // R_ARM_ALU_PC_Gn / R_ARM_ALU_PC_Gn_NC: ((S + A) | T) - P
-// Shared worker for the whole ALU_PC group family. pGroup selects which
-// group's residual to encode and pCheck selects whether encoding failure is
+// Shared worker for the whole ALU_PC group family. Group selects which
+// group's residual to encode and Check selects whether encoding failure is
 // reported (false for the _NC variants, which silently truncate instead).
 static Relocator::Result alu_pc_group(Relocation &RelocToApply,
-                                      ARMRelocator &pParent, unsigned Group,
+                                      ARMRelocator &Parent, unsigned Group,
                                       bool Check) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
 
   if (T != 0x0)
     helper_clear_thumb_bit(S);
@@ -1629,7 +1626,7 @@ static Relocator::Result alu_pc_group(Relocation &RelocToApply,
   }
 
   if (Check && RotImm > 0xff) {
-    RelocToApply.issueUnencodableImmediate(pParent, pParent.getConfig(), Imm);
+    RelocToApply.issueUnencodableImmediate(Parent, Parent.getConfig(), Imm);
     return Relocator::BadImm;
   }
 
@@ -1638,34 +1635,32 @@ static Relocator::Result alu_pc_group(Relocation &RelocToApply,
   return Relocator::OK;
 }
 
-Relocator::Result alu_pc_g0(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return alu_pc_group(RelocToApply, pParent, /*pGroup=*/0, /*pCheck=*/true);
+Relocator::Result alu_pc_g0(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return alu_pc_group(RelocToApply, Parent, /*Group=*/0, /*Check=*/true);
 }
 
-Relocator::Result alu_pc_g0_nc(Relocation &RelocToApply,
-                               ARMRelocator &pParent) {
-  return alu_pc_group(RelocToApply, pParent, /*pGroup=*/0, /*pCheck=*/false);
+Relocator::Result alu_pc_g0_nc(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return alu_pc_group(RelocToApply, Parent, /*Group=*/0, /*Check=*/false);
 }
 
-Relocator::Result alu_pc_g1(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return alu_pc_group(RelocToApply, pParent, /*pGroup=*/1, /*pCheck=*/true);
+Relocator::Result alu_pc_g1(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return alu_pc_group(RelocToApply, Parent, /*Group=*/1, /*Check=*/true);
 }
 
-Relocator::Result alu_pc_g1_nc(Relocation &RelocToApply,
-                               ARMRelocator &pParent) {
-  return alu_pc_group(RelocToApply, pParent, /*pGroup=*/1, /*pCheck=*/false);
+Relocator::Result alu_pc_g1_nc(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return alu_pc_group(RelocToApply, Parent, /*Group=*/1, /*Check=*/false);
 }
 
-Relocator::Result alu_pc_g2(Relocation &RelocToApply, ARMRelocator &pParent) {
-  return alu_pc_group(RelocToApply, pParent, /*pGroup=*/2, /*pCheck=*/true);
+Relocator::Result alu_pc_g2(Relocation &RelocToApply, ARMRelocator &Parent) {
+  return alu_pc_group(RelocToApply, Parent, /*Group=*/2, /*Check=*/true);
 }
 
 // R_ARM_PC24: ((S + A) | T) - P
 // R_ARM_PLT32: ((S + A) | T) - P
 // R_ARM_JUMP24: ((S + A) | T) - P
 // R_ARM_CALL: ((S + A) | T) - P
-Relocator::Result call(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+Relocator::Result call(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
   // If target is undefined weak symbol, we only need to jump to the
   // next instruction unless it has PLT entry. Rewrite instruction
   // to NOP.
@@ -1679,19 +1674,19 @@ Relocator::Result call(Relocation &RelocToApply, ARMRelocator &pParent) {
     return Relocator::OK;
   }
 
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ true);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ true);
   Relocator::DWord A =
       llvm::SignExtend64((RelocToApply.getTarget() & 0x00FFFFFFu) << 2, 26) +
       RelocToApply.getAddend();
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   if (T != 0x0)
     helper_clear_thumb_bit(S);
 
   // S depends on PLT exists or not
   if (RelocToApply.getSymInfo()->reserved() & Relocator::ReservePLT) {
-    S = pParent.getTarget()
+    S = Parent.getTarget()
             .findEntryInPLT(RelocToApply.getSymInfo())
             ->getAddr(DiagEngine);
     T = 0; // PLT is not thumb.
@@ -1699,7 +1694,7 @@ Relocator::Result call(Relocation &RelocToApply, ARMRelocator &pParent) {
 
   // At this moment (after relaxation), if the jump target is thumb instruction,
   // switch mode is needed, rewrite the instruction to BLX
-  if (T != 0 && pParent.getTarget().canRewriteToBLX()) {
+  if (T != 0 && Parent.getTarget().canRewriteToBLX()) {
     // cannot rewrite to blx for R_ARM_JUMP24
     if (RelocToApply.getType() == llvm::ELF::R_ARM_JUMP24)
       return Relocator::BadReloc;
@@ -1714,7 +1709,7 @@ Relocator::Result call(Relocation &RelocToApply, ARMRelocator &pParent) {
   // Check X is 24bit sign int. If not, we should use stub or PLT before apply.
   int32_t SignedValue = static_cast<int32_t>(X);
   if (!llvm::isInt<26>(SignedValue))
-    return checkSignedRange(RelocToApply, pParent, SignedValue, 26);
+    return checkSignedRange(RelocToApply, Parent, SignedValue, 26);
   //                    Make sure the Imm is 0.          Result Mask.
   RelocToApply.getTarget() =
       (RelocToApply.getTarget() & 0xFF000000u) | ((X & 0x03FFFFFEu) >> 2);
@@ -1729,8 +1724,8 @@ Relocator::Result call(Relocation &RelocToApply, ARMRelocator &pParent) {
 
 // R_ARM_THM_CALL: ((S + A) | T) - P
 // R_ARM_THM_JUMP24: ((S + A) | T) - P
-Relocator::Result thm_call(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+Relocator::Result thm_call(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
   // If target is undefined weak symbol, we only need to jump to the
   // next instruction unless it has PLT entry. Rewrite instruction
   // to NOP.
@@ -1748,20 +1743,20 @@ Relocator::Result thm_call(Relocation &RelocToApply, ARMRelocator &pParent) {
   uint16_t lower_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1);
 
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ true);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ true);
   Relocator::DWord A = helper_thumb32_branch_offset(upper_inst, lower_inst);
   Relocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   Relocator::Address S;
 
   // if symbol has plt
   if (RelocToApply.getSymInfo()->reserved() & Relocator::ReservePLT) {
-    S = pParent.getTarget()
+    S = Parent.getTarget()
             .findEntryInPLT(RelocToApply.getSymInfo())
             ->getAddr(DiagEngine);
     T = 0; // PLT is not thumb.
   } else {
-    S = pParent.getSymValue(&RelocToApply);
+    S = Parent.getSymValue(&RelocToApply);
     if (T != 0x0)
       helper_clear_thumb_bit(S);
   }
@@ -1770,7 +1765,7 @@ Relocator::Result thm_call(Relocation &RelocToApply, ARMRelocator &pParent) {
 
   // At this moment (after relaxation), if the jump target is arm
   // instruction, switch mode is needed, rewrite the instruction to BLX
-  if (T == 0 && pParent.getTarget().canRewriteToBLX()) {
+  if (T == 0 && Parent.getTarget().canRewriteToBLX()) {
     if (RelocToApply.getType() != llvm::ELF::R_ARM_THM_JUMP24) {
       // for BLX, select bit 1 from relocation base address to jump target
       // address
@@ -1788,7 +1783,7 @@ Relocator::Result thm_call(Relocation &RelocToApply, ARMRelocator &pParent) {
   // FIXME: Check bit size is 24(thumb2) or 22?
   int32_t SignedValue = static_cast<int32_t>(X);
   if (!llvm::isInt<25>(SignedValue))
-    return checkSignedRange(RelocToApply, pParent, SignedValue, 25);
+    return checkSignedRange(RelocToApply, Parent, SignedValue, 25);
 
   upper_inst = helper_thumb32_branch_upper(upper_inst, X);
   lower_inst = helper_thumb32_branch_lower(lower_inst, X);
@@ -1800,11 +1795,11 @@ Relocator::Result thm_call(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 // R_ARM_MOVW_ABS_NC: (S + A) | T
-Relocator::Result movw_abs_nc(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+Relocator::Result movw_abs_nc(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord A =
       helper_extract_movw_movt_addend(RelocToApply.getTarget()) +
       RelocToApply.getAddend();
@@ -1817,8 +1812,8 @@ Relocator::Result movw_abs_nc(Relocation &RelocToApply, ARMRelocator &pParent) {
   // relocation but perform static relocation. (e.g., applying .debug section)
   if (target_sect->isAlloc()) {
     // use plt
-    if (rsym->reserved() & Relocator::ReservePLT) {
-      S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
+    if (Rsym->reserved() & Relocator::ReservePLT) {
+      S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(DiagEngine);
       T = 0; // PLT is not thumb
     }
   }
@@ -1831,23 +1826,22 @@ Relocator::Result movw_abs_nc(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 // R_ARM_MOVW_PREL_NC: ((S + A) | T) - P
-Relocator::Result movw_prel_nc(Relocation &RelocToApply,
-                               ARMRelocator &pParent) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+Relocator::Result movw_prel_nc(Relocation &RelocToApply, ARMRelocator &Parent) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   Relocator::DWord A =
       helper_extract_movw_movt_addend(RelocToApply.getTarget()) +
       RelocToApply.getAddend();
   if (T != 0x0)
     helper_clear_thumb_bit(S);
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.getConfig().isStaticLink());
-  if (isStaticIFunc) {
-    DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
-    S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  bool IsStaticIFunc =
+      (Rsym && Rsym->isIFunc() && Parent.getConfig().isStaticLink());
+  if (IsStaticIFunc) {
+    DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
+    S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(DiagEngine);
     T = 0;
   }
   Relocator::DWord X = ((S + A) | T) - P;
@@ -1857,9 +1851,9 @@ Relocator::Result movw_prel_nc(Relocation &RelocToApply,
 }
 
 // R_ARM_MOVT_ABS: S + A
-Relocator::Result movt_abs(Relocation &RelocToApply, ARMRelocator &pParent) {
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+Relocator::Result movt_abs(Relocation &RelocToApply, ARMRelocator &Parent) {
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::DWord A =
       helper_extract_movw_movt_addend(RelocToApply.getTarget()) +
       RelocToApply.getAddend();
@@ -1871,9 +1865,9 @@ Relocator::Result movt_abs(Relocation &RelocToApply, ARMRelocator &pParent) {
   // but perform static relocation. (e.g., applying .debug section)
   if (target_sect->isAlloc()) {
     // use plt
-    if (rsym->reserved() & Relocator::ReservePLT) {
-      S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-          pParent.getConfig().getDiagEngine());
+    if (Rsym->reserved() & Relocator::ReservePLT) {
+      S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(
+          Parent.getConfig().getDiagEngine());
     }
   }
 
@@ -1886,19 +1880,19 @@ Relocator::Result movt_abs(Relocation &RelocToApply, ARMRelocator &pParent) {
 }
 
 // R_ARM_MOVT_PREL: S + A - P
-Relocator::Result movt_prel(Relocation &RelocToApply, ARMRelocator &pParent) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+Relocator::Result movt_prel(Relocation &RelocToApply, ARMRelocator &Parent) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   Relocator::DWord A =
       helper_extract_movw_movt_addend(RelocToApply.getTarget()) +
       RelocToApply.getAddend();
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.getConfig().isStaticLink());
-  if (isStaticIFunc)
-    S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-        pParent.getConfig().getDiagEngine());
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  bool IsStaticIFunc =
+      (Rsym && Rsym->isIFunc() && Parent.getConfig().isStaticLink());
+  if (IsStaticIFunc)
+    S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(
+        Parent.getConfig().getDiagEngine());
   Relocator::DWord X = S + A - P;
   X >>= 16;
 
@@ -1909,10 +1903,10 @@ Relocator::Result movt_prel(Relocation &RelocToApply, ARMRelocator &pParent) {
 
 // R_ARM_THM_MOVW_ABS_NC: (S + A) | T
 Relocator::Result thm_movw_abs_nc(Relocation &RelocToApply,
-                                  ARMRelocator &pParent) {
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+                                  ARMRelocator &Parent) {
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   if (T != 0x0)
     helper_clear_thumb_bit(S);
 
@@ -1921,9 +1915,9 @@ Relocator::Result thm_movw_abs_nc(Relocation &RelocToApply,
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()));
   uint16_t lower_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1);
-  Relocator::DWord val = ((upper_inst) << 16) | (lower_inst);
+  Relocator::DWord Val = ((upper_inst) << 16) | (lower_inst);
   Relocator::DWord A =
-      helper_extract_thumb_movw_movt_addend(val) + RelocToApply.getAddend();
+      helper_extract_thumb_movw_movt_addend(Val) + RelocToApply.getAddend();
 
   ELFSection *target_sect = RelocToApply.getTargetRef()->getOutputELFSection();
   // If the flag of target section is not ALLOC, we will not scan this
@@ -1931,29 +1925,29 @@ Relocator::Result thm_movw_abs_nc(Relocation &RelocToApply,
   // but perform static relocation. (e.g., applying .debug section)
   if (target_sect->isAlloc()) {
     // use plt
-    if (rsym->reserved() & Relocator::ReservePLT) {
-      S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-          pParent.getConfig().getDiagEngine());
+    if (Rsym->reserved() & Relocator::ReservePLT) {
+      S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(
+          Parent.getConfig().getDiagEngine());
       T = 0; // PLT is not thumb
     }
   }
   Relocator::DWord X = (S + A) | T;
 
-  val = helper_insert_val_thumb_movw_movt_inst(val, X);
-  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = val >> 16;
+  Val = helper_insert_val_thumb_movw_movt_inst(Val, X);
+  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = Val >> 16;
   *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1) =
-      val & 0xFFFFu;
+      Val & 0xFFFFu;
 
   return Relocator::OK;
 }
 
 // R_ARM_THM_MOVW_PREL_NC: ((S + A) | T) - P
 Relocator::Result thm_movw_prel_nc(Relocation &RelocToApply,
-                                   ARMRelocator &pParent) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+                                   ARMRelocator &Parent) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   if (T != 0x0)
     helper_clear_thumb_bit(S);
 
@@ -1962,23 +1956,23 @@ Relocator::Result thm_movw_prel_nc(Relocation &RelocToApply,
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()));
   uint16_t lower_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1);
-  Relocator::DWord val = ((upper_inst) << 16) | (lower_inst);
+  Relocator::DWord Val = ((upper_inst) << 16) | (lower_inst);
   Relocator::DWord A =
-      helper_extract_thumb_movw_movt_addend(val) + RelocToApply.getAddend();
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.getConfig().isStaticLink());
-  if (isStaticIFunc) {
-    DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
-    S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(DiagEngine);
+      helper_extract_thumb_movw_movt_addend(Val) + RelocToApply.getAddend();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  bool IsStaticIFunc =
+      (Rsym && Rsym->isIFunc() && Parent.getConfig().isStaticLink());
+  if (IsStaticIFunc) {
+    DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
+    S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(DiagEngine);
     T = 0;
   }
   Relocator::DWord X = ((S + A) | T) - P;
 
-  val = helper_insert_val_thumb_movw_movt_inst(val, X);
-  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = val >> 16;
+  Val = helper_insert_val_thumb_movw_movt_inst(Val, X);
+  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = Val >> 16;
   *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1) =
-      val & 0xFFFFu;
+      Val & 0xFFFFu;
 
   return Relocator::OK;
 }
@@ -1986,11 +1980,11 @@ Relocator::Result thm_movw_prel_nc(Relocation &RelocToApply,
 // R_ARM_THM_MOVW_BREL_NC: ((S + A) | T) - B(S)
 // R_ARM_THM_MOVW_BREL: ((S + A) | T) - B(S)
 Relocator::Result thm_movw_brel(Relocation &RelocToApply,
-                                ARMRelocator &pParent) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+                                ARMRelocator &Parent) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
   ;
   if (T != 0x0)
     helper_clear_thumb_bit(S);
@@ -2000,85 +1994,84 @@ Relocator::Result thm_movw_brel(Relocation &RelocToApply,
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()));
   uint16_t lower_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1);
-  Relocator::DWord val = ((upper_inst) << 16) | (lower_inst);
+  Relocator::DWord Val = ((upper_inst) << 16) | (lower_inst);
   Relocator::DWord A =
-      helper_extract_thumb_movw_movt_addend(val) + RelocToApply.getAddend();
+      helper_extract_thumb_movw_movt_addend(Val) + RelocToApply.getAddend();
 
   Relocator::DWord X = ((S + A) | T) - P;
 
-  val = helper_insert_val_thumb_movw_movt_inst(val, X);
-  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = val >> 16;
+  Val = helper_insert_val_thumb_movw_movt_inst(Val, X);
+  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = Val >> 16;
   *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1) =
-      val & 0xFFFFu;
+      Val & 0xFFFFu;
 
   return Relocator::OK;
 }
 
 // R_ARM_THM_MOVT_ABS: S + A
-Relocator::Result thm_movt_abs(Relocation &RelocToApply,
-                               ARMRelocator &pParent) {
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+Relocator::Result thm_movt_abs(Relocation &RelocToApply, ARMRelocator &Parent) {
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
 
   // get lower and upper 16 bit instructions from relocation targetData
   uint16_t upper_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()));
   uint16_t lower_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1);
-  Relocator::DWord val = ((upper_inst) << 16) | (lower_inst);
+  Relocator::DWord Val = ((upper_inst) << 16) | (lower_inst);
   Relocator::DWord A =
-      helper_extract_thumb_movw_movt_addend(val) + RelocToApply.getAddend();
+      helper_extract_thumb_movw_movt_addend(Val) + RelocToApply.getAddend();
 
   ELFSection *target_sect = RelocToApply.getTargetRef()->getOutputELFSection();
   // If the flag of target section is not ALLOC, we will not scan this
   // relocation but perform static relocation. (e.g., applying .debug section)
   if (target_sect->isAlloc()) {
     // use plt
-    if (rsym->reserved() & Relocator::ReservePLT) {
-      S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-          pParent.getConfig().getDiagEngine());
+    if (Rsym->reserved() & Relocator::ReservePLT) {
+      S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(
+          Parent.getConfig().getDiagEngine());
     }
   }
 
   Relocator::DWord X = S + A;
   X >>= 16;
 
-  val = helper_insert_val_thumb_movw_movt_inst(val, X);
-  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = val >> 16;
+  Val = helper_insert_val_thumb_movw_movt_inst(Val, X);
+  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = Val >> 16;
   *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1) =
-      val & 0xFFFFu;
+      Val & 0xFFFFu;
   return Relocator::OK;
 }
 
 // R_ARM_THM_MOVT_PREL: S + A - P
 // R_ARM_THM_MOVT_BREL: S + A - B(S)
 Relocator::Result thm_movt_prel(Relocation &RelocToApply,
-                                ARMRelocator &pParent) {
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+                                ARMRelocator &Parent) {
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
 
   // get lower and upper 16 bit instructions from relocation targetData
   uint16_t upper_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()));
   uint16_t lower_inst =
       *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1);
-  Relocator::DWord val = ((upper_inst) << 16) | (lower_inst);
+  Relocator::DWord Val = ((upper_inst) << 16) | (lower_inst);
   Relocator::DWord A =
-      helper_extract_thumb_movw_movt_addend(val) + RelocToApply.getAddend();
-  ResolveInfo *rsym = RelocToApply.getSymInfo();
-  bool isStaticIFunc =
-      (rsym && rsym->isIFunc() && pParent.getConfig().isStaticLink());
-  if (isStaticIFunc)
-    S = pParent.getTarget().findEntryInPLT(rsym)->getAddr(
-        pParent.getConfig().getDiagEngine());
+      helper_extract_thumb_movw_movt_addend(Val) + RelocToApply.getAddend();
+  ResolveInfo *Rsym = RelocToApply.getSymInfo();
+  bool IsStaticIFunc =
+      (Rsym && Rsym->isIFunc() && Parent.getConfig().isStaticLink());
+  if (IsStaticIFunc)
+    S = Parent.getTarget().findEntryInPLT(Rsym)->getAddr(
+        Parent.getConfig().getDiagEngine());
   Relocator::DWord X = S + A - P;
   X >>= 16;
 
-  val = helper_insert_val_thumb_movw_movt_inst(val, X);
-  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = val >> 16;
+  Val = helper_insert_val_thumb_movw_movt_inst(Val, X);
+  *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget())) = Val >> 16;
   *(reinterpret_cast<uint16_t *>(&RelocToApply.getTarget()) + 1) =
-      val & 0xFFFFu;
+      Val & 0xFFFFu;
 
   return Relocator::OK;
 }
@@ -2096,21 +2089,21 @@ Relocator::Result target2(Relocation &R, ARMRelocator &Parent) {
 }
 
 // R_ARM_PREL31: ((S + A) | T) - P
-Relocator::Result prel31(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
+Relocator::Result prel31(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
   Relocator::DWord target = RelocToApply.getTarget();
-  Relocator::DWord T = getThumbBit(pParent, RelocToApply, /*IsJump*/ false);
+  Relocator::DWord T = getThumbBit(Parent, RelocToApply, /*IsJump*/ false);
   Relocator::DWord A =
       llvm::SignExtend64(target, 31) + RelocToApply.getAddend();
   Relocator::DWord P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   if (T != 0x0)
     helper_clear_thumb_bit(S);
 
   // if symbol has plt
   if (RelocToApply.getSymInfo()->reserved() & Relocator::ReservePLT) {
-    S = pParent.getTarget()
+    S = Parent.getTarget()
             .findEntryInPLT(RelocToApply.getSymInfo())
             ->getAddr(DiagEngine);
     T = 0; // PLT is not thumb.
@@ -2120,81 +2113,81 @@ Relocator::Result prel31(Relocation &RelocToApply, ARMRelocator &pParent) {
   RelocToApply.getTarget() = helper_bit_select(target, X, 0x7fffffffU);
   int32_t SignedValue = static_cast<int32_t>(X);
   if (!llvm::isInt<31>(SignedValue))
-    return checkSignedRange(RelocToApply, pParent, SignedValue, 31);
+    return checkSignedRange(RelocToApply, Parent, SignedValue, 31);
   return Relocator::OK;
 }
 
 // R_ARM_TLS_GD32: GOT(S) + A - P
 // R_ARM_TLS_LDM32: GOT(S) + A - P
 // R_ARM_TLS_IE32: GOT(S) + A - P
-Relocator::Result tls(Relocation &RelocToApply, ARMRelocator &pParent) {
-  DiagnosticEngine *DiagEngine = pParent.getConfig().getDiagEngine();
-  ARMGOT *entry = pParent.getTarget().findEntryInGOT(RelocToApply.getSymInfo());
-  ARMRelocator::Address GOT_S = entry->getAddr(DiagEngine);
+Relocator::Result tls(Relocation &RelocToApply, ARMRelocator &Parent) {
+  DiagnosticEngine *DiagEngine = Parent.getConfig().getDiagEngine();
+  ARMGOT *Entry = Parent.getTarget().findEntryInGOT(RelocToApply.getSymInfo());
+  ARMRelocator::Address GOTS = Entry->getAddr(DiagEngine);
   Relocator::DWord A = RelocToApply.getAddend();
   ARMRelocator::Address P =
-      RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      RelocToApply.place(Parent.getModule(), Parent.getConfig());
 
   // Apply relocation.
-  RelocToApply.getTarget() += GOT_S + A - P;
+  RelocToApply.getTarget() += GOTS + A - P;
   return Relocator::OK;
 }
 
 // R_ARM_TLS_LDO32: S + A - TLS
-Relocator::Result tls_ldo32(Relocation &RelocToApply, ARMRelocator &pParent) {
+Relocator::Result tls_ldo32(Relocation &RelocToApply, ARMRelocator &Parent) {
   RelocToApply.getTarget() +=
-      pParent.getSymValue(&RelocToApply) + RelocToApply.getAddend();
+      Parent.getSymValue(&RelocToApply) + RelocToApply.getAddend();
   return Relocator::OK;
 }
 
 // R_ARM_TLS_LE32: S + A + 2 * WordSize +
-Relocator::Result tls_le32(Relocation &RelocToApply, ARMRelocator &pParent) {
-  const auto &OptTLSBlockVarOffset = pParent.getStaticTLSBlockVarOffset();
+Relocator::Result tls_le32(Relocation &RelocToApply, ARMRelocator &Parent) {
+  const auto &OptTLSBlockVarOffset = Parent.getStaticTLSBlockVarOffset();
   if (!OptTLSBlockVarOffset.has_value()) {
-    pParent.getConfig().raise(Diag::no_pt_tls_segment);
+    Parent.getConfig().raise(Diag::no_pt_tls_segment);
     return Relocator::Result::BadReloc;
   }
-  RelocToApply.getTarget() += pParent.getSymValue(&RelocToApply) +
+  RelocToApply.getTarget() += Parent.getSymValue(&RelocToApply) +
                               RelocToApply.getAddend() +
                               OptTLSBlockVarOffset.value();
   return Relocator::OK;
 }
 
-Relocator::Result unsupport(Relocation &RelocToApply, ARMRelocator &pParent) {
+Relocator::Result unsupport(Relocation &RelocToApply, ARMRelocator &Parent) {
   return Relocator::Unsupport;
 }
 
 // R_ARM_ADD_PREL_20_8 : (S + A - P) >> 20 & 0xFF
 Relocator::Result relocAddPREL1(Relocation &RelocToApply,
-                                ARMRelocator &pParent) {
+                                ARMRelocator &Parent) {
   // perform static relocation
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::DWord A = RelocToApply.getAddend();
   Relocator::DWord X =
-      (S + A) - RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      (S + A) - RelocToApply.place(Parent.getModule(), Parent.getConfig());
   RelocToApply.getTarget() = RelocToApply.getTarget() | ((X >> 20) & 0xff);
   return Relocator::OK;
 }
 
 // R_ARM_ADD_PREL_12_8
 Relocator::Result relocAddPREL2(Relocation &RelocToApply,
-                                ARMRelocator &pParent) {
+                                ARMRelocator &Parent) {
   // perform static relocation
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::DWord A = RelocToApply.getAddend();
   Relocator::DWord X =
-      (S + A) - RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      (S + A) - RelocToApply.place(Parent.getModule(), Parent.getConfig());
   RelocToApply.getTarget() = RelocToApply.getTarget() | ((X >> 12) & 0xff);
   return Relocator::OK;
 }
 
 // R_ARM_LDR_PREL_12
-Relocator::Result relocLDR12(Relocation &RelocToApply, ARMRelocator &pParent) {
+Relocator::Result relocLDR12(Relocation &RelocToApply, ARMRelocator &Parent) {
   // perform static relocation
-  Relocator::Address S = pParent.getSymValue(&RelocToApply);
+  Relocator::Address S = Parent.getSymValue(&RelocToApply);
   Relocator::DWord A = RelocToApply.getAddend();
   Relocator::DWord X =
-      (S + A) - RelocToApply.place(pParent.getModule(), pParent.getConfig());
+      (S + A) - RelocToApply.place(Parent.getModule(), Parent.getConfig());
   RelocToApply.getTarget() = RelocToApply.getTarget() | (X & 0xfff);
   return Relocator::OK;
 }

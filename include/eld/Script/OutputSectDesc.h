@@ -75,7 +75,7 @@ public:
 
     bool hasFlag() const { return (SectionFlag != DEFAULT_PERMISSIONS); }
 
-    void setFlag(uint32_t PPerm) { SectionFlag = PPerm; }
+    void setFlag(uint32_t Permissions) { SectionFlag = Permissions; }
 
     uint32_t getFlag() const { return SectionFlag; }
 
@@ -88,7 +88,7 @@ public:
       assert(hasLMA());
       return *OutputSectionLMA;
     }
-    void setLMA(Expression *PLma) { OutputSectionLMA = PLma; }
+    void setLMA(Expression *LoadAddress) { OutputSectionLMA = LoadAddress; }
 
     bool hasAlign() const { return Alignment != nullptr; }
     const Expression &getAlign() const {
@@ -278,7 +278,7 @@ public:
       llvm::iterator_range<OutputSectCmds::const_iterator>;
 
 public:
-  OutputSectDesc(const std::string &PName);
+  OutputSectDesc(const std::string &Name);
 
   OutputSectCmdRange getCommands() {
     return llvm::make_range(OutputSectionCommands.begin(),
@@ -311,11 +311,11 @@ public:
   eld::Expected<void> activate(Module &CurModule,
                                LinkerConfig &Config) override;
 
-  void pushBack(ScriptCommand *PCommand) override;
+  void pushBack(ScriptCommand *Command) override;
 
-  void setProlog(const Prolog &PEpilog);
+  void setProlog(const Prolog &Prolog);
 
-  eld::Expected<void> setEpilog(const Epilog &PEpilog);
+  eld::Expected<void> setEpilog(const Epilog &Epilog);
 
   const Prolog &getProlog() const { return OutputSectDescProlog; }
 

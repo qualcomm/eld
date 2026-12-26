@@ -30,13 +30,13 @@ std::string LayoutWrapper::getTargetEmulation() const {
 }
 
 void LayoutWrapper::recordPadding(std::vector<Padding> &Paddings,
-                                  uint64_t startOffset, uint64_t size,
-                                  uint64_t fillValue, bool isAlignment) {
+                                  uint64_t StartOffset, uint64_t Size,
+                                  uint64_t FillValue, bool IsAlignment) {
   Padding padding;
-  padding.startOffset = startOffset;
-  padding.size = size;
-  padding.fillValue = fillValue;
-  padding.isAlignment = isAlignment;
+  padding.startOffset = StartOffset;
+  padding.size = Size;
+  padding.fillValue = FillValue;
+  padding.isAlignment = IsAlignment;
   Paddings.push_back(padding);
 }
 
@@ -48,9 +48,9 @@ LayoutWrapper::getPaddings(eld::plugin::OutputSection &Section) {
   for (const eld::GNULDBackend::PaddingT &p :
        Linker.getModule()->getBackend().getPaddingBetweenFragments(
            entry->getSection(), nullptr, entry->getFirstFrag())) {
-    if (!(p.endOffset - p.startOffset))
+    if (!(p.EndOffset - p.StartOffset))
       continue;
-    recordPadding(paddings, p.startOffset, p.endOffset - p.startOffset,
+    recordPadding(paddings, p.StartOffset, p.EndOffset - p.StartOffset,
                   p.Exp ? p.Exp->resultOrZero() : 0, /*isAlignment*/ false);
   }
   for (eld::OutputSectionEntry::iterator it = entry->begin(),
@@ -81,7 +81,7 @@ LayoutWrapper::getPaddings(eld::plugin::OutputSection &Section) {
                entry->getSection(), (*it)->getLastFrag(),
                NextRuleWithContent ? NextRuleWithContent->getFirstFrag()
                                    : nullptr)) {
-        recordPadding(paddings, p.startOffset, p.endOffset - p.startOffset,
+        recordPadding(paddings, p.StartOffset, p.EndOffset - p.StartOffset,
                       p.Exp ? p.Exp->resultOrZero() : 0, /*isAlignment*/ false);
       }
     }

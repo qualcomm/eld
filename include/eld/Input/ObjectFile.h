@@ -57,23 +57,23 @@ public:
   /// Casting support.
   static bool classof(const InputFile *E);
 
-  bool isInputUsed() const { return BUsed; }
+  bool isInputUsed() const { return UsedByLink; }
 
-  void setInputUsed() { BUsed = true; }
+  void setInputUsed() { UsedByLink = true; }
 
   /// -------------- Symbol Helpers -------------------------------
-  LDSymbol *getSymbol(unsigned int PIdx) const;
+  LDSymbol *getSymbol(unsigned int Index) const;
 
-  LDSymbol *getSymbol(std::string PName) const;
+  LDSymbol *getSymbol(const std::string &Name) const;
 
   void addSymbol(LDSymbol *S);
 
   /// -------------- Local Symbol Helpers -------------------------------
-  LDSymbol *getLocalSymbol(unsigned int PIdx) const;
+  LDSymbol *getLocalSymbol(unsigned int Index) const;
 
   void addLocalSymbol(LDSymbol *Symbol) { LocalSymbols.push_back(Symbol); }
 
-  LDSymbol *getLocalSymbol(llvm::StringRef PName) const;
+  LDSymbol *getLocalSymbol(llvm::StringRef Name) const;
 
   /// -------------- SymbolTable Helpers -------------------------------
   const std::vector<LDSymbol *> &getLocalSymbols() const {
@@ -202,7 +202,7 @@ protected:
   ELFKind Kind = ELFKind::ELFNoneKind;
 
 private:
-  bool BUsed = false;
+  bool UsedByLink = false;
   bool IsInputRelocsRead = false;
   bool HasHighSectionCount = false;
   std::vector<std::string> Features;

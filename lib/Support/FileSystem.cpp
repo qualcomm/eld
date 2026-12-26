@@ -16,13 +16,13 @@
 /// Load Input files into a vector
 /// \param lines The vector to load file contents into
 std::error_code
-eld::sys::fs::loadFileContents(llvm::StringRef filePath,
-                               std::vector<std::string> &lines,
-                               const ReproduceTarReader *tarReader) {
-  if (tarReader) {
+eld::sys::fs::loadFileContents(llvm::StringRef FilePath,
+                               std::vector<std::string> &Lines,
+                               const ReproduceTarReader *TarReader) {
+  if (TarReader) {
     // Replay path: read text files (mapping/response/ini/etc.) directly from
     // the in-memory tarball when available.
-    auto bufferOrError = tarReader->findFile(filePath);
+    auto bufferOrError = TarReader->findFile(FilePath);
     if (bufferOrError) {
       llvm::StringRef buffer = (*bufferOrError)->getBuffer();
       while (!buffer.empty()) {
@@ -30,7 +30,7 @@ eld::sys::fs::loadFileContents(llvm::StringRef filePath,
             buffer.split('\n');
         std::string line =
             std::string(lineAndRest.first.data(), lineAndRest.first.size());
-        lines.push_back(line);
+        Lines.push_back(line);
         buffer = lineAndRest.second;
       }
       return std::error_code();
@@ -39,7 +39,7 @@ eld::sys::fs::loadFileContents(llvm::StringRef filePath,
 
   // Map in file list file.
   llvm::ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> memoryBuffer =
-      llvm::MemoryBuffer::getFileOrSTDIN(filePath);
+      llvm::MemoryBuffer::getFileOrSTDIN(FilePath);
   if (std::error_code error = memoryBuffer.getError())
     return error;
   llvm::StringRef buffer = memoryBuffer->get()->getBuffer();
@@ -50,7 +50,7 @@ eld::sys::fs::loadFileContents(llvm::StringRef filePath,
     llvm::StringRef line = lineAndRest.first;
     // Normalize Windows line endings for line-based parsers.
     line = line.rtrim('\r');
-    lines.push_back(line.str());
+    Lines.push_back(line.str());
     buffer = lineAndRest.second;
   }
   return std::error_code();
