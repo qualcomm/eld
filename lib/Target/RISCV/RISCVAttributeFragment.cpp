@@ -32,15 +32,15 @@ RISCVAttributeFragment::RISCVAttributeFragment(ELFSection *O)
 
 RISCVAttributeFragment::~RISCVAttributeFragment() = default;
 
-const std::string RISCVAttributeFragment::name() const {
+const std::string RISCVAttributeFragment::getName() const {
   return "Fragment for RISCV Attributes";
 }
 
 size_t RISCVAttributeFragment::getSize() const { return Size; }
 
-eld::Expected<void> RISCVAttributeFragment::emit(MemoryRegion &mr, Module &M,
+eld::Expected<void> RISCVAttributeFragment::emit(MemoryRegion &Mr, Module &M,
                                                  const LinkerConfig &Config) {
-  uint8_t *buf = reinterpret_cast<uint8_t *>(mr.begin());
+  uint8_t *buf = reinterpret_cast<uint8_t *>(Mr.begin());
   size_t sz = getSize();
   uint8_t *const end = buf + getSize();
   *buf = llvm::ELFAttrs::Format_Version;
@@ -208,60 +208,60 @@ bool RISCVAttributeFragment::updateInfo(llvm::StringRef Contents,
 }
 
 eld::Expected<void> RISCVAttributeFragment::mergeArch(
-    llvm::RISCVISAUtils::OrderedExtensionMap &mergedExts, unsigned &mergedXlen,
-    llvm::StringRef s, InputFile *I) {
-  auto maybeInfo = llvm::RISCVISAInfo::parseNormalizedArchString(s);
-  if (!maybeInfo) {
+    llvm::RISCVISAUtils::OrderedExtensionMap &MergedExts, unsigned &MergedXlen,
+    llvm::StringRef S, InputFile *I) {
+  auto MaybeInfo = llvm::RISCVISAInfo::parseNormalizedArchString(S);
+  if (!MaybeInfo) {
     return std::make_unique<plugin::DiagnosticEntry>(
         plugin::DiagnosticEntry(Diag::attribute_parsing_error,
                                 {I->getInput()->decoratedPath(),
-                                 llvm::toString(maybeInfo.takeError())}));
+                                 llvm::toString(MaybeInfo.takeError())}));
   }
 
   // Merge extensions.
-  llvm::RISCVISAInfo &info = **maybeInfo;
-  if (mergedExts.empty()) {
-    mergedExts = info.getExtensions();
-    mergedXlen = info.getXLen();
+  llvm::RISCVISAInfo &info = **MaybeInfo;
+  if (MergedExts.empty()) {
+    MergedExts = info.getExtensions();
+    MergedXlen = info.getXLen();
   } else {
     for (const auto &ext : info.getExtensions()) {
-      if (auto it = mergedExts.find(ext.first); it != mergedExts.end()) {
+      if (auto it = MergedExts.find(ext.first); it != MergedExts.end()) {
         if (std::tie(it->second.Major, it->second.Minor) >=
             std::tie(ext.second.Major, ext.second.Minor))
           continue;
       }
-      mergedExts[ext.first] = ext.second;
+      MergedExts[ext.first] = ext.second;
     }
   }
   return eld::Expected<void>();
 }
 
 eld::Expected<void> RISCVAttributeFragment::mergeRISCVAttributes(
-    const llvm::RISCVAttributeParser &parser, InputFile *I) {
-  bool hasArch = false;
+    const llvm::RISCVAttributeParser &Parser, InputFile *I) {
+  bool HasArch = false;
 
   // Collect all tags values from attributes section.
-  const auto &attributesTags = llvm::RISCVAttrs::getRISCVAttributeTags();
-  for (const auto &tag : attributesTags) {
+  const auto &AttributesTags = llvm::RISCVAttrs::getRISCVAttributeTags();
+  for (const auto &tag : AttributesTags) {
     switch (llvm::RISCVAttrs::AttrType(tag.attr)) {
       // Integer attributes.
     case llvm::RISCVAttrs::STACK_ALIGN: {
-      if (auto i = parser.getAttributeValue(tag.attr)) {
+      if (auto i = Parser.getAttributeValue(tag.attr)) {
         IntegerAttributes.try_emplace(tag.attr, *i);
       }
       continue;
     }
     case llvm::RISCVAttrs::UNALIGNED_ACCESS: {
-      if (auto i = parser.getAttributeValue(tag.attr))
+      if (auto i = Parser.getAttributeValue(tag.attr))
         IntegerAttributes[tag.attr] |= *i;
       continue;
     }
 
       // String attributes.
     case llvm::RISCVAttrs::ARCH: {
-      if (auto s = parser.getAttributeString(tag.attr)) {
-        hasArch = true;
-        auto E = mergeArch(exts, xlen, *s, I);
+      if (auto s = Parser.getAttributeString(tag.attr)) {
+        HasArch = true;
+        auto E = mergeArch(Exts, Xlen, *s, I);
         if (!E)
           return E;
       }
@@ -282,20 +282,20 @@ eld::Expected<void> RISCVAttributeFragment::mergeRISCVAttributes(
     // TODO Adjust after resolution to
     // https://github.com/riscv-non-isa/riscv-elf-psabi-doc/issues/352
     if (tag.attr % 2 == 0) {
-      if (auto i = parser.getAttributeValue(tag.attr)) {
+      if (auto i = Parser.getAttributeValue(tag.attr)) {
         auto r = IntegerAttributes.try_emplace(tag.attr, *i);
         if (!r.second && r.first->second != *i)
           r.first->second = 0;
       }
-    } else if (auto s = parser.getAttributeString(tag.attr)) {
+    } else if (auto s = Parser.getAttributeString(tag.attr)) {
       auto r = StringAttributes.try_emplace(tag.attr, *s);
       if (!r.second && r.first->second != *s)
         r.first->second = {};
     }
   }
 
-  if (hasArch && xlen != 0) {
-    if (auto result = llvm::RISCVISAInfo::createFromExtMap(xlen, exts)) {
+  if (HasArch && Xlen != 0) {
+    if (auto result = llvm::RISCVISAInfo::createFromExtMap(Xlen, Exts)) {
       llvm::StringRef R = eld::Saver.save((*result)->toString());
       StringAttributes[llvm::RISCVAttrs::ARCH] = R;
     } else {

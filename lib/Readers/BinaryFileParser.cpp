@@ -38,7 +38,7 @@ ELFSection *BinaryFileParser::createDataSection(InputFile &File) {
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, /*EntSize=*/0);
   DataSection->setInputFile(&File);
   // Binary format file data must not be garbage-collected.
-  Sections.addEntrySection(DataSection);
+  Sections.addEntrySection(*DataSection);
 
   // Create and add fragment
   llvm::StringRef Contents = File.getContents();

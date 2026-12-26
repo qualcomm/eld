@@ -33,7 +33,7 @@ using namespace eld;
 
 //===----------------------------------------------------------------------===//
 // LayoutInfo
-LayoutInfo::LayoutInfo(LinkerConfig &Config) : ThisConfig(Config) {}
+LayoutInfo::LayoutInfo(LinkerConfig &Config) : LinkConfig(Config) {}
 
 std::string LayoutInfo::infoForFrag(const Fragment *Frag) {
   auto FragmentInfoIter = FragmentInfoMap.find(Frag);
@@ -42,7 +42,7 @@ std::string LayoutInfo::infoForFrag(const Fragment *Frag) {
   LayoutFragmentInfo *FragmentInfo = FragmentInfoIter->second;
   std::string Info =
       llvm::Twine(FragmentInfo->getResolvedPath() + "[" +
-                  FragmentInfo->getDecoratedName(ThisConfig.getOptions()) + "]")
+                  FragmentInfo->getDecoratedName(LinkConfig.getOptions()) + "]")
           .str();
   return Info;
 }
@@ -81,8 +81,8 @@ void LayoutInfo::recordSymbol(const Fragment *Frag, LDSymbol *Symbol) {
 }
 
 void LayoutInfo::recordThreadCount() {
-  if (ThisConfig.getOptions().getThreadsEnabled())
-    LinkStats.NumThreads = ThisConfig.getOptions().getNumThreads();
+  if (LinkConfig.getOptions().getThreadsEnabled())
+    LinkStats.NumThreads = LinkConfig.getOptions().getNumThreads();
 }
 
 void LayoutInfo::recordSectionStat(const Section *Sect) {
@@ -110,9 +110,9 @@ int64_t LayoutInfo::calculateSymbolValue(LDSymbol *Symbol, Module &M) {
                   !Frag->getOwningSection()->isDiscard())) {
     if (Section->isAlloc())
       SymbolValue =
-          Section->getAddr() + FragRef->getOutputOffset(M, ThisConfig);
+          Section->getAddr() + FragRef->getOutputOffset(M, LinkConfig);
     else
-      SymbolValue = FragRef->getOutputOffset(M, ThisConfig);
+      SymbolValue = FragRef->getOutputOffset(M, LinkConfig);
   } else
     SymbolValue = Symbol->getResolveInfo()->getOutputSymbol()->getValue();
   return SymbolValue;
@@ -211,7 +211,7 @@ LayoutInfo::setLayoutDetail(llvm::StringRef Option,
 }
 
 std::string LayoutInfo::showSymbolName(llvm::StringRef Name) const {
-  if (!ThisConfig.getOptions().shouldDemangle())
+  if (!LinkConfig.getOptions().shouldDemangle())
     return Name.str();
   return eld::string::getDemangledName(Name);
 }
@@ -285,7 +285,7 @@ std::string LayoutInfo::getStringFromLoadSequence(InputSequenceT Ist) {
   std::string suffix;
   if (Input != nullptr) {
     Files = Input->decoratedPath();
-    if (ThisConfig.getOptions().hasMappingFile())
+    if (LinkConfig.getOptions().hasMappingFile())
       Files += "(" + Input->getName() + ")";
     if (Input->wasRemapped())
       appendRemapComment("remapped from " + Input->getOriginalFileName());
@@ -403,9 +403,9 @@ void LayoutInfo::recordLinkerScript(std::string LinkerScriptFile, bool Found,
 }
 
 std::string LayoutInfo::getPath(const std::string &Hash) const {
-  if (!ThisConfig.getOptions().hasMappingFile())
+  if (!LinkConfig.getOptions().hasMappingFile())
     return Hash;
-  return ThisConfig.getFileFromHash(Hash);
+  return LinkConfig.getFileFromHash(Hash);
 }
 
 void LayoutInfo::recordLinkerScriptRule() {
@@ -548,7 +548,7 @@ void LayoutInfo::buildMergedMaps(Module &M) {
   for (OutputSectionEntry *O :
        M.getScript().getSectionMap().getOutputSections())
     AddOutputSection(O);
-  bool GlobalMerge = ThisConfig.getOptions().shouldGlobalStringMerge();
+  bool GlobalMerge = LinkConfig.getOptions().shouldGlobalStringMerge();
   auto AddString = [&](OutputSectionEntry *O, MergeableString *S) {
     if (!S->Exclude)
       return;

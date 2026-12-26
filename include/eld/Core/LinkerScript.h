@@ -112,7 +112,7 @@ public:
 
   bool getPhdrsSpecified() const { return HasPhdrsSpecified; }
 
-  void sethasPTPHDR() { HasPtphdr = true; }
+  void setHasPTPHDR() { HasPtphdr = true; }
 
   bool hasPTPHDR() const { return HasPtphdr; }
 
@@ -305,7 +305,7 @@ public:
                      std::string Name);
 
   // ------------------- Script Commands -------------------------
-  void addScriptCommand(ScriptCommand *PCommand);
+  void addScriptCommand(ScriptCommand *Command);
 
   const std::vector<ScriptCommand *> &getScriptCommands() const {
     return UserLinkerScriptCommands;
@@ -317,11 +317,11 @@ public:
   llvm::ArrayRef<OverlayDesc *> getOverlayDescs() const { return OverlayDescs; }
 
   // ------------------ MEMORY Support --------------------------
-  MemoryCmd *getMemoryCommand() const { return memoryCmd; }
+  MemoryCmd *getMemoryCommand() const { return MemoryCmd; }
 
-  bool hasMemoryCommand() const { return memoryCmd != nullptr; }
+  bool hasMemoryCommand() const { return MemoryCmd != nullptr; }
 
-  void setMemoryCommand(MemoryCmd *Cmd) { memoryCmd = Cmd; }
+  void setMemoryCommand(MemoryCmd *Cmd) { MemoryCmd = Cmd; }
 
   bool insertMemoryDescriptor(llvm::StringRef DescName) {
     return !MemoryDescriptors.insert(DescName).second;
@@ -430,10 +430,10 @@ private:
   std::vector<ScriptCommand *> UserLinkerScriptCommands;
   llvm::SmallVector<OverlayDesc *, 4> OverlayDescs;
   std::vector<SymbolContainer *> ThisSymbolContainers;
-  LinkerConfig &ThisConfig;
+  LinkerConfig &LinkConfig;
   DiagnosticEngine *Diag = nullptr;
   // Support MEMORY commmand
-  MemoryCmd *memoryCmd = nullptr;
+  MemoryCmd *MemoryCmd = nullptr;
   std::unordered_map<const plugin::LinkerWrapper *,
                      std::unordered_set<const RuleContainer *>>
       PendingRuleInsertions;

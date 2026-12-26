@@ -25,8 +25,8 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // OutputSectDesc
 //===----------------------------------------------------------------------===//
-OutputSectDesc::OutputSectDesc(const std::string &PName)
-    : ScriptCommand(ScriptCommand::OUTPUT_SECT_DESC), Name(PName) {}
+OutputSectDesc::OutputSectDesc(const std::string &Name)
+    : ScriptCommand(ScriptCommand::OUTPUT_SECT_DESC), Name(Name) {}
 
 void OutputSectDesc::dump(llvm::raw_ostream &Outs) const {
   Outs << Name << "\t";
@@ -206,15 +206,15 @@ void OutputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   }
 }
 
-void OutputSectDesc::pushBack(ScriptCommand *PCommand) {
-  switch (PCommand->getKind()) {
+void OutputSectDesc::pushBack(ScriptCommand *Command) {
+  switch (Command->getKind()) {
   case ScriptCommand::ASSIGNMENT:
   case ScriptCommand::INCLUDE:
   case ScriptCommand::INPUT_SECT_DESC:
   case ScriptCommand::ENTER_SCOPE:
   case ScriptCommand::EXIT_SCOPE:
   case ScriptCommand::OUTPUT_SECT_DATA:
-    OutputSectionCommands.push_back(PCommand);
+    OutputSectionCommands.push_back(Command);
     break;
   default:
     assert(0);
@@ -222,17 +222,17 @@ void OutputSectDesc::pushBack(ScriptCommand *PCommand) {
   }
 }
 
-void OutputSectDesc::setProlog(const Prolog &PProlog) {
-  OutputSectDescProlog.OutputSectionVMA = PProlog.OutputSectionVMA;
-  OutputSectDescProlog.ThisType = PProlog.ThisType;
-  OutputSectDescProlog.SectionFlag = PProlog.SectionFlag;
-  OutputSectDescProlog.OutputSectionLMA = PProlog.OutputSectionLMA;
-  OutputSectDescProlog.Alignment = PProlog.Alignment;
-  OutputSectDescProlog.OutputSectionSubaAlign = PProlog.OutputSectionSubaAlign;
-  OutputSectDescProlog.SectionConstraint = PProlog.SectionConstraint;
-  OutputSectDescProlog.ThisPlugin = PProlog.ThisPlugin;
-  OutputSectDescProlog.PluginCmd = PProlog.PluginCmd;
-  OutputSectDescProlog.HasAlignWithInput = PProlog.HasAlignWithInput;
+void OutputSectDesc::setProlog(const Prolog &Prolog) {
+  OutputSectDescProlog.OutputSectionVMA = Prolog.OutputSectionVMA;
+  OutputSectDescProlog.ThisType = Prolog.ThisType;
+  OutputSectDescProlog.SectionFlag = Prolog.SectionFlag;
+  OutputSectDescProlog.OutputSectionLMA = Prolog.OutputSectionLMA;
+  OutputSectDescProlog.Alignment = Prolog.Alignment;
+  OutputSectDescProlog.OutputSectionSubaAlign = Prolog.OutputSectionSubaAlign;
+  OutputSectDescProlog.SectionConstraint = Prolog.SectionConstraint;
+  OutputSectDescProlog.ThisPlugin = Prolog.ThisPlugin;
+  OutputSectDescProlog.PluginCmd = Prolog.PluginCmd;
+  OutputSectDescProlog.HasAlignWithInput = Prolog.HasAlignWithInput;
   if (OutputSectDescProlog.OutputSectionVMA)
     OutputSectDescProlog.OutputSectionVMA->setContextRecursively(getContext());
   if (OutputSectDescProlog.OutputSectionLMA)
@@ -243,23 +243,23 @@ void OutputSectDesc::setProlog(const Prolog &PProlog) {
     OutputSectDescProlog.OutputSectionSubaAlign->setContext(getContext());
 }
 
-eld::Expected<void> OutputSectDesc::setEpilog(const Epilog &PEpilog) {
+eld::Expected<void> OutputSectDesc::setEpilog(const Epilog &Epilog) {
   OutputSectDescEpilog.OutputSectionMemoryRegion =
-      PEpilog.OutputSectionMemoryRegion;
-  OutputSectDescEpilog.ScriptPhdrs = PEpilog.ScriptPhdrs;
-  if (OutputSectDescProlog.hasLMA() && !PEpilog.getLMARegionName().empty())
+      Epilog.OutputSectionMemoryRegion;
+  OutputSectDescEpilog.ScriptPhdrs = Epilog.ScriptPhdrs;
+  if (OutputSectDescProlog.hasLMA() && !Epilog.getLMARegionName().empty())
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::error_cannot_specify_lma_and_memory_region,
         {Name, getContext()}));
-  OutputSectDescEpilog.OutputSectionLMARegion = PEpilog.OutputSectionLMARegion;
-  if (!PEpilog.OutputSectionLMARegion)
+  OutputSectDescEpilog.OutputSectionLMARegion = Epilog.OutputSectionLMARegion;
+  if (!Epilog.OutputSectionLMARegion)
     OutputSectDescEpilog.OutputSectionLMARegion =
-        PEpilog.OutputSectionMemoryRegion;
-  OutputSectDescEpilog.FillExpression = PEpilog.FillExpression;
+        Epilog.OutputSectionMemoryRegion;
+  OutputSectDescEpilog.FillExpression = Epilog.FillExpression;
   if (OutputSectDescEpilog.FillExpression)
     OutputSectDescEpilog.FillExpression->setContext(getContext());
-  OutputSectDescEpilog.InsertPosition = PEpilog.InsertPosition;
-  OutputSectDescEpilog.InsertTarget = PEpilog.InsertTarget;
+  OutputSectDescEpilog.InsertPosition = Epilog.InsertPosition;
+  OutputSectDescEpilog.InsertTarget = Epilog.InsertTarget;
   return eld::Expected<void>();
 }
 

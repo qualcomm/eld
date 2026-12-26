@@ -67,7 +67,7 @@ private:
 
   RelocationScanKind getRelocationScanKind(Relocation::Type Type) const;
 
-  bool isPICRelocTypeSupported(const Relocation &reloc) const override;
+  bool isPICRelocTypeSupported(const Relocation &Reloc) const override;
 
   virtual void scanLocalReloc(InputFile &LinkInput, Relocation &RelocToProcess,
                               eld::IRBuilder &Builder,
@@ -77,19 +77,19 @@ private:
                                eld::IRBuilder &Builder,
                                ELFSection &RelocSection, CopyRelocs &);
 
-  RISCVGOT *getTLSModuleID(ResolveInfo *R, bool isStatic);
+  RISCVGOT *getTLSModuleID(ResolveInfo *R, bool IsStatic);
 
-  RISCVGOT *getTLSModuleID(ResolveInfo *rsym);
+  RISCVGOT *getTLSModuleID(ResolveInfo *Rsym);
 
   void handleScanForNonPreemptibleIFunc(Relocation &R, ELFObjectFile *Obj);
 
   /// Returns true if the relocation is a non-TLS instruction relocation whose
   /// computation uses GOT entry of the symbol.
-  bool isRegularGOTInstrRelocation(Relocation::Type relocType) const;
+  bool isRegularGOTInstrRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is an absolute or PCREl relocation designed
   /// for data section of the program.
-  bool isAbsDataRelocation(Relocation::Type relocType) const;
+  bool isAbsDataRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is used for computing an absolute
   /// or a PC-relative address.
@@ -97,13 +97,13 @@ private:
   /// This function returns false for PCREL_LO12_I and PCREL_LO12_S because
   /// these relocations may be used to construct a GOT address depending upon
   /// the corresponding Hi-relocation.
-  bool isAbsOrPCRELAddressInstrRelocation(Relocation::Type relocType) const;
+  bool isAbsOrPCRELAddressInstrRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is a non-TLS non-call instruction
   /// relocation used for computing address.
-  bool isRegularAddressInstrRelocation(Relocation::Type relocType) const;
+  bool isRegularAddressInstrRelocation(Relocation::Type RelocType) const;
 
-  bool isControlFlowRelocation(Relocation::Type relocType) const;
+  bool isControlFlowRelocation(Relocation::Type RelocType) const;
 
 public:
   RISCVLDBackend &TargetBackend;

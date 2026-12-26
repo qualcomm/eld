@@ -73,7 +73,7 @@ public:
   void addMember(Input *I);
 
   // Get the Member file, given an offset.
-  Input *getLazyLoadMember(off_t PFileOffset) const;
+  Input *getLazyLoadMember(off_t FileOffset) const;
 
   // Add a member that needs to be loaded.
   void addLazyLoadMember(off_t FileOffset, Input *I);
@@ -98,21 +98,21 @@ public:
   }
 
   /// getObjFileOffset - get the file offset that represent a object file
-  uint32_t getObjFileOffset(size_t PSymIdx) const;
+  uint32_t getObjFileOffset(size_t SymbolIndex) const;
 
   /// getSymbolStatus - get the status of a symbol
-  enum Symbol::SymbolStatus getSymbolStatus(size_t PSymIdx) const;
+  enum Symbol::SymbolStatus getSymbolStatus(size_t SymbolIndex) const;
 
   /// setSymbolStatus - set the status of a symbol
-  void setSymbolStatus(size_t PSymIdx, enum Symbol::SymbolStatus PStatus);
+  void setSymbolStatus(size_t SymbolIndex, enum Symbol::SymbolStatus Status);
 
   Input *createMemberInput(llvm::StringRef MemberName, MemoryArea *Data,
                            off_t ChildOffset);
 
   /// -------------------------Export/NoExport---------------------------
-  bool getNoExport() const { return BNoExport; }
+  bool getNoExport() const { return NoExport; }
 
-  void setNoExport(bool NoExport = true) { BNoExport = NoExport; }
+  void setNoExport(bool ShouldNotExport = true) { NoExport = ShouldNotExport; }
 
   virtual ~ArchiveFile() = default;
 
@@ -141,7 +141,7 @@ public:
 private:
   ArchiveFileInfo *AFI = nullptr;
   size_t ProcessedMemberCount = 0;
-  bool BNoExport = false;
+  bool NoExport = false;
   ArchiveKind AKind = Unknown;
   bool IsThin = false;
   bool HasVisitedInput = false;

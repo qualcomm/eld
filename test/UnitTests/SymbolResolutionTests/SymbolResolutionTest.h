@@ -37,10 +37,10 @@ public:
   virtual void TearDown() override;
 
 protected:
-  eld::DiagnosticEngine *m_DiagEngine = nullptr;
-  eld::IRBuilder *m_IRBuilder = nullptr;
-  eld::LinkerConfig *m_Config = nullptr;
-  eld::Module *m_Module = nullptr;
+  eld::DiagnosticEngine *DiagEngine = nullptr;
+  eld::IRBuilder *IrBuilder = nullptr;
+  eld::LinkerConfig *Config = nullptr;
+  eld::Module *Module = nullptr;
 };
 
 #endif

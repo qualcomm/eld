@@ -11,18 +11,18 @@
 using namespace eld;
 using namespace eld::plugin;
 
-DiagnosticEntry::DiagnosticEntry(DiagIDType id,
-                                 const std::vector<std::string> &args,
-                                 Severity severity)
+DiagnosticEntry::DiagnosticEntry(DiagIDType Id,
+                                 const std::vector<std::string> &Args,
+                                 Severity Severity)
     : m_DiagID(eld::DiagnosticEngine::updateSeverity(
-          id, eld::DiagnosticEngine::getDiagEngineSeverity(severity))),
-      m_DiagArgs(args) {}
+          Id, eld::DiagnosticEngine::getDiagEngineSeverity(Severity))),
+      m_DiagArgs(Args) {}
 
-DiagnosticEntry::DiagnosticEntry(DiagIDType id, std::vector<std::string> &&args,
-                                 Severity severity)
+DiagnosticEntry::DiagnosticEntry(DiagIDType Id, std::vector<std::string> &&Args,
+                                 Severity Severity)
     : m_DiagID(eld::DiagnosticEngine::updateSeverity(
-          id, eld::DiagnosticEngine::getDiagEngineSeverity(severity))),
-      m_DiagArgs(std::move(args)) {}
+          Id, eld::DiagnosticEngine::getDiagEngineSeverity(Severity))),
+      m_DiagArgs(std::move(Args)) {}
 
 DiagnosticEntry::Severity DiagnosticEntry::severity() const {
   eld::DiagnosticEngine::Severity diagEngineSeverity =

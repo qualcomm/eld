@@ -22,7 +22,8 @@ class TemplateInfo;
 ///
 class TemplateLDBackend : public GNULDBackend {
 public:
-  TemplateLDBackend(LinkerConfig &Config, Module &pModule, TemplateInfo *pInfo);
+  TemplateLDBackend(LinkerConfig &Config, Module &module,
+                    TemplateInfo *targetInfo);
 
   ~TemplateLDBackend();
 
@@ -33,12 +34,12 @@ public:
   Relocator *getRelocator() const override;
 
   /// getTargetSectionOrder - compute the layout order of target section
-  unsigned int getTargetSectionOrder(const ELFSection &pSectHdr) const override;
+  unsigned int getTargetSectionOrder(const ELFSection &section) const override;
 
   /// initRelocator - create and initialize Relocator.
   bool initRelocator() override;
 
-  void initTargetSections(ObjectBuilder &pBuilder) override;
+  void initTargetSections(ObjectBuilder &builder) override;
 
   void initTargetSymbols() override;
 
@@ -72,18 +73,18 @@ private:
   uint64_t maxBranchOffset() override { return 0; }
 
 public:
-  Stub *getBranchIslandStub(Relocation *pReloc,
-                            int64_t pTargetValue) const override;
+  Stub *getBranchIslandStub(Relocation *reloc,
+                            int64_t targetValue) const override;
 
-  std::size_t PLTEntriesCount() const override { return m_PLTMap.size(); }
+  std::size_t PLTEntriesCount() const override { return pltMap.size(); }
 
-  std::size_t GOTEntriesCount() const override { return m_GOTMap.size(); }
+  std::size_t GOTEntriesCount() const override { return gotMap.size(); }
 
 private:
-  Relocator *m_pRelocator = nullptr;
-  llvm::DenseMap<ResolveInfo *, TemplateGOT *> m_GOTMap;
-  llvm::DenseMap<ResolveInfo *, TemplateGOT *> m_GOTPLTMap;
-  llvm::DenseMap<ResolveInfo *, TemplatePLT *> m_PLTMap;
+  Relocator *relocator = nullptr;
+  llvm::DenseMap<ResolveInfo *, TemplateGOT *> gotMap;
+  llvm::DenseMap<ResolveInfo *, TemplateGOT *> gotPltMap;
+  llvm::DenseMap<ResolveInfo *, TemplatePLT *> pltMap;
 };
 } // namespace eld
 

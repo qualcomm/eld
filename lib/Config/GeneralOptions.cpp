@@ -581,12 +581,12 @@ bool GeneralOptions::isInExcludeLIBS(StringRef ResolvedPath,
   return false;
 }
 
-bool GeneralOptions::setErrorStyle(std::string errStyle) {
-  if (errStyle == "gnu") {
+bool GeneralOptions::setErrorStyle(std::string ErrStyle) {
+  if (ErrStyle == "gnu") {
     ErrorStyle = gnu;
     return true;
   }
-  if (errStyle == "llvm") {
+  if (ErrStyle == "llvm") {
     ErrorStyle = llvm;
     return true;
   }

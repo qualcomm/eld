@@ -42,17 +42,17 @@ public:
   ///   In case of --whole-archive, all the archive members are included in
   ///   the link process.
   // clang-format on
-  eld::Expected<uint32_t> parseFile(InputFile &inputFile) const;
+  eld::Expected<uint32_t> parseFile(InputFile &InputFile) const;
 
   struct ArchiveSymbol {
     uint64_t ChildOffset = 0;
     llvm::StringRef SymbolName;
 
-    ArchiveSymbol(uint64_t childOffset, llvm::StringRef symbolName)
-        : ChildOffset(childOffset), SymbolName(symbolName) {}
+    ArchiveSymbol(uint64_t ChildOffset, llvm::StringRef SymbolName)
+        : ChildOffset(ChildOffset), SymbolName(SymbolName) {}
 
-    bool operator==(const ArchiveSymbol &other) const {
-      return ChildOffset == other.ChildOffset && SymbolName == other.SymbolName;
+    bool operator==(const ArchiveSymbol &Other) const {
+      return ChildOffset == Other.ChildOffset && SymbolName == Other.SymbolName;
     }
   };
 
@@ -70,82 +70,82 @@ private:
   ///
   /// Returns nullptr for unsupported members and propagates other errors.
   eld::Expected<std::unique_ptr<llvm::object::Binary>>
-  createMemberReader(const ArchiveMemberInput &member) const;
+  createMemberReader(const ArchiveMemberInput &Member) const;
 
   /// Adds all the symbols present in the archive symbol table to the eld
   /// representation of the archive.
   eld::Expected<bool>
-  readSymbolTable(const llvm::object::Archive &archiveReader,
-                  ArchiveFile *archive) const;
+  readSymbolTable(const llvm::object::Archive &ArchiveReader,
+                  ArchiveFile *Archive) const;
 
   /// Infers the target if needed and reports unsupported archive members.
-  eld::Expected<bool> sniffTargetAndWarnMembers(ArchiveFile *archive) const;
+  eld::Expected<bool> sniffTargetAndWarnMembers(ArchiveFile *Archive) const;
 
   /// Sets string table.
-  eld::Expected<bool> setStringTable(llvm::object::Archive &archiveReader,
-                                     ArchiveFile *archive) const;
+  eld::Expected<bool> setStringTable(llvm::object::Archive &ArchiveReader,
+                                     ArchiveFile *Archive) const;
 
   /// Reads symbol types from an archive member when one is needed for COMMON
   /// symbol resolution.
-  eld::Expected<bool> readSymbolTypesForMember(ArchiveFile *archive,
-                                               Input *member) const;
+  eld::Expected<bool> readSymbolTypesForMember(ArchiveFile *Archive,
+                                               Input *Member) const;
 
-  eld::Expected<bool> readSymbolTypesIfNeeded(ArchiveFile *archive,
-                                              const ArchiveFile::Symbol &symbol,
-                                              const ResolveInfo *info) const;
+  eld::Expected<bool> readSymbolTypesIfNeeded(ArchiveFile *Archive,
+                                              const ArchiveFile::Symbol &Symbol,
+                                              const ResolveInfo *Info) const;
 
   /// It computes symbol information for the provided archive member symbols
   /// that are present in the archive symbol table.
   eld::Expected<bool>
-  computeSymInfoTableForMember(const ArchiveMemberInput &member,
-                               ArchiveSymbolInfoTable &symbolInfoTable) const;
+  computeSymInfoTableForMember(const ArchiveMemberInput &Member,
+                               ArchiveSymbolInfoTable &SymbolInfoTable) const;
 
   /// It computes symbol information for the provided archive ELF member symbols
   /// that are present in the archive symbol table.
   template <class ELFT>
   eld::Expected<bool> computeSymInfoTableForELFMember(
       const llvm::object::ELFObjectFile<ELFT> &ELFObjFile,
-      uint64_t memberOffset, ArchiveSymbolInfoTable &symbolInfoTable) const;
+      uint64_t MemberOffset, ArchiveSymbolInfoTable &SymbolInfoTable) const;
 
   /// It computes symbol information for the provided archive IR member symbols
   /// that are present in the archive symbol table.
   eld::Expected<bool>
   computeSymInfoTableForIRMember(const llvm::object::IRObjectFile &IRObj,
-                                 uint64_t memberOffset,
-                                 ArchiveSymbolInfoTable &symbolInfoTable) const;
+                                 uint64_t MemberOffset,
+                                 ArchiveSymbolInfoTable &SymbolInfoTable) const;
 
   /// Adds all the archive members to the ArchiveFile.
-  eld::Expected<bool> addMembers(llvm::object::Archive &archiveReader,
-                                 ArchiveFile *archive) const;
+  eld::Expected<bool> addMembers(llvm::object::Archive &ArchiveReader,
+                                 ArchiveFile *Archive) const;
 
   /// Create corresponding Input for the archive member.
   eld::Expected<Input *>
-  createMemberInput(llvm::object::Archive &archiveReader,
-                    const llvm::object::Archive::Child &member,
-                    ArchiveFile *archive) const;
+  createMemberInput(llvm::object::Archive &ArchiveReader,
+                    const llvm::object::Archive::Child &Member,
+                    ArchiveFile *Archive) const;
 
   /// Includes all the archive members of the archive in the link process.
-  eld::Expected<uint32_t> includeAllMembers(ArchiveFile *archive) const;
+  eld::Expected<uint32_t> includeAllMembers(ArchiveFile *Archive) const;
 
   /// Includes the archive member in the link process.
-  eld::Expected<bool> includeMember(Input *member) const;
+  eld::Expected<bool> includeMember(Input *Member) const;
 
   /// Determines if a symbol should be included or not.
   ArchiveFile::Symbol::SymbolStatus
-  shouldIncludeSymbol(llvm::StringRef SymName, const ResolveInfo *info,
+  shouldIncludeSymbol(llvm::StringRef SymName, const ResolveInfo *Info,
                       const ArchiveFile::Symbol &S, InputFile **F) const;
 
   /// Returns true if both info and type represents the same type of
   /// information.
-  bool definedSameType(const ResolveInfo *info,
-                       ArchiveFile::Symbol::SymbolType type) const;
+  bool definedSameType(const ResolveInfo *Info,
+                       ArchiveFile::Symbol::SymbolType Type) const;
 
   eld::Expected<MemoryArea *>
-  getMemberData(const ArchiveFile &archiveFile,
-                llvm::object::Archive &archiveReader,
-                const llvm::object::Archive::Child &member) const;
+  getMemberData(const ArchiveFile &ArchiveFile,
+                llvm::object::Archive &ArchiveReader,
+                const llvm::object::Archive::Child &Member) const;
 
-  void warnRepeatedMembers(const ArchiveFile &archiveFile) const;
+  void warnRepeatedMembers(const ArchiveFile &ArchiveFile) const;
 };
 
 } // namespace eld
@@ -155,8 +155,8 @@ namespace std {
 /// ArchiveSymbol as a key in std::unordered_map.
 template <> struct hash<typename eld::ArchiveParser::ArchiveSymbol> {
   using Key = typename eld::ArchiveParser::ArchiveSymbol;
-  std::size_t operator()(const Key &key) const noexcept {
-    return llvm::hash_combine(key.ChildOffset, key.SymbolName);
+  std::size_t operator()(const Key &Key) const noexcept {
+    return llvm::hash_combine(Key.ChildOffset, Key.SymbolName);
   }
 };
 } // namespace std

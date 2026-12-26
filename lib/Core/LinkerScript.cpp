@@ -39,7 +39,7 @@ using namespace eld;
 // LinkerScript
 //===----------------------------------------------------------------------===//
 LinkerScript::LinkerScript(LinkerConfig &Config)
-    : ThisConfig(Config), Diag(Config.getDiagEngine()) {}
+    : LinkConfig(Config), Diag(Config.getDiagEngine()) {}
 
 LinkerScript::~LinkerScript() {}
 
@@ -95,7 +95,7 @@ void LinkerScript::printPluginTimers(llvm::raw_ostream &OS) {
 }
 
 void LinkerScript::createSectionMap(LayoutInfo *LayoutInfo) {
-  OutputSectionMap = make<SectionMap>(*this, ThisConfig, LayoutInfo);
+  OutputSectionMap = make<SectionMap>(*this, LinkConfig, LayoutInfo);
 }
 
 void LinkerScript::insertPhdrSpec(const PhdrSpec &PhdrsSpec) {
@@ -107,7 +107,7 @@ Plugin *LinkerScript::addPlugin(plugin::PluginBase::Type T, std::string Name,
                                 std::string PluginOpts, bool Stats,
                                 bool IsDefaultPlugin, Module &Module) {
   Plugin *P = make<Plugin>(T, Name, PluginRegisterType, PluginOpts, Stats,
-                           IsDefaultPlugin, Module, ThisConfig);
+                           IsDefaultPlugin, Module, LinkConfig);
   addPlugin(P, Module);
   return P;
 }
@@ -332,7 +332,7 @@ eld::Expected<void> LinkerScript::addChunkOp(plugin::LinkerWrapper *W,
                                              eld::Fragment *F,
                                              std::string Annotation) {
   AddChunkPluginOp *Op = eld::make<AddChunkPluginOp>(W, R, F, Annotation);
-  LinkerConfig &Config = ThisConfig;
+  LinkerConfig &Config = LinkConfig;
   const auto &UnbalancedAdds =
       W->getPlugin()->getUnbalancedFragmentMoves().UnbalancedAdds;
   auto FragUnbalancedAdds = UnbalancedAdds.find(F);
@@ -376,7 +376,7 @@ eld::Expected<void> LinkerScript::removeChunkOp(plugin::LinkerWrapper *W,
   bool Removed = R->getSection()->removeFragment(F);
   R->setDirty();
 
-  LinkerConfig &Config = ThisConfig;
+  LinkerConfig &Config = LinkConfig;
 
   if (Removed)
     W->getPlugin()->recordFragmentRemove(R, F);
@@ -527,9 +527,9 @@ bool LinkerScript::hasPendingSectionOverride(
   return !OverrideSectionMatch.empty();
 }
 
-void LinkerScript::addScriptCommand(ScriptCommand *PCommand) {
-  UserLinkerScriptCommands.push_back(PCommand);
-  if (!hasExternCommand() && PCommand->isExtern())
+void LinkerScript::addScriptCommand(ScriptCommand *Command) {
+  UserLinkerScriptCommands.push_back(Command);
+  if (!hasExternCommand() && Command->isExtern())
     setHasExternCmd();
 }
 
@@ -618,7 +618,7 @@ bool LinkerScript::loadPlugin(Plugin &P, Module &M) {
     P.createRelocationVector(M.getBackend().getRelocator()->getNumRelocs());
 
   plugin::LinkerWrapper *LW =
-      eld::make<plugin::LinkerWrapper>(&P, M, ThisConfig);
+      eld::make<plugin::LinkerWrapper>(&P, M, LinkConfig);
   P.getLinkerPlugin()->setLinkerWrapper(LW);
   P.setID(PluginsByWrapper.size() + 1);
   recordPlugin(LW, &P);

@@ -12,7 +12,7 @@
 using namespace llvm;
 using namespace eld;
 
-SymDefWriter::SymDefWriter(LinkerConfig &Config) : Config(Config) {}
+SymDefWriter::SymDefWriter(const LinkerConfig &Config) : Config(Config) {}
 
 eld::Expected<void> SymDefWriter::init() {
   std::error_code Error;
@@ -36,7 +36,7 @@ SymDefWriter::~SymDefWriter() {
   }
 }
 
-llvm::raw_ostream &SymDefWriter::outputStream() const {
+llvm::raw_ostream &SymDefWriter::getOutputStream() const {
   if (SymDefFile) {
     SymDefFile->flush();
     return *SymDefFile;
@@ -45,20 +45,19 @@ llvm::raw_ostream &SymDefWriter::outputStream() const {
 }
 
 void SymDefWriter::addHeader() {
-  outputStream() << "#<"
-                 << "SYMDEFS";
+  getOutputStream() << "#<"
+                    << "SYMDEFS";
   if (getConfig().isSymDefStyleValid() && !getConfig().isSymDefStyleDefault())
-    outputStream() << "-" << getConfig().getSymDefString();
-  outputStream() << ">#"
-                 << "\n";
-  outputStream() << "#DO NOT EDIT#"
-                 << "\n";
+    getOutputStream() << "-" << getConfig().getSymDefString();
+  getOutputStream() << ">#"
+                    << "\n";
+  getOutputStream() << "#DO NOT EDIT#"
+                    << "\n";
 }
 
-std::error_code SymDefWriter::writeSymDef(Module &LinkModule) {
+std::error_code SymDefWriter::writeSymDef(const Module &LinkModule) {
   addHeader();
-  std::vector<ResolveInfo *> &Symbols = LinkModule.getSymbols();
-  for (auto &S : Symbols) {
+  for (const ResolveInfo *S : LinkModule.getSymbols()) {
     if (S->isDyn())
       continue;
     if (S->isAbsolute())
@@ -83,13 +82,13 @@ std::error_code SymDefWriter::writeSymDef(Module &LinkModule) {
     default:
       continue;
     }
-    outputStream() << "0x";
-    outputStream().write_hex(S->getOutputSymbol()->getValue());
-    outputStream() << "\t";
-    outputStream() << TypeAsStr;
-    outputStream() << "\t";
-    outputStream() << S->getNameData();
-    outputStream() << "\n";
+    getOutputStream() << "0x";
+    getOutputStream().write_hex(S->getOutputSymbol()->getValue());
+    getOutputStream() << "\t";
+    getOutputStream() << TypeAsStr;
+    getOutputStream() << "\t";
+    getOutputStream() << S->getNameData();
+    getOutputStream() << "\n";
   }
   return std::error_code();
 }

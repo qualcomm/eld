@@ -264,8 +264,8 @@ public:
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   llvm::StringRef getNonVersionedName() const {
-    InputFile *origin = getResolvedOrigin();
-    if (origin && origin->isInternal())
+    const InputFile *Origin = getResolvedOrigin();
+    if (Origin && Origin->isInternal())
       return SymbolName;
     return parseVersionedName(SymbolName).Base;
   }

@@ -180,20 +180,20 @@ llvm::json::Array PluginActivityLog::getPluginsInfo() const {
   llvm::json::Array PluginsInfo;
   for (const auto *P : AllPlugins) {
     llvm::errs() << "P->getPluginName(): " << P->getPluginName() << "\n";
-    llvm::json::Object PInfo;
-    PInfo["Name"] = P->getPluginName();
-    PInfo["Autloaded"] = P->isDefaultPlugin();
-    PInfo["Library"] = getPluginLibraryPath(P->getLibraryHandle());
-    PInfo["RegisteredCommandLineOptions"] = llvm::json::Array();
+    llvm::json::Object PluginInfo;
+    PluginInfo["Name"] = P->getPluginName();
+    PluginInfo["Autloaded"] = P->isDefaultPlugin();
+    PluginInfo["Library"] = getPluginLibraryPath(P->getLibraryHandle());
+    PluginInfo["RegisteredCommandLineOptions"] = llvm::json::Array();
     for (const auto &Opt : P->getPluginCommandLineOptions()) {
       llvm::json::Object OptInfo;
       OptInfo["Option"] = Opt.Option;
       OptInfo["HasValue"] = Opt.HasValue;
       auto &PluginCommandLineOptionsInfo =
-          *PInfo.getArray("RegisteredCommandLineOptions");
+          *PluginInfo.getArray("RegisteredCommandLineOptions");
       PluginCommandLineOptionsInfo.push_back(std::move(OptInfo));
     }
-    PluginsInfo.push_back(std::move(PInfo));
+    PluginsInfo.push_back(std::move(PluginInfo));
   }
   return PluginsInfo;
 }

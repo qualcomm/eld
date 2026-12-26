@@ -1,0 +1,104 @@
+name: Nightly integration tests
+
+on:
+  # zizmor: ignore[dangerous-triggers] -- The artifact reader only accepts
+  # successful scheduled or dispatched Nightly check runs from this repo's main.
+  workflow_run:
+    workflows: [Nightly check]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  select-toolchains:
+    if: >-
+      github.repository == 'qualcomm/eld' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'success' &&
+      (github.event.workflow_run.event == 'schedule' ||
+       github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      has-main: ${{ steps.select.outputs.has-main }}
+    steps:
+      - name: Select published toolchains
+        id: select
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #v9.0.0
+        with:
+          script: |
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+              ...context.repo, run_id: context.payload.workflow_run.id, per_page: 100,
+            });
+            const names = new Set(artifacts.filter(artifact => !artifact.expired).map(artifact => artifact.name));
+            const include = [
+              { eld_branch: 'main', artifact: 'install-eld-toolchain-main.tar.xz' },
+              { eld_branch: 'release/23.x', artifact: 'install-eld-toolchain-release-23.x.tar.xz' },
+            ].filter(target => names.has(target.artifact));
+            if (include.length === 0) {
+              core.setFailed('The Nightly check run did not publish a toolchain.');
+              return;
+            }
+            core.setOutput('matrix', JSON.stringify({ include }));
+            core.setOutput('has-main', String(include.some(target => target.eld_branch === 'main')));
+
+  busybox:
+    name: BusyBox with ELD (${{ matrix.eld_branch }})
+    needs: select-toolchains
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.select-toolchains.outputs.matrix) }}
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/busybox.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.event.workflow_run.id }}
+      nightly_toolchain_artifact: ${{ matrix.artifact }}
+      nightly_branch: ${{ matrix.eld_branch }}
+
+  linux-kernel:
+    name: Linux Kernel Boot with ELD main
+    needs: [select-toolchains, busybox]
+    if: needs.select-toolchains.outputs.has-main == 'true'
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/linux-kernel.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.event.workflow_run.id }}
+      nightly_toolchain_artifact: install-eld-toolchain-main.tar.xz
+      nightly_branch: main
+      busybox_run_id: ${{ github.run_id }}
+
+  relocation-testing:
+    name: Relocation testing main
+    needs: select-toolchains
+    if: needs.select-toolchains.outputs.has-main == 'true'
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/relocation-testing.yml
+    with:
+      nightly_run: true
+      nightly_toolchain_run_id: ${{ github.event.workflow_run.id }}
+      nightly_toolchain_artifact: install-eld-toolchain-main.tar.xz
+      nightly_branch: main
+
+  macos:
+    name: macOS with ELD main
+    needs: select-toolchains
+    if: needs.select-toolchains.outputs.has-main == 'true'
+    permissions:
+      actions: write
+      contents: write
+    uses: ./.github/workflows/macos.yml
+    with:
+      nightly_run: true
+      nightly_branch: main
+      llvm_branch: main

@@ -56,28 +56,28 @@ HexagonAbsoluteStub::HexagonAbsoluteStub(bool IsOutputPIC) {
 
 HexagonAbsoluteStub::HexagonAbsoluteStub(const uint8_t *Data, size_t Size,
                                          const_fixup_iterator Begin,
-                                         const_fixup_iterator End, size_t align)
+                                         const_fixup_iterator End, size_t Align)
     : Instructions(Data) {
   ThisSize = Size;
-  Alignment = align;
+  Alignment = Align;
   for (auto it = Begin, ie = End; it != ie; ++it)
     addFixup(**it);
 }
 
 HexagonAbsoluteStub::HexagonAbsoluteStub(const uint8_t *Data, size_t Size,
-                                         uint32_t align)
+                                         uint32_t Align)
     : StubName("__copy_from"), Instructions(Data) {
   ThisSize = Size;
-  Alignment = align;
+  Alignment = Align;
 }
 
 HexagonAbsoluteStub::~HexagonAbsoluteStub() = default;
 
 bool HexagonAbsoluteStub::isRelocInRange(const Relocation *Reloc,
-                                         int64_t targetAddr, int64_t &Offset,
+                                         int64_t TargetAddr, int64_t &Offset,
                                          Module &Module,
                                          const LinkerConfig &Config) const {
-  Offset = targetAddr - Reloc->place(Module, Config) + Reloc->getAddend();
+  Offset = TargetAddr - Reloc->place(Module, Config) + Reloc->getAddend();
   switch (Reloc->getType()) {
   case llvm::ELF::R_HEX_B22_PCREL:
   case llvm::ELF::R_HEX_PLT_B22_PCREL:
@@ -100,7 +100,7 @@ bool HexagonAbsoluteStub::isRelocInRange(const Relocation *Reloc,
   return true;
 }
 
-const std::string &HexagonAbsoluteStub::name() const { return StubName; }
+const std::string &HexagonAbsoluteStub::getName() const { return StubName; }
 
 const uint8_t *HexagonAbsoluteStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
@@ -115,18 +115,18 @@ Stub *HexagonAbsoluteStub::clone(InputFile *, Relocation *, eld::IRBuilder *,
                                    getFixups().end(), Alignment);
 }
 
-Stub *HexagonAbsoluteStub::clone(InputFile *, Relocation *, Fragment *frag,
+Stub *HexagonAbsoluteStub::clone(InputFile *, Relocation *, Fragment *Frag,
                                  eld::IRBuilder *, const LinkerConfig &Config) {
-  if (frag->getKind() != Fragment::Region) {
+  if (Frag->getKind() != Fragment::Region) {
     Config.getDiagEngine()->raise(Diag::clone_is_not_supported)
-        << frag->getOwningSection()->getName();
+        << Frag->getOwningSection()->getName();
     return nullptr;
   }
-  assert(frag->getKind() == Fragment::Region ||
-         frag->getKind() == Fragment::RegionFragmentEx);
-  llvm::StringRef RegionStr = getRegionFromFragment(frag);
+  assert(Frag->getKind() == Fragment::Region ||
+         Frag->getKind() == Fragment::RegionFragmentEx);
+  llvm::StringRef RegionStr = getRegionFromFragment(Frag);
   return make<HexagonAbsoluteStub>((const uint8_t *)RegionStr.data(),
-                                   frag->getSize(), Alignment);
+                                   Frag->getSize(), Alignment);
 }
 
 uint32_t
@@ -143,17 +143,17 @@ HexagonAbsoluteStub::getRealAddend(const Relocation &Reloc,
   uint32_t offset = Reloc.getTargetRef()->getOffset();
   assert(offset < frag->getSize() && "Offset is greater than fragment size!");
   const char *start = RegionStr.data();
-  const char *regionAtOffset = start + offset;
-  uint32_t maxInstructionsToCheck = 0;
+  const char *RegionAtOffset = start + offset;
+  uint32_t MaxInstructionsToCheck = 0;
 
-  while ((regionAtOffset != start) && (maxInstructionsToCheck < 4)) {
-    uint32_t wordAtRegion = 0;
-    std::memcpy(&wordAtRegion, regionAtOffset - sizeof(uint32_t),
-                sizeof(wordAtRegion));
-    if (((wordAtRegion & MASK_END_PACKET) == END_OF_PACKET) ||
-        ((wordAtRegion & MASK_END_PACKET) == END_OF_DUPLEX))
+  while ((RegionAtOffset != start) && (MaxInstructionsToCheck < 4)) {
+    uint32_t WordAtRegion = 0;
+    std::memcpy(&WordAtRegion, RegionAtOffset - sizeof(uint32_t),
+                sizeof(WordAtRegion));
+    if (((WordAtRegion & MASK_END_PACKET) == END_OF_PACKET) ||
+        ((WordAtRegion & MASK_END_PACKET) == END_OF_DUPLEX))
       break;
-    regionAtOffset -= sizeof(uint32_t);
+    RegionAtOffset -= sizeof(uint32_t);
   }
-  return ((start + offset) - regionAtOffset);
+  return ((start + offset) - RegionAtOffset);
 }

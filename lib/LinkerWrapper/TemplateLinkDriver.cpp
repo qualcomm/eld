@@ -23,15 +23,15 @@ using namespace eld;
 #define OPTTABLE_CODE
 #include "eld/Driver/TemplateLinkerOptions.inc"
 
-static Triple ParseEmulation(std::string pEmulation, Triple &triple,
+static Triple parseEmulation(StringRef emulation,
                              DiagnosticEngine *DiagEngine) {
-  Triple result = StringSwitch<Triple>(pEmulation)
+  Triple result = StringSwitch<Triple>(emulation)
                       .Case("elf32lriscv", Triple("riscv32", "", "", ""))
                       .Case("elf64lriscv", Triple("riscv64", "", "", ""))
                       .Default(Triple("unknown", "", "", ""));
   // Report invalid emulation error for unknown emulation.
   if (result.getArchName() == "unknown")
-    DiagEngine->raise(Diag::err_invalid_emulation) << pEmulation << "\n";
+    DiagEngine->raise(Diag::err_invalid_emulation) << emulation << "\n";
   return result;
 }
 
@@ -175,8 +175,7 @@ bool TemplateLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   // If a specific emulation was requested, apply it now.
   if (!emulation.empty()) {
     llvm::Triple TheTriple = Config.getTargetOptions().getTriple();
-    Triple EmulationTriple =
-        ParseEmulation(emulation, TheTriple, Config.getDiagEngine());
+    Triple EmulationTriple = parseEmulation(emulation, Config.getDiagEngine());
     if (EmulationTriple.getArch() != Triple::UnknownArch) {
       // if (EmulationTriple.getArch() == Triple::template)
       //   Config.targets().setArch("template");

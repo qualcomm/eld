@@ -64,10 +64,10 @@ THMToARMStub::THMToARMStub(uint32_t Type, ARMGNULDBackend *Target)
 /// for doClone
 THMToARMStub::THMToARMStub(const uint32_t *Data, size_t Size,
                            const_fixup_iterator Begin, const_fixup_iterator End,
-                           size_t align, uint32_t NumStub)
+                           size_t Align, uint32_t NumStub)
     : Instructions(Data), StubCount(NumStub) {
   ThisSize = Size;
-  Alignment = align;
+  Alignment = Align;
   for (auto it = Begin, ie = End; it != ie; ++it)
     addFixup(**it);
 }
@@ -114,7 +114,7 @@ bool THMToARMStub::isRelocInRange(const class Relocation *Reloc,
   return true;
 }
 
-const std::string &THMToARMStub::name() const { return StubName; }
+const std::string &THMToARMStub::getName() const { return StubName; }
 
 const uint8_t *THMToARMStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
@@ -162,16 +162,16 @@ Stub *THMToARMStub::clone(InputFile *F, Relocation *R, eld::IRBuilder *Builder,
   return S;
 }
 
-std::string THMToARMStub::getStubName(const Relocation &Reloc, bool isClone,
-                                      bool isSectionRelative,
-                                      int64_t numBranchIsland, int64_t numClone,
-                                      uint32_t relocAddend,
-                                      bool useOldStyleTrampolineName) const {
-  (void)isClone;
-  (void)isSectionRelative;
-  (void)numBranchIsland;
-  (void)numClone;
-  (void)relocAddend;
+std::string THMToARMStub::getStubName(const Relocation &Reloc, bool IsClone,
+                                      bool IsSectionRelative,
+                                      int64_t NumBranchIsland, int64_t NumClone,
+                                      uint32_t RelocAddend,
+                                      bool UseOldStyleTrampolineName) const {
+  (void)IsClone;
+  (void)IsSectionRelative;
+  (void)NumBranchIsland;
+  (void)NumClone;
+  (void)RelocAddend;
   std::string name("__");
   const ResolveInfo *Info = Reloc.getSymInfo();
   name += Info->getNameData() + std::string("_") + StubName +

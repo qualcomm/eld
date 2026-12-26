@@ -96,8 +96,7 @@ public:
     return DiagEngine.getState().ArgumentVals[ArgIndex];
   }
 
-  // format - format this diagnostic into string, subsituting the formal
-  // arguments. The result is appended at on the Output.
+  // Format this diagnostic, substituting its arguments, and append to output.
   eld::Expected<void> format(std::string &Output) const;
 
   // format - format the given formal string, subsituting the formal

@@ -76,7 +76,7 @@ public:
   /// name of the symbol.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   bool matched(const ResolveInfo &R, const NamePool &NP,
-               llvm::StringRef demangledName) const;
+               llvm::StringRef DemangledName) const;
 #endif
 
 protected:

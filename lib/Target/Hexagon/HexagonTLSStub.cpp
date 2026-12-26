@@ -16,8 +16,8 @@
 using namespace eld;
 
 HexagonTLSStub::HexagonTLSStub(StubType T, ELFSection *O, ResolveInfo *R,
-                               uint32_t Align, uint32_t size)
-    : TargetFragment(TargetFragment::TargetSpecific, O, R, Align, size),
+                               uint32_t Align, uint32_t Size)
+    : TargetFragment(TargetFragment::TargetSpecific, O, R, Align, Size),
       TLSStubKind(T) {
   if (O)
     O->addFragmentAndUpdateSize(this);
@@ -53,23 +53,23 @@ HexagonTLSStub *HexagonGDIEStub::Create(Module &LinkModule,
   LDSymbol *symbol =
       LinkModule.getIRBuilder()
           ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-              O->getInputFile(), T->name(), ResolveInfo::Function,
+              O->getInputFile(), T->getName(), ResolveInfo::Function,
               ResolveInfo::Define, ResolveInfo::Global,
               T->getSize(), // size
               0,            // value
               make<FragmentRef>(*T, 0), ResolveInfo::Default,
               true /* isPostLTOPhase */);
   if (Config.getOptions().isSymbolTracingRequested() &&
-      Config.getOptions().traceSymbol(T->name()))
-    DiagEngine->raise(Diag::target_specific_symbol) << T->name();
+      Config.getOptions().traceSymbol(T->getName()))
+    DiagEngine->raise(Diag::target_specific_symbol) << T->getName();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
   symbol->getResolveInfo()->setResolvedOrigin(O->getInputFile());
   T->setSymInfo(symbol->getResolveInfo());
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
-  if (layoutInfo) {
-    layoutInfo->recordFragment(O->getInputFile(), O, T);
-    layoutInfo->recordSymbol(T, symbol);
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
+  if (LayoutInfo) {
+    LayoutInfo->recordFragment(O->getInputFile(), O, T);
+    LayoutInfo->recordSymbol(T, symbol);
   }
   return T;
 }
@@ -82,7 +82,7 @@ HexagonTLSStub *HexagonLDLEStub::Create(Module &LinkModule,
   LDSymbol *symbol =
       LinkModule.getIRBuilder()
           ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-              O->getInputFile(), T->name(), ResolveInfo::Function,
+              O->getInputFile(), T->getName(), ResolveInfo::Function,
               ResolveInfo::Define, ResolveInfo::Global,
               T->getSize(), // size
               0,            // value
@@ -90,15 +90,15 @@ HexagonTLSStub *HexagonLDLEStub::Create(Module &LinkModule,
               true /* isPostLTOPhase */);
   symbol->getResolveInfo()->setResolvedOrigin(O->getInputFile());
   if (Config.getOptions().isSymbolTracingRequested() &&
-      Config.getOptions().traceSymbol(T->name()))
-    DiagEngine->raise(Diag::target_specific_symbol) << T->name();
+      Config.getOptions().traceSymbol(T->getName()))
+    DiagEngine->raise(Diag::target_specific_symbol) << T->getName();
   // GC is already complete, mark this stub as it is needed
   symbol->setShouldIgnore(false);
   T->setSymInfo(symbol->getResolveInfo());
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
-  if (layoutInfo) {
-    layoutInfo->recordFragment(O->getInputFile(), O, T);
-    layoutInfo->recordSymbol(T, symbol);
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
+  if (LayoutInfo) {
+    LayoutInfo->recordFragment(O->getInputFile(), O, T);
+    LayoutInfo->recordSymbol(T, symbol);
   }
   return T;
 }

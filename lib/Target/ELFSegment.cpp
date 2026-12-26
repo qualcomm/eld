@@ -31,35 +31,35 @@ bool ELFSegment::isLoadSegment() const {
   return getType() == llvm::ELF::PT_LOAD;
 }
 
-ELFSegment::iterator ELFSegment::insert(ELFSegment::iterator position,
-                                        OutputSectionEntry *outputSection) {
-  return OutputSections.insert(position, outputSection);
+ELFSegment::iterator ELFSegment::insert(ELFSegment::iterator Position,
+                                        OutputSectionEntry *OutputSection) {
+  return OutputSections.insert(Position, OutputSection);
 }
 
-void ELFSegment::append(OutputSectionEntry *outputSection) {
-  ELFSection *section = outputSection->getSection();
+void ELFSegment::append(OutputSectionEntry *OutputSection) {
+  ELFSection *section = OutputSection->getSection();
   assert(nullptr != section);
   if (section->getAddrAlign() > MaxSectionAlign)
     MaxSectionAlign = section->getAddrAlign();
-  OutputSections.push_back(outputSection);
+  OutputSections.push_back(OutputSection);
   if (isLoadSegment())
-    outputSection->setLoadSegment(this);
+    OutputSection->setLoadSegment(this);
 }
 
 void ELFSegment::sortSections() {
   std::stable_sort(OutputSections.begin(), OutputSections.end(),
-                   [](OutputSectionEntry *a, OutputSectionEntry *b) {
-                     return a->getSection()->getAddr() <
-                            b->getSection()->getAddr();
+                   [](OutputSectionEntry *A, OutputSectionEntry *B) {
+                     return A->getSection()->getAddr() <
+                            B->getSection()->getAddr();
                    });
 }
 
-llvm::StringRef ELFSegment::TypeToELFTypeStr(uint32_t type) {
+llvm::StringRef ELFSegment::TypeToELFTypeStr(uint32_t Type) {
 #define INTOELFTSTR(ns, enum)                                                  \
   case ns::enum:                                                               \
     return #enum;
 
-  switch (type) {
+  switch (Type) {
     INTOELFTSTR(llvm::ELF, PT_NULL);
     INTOELFTSTR(llvm::ELF, PT_LOAD);
     INTOELFTSTR(llvm::ELF, PT_DYNAMIC);

@@ -24,12 +24,10 @@ using namespace eld;
 #define OPTTABLE_CODE
 #include "eld/Driver/ARMLinkerOptions.inc"
 
-std::optional<Triple>
-ARMLinkDriver::ParseEmulation(std::string pEmulation,
-                              DiagnosticEngine *DiagEngine) {
+static std::optional<Triple> parseEmulation(llvm::StringRef Emulation) {
   // armelf_linux_androideabi -- used for android emulation.
   std::optional<Triple> result =
-      StringSwitch<std::optional<Triple>>(pEmulation)
+      StringSwitch<std::optional<Triple>>(Emulation)
           .Case("aarch64linux", Triple("aarch64", "", "linux", "gnu"))
           .Case("aarch64linux_androideabi",
                 Triple("aarch64", "", "linux", "androideabi"))
@@ -54,13 +52,13 @@ ARMLinkDriver::ARMLinkDriver(eld::LinkerConfig &C, std::string InferredArch)
   Config.getTargetOptions().setArch(InferredArch);
 }
 
-ARMLinkDriver *ARMLinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
-  return eld::make<ARMLinkDriver>(C, is64bit);
+ARMLinkDriver *ARMLinkDriver::Create(eld::LinkerConfig &C, bool Is64bit) {
+  return eld::make<ARMLinkDriver>(C, Is64bit);
 }
 
-ARMLinkDriver::ARMLinkDriver(eld::LinkerConfig &C, bool is64bit)
+ARMLinkDriver::ARMLinkDriver(eld::LinkerConfig &C, bool Is64bit)
     : GnuLdDriver(C, DriverFlavor::ARM_AArch64) {
-  if (!is64bit)
+  if (!Is64bit)
     Config.getTargetOptions().setArch("arm");
   else
     Config.getTargetOptions().setArch("aarch64");
@@ -234,8 +232,7 @@ bool ARMLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   // If a specific emulation was requested, apply it now.
   if (!emulation.empty()) {
     llvm::Triple TheTriple = Config.getTargetOptions().getTriple();
-    std::optional<Triple> OptEmulationTriple =
-        ParseEmulation(emulation, Config.getDiagEngine());
+    std::optional<Triple> OptEmulationTriple = parseEmulation(emulation);
     // Report invalid emulation error for unknown emulation.
     if (!OptEmulationTriple) {
       DiagEngine->raise(Diag::err_invalid_emulation) << emulation << "\n";

@@ -31,7 +31,7 @@ eld::Expected<void> GOT::emit(MemoryRegion &Mr, Module &M,
   return {};
 }
 
-const std::string GOT::name() const {
+const std::string GOT::getName() const {
   if (const ResolveInfo *Info = getSymInfo())
     return (llvm::Twine("GOT entry for ") + Info->getNameData()).str();
   return {};

@@ -12,12 +12,12 @@
 
 namespace eld {
 namespace string {
-std::string ReplaceString(std::string &subject, const std::string &search,
-                          std::string replace);
-std::vector<std::string> split(const std::string &s, char seperator);
+std::string ReplaceString(std::string &Subject, const std::string &Search,
+                          std::string Replace);
+std::vector<std::string> split(const std::string &S, char Seperator);
 bool isASCII(const std::string S);
 
-std::string unquote(const std::string &s);
+std::string unquote(const std::string &S);
 } // namespace string
 } // namespace eld
 

@@ -131,10 +131,10 @@ DiagnosticEngine::convertToDiagEntry(llvm::Error Err) const {
   return plugin::DiagnosticEntry(DiagId);
 }
 
-void DiagnosticEngine::resetSeverity(DiagIDType &Id) { Id &= ~SeverityMask; }
+void DiagnosticEngine::resetSeverity(DiagIDType &Id) { Id &= ~severityMask; }
 
 DiagnosticEngine::Severity DiagnosticEngine::getSeverity(DiagIDType Id) {
-  DiagIDType SeverityVal = (Id & SeverityMask) >> NumOfBaseDiagBits;
+  DiagIDType SeverityVal = (Id & severityMask) >> NumOfBaseDiagBits;
   switch (SeverityVal) {
 #define ADD_CASE(severity)                                                     \
   case Severity::severity:                                                     \
@@ -252,7 +252,7 @@ bool DiagnosticEngine::isErrorMismatch(DiagIDType Id) {
 // Diagnostic IDs are formed of 2 components: diagnostic severity and base ID.
 // Both diagnostic severity and the base diagnostic ID can be extract out of the
 // complete diagnostic ID by using the severity mask
-// (DiagnosticEngine::m_SeverityMask).
+// (DiagnosticEngine::severityMask).
 //
 // Base diagnostic IDs and complete diagnostic IDs are unique for each
 // diagnostic.

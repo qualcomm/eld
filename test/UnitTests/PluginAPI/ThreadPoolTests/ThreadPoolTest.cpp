@@ -8,7 +8,7 @@ class ThreadPoolTest : public ::testing::Test {
   void TearDown() override {}
 };
 
-void fn(long long i, long long *sq) { *sq = i * i; }
+void fn(long long I, long long *Sq) { *Sq = I * I; }
 
 TEST_F(ThreadPoolTest, MoveOpTest) {
 

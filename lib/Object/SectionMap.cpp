@@ -56,10 +56,10 @@ SectionMap::~SectionMap() {
 }
 
 // Find section by name.
-ELFSection *SectionMap::find(std::string POutputSection) {
+ELFSection *SectionMap::find(std::string OutputSection) {
   for (auto Out = OutputEntries.begin(), OutEnd = OutputEntries.end();
        Out != OutEnd; ++Out) {
-    if ((*Out)->getName().compare(POutputSection) == 0)
+    if ((*Out)->getName().compare(OutputSection) == 0)
       return (*Out)->getSection();
   }
   return nullptr;
@@ -76,11 +76,11 @@ ELFSection *SectionMap::find(uint32_t SectionType) {
 }
 
 SectionMap::OutputSectionEntryDescList::iterator
-SectionMap::findIter(std::string POutputSection) {
+SectionMap::findIter(std::string OutputSection) {
   auto Out = OutputEntries.begin();
   auto OutEnd = OutputEntries.end();
   for (; Out != OutEnd; ++Out) {
-    if ((*Out)->getName().compare(POutputSection) == 0)
+    if ((*Out)->getName().compare(OutputSection) == 0)
       return Out;
   }
   return OutEnd;
@@ -88,7 +88,7 @@ SectionMap::findIter(std::string POutputSection) {
 
 SectionMap::mapping
 SectionMap::findIn(OutputSectionEntryDescList::iterator OutBegin,
-                   std::string PInputFile, const ELFSection &CurInputSection,
+                   std::string InputFile, const ELFSection &CurInputSection,
                    bool IsArchive, std::string Name, uint64_t InputSectionHash,
                    uint64_t InputFileHash, uint64_t NameHash) {
   bool IsCommonSection = llvm::isa<CommonELFSection>(&CurInputSection);
@@ -97,7 +97,7 @@ SectionMap::findIn(OutputSectionEntryDescList::iterator OutBegin,
     OutputSectionEntry::iterator In, InBegin = (*Out)->begin(),
                                      InEnd = (*Out)->end();
     for (In = InBegin; In != InEnd; ++In) {
-      if (matched(**In, nullptr, PInputFile, CurInputSection.getName().str(),
+      if (matched(**In, nullptr, InputFile, CurInputSection.getName().str(),
                   IsArchive, Name, InputSectionHash, InputFileHash, NameHash,
                   IsCommonSection))
         return std::make_pair(*Out, *In);
@@ -107,7 +107,7 @@ SectionMap::findIn(OutputSectionEntryDescList::iterator OutBegin,
 }
 
 SectionMap::mapping SectionMap::findOnlyIn(
-    OutputSectionEntryDescList::iterator Out, std::string PInputFile,
+    OutputSectionEntryDescList::iterator Out, std::string InputFile,
     const ELFSection &CurInputSection, bool IsArchive, std::string Name,
     uint64_t InputSectionHash, uint64_t InputFileHash, uint64_t NameHash) {
   OutputSectionEntry::iterator In, InBegin = (*Out)->begin(),
@@ -117,7 +117,7 @@ SectionMap::mapping SectionMap::findOnlyIn(
   for (In = InBegin; In != InEnd; ++In) {
     if ((*In)->isSpecial())
       Special = (*In);
-    if (matched(**In, nullptr, PInputFile, CurInputSection.getName().str(),
+    if (matched(**In, nullptr, InputFile, CurInputSection.getName().str(),
                 IsArchive, Name, InputSectionHash, InputFileHash, NameHash,
                 IsCommonSection))
       return std::make_pair(*Out, *In);
@@ -127,58 +127,59 @@ SectionMap::mapping SectionMap::findOnlyIn(
 }
 
 std::pair<SectionMap::mapping, bool>
-SectionMap::insert(std::string pInputSection, std::string pOutputSection,
-                   InputSectDesc::Policy pPolicy,
+SectionMap::insert(std::string InputSectionName, std::string OutputSectionName,
+                   InputSectDesc::Policy Policy,
                    WildcardPattern::SortPolicy SortPolicy) {
-  auto out = OutputEntries.begin();
+  auto Out = OutputEntries.begin();
   auto OutEnd = OutputEntries.end();
-  for (; out != OutEnd; ++out) {
-    if ((*out)->getName().compare(pOutputSection) == 0)
+  for (; Out != OutEnd; ++Out) {
+    if ((*Out)->getName().compare(OutputSectionName) == 0)
       break;
   }
-  if (out != OutputEntries.end()) {
-    OutputSectionEntry::iterator In, InBegin = (*out)->begin(),
-                                     InEnd = (*out)->end();
+  if (Out != OutputEntries.end()) {
+    OutputSectionEntry::iterator In, InBegin = (*Out)->begin(),
+                                     InEnd = (*Out)->end();
     for (In = InBegin; In != InEnd; ++In) {
-      if ((*In)->getSection()->getName().compare(pInputSection) == 0)
+      if ((*In)->getSection()->getName().compare(InputSectionName) == 0)
         break;
     }
 
-    if (In != (*out)->end()) {
+    if (In != (*Out)->end()) {
       if (IsSectionTracingRequested &&
           ThisConfig.getOptions().traceSection((*In)->getSection())) {
         ThisConfig.raise(Diag::section_mapping_info)
             << (*In)->getSection()->getDecoratedName(ThisConfig.getOptions())
-            << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
+            << (*Out)->getSection()->getDecoratedName(ThisConfig.getOptions());
       }
 
-      return std::make_pair(std::make_pair(*out, *In), false);
+      return std::make_pair(std::make_pair(*Out, *In), false);
     }
-    auto input = make<RuleContainer>(this, pInputSection, pPolicy, SortPolicy);
-    input->getSection()->setOutputSection(*out);
+    auto Input =
+        make<RuleContainer>(this, InputSectionName, Policy, SortPolicy);
+    Input->getSection()->setOutputSection(*Out);
     if (IsSectionTracingRequested &&
-        ThisConfig.getOptions().traceSection(input->getSection())) {
+        ThisConfig.getOptions().traceSection(Input->getSection())) {
       ThisConfig.raise(Diag::section_mapping_info)
-          << input->getSection()->getDecoratedName(ThisConfig.getOptions())
-          << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
+          << Input->getSection()->getDecoratedName(ThisConfig.getOptions())
+          << (*Out)->getSection()->getDecoratedName(ThisConfig.getOptions());
     }
-      input->getSection()->setMatchedLinkerScriptRule(input);
-      (*out)->append(input);
+    Input->getSection()->setMatchedLinkerScriptRule(Input);
+    (*Out)->append(Input);
 
-      if ((*out)->getLastRule())
-        (*out)->getLastRule()->setNextRule(input);
-      (*out)->setLastRule(input);
+    if ((*Out)->getLastRule())
+      (*Out)->getLastRule()->setNextRule(Input);
+    (*Out)->setLastRule(Input);
 
-      if ((pPolicy == InputSectDesc::SpecialKeep) ||
-          (pPolicy == InputSectDesc::SpecialNoKeep))
-        SpecialSections[pOutputSection] = std::make_pair(*out, input);
-      return std::make_pair(std::make_pair(*out, input), true);
+    if ((Policy == InputSectDesc::SpecialKeep) ||
+        (Policy == InputSectDesc::SpecialNoKeep))
+      SpecialSections[OutputSectionName] = std::make_pair(*Out, Input);
+    return std::make_pair(std::make_pair(*Out, Input), true);
   }
 
-  auto *Output = make<OutputSectionEntry>(this, pOutputSection);
+  auto *Output = make<OutputSectionEntry>(this, OutputSectionName);
   OutputEntries.push_back(Output);
   Script.applyPendingOutputSectionInsertionsForAnchor(*this, Output->getName());
-  auto *Input = make<RuleContainer>(this, pInputSection, pPolicy, SortPolicy);
+  auto *Input = make<RuleContainer>(this, InputSectionName, Policy, SortPolicy);
   Input->getSection()->setOutputSection(Output);
   if (IsSectionTracingRequested &&
       ThisConfig.getOptions().traceSection(Input->getSection())) {
@@ -193,30 +194,29 @@ SectionMap::insert(std::string pInputSection, std::string pOutputSection,
     Output->getLastRule()->setNextRule(Input);
   Output->setLastRule(Input);
 
-  if ((pPolicy == InputSectDesc::SpecialKeep) ||
-      (pPolicy == InputSectDesc::SpecialNoKeep)) {
-    SpecialSections[pOutputSection] = std::make_pair(Output, Input);
+  if ((Policy == InputSectDesc::SpecialKeep) ||
+      (Policy == InputSectDesc::SpecialNoKeep)) {
+    SpecialSections[OutputSectionName] = std::make_pair(Output, Input);
   }
 
   return std::make_pair(std::make_pair(Output, Input), true);
 }
 
 std::pair<SectionMap::mapping, bool>
-SectionMap::insert(const InputSectDesc &pInputDesc,
-                   OutputSectDesc &POutputDesc) {
-  auto out = OutputEntries.begin();
+SectionMap::insert(const InputSectDesc &InputDesc, OutputSectDesc &OutputDesc) {
+  auto Out = OutputEntries.begin();
   auto OutEnd = OutputEntries.end();
-  for (; out != OutEnd; ++out) {
-    if ((*out)->getName().compare(POutputDesc.getName()) == 0 &&
-        (*out)->getProlog() == POutputDesc.getProlog() &&
-        (*out)->getEpilog() == POutputDesc.getEpilog())
+  for (; Out != OutEnd; ++Out) {
+    if ((*Out)->getName().compare(OutputDesc.getName()) == 0 &&
+        (*Out)->getProlog() == OutputDesc.getProlog() &&
+        (*Out)->getEpilog() == OutputDesc.getEpilog())
       break;
   }
-  if (out != OutputEntries.end()) {
-    bool IsOutputSectionData = llvm::isa<OutputSectData>(&pInputDesc);
+  if (Out != OutputEntries.end()) {
+    bool IsOutputSectionData = llvm::isa<OutputSectData>(&InputDesc);
 
-    OutputSectionEntry::iterator In, InBegin = (*out)->begin(),
-                                     InEnd = (*out)->end();
+    OutputSectionEntry::iterator In, InBegin = (*Out)->begin(),
+                                     InEnd = (*Out)->end();
 
     // We always need to create a new rule for explicit output
     // section data to ensure correct placement.
@@ -225,42 +225,42 @@ SectionMap::insert(const InputSectDesc &pInputDesc,
     // FIXME: Report a warning (-Wlinker-script) if an output section
     // description contain multiple same input section descriptions.
     for (; In != InEnd; ++In) {
-      if ((*In)->getMatchPolicy() == pInputDesc.getPolicy() &&
-          (*In)->getMatchSpec() == pInputDesc.getSpec())
+      if ((*In)->getMatchPolicy() == InputDesc.getPolicy() &&
+          (*In)->getMatchSpec() == InputDesc.getSpec())
         break;
     }
 
-    if (In != (*out)->end()) {
+    if (In != (*Out)->end()) {
       if (IsSectionTracingRequested &&
           ThisConfig.getOptions().traceSection((*In)->getSection())) {
         ThisConfig.raise(Diag::section_mapping_info)
             << (*In)->getSection()->getDecoratedName(ThisConfig.getOptions())
-            << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
+            << (*Out)->getSection()->getDecoratedName(ThisConfig.getOptions());
       }
-      return std::make_pair(std::make_pair(*out, *In), false);
+      return std::make_pair(std::make_pair(*Out, *In), false);
     }
-    auto input = make<RuleContainer>(this, pInputDesc);
-    input->getSection()->setOutputSection(*out);
+    auto Input = make<RuleContainer>(this, InputDesc);
+    Input->getSection()->setOutputSection(*Out);
     if (IsSectionTracingRequested &&
-        ThisConfig.getOptions().traceSection(input->getSection())) {
+        ThisConfig.getOptions().traceSection(Input->getSection())) {
       ThisConfig.raise(Diag::section_mapping_info)
-          << input->getSection()->getDecoratedName(ThisConfig.getOptions())
-          << (*out)->getSection()->getDecoratedName(ThisConfig.getOptions());
+          << Input->getSection()->getDecoratedName(ThisConfig.getOptions())
+          << (*Out)->getSection()->getDecoratedName(ThisConfig.getOptions());
     }
-      input->getSection()->setMatchedLinkerScriptRule(input);
-      if (pInputDesc.isSpecial())
-        SpecialSections[(*out)->getName().str()] = std::make_pair(*out, input);
-      (*out)->append(input);
-      if ((*out)->getLastRule())
-        (*out)->getLastRule()->setNextRule(input);
-      (*out)->setLastRule(input);
-      return std::make_pair(std::make_pair(*out, input), true);
+    Input->getSection()->setMatchedLinkerScriptRule(Input);
+    if (InputDesc.isSpecial())
+      SpecialSections[(*Out)->getName().str()] = std::make_pair(*Out, Input);
+    (*Out)->append(Input);
+    if ((*Out)->getLastRule())
+      (*Out)->getLastRule()->setNextRule(Input);
+    (*Out)->setLastRule(Input);
+    return std::make_pair(std::make_pair(*Out, Input), true);
   }
 
-  auto *Output = make<OutputSectionEntry>(this, POutputDesc);
+  auto *Output = make<OutputSectionEntry>(this, OutputDesc);
   OutputEntries.push_back(Output);
   Script.applyPendingOutputSectionInsertionsForAnchor(*this, Output->getName());
-  auto *Input = make<RuleContainer>(this, pInputDesc);
+  auto *Input = make<RuleContainer>(this, InputDesc);
 
   Input->getSection()->setOutputSection(Output);
   if (IsSectionTracingRequested &&
@@ -276,7 +276,7 @@ SectionMap::insert(const InputSectDesc &pInputDesc,
     Output->getLastRule()->setNextRule(Input);
   Output->setLastRule(Input);
 
-  if (pInputDesc.isSpecial()) {
+  if (InputDesc.isSpecial()) {
     SpecialSections[Output->getName().str()] = std::make_pair(Output, Input);
   }
 
@@ -284,10 +284,10 @@ SectionMap::insert(const InputSectDesc &pInputDesc,
 }
 
 SectionMap::OutputSectionEntryDescList::iterator
-SectionMap::insert(OutputSectionEntryDescList::iterator PPosition,
-                   ELFSection *PSection) {
-  auto *Output = make<OutputSectionEntry>(this, PSection->getName().str());
-  auto *Input = make<RuleContainer>(this, PSection->getName().str(),
+SectionMap::insert(OutputSectionEntryDescList::iterator Position,
+                   ELFSection *Section) {
+  auto *Output = make<OutputSectionEntry>(this, Section->getName().str());
+  auto *Input = make<RuleContainer>(this, Section->getName().str(),
                                     InputSectDesc::NoKeep);
   Input->getSection()->setOutputSection(Output);
   if (IsSectionTracingRequested &&
@@ -303,30 +303,30 @@ SectionMap::insert(OutputSectionEntryDescList::iterator PPosition,
     Output->getLastRule()->setNextRule(Input);
   Output->setLastRule(Input);
 
-  Output->setSection(PSection);
-  auto It = OutputEntries.insert(PPosition, Output);
+  Output->setSection(Section);
+  auto It = OutputEntries.insert(Position, Output);
   Script.applyPendingOutputSectionInsertionsForAnchor(*this, Output->getName());
   return It;
 }
 
 SectionMap::OutputSectionEntryDescList::iterator
-SectionMap::insert(OutputSectionEntryDescList::iterator PPosition,
-                   OutputSectionEntry *PSection) {
-  auto It = OutputEntries.insert(PPosition, PSection);
+SectionMap::insert(OutputSectionEntryDescList::iterator Position,
+                   OutputSectionEntry *Section) {
+  auto It = OutputEntries.insert(Position, Section);
   Script.applyPendingOutputSectionInsertionsForAnchor(*this,
-                                                      PSection->getName());
+                                                      Section->getName());
   return It;
 }
 
-// pInputFile is the full path used in archive match and
+// inputFile is the full path used in archive match and
 // name is the name of object
-bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
-                         std::string const &PInputFile,
+bool SectionMap::matched(const RuleContainer &Input, InputFile *I,
+                         std::string const &InputFile,
                          StringRef CurInputSection, bool IsArchive,
                          std::string const &Name, uint64_t InputSectionHash,
                          uint64_t FileNameHash, uint64_t NameHash,
                          bool IsCommonSection) const {
-  const auto &MatchSpec = PInput.getMatchSpec();
+  const auto &MatchSpec = Input.getMatchSpec();
   bool MatchedArchiveMember = false;
 
   if (IsArchive && MatchSpec.isNonArchiveFile())
@@ -362,7 +362,7 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
   }
 
   if (!MatchedArchiveMember && MatchSpec.hasFile()) {
-    bool Res = matched(MatchSpec.getFilePattern(), PInputFile, FileNameHash);
+    bool Res = matched(MatchSpec.getFilePattern(), InputFile, FileNameHash);
     if (!Res)
       return false;
   }
@@ -395,9 +395,9 @@ bool SectionMap::matched(const RuleContainer &PInput, InputFile *I,
           !MatchSpec.isArchive())
         return false;
 
-      if (matchedSections(Pattern, Name, PInputFile,
-                          CurInputSection, IsArchive, InputSectionHash,
-                          FileNameHash, NameHash, IsCommonSection, EF)) {
+      if (matchedSections(Pattern, Name, InputFile, CurInputSection, IsArchive,
+                          InputSectionHash, FileNameHash, NameHash,
+                          IsCommonSection, EF)) {
         return true;
       }
     }
@@ -411,41 +411,42 @@ WildcardPattern SectionMap::getWithSyntacticSugarForCommonPattern(
   WildcardPattern UpdatedPattern =
       llvm::StringSwitch<WildcardPattern>(Pattern.getName())
           .Case("COMMON", WildcardPattern("COMMON.*", Pattern.getSortPolicy(),
-                                          /*pExcludeFileList=*/nullptr))
+                                          /*excludeFiles=*/nullptr))
           .Case(".scommon.1",
                 WildcardPattern(".scommon.1.*", Pattern.getSortPolicy(),
-                                /*pExcludeFileList=*/nullptr))
+                                /*excludeFiles=*/nullptr))
           .Case(".scommon.2",
                 WildcardPattern(".scommon.2.*", Pattern.getSortPolicy(),
-                                /*pExcludeFileList=*/nullptr))
+                                /*excludeFiles=*/nullptr))
           .Case(".scommon.4",
                 WildcardPattern(".scommon.4.*", Pattern.getSortPolicy(),
-                                /*pExcludeFileList=*/nullptr))
+                                /*excludeFiles=*/nullptr))
           .Case(".scommon.8",
                 WildcardPattern(".scommon.8.*", Pattern.getSortPolicy(),
-                                /*pExcludeFileList=*/nullptr))
+                                /*excludeFiles=*/nullptr))
           .Default(Pattern);
 
   return UpdatedPattern;
 }
 
 // Match the wild section with the input section name.
-// pPattern - The wildcard from input descriptor in linker script
-// pName - The actual name of the file
-// pFilename - full native filesystem path name for archive match
-// pInputSection - the section we are trying to merge/find
+// pattern - The wildcard from input descriptor in linker script
+// name - The actual name of the file
+// filename - full native filesystem path name for archive match
+// inputSectionName - the section we are trying to merge/find
 // isArchive - used to denote if the file we are matching against is archive.
 bool SectionMap::matchedSections(
-    const WildcardPattern &PPattern, std::string const &PName,
-    std::string const &PFilename, StringRef CurInputSection, bool IsArchive,
+    const WildcardPattern &Pattern, std::string const &Name,
+    std::string const &Filename, StringRef CurInputSection, bool IsArchive,
     uint64_t InputSectionHash, uint64_t FileNameHash, uint64_t NameHash,
     bool IsCommonSection, const ExcludeFiles &EF) const {
   bool Match = false;
   if (LLVM_UNLIKELY(IsCommonSection)) {
-    WildcardPattern Pattern = getWithSyntacticSugarForCommonPattern(PPattern);
-    Match = matched(Pattern, CurInputSection, InputSectionHash);
+    WildcardPattern CommonPattern =
+        getWithSyntacticSugarForCommonPattern(Pattern);
+    Match = matched(CommonPattern, CurInputSection, InputSectionHash);
   } else {
-    Match = matched(PPattern, CurInputSection, InputSectionHash);
+    Match = matched(Pattern, CurInputSection, InputSectionHash);
   }
   if (Match) {
     if (!EF.empty()) {
@@ -456,15 +457,15 @@ bool SectionMap::matchedSections(
         bool ArchiveMatchWithFileName = false;
         if (ArchivePattern) {
           ArchiveMatchWithFileName =
-              matched(*ArchivePattern, PFilename, FileNameHash);
+              matched(*ArchivePattern, Filename, FileNameHash);
         }
 
         bool FileMatchWithMemberName = false;
         bool FileMatchWithFileName = false;
         const WildcardPattern *FilePattern = Elem->getFilePattern();
         if (FilePattern) {
-          FileMatchWithMemberName = matched(*FilePattern, PName, NameHash);
-          FileMatchWithFileName = matched(*FilePattern, PFilename, FileNameHash);
+          FileMatchWithMemberName = matched(*FilePattern, Name, NameHash);
+          FileMatchWithFileName = matched(*FilePattern, Filename, FileNameHash);
         }
         // It matches patterns such as: '<ArchivePattern>:<MemberPattern>'
         if (IsArchive && (Elem)->isFileInArchive() &&
@@ -491,13 +492,13 @@ bool SectionMap::matchedSections(
   return Match;
 }
 
-bool SectionMap::matched(const WildcardPattern &PPattern, StringRef PName,
+bool SectionMap::matched(const WildcardPattern &Pattern, StringRef Name,
                          uint64_t NameHash) const {
   // If the pattern to search doesnot contain any wildcards, then
   // just use the hash to compare.
-  if (PPattern.hasHash())
-    return NameHash == PPattern.getHashValue();
-  return PPattern.matched(PName, NameHash);
+  if (Pattern.hasHash())
+    return NameHash == Pattern.getHashValue();
+  return Pattern.matched(Name, NameHash);
 }
 
 SectionMap::OutputSectionEntryDescList

@@ -30,7 +30,7 @@ GNUHashFragment<ELFT>::GNUHashFragment(ELFSection *O,
 
 template <class ELFT> GNUHashFragment<ELFT>::~GNUHashFragment() {}
 
-template <class ELFT> const std::string GNUHashFragment<ELFT>::name() const {
+template <class ELFT> const std::string GNUHashFragment<ELFT>::getName() const {
   return "Fragment for GNUHash";
 }
 
