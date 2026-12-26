@@ -66,6 +66,11 @@ if(ELD_USE_EXTERNAL_LLVM)
   # Include LLVM CMake modules
   include(AddLLVM)
   include(TableGen)
+  if(NOT COMMAND llvm_tablegen)
+    macro(llvm_tablegen output)
+      tablegen(LLVM ${output} ${ARGN})
+    endmacro()
+  endif()
   include(HandleLLVMOptions)
 
   # LLVM's own option is not exported by LLVMConfig.cmake. Use the same default
@@ -315,6 +320,7 @@ add_subdirectory(include)
 # After the driver option TableGen targets are created
 get_property(_eld_driver_tg GLOBAL PROPERTY ELD_DRIVER_TABLEGEN_TARGETS)
 set(LLVM_COMMON_DEPENDS ${LLVM_COMMON_DEPENDS} ${_eld_driver_tg})
+add_custom_target(eld-lint-headers DEPENDS ${_eld_driver_tg} update-eld-verinfo)
 
 add_subdirectory(lib)
 add_subdirectory(tools)
