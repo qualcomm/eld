@@ -413,16 +413,90 @@ eld_clang_format_fix <base-branch>
 Pull requests run `.github/workflows/clang-format-pr.yml`, which fails if any
 changed C/C++ source file is not formatted with `clang-format --style=file`.
 
-## Clang-tidy and cpp-linter
+## Clang-tidy
 
-ELD PRs also run clang-tidy-based lint checks via:
+ELD PRs run `clang-tidy` directly via:
 `.github/workflows/cpp-linter-pr.yml`
 
-Current behavior:
-- Runs on changed C/C++ files in the PR.
+- Runs automatically on pull requests.
+- Reports diagnostics only on added lines.
 - Uses external-LLVM build setup to generate `compile_commands.json`.
-- Runs non-blocking for now (does not fail the PR by default).
-- Uploads downloadable logs/artifacts (including detailed diagnostics).
+- Posts inline warnings and fails the `cpp-linter` job on lint findings.
+- Uploads detailed diagnostics in the `cpp-linter-report` artifact.
+- Skips plugin-facing headers and wrapper implementations in the convention pass.
+
+To block merges, require the `cpp-linter` status check in the target branch's
+GitHub ruleset or branch protection settings.
+
+### Convention checks
+
+#### Identifier naming
+
+- Use `UpperCamelCase` for types, scoped enumerators, members, parameters, and
+  local and global variables, including constants (`SymbolName`, `PAddr`).
+- Use `lowerCamelCase` for functions and methods (`resolveSymbol`).
+- Use `UPPER_CASE` for macros.
+- Avoid legacy `m_` and `mp` member prefixes.
+- Avoid legacy `p` and `P` pointer-parameter prefixes and `B` Boolean prefixes.
+  Use descriptive names instead, and keep meaningful initials such as `PAddr`.
+- Common STL-style names are allowed.
+- For other intentional STL-compatible spellings, use a targeted
+  `NOLINT(readability-identifier-naming)` suppression.
+
+#### Accessors
+
+- Name direct member getters `getX`.
+- Name direct member setters `setX`.
+- These checks skip computed accessors, predicates, and overrides.
+
+#### Member initialization
+
+- Move eligible shared defaults into the member declarations.
+- Remove redundant member initializers.
+- Initialize fields that would otherwise be left uninitialized.
+- Move eligible assignments from constructor bodies to initializer lists.
+- Keep constructor-specific values in initializer lists, not in class-wide defaults.
+
+#### Special members and readability
+
+- Use `= default` for eligible special member functions.
+- Use `true` and `false` instead of numeric Boolean literals.
+- Remove redundant access specifiers.
+- Mark eligible read-only member functions `const`.
+- Prefer a `const` reference for expensive parameters that are only read. Keep
+  pass-by-value when the function takes ownership or deliberately copies.
+
+#### Review-only conventions
+
+- Check that names use nouns or verbs where appropriate.
+- Check that abbreviations are familiar.
+- Check whether discriminator enums need a `Kind`-like suffix.
+- Check that unscoped enumerators use their enum's name or abbreviation as a prefix.
+- Use references for required borrowed objects. Keep pointers where null,
+  ownership, or reseating is part of the API contract; check all callers before
+  changing an existing contract.
+
+### Run convention checks locally
+
+To run the convention checks locally from the ELD root, use an existing build
+with `compile_commands.json`. The helper uses `clang-tidy` on `PATH` and
+reports when the installed version only supports built-in checks. CI runs the
+same helper with `--require-custom-checks`, using the `LLVM_VERSION` set in the
+workflow.
+
+```bash
+source etc/bash/eld_cpp_linter_helpers.sh
+eld_cpp_linter_check_conventions --build-directory ../../../llvm-build-release
+```
+
+The helper defaults to `origin/main...HEAD` (or uses `BASE_BRANCH` if set).
+It does not fetch the base branch. Use `--diff-range` to choose another base
+or pass `--diff-range HEAD` to check staged and unstaged changes to tracked files.
+CI checks out the PR head and compares it with its merge base with the PR base
+SHA. Convention findings are reported only when their primary location is on an
+added or replaced line. Deletions and unchanged lines in renamed files do not
+trigger findings. Compiler and tool failures still fail the check. Manual runs
+compare the selected commit with its parent.
 
 ### Local helper functions
 
@@ -438,13 +512,25 @@ source </path/to/eld>/etc/bash/eld_cpp_linter_helpers.sh
 For usage/help:
 
 ```bash
+eld_cpp_linter_checks --help
 eld_cpp_linter_check --help
+eld_cpp_linter_check_conventions --help
 ```
 
 Common usage:
 
 ```bash
-# Check changed files against base branch
+# Run both checks on committed PR changes against origin/main (or origin/$BASE_BRANCH)
+eld_cpp_linter_checks --build-directory <build-dir>
+
+# Use system clang-tidy with the target triple of the build's compiler
+eld_cpp_linter_checks --build-directory <build-dir> \
+  --clang-tidy /usr/bin/clang-tidy --target x86_64-unknown-linux-gnu
+
+# Run both checks on staged and unstaged changes to tracked files instead
+eld_cpp_linter_checks --diff-range HEAD --build-directory <build-dir>
+
+# Run only the general clang-tidy check
 eld_cpp_linter_check --base-branch main --build-directory <build-dir>
 
 # Apply clang-tidy fixes on changed files
