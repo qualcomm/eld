@@ -23,10 +23,10 @@ ArchiveFile::ArchiveFile(Input *I, DiagnosticEngine *DiagEngine)
 }
 
 // Get the Input file from the Lazy Load Member map.
-Input *ArchiveFile::getLazyLoadMember(off_t PFileOffset) const {
+Input *ArchiveFile::getLazyLoadMember(off_t FileOffset) const {
   ASSERT(AFI, "AFI must not be null!");
 
-  auto I = AFI->LazyLoadMemberMap.find(PFileOffset);
+  auto I = AFI->LazyLoadMemberMap.find(FileOffset);
   if (I == AFI->LazyLoadMemberMap.end())
     return nullptr;
   return I->second;
@@ -69,9 +69,9 @@ uint32_t ArchiveFile::getObjFileOffset(size_t SymIdx) const {
 
 /// getSymbolStatus - get the status of a symbol
 ArchiveFile::Symbol::SymbolStatus
-ArchiveFile::getSymbolStatus(size_t PSymIdx) const {
+ArchiveFile::getSymbolStatus(size_t SymbolIndex) const {
   ASSERT(AFI, "AFI must not be null!");
-  return AFI->SymTab[PSymIdx].Status;
+  return AFI->SymTab[SymbolIndex].Status;
 }
 
 /// setSymbolStatus - set the status of a symbol

@@ -29,7 +29,7 @@ public:
   /// Returns the (decorated) section name for a defined symbol, or an empty
   /// string when the symbol has no associated section (Undef/Abs/unknown
   /// bitcode section).
-  std::string getSymbolSectionName(const LDSymbol *Sym,
+  std::string getSymbolSectionName(const LDSymbol &Symbol,
                                    const SymbolInfo &SymInfo,
                                    const GeneralOptions &Options) const;
 
@@ -67,10 +67,10 @@ public:
 
 private:
   /// Builds the JSON object describing a single symbol.
-  llvm::json::Object buildSymbolObject(const LDSymbol *Sym,
+  llvm::json::Object buildSymbolObject(const LDSymbol &Symbol,
                                        const SymbolInfo &SymInfo,
                                        const GeneralOptions &Options,
-                                       bool IsSelected);
+                                       bool IsSelected) const;
 
   SymbolInfoMapType SymbolInfoMap;
   std::unordered_map<const LDSymbol *, const LDSymbol *>

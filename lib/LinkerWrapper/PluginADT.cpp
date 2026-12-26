@@ -283,11 +283,11 @@ plugin::INIFile::INIFile(const std::string FileName) {
     m_LastError = ErrorCode::Success;
 }
 
-plugin::INIFile::INIFile(const std::string &FileName, eld::Expected<bool> &de)
+plugin::INIFile::INIFile(const std::string &FileName, eld::Expected<bool> &De)
     : m_LastError(ErrorCode::Success) {
   if (!llvm::sys::fs::exists(FileName)) {
     m_LastError = ErrorCode::FileDoesNotExist;
-    de = std::make_unique<DiagnosticEntry>(ErrorDiagnosticEntry(
+    De = std::make_unique<DiagnosticEntry>(ErrorDiagnosticEntry(
         Diagnostic::error_file_does_not_exist(), {FileName}));
     return;
   }
@@ -297,7 +297,7 @@ plugin::INIFile::INIFile(const std::string &FileName, eld::Expected<bool> &de)
   if (r && r.value())
     m_LastError = ErrorCode::Success;
   if (!r)
-    de = std::move(r);
+    De = std::move(r);
 }
 
 plugin::INIFile::INIFile() {
@@ -309,15 +309,15 @@ plugin::INIFile::INIFile() {
 // We cannot use compiler-generated move operations here because
 // compiler-generated move-operations copy 'm_Reader' member value
 // as there are no built-in move operations for pointers.
-INIFile::INIFile(INIFile &&other) noexcept : m_LastError(ErrorCode::Success) {
-  *this = std::move(other);
+INIFile::INIFile(INIFile &&Other) noexcept : m_LastError(ErrorCode::Success) {
+  *this = std::move(Other);
 }
 
-INIFile &INIFile::operator=(INIFile &&other) noexcept {
-  if (this == &other)
+INIFile &INIFile::operator=(INIFile &&Other) noexcept {
+  if (this == &Other)
     return *this;
-  std::swap(m_Reader, other.m_Reader);
-  std::swap(m_LastError, other.m_LastError);
+  std::swap(m_Reader, Other.m_Reader);
+  std::swap(m_LastError, Other.m_LastError);
   return *this;
 }
 
@@ -343,23 +343,23 @@ std::vector<std::string> plugin::INIFile::getSections() const {
   return m_Reader->getSections();
 }
 
-void plugin::INIFile::addSection(const std::string &section) {
-  if (!m_Reader->containsSection(section))
-    (*m_Reader)[section];
+void plugin::INIFile::addSection(const std::string &Section) {
+  if (!m_Reader->containsSection(Section))
+    (*m_Reader)[Section];
 }
 
-void plugin::INIFile::insert(const std::string &section, const std::string &K,
+void plugin::INIFile::insert(const std::string &Section, const std::string &K,
                              const std::string &V) {
-  (*m_Reader)[section][K] = V;
+  (*m_Reader)[Section][K] = V;
 }
 
-bool plugin::INIFile::containsSection(const std::string &sectionName) const {
-  return m_Reader->containsSection(sectionName);
+bool plugin::INIFile::containsSection(const std::string &SectionName) const {
+  return m_Reader->containsSection(SectionName);
 }
 
-bool plugin::INIFile::containsItem(const std::string &sectionName,
-                                   const std::string &key) const {
-  return m_Reader->containsItem(sectionName, key);
+bool plugin::INIFile::containsItem(const std::string &SectionName,
+                                   const std::string &Key) const {
+  return m_Reader->containsItem(SectionName, Key);
 }
 
 plugin::INIFile::operator bool() const { return !m_Reader->empty(); }
@@ -382,9 +382,9 @@ std::string plugin::INIFile::getLastErrorAsString() {
   llvm_unreachable("Unexpected ErrorCode!");
 }
 
-eld::Expected<INIFile> INIFile::Create(const std::string &filename) {
+eld::Expected<INIFile> INIFile::Create(const std::string &Filename) {
   eld::Expected<bool> r;
-  INIFile I(filename, r);
+  INIFile I(Filename, r);
   if (!r)
     return std::move(r.error());
   return std::move(I);
@@ -1444,15 +1444,15 @@ std::vector<plugin::Section> plugin::InputFile::getSections() const {
   return Sections;
 }
 
-std::optional<plugin::Section> plugin::InputFile::getSection(uint64_t i) const {
+std::optional<plugin::Section> plugin::InputFile::getSection(uint64_t I) const {
   if (!m_InputFile)
     return std::nullopt;
   eld::ObjectFile *ObjFile = llvm::dyn_cast<eld::ObjectFile>(m_InputFile);
   if (!ObjFile)
     return std::nullopt;
-  if (i >= ObjFile->getNumSections())
+  if (I >= ObjFile->getNumSections())
     return std::nullopt;
-  return plugin::Section(ObjFile->getSection(i));
+  return plugin::Section(ObjFile->getSection(I));
 }
 
 uint64_t plugin::InputFile::getResolvedPathHash() const {
@@ -1469,11 +1469,11 @@ const char *plugin::InputFile::getMemoryBuffer() const {
   return m_InputFile->getContents().data();
 }
 
-std::string_view plugin::InputFile::slice(uint32_t offset,
-                                          uint32_t size) const {
+std::string_view plugin::InputFile::slice(uint32_t Offset,
+                                          uint32_t Size) const {
   if (!m_InputFile)
     return {};
-  llvm::StringRef contents = m_InputFile->getSlice(offset, size);
+  llvm::StringRef contents = m_InputFile->getSlice(Offset, Size);
   return std::string_view{contents.data(), contents.size()};
 }
 
@@ -1538,8 +1538,8 @@ llvm::lto::InputFile &plugin::BitcodeFile::getInputFile() const {
   return getBitcodeFile().getInputFile();
 }
 
-bool plugin::BitcodeFile::findIfKeptComdat(unsigned index) const {
-  return getBitcodeFile().findIfKeptComdat(index);
+bool plugin::BitcodeFile::findIfKeptComdat(unsigned Index) const {
+  return getBitcodeFile().findIfKeptComdat(Index);
 }
 
 eld::Expected<void>
@@ -1634,29 +1634,29 @@ plugin::MemoryBuffer::MemoryBuffer(std::unique_ptr<eld::MemoryArea> Buf) {
   m_Buffer = std::move(Buf);
 }
 
-plugin::MemoryBuffer::MemoryBuffer(plugin::MemoryBuffer &&other) noexcept
+plugin::MemoryBuffer::MemoryBuffer(plugin::MemoryBuffer &&Other) noexcept
     : m_Buffer(nullptr) {
-  *this = std::move(other);
+  *this = std::move(Other);
 }
 
 plugin::MemoryBuffer &
-plugin::MemoryBuffer::operator=(plugin::MemoryBuffer &&other) noexcept {
-  if (this == &other)
+plugin::MemoryBuffer::operator=(plugin::MemoryBuffer &&Other) noexcept {
+  if (this == &Other)
     return *this;
-  std::swap(m_Buffer, other.m_Buffer);
+  std::swap(m_Buffer, Other.m_Buffer);
   return *this;
 }
 
 eld::Expected<MemoryBuffer>
 plugin::MemoryBuffer::getBuffer(const std::string &Name, const uint8_t *Data,
-                                size_t Length, bool isNullTerminated) {
+                                size_t Length, bool IsNullTerminated) {
   if (Length == 0) {
     eld::Expected<bool> mb = std::make_unique<DiagnosticEntry>(
         ErrorDiagnosticEntry(eld::Diag::error_empty_data, {Name}));
     return std::move(mb.error());
   }
   std::unique_ptr<eld::MemoryArea> MA =
-      eld::MemoryArea::CreateUniqueRef(Name, Data, Length, isNullTerminated);
+      eld::MemoryArea::CreateUniqueRef(Name, Data, Length, IsNullTerminated);
   return MemoryBuffer(std::move(MA));
 }
 
@@ -1678,18 +1678,18 @@ plugin::MemoryBuffer::~MemoryBuffer() {}
 
 InputSymbol::InputSymbol() = default;
 
-InputSymbol::InputSymbol(eld::LDSymbol *sym, std::string_view symName,
-                         std::unique_ptr<eld::SymbolInfo> symInfo)
-    : Sym(sym), SymName(symName), SymInfo(std::move(symInfo)) {}
+InputSymbol::InputSymbol(eld::LDSymbol *Sym, std::string_view SymName,
+                         std::unique_ptr<eld::SymbolInfo> SymInfo)
+    : Sym(Sym), SymName(SymName), SymInfo(std::move(SymInfo)) {}
 
-InputSymbol::InputSymbol(const InputSymbol &rhs) { *this = rhs; }
+InputSymbol::InputSymbol(const InputSymbol &Rhs) { *this = Rhs; }
 
-InputSymbol &InputSymbol::operator=(const InputSymbol &rhs) {
-  if (this == &rhs)
+InputSymbol &InputSymbol::operator=(const InputSymbol &Rhs) {
+  if (this == &Rhs)
     return *this;
-  Sym = rhs.Sym;
-  SymName = rhs.SymName;
-  SymInfo = (rhs.SymInfo ? std::make_unique<SymbolInfo>(*rhs.SymInfo)
+  Sym = Rhs.Sym;
+  SymName = Rhs.SymName;
+  SymInfo = (Rhs.SymInfo ? std::make_unique<SymbolInfo>(*Rhs.SymInfo)
                          : std::unique_ptr<SymbolInfo>(nullptr));
   return *this;
 }

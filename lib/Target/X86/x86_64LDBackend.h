@@ -74,7 +74,7 @@ public:
   Relocation::Type getCopyRelType() const override;
 
   // ---  GOT Support ------
-  x86_64GOT *createGOT(GOT::GOTType T, ResolveInfo *sym);
+  x86_64GOT *createGOT(GOT::GOTType T, ResolveInfo *Sym);
 
   void recordGOT(ResolveInfo *, x86_64GOT *);
 
@@ -86,7 +86,7 @@ public:
   // Create a PLT entry for a symbol. If isIRelative is true, emit an
   // IRELATIVE relocation targeting the GOTPLT slot and build a PLT entry
   // suitable for eager binding (no PLT0 back-edge).
-  x86_64PLT *createPLT(ResolveInfo *sym, bool isIRelative = false);
+  x86_64PLT *createPLT(ResolveInfo *Sym, bool IsIRelative = false);
 
   void recordPLT(ResolveInfo *, x86_64PLT *);
 
@@ -104,21 +104,21 @@ public:
   /// Checks: type R_X86_64_GOTPCRELX, addend == -4, non-preemptible,
   /// not IFUNC, and opcode is MOV/CALL/JMP (read directly from the input
   /// fragment). Relaxation is disabled for partial links.
-  bool isGOTPCRELXRelaxable(const Relocation *reloc) const;
+  bool isGOTPCRELXRelaxable(const Relocation *Reloc) const;
 
   /// Records a relocation that the scan phase has decided to relax, so that
   /// postProcessing can iterate only these candidates instead of re-walking
   /// every relocation. Thread-safe: called from the parallel scan under the
   /// relocator mutex.
-  void recordGOTPCRELXRelaxCandidate(Relocation *reloc) {
-    GOTPCRELXRelaxCandidates.insert(reloc);
+  void recordGOTPCRELXRelaxCandidate(Relocation *Reloc) {
+    GOTPCRELXRelaxCandidates.insert(Reloc);
   }
 
   /// Returns true if this relocation was recorded as a relaxation candidate
   /// during the scan phase. O(1) lookup used by shouldIgnoreRelocSync and
   /// the apply-path guard to avoid re-deriving relaxability.
-  bool isGOTPCRELXRelaxCandidate(Relocation *reloc) const {
-    return GOTPCRELXRelaxCandidates.count(reloc) != 0;
+  bool isGOTPCRELXRelaxCandidate(Relocation *Reloc) const {
+    return GOTPCRELXRelaxCandidates.count(Reloc) != 0;
   }
 
   DynRelocType getDynRelocType(const Relocation *X) const override {
@@ -172,13 +172,13 @@ private:
   uint64_t maxBranchOffset() override { return 0; }
 
   enum class GOTPCRELXOpcode { MOV, CALL, JMP, Unknown };
-  GOTPCRELXOpcode getGOTPCRELXOpcode(uint8_t op, uint8_t modrm) const;
+  GOTPCRELXOpcode getGOTPCRELXOpcode(uint8_t Op, uint8_t Modrm) const;
 
   /// Rewrites the GOT-indirect instruction referenced by a single relaxation
   /// candidate into its PC-relative form, patching the output buffer.
   /// Returns an error (and does not patch) if the displacement overflows a
   /// signed 32-bit field.
-  eld::Expected<void> relaxGOTPCRELXReloc(Relocation *reloc, uint8_t *buf);
+  eld::Expected<void> relaxGOTPCRELXReloc(Relocation *Reloc, uint8_t *Buf);
 
   /// Iterates the cached relaxation candidates and rewrites each one.
   eld::Expected<void> doRelax(llvm::FileOutputBuffer &Output);

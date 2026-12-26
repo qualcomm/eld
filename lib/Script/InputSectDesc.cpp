@@ -30,10 +30,10 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // InputSectDesc
 //===----------------------------------------------------------------------===//
-InputSectDesc::InputSectDesc(uint32_t ID, Policy PPolicy, const Spec &PSpec,
-                             OutputSectDesc &POutputDesc)
-    : InputSectDesc(ScriptCommand::Kind::INPUT_SECT_DESC, ID, PPolicy, PSpec,
-                    POutputDesc) {}
+InputSectDesc::InputSectDesc(uint32_t ID, Policy Policy, const Spec &Spec,
+                             OutputSectDesc &OutputDesc)
+    : InputSectDesc(ScriptCommand::Kind::INPUT_SECT_DESC, ID, Policy, Spec,
+                    OutputDesc) {}
 
 InputSectDesc::InputSectDesc(ScriptCommand::Kind Kind, uint32_t ID,
                              Policy Policy, const Spec &Spec,

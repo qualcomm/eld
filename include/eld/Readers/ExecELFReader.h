@@ -19,7 +19,7 @@ public:
   ExecELFReader &operator=(ExecELFReader &) = delete;
 
   static eld::Expected<std::unique_ptr<ExecELFReader<ELFT>>>
-  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &Module, InputFile &InputFile);
 
   /// Creates refined section headers by reading raw section headers.
   ///
@@ -29,12 +29,12 @@ public:
 
   /// Create an eld::ELFSection object for the raw section rawSectHdr.
   eld::Expected<ELFSection *>
-  createSection(typename ELFReader<ELFT>::Elf_Shdr rawSectHdr) override;
+  createSection(typename ELFReader<ELFT>::Elf_Shdr RawSectHdr) override;
 
 protected:
-  explicit ExecELFReader(LinkerConfig &Config, Module &module,
-                         InputFile &inputFile,
-                         plugin::DiagnosticEntry &diagEntry);
+  explicit ExecELFReader(LinkerConfig &Config, Module &Module,
+                         InputFile &InputFile,
+                         plugin::DiagnosticEntry &DiagEntry);
 };
 } // namespace eld
 

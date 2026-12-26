@@ -69,7 +69,7 @@ class EhFrameCIE {
 public:
   explicit EhFrameCIE(EhFramePiece &P) : CIE(P) {}
 
-  const std::string name() const { return "CIE"; }
+  const std::string getName() const { return "CIE"; }
 
   size_t getSize() const;
 

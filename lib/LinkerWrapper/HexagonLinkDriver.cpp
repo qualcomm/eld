@@ -39,11 +39,11 @@ HexagonLinkDriver::HexagonLinkDriver(eld::LinkerConfig &C,
 }
 
 HexagonLinkDriver *HexagonLinkDriver::Create(eld::LinkerConfig &C,
-                                             bool is64bit) {
-  return eld::make<HexagonLinkDriver>(C, is64bit);
+                                             bool Is64bit) {
+  return eld::make<HexagonLinkDriver>(C, Is64bit);
 }
 
-HexagonLinkDriver::HexagonLinkDriver(eld::LinkerConfig &C, bool is64bit)
+HexagonLinkDriver::HexagonLinkDriver(eld::LinkerConfig &C, bool Is64bit)
     : GnuLdDriver(C, DriverFlavor::Hexagon) {
   Config.getTargetOptions().setArch("hexagon");
 }

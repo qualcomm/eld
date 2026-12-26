@@ -84,9 +84,9 @@ public:
     }
 
     llvm::StringRef getStringMapValueFromKey(llvm::StringRef Key) const {
-      auto iter = StringMapKeyToValue.find(Key.str());
-      if (iter != StringMapKeyToValue.end())
-        return iter->second;
+      auto Iter = StringMapKeyToValue.find(Key.str());
+      if (Iter != StringMapKeyToValue.end())
+        return Iter->second;
       return "";
     }
   };

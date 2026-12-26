@@ -103,9 +103,9 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &Builder) {
   setRISCVAttributeSection(Section);
   AttributeFragment = make<RISCVAttributeFragment>(Section);
   Section->addFragment(AttributeFragment);
-  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
-  if (layoutInfo)
-    layoutInfo->recordFragment(Section->getInputFile(), Section,
+  LayoutInfo *LayoutInfo = getModule().getLayoutInfo();
+  if (LayoutInfo)
+    LayoutInfo->recordFragment(Section->getInputFile(), Section,
                                AttributeFragment);
   if (getConfig().isLinkPartial())
     return;
@@ -118,8 +118,8 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &Builder) {
     TableJumpFragment =
         make<RISCVTableJumpFragment>(*this, getConfig(), TableJumpSection);
     TableJumpSection->addFragmentAndUpdateSize(TableJumpFragment);
-    if (layoutInfo)
-      layoutInfo->recordFragment(TableJumpSection->getInputFile(),
+    if (LayoutInfo)
+      LayoutInfo->recordFragment(TableJumpSection->getInputFile(),
                                  TableJumpSection, TableJumpFragment);
   }
 }
@@ -227,14 +227,14 @@ bool RISCVLDBackend::initBRIslandFactory() { return true; }
 bool RISCVLDBackend::initStubFactory() { return true; }
 
 bool RISCVLDBackend::readSection(InputFile &LinkInput, ELFSection *S) {
-  eld::LayoutInfo *layoutInfo = getModule().getLayoutInfo();
+  eld::LayoutInfo *LayoutInfo = getModule().getLayoutInfo();
   if (S->isCode()) {
     const char *Buf = LinkInput.getCopyForWrite(S->getOffset(), S->getSize());
     eld::RegionFragmentEx *F =
         make<RegionFragmentEx>(Buf, S->getSize(), S, S->getAddrAlign());
     S->addFragment(F);
-    if (layoutInfo)
-      layoutInfo->recordFragment(&LinkInput, S, F);
+    if (LayoutInfo)
+      LayoutInfo->recordFragment(&LinkInput, S, F);
     return true;
   }
   return GNULDBackend::readSection(LinkInput, S);
@@ -321,28 +321,28 @@ static void applyTableJumpRelaxation(Relocation *Reloc,
   Reloc->setType(eld::ELF::riscv::internal::R_RISCV_TBJAL);
 }
 
-bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
+bool RISCVLDBackend::doRelaxationCall(Relocation *Reloc) {
   /* Three similar relaxations can be applied here, in order of preference:
    * -- auipc;jalr -> c.j/c.jal (saves 6 bytes)
    * -- auipc;jalr -> jal (saves 4 bytes)
    * -- auipc;jalr -> qc.e.j/qc.e.jal (saves 2 bytes) (Xqci only)
    */
 
-  Fragment *frag = reloc->getTargetRef()->getFragment();
+  Fragment *frag = Reloc->getTargetRef()->getFragment();
   RegionFragmentEx *region = llvm::dyn_cast<RegionFragmentEx>(frag);
   if (!region)
     return true;
 
-  Relocator::DWord S = getSymbolValuePLT(*reloc);
-  Relocator::DWord A = reloc->getAddend();
-  Relocator::DWord P = reloc->place(getModule(), getConfig());
+  Relocator::DWord S = getSymbolValuePLT(*Reloc);
+  Relocator::DWord A = Reloc->getAddend();
+  Relocator::DWord P = Reloc->place(getModule(), getConfig());
   Relocator::DWord X = S + A - P;
 
-  uint64_t offset = reloc->getTargetRef()->getOffset();
+  uint64_t offset = Reloc->getTargetRef()->getOffset();
 
   // extract the next instruction
   uint32_t jalr_instr;
-  reloc->getTargetRef()->memcpy(&jalr_instr, sizeof(uint32_t), 4);
+  Reloc->getTargetRef()->memcpy(&jalr_instr, sizeof(uint32_t), 4);
 
   // double check if the next instruction is jal
   if ((jalr_instr & 0x7F) != 0x67)
@@ -352,32 +352,32 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
 
   // For `C.J`/`C.JAL`, we have to have C relaxations enabled,
   // and be within 12 bits, and have a destination of `x0` or `ra`
-  bool canRelaxCJ =
+  bool CanRelaxCJ =
       getConfig().getOptions().getRISCVRelax() &&
       getConfig().getOptions().getRISCVRelaxToC() && isInt<12>(X) &&
       (rd == 0 || (rd == 1 && getConfig().getTargetOptions().is32Bits()));
 
   // For `JAL`, the offset needs to be 21 bits.
-  bool canRelaxJal =
+  bool CanRelaxJal =
       getConfig().getOptions().getRISCVRelax() && llvm::isInt<21>(X);
 
   // For `QC.E.J` and `QC.E.JAL`, we have to have xqci relaxations enabled,
   // and be on 32-bit, and the destination must be either `x0` or `ra`.
-  bool canRelaxXqci = getConfig().getOptions().getRISCVRelax() &&
+  bool CanRelaxXqci = getConfig().getOptions().getRISCVRelax() &&
                       getConfig().getTargetOptions().is32Bits() &&
                       getConfig().getOptions().getRISCVRelaxXqci();
-  bool canRelaxQcEJ = canRelaxXqci && (rd == 0 || rd == 1);
+  bool CanRelaxQcEJ = CanRelaxXqci && (rd == 0 || rd == 1);
 
-  const char *msgC = (rd == 1) ? "RISCV_CALL_JAL" : "RISCV_CALL_J";
-  if (canRelaxCJ) {
+  const char *MsgC = (rd == 1) ? "RISCV_CALL_JAL" : "RISCV_CALL_J";
+  if (CanRelaxCJ) {
     uint16_t c_j = (rd == 1) ? 0x2001u : 0xa001;
 
     if (getModule().getPrinter()->isVerbose())
       getConfig().raise(Diag::relax_to_compress)
-          << msgC
-          << llvm::utohexstr(reloc->getTarget(), true, 8) + "," +
+          << MsgC
+          << llvm::utohexstr(Reloc->getTarget(), true, 8) + "," +
                  llvm::utohexstr(jalr_instr, true, 8)
-          << llvm::utohexstr(c_j, true, 4) << reloc->getSymInfo()->getNameData()
+          << llvm::utohexstr(c_j, true, 4) << Reloc->getSymInfo()->getNameData()
           << region->getOwningSection()->getName()
           << llvm::utohexstr(region->mapOffset(offset))
           << region->getOwningSection()
@@ -385,9 +385,9 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
                  ->getInput()
                  ->decoratedPath();
 
-    relaxDeleteBytes("RISCV_CALL_C", *region, reloc, offset + 2, 6);
-    region->attachDecision(reloc, llvm::ELF::R_RISCV_RVC_JUMP, c_j, offset, 2);
-    CallRelaxRecords.push_back({reloc, region, RelaxKind::CallToCJ});
+    relaxDeleteBytes("RISCV_CALL_C", *region, Reloc, offset + 2, 6);
+    region->attachDecision(Reloc, llvm::ELF::R_RISCV_RVC_JUMP, c_j, offset, 2);
+    CallRelaxRecords.push_back({Reloc, region, RelaxKind::CallToCJ});
 
     return true;
   }
@@ -396,134 +396,134 @@ bool RISCVLDBackend::doRelaxationCall(Relocation *reloc) {
       TableJumpFragment->getSize() && TableJumpSection &&
       !TableJumpSection->isIgnore() && !TableJumpSection->isDiscard()) {
     int EntryIndex =
-        getTableJumpEntryIndex(*TableJumpFragment, reloc->getSymInfo(), rd);
+        getTableJumpEntryIndex(*TableJumpFragment, Reloc->getSymInfo(), rd);
     // EntryIndex is the index in the JVT where the address is stored.
     // getTableJumpEntryIndex() returns a valid index [0,255] when it finds one
     // and -1 when the relocation is not applicable.
     // The JVT payload itself is written later from final symbol values, after
     // all relaxation passes have completed.
     if (EntryIndex >= 0) {
-      applyTableJumpRelaxation(reloc, *region, offset,
+      applyTableJumpRelaxation(Reloc, *region, offset,
                                static_cast<unsigned>(EntryIndex));
-      relaxDeleteBytes("RISCV_TBJAL", *region, reloc, offset + 2, 6);
+      relaxDeleteBytes("RISCV_TBJAL", *region, Reloc, offset + 2, 6);
       return true;
     }
   }
 
-  if (canRelaxJal) {
+  if (CanRelaxJal) {
     // Replace the instruction to JAL
     uint32_t jal = 0x6fu | rd << 7;
 
     // Delete the next instruction
-    relaxDeleteBytes("RISCV_CALL", *region, reloc, offset + 4, 4);
-    region->attachDecision(reloc, llvm::ELF::R_RISCV_JAL, jal, offset, 4);
-    CallRelaxRecords.push_back({reloc, region, RelaxKind::CallToJal});
+    relaxDeleteBytes("RISCV_CALL", *region, Reloc, offset + 4, 4);
+    region->attachDecision(Reloc, llvm::ELF::R_RISCV_JAL, jal, offset, 4);
+    CallRelaxRecords.push_back({Reloc, region, RelaxKind::CallToJal});
 
     // Report missed relaxation as we could still do a `C.J`/`C.JAL`
     reportMissedRelaxation("RISCV_CALL_C", *region, offset, 2,
-                           reloc->getSymInfo());
+                           Reloc->getSymInfo());
 
     return true;
   }
 
-  if (canRelaxQcEJ) {
+  if (CanRelaxQcEJ) {
     uint64_t qc_e_j = (rd == 1) ? 0xc01ful : 0x401ful;
     const char *msg =
         (rd == 1) ? "R_RISCV_CALL_QC_E_JAL" : "R_RISCV_CALL_QC_E_J";
 
-    relaxDeleteBytes(msg, *region, reloc, offset + 6, 2);
-    region->attachDecision(reloc, ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT,
+    relaxDeleteBytes(msg, *region, Reloc, offset + 6, 2);
+    region->attachDecision(Reloc, ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT,
                            qc_e_j, offset, 6);
 
-    reportMissedRelaxation(msg, *region, offset, 4, reloc->getSymInfo());
+    reportMissedRelaxation(msg, *region, offset, 4, Reloc->getSymInfo());
 
     return true;
   }
 
-  reportMissedRelaxation("RISCV_CALL", *region, offset, 6, reloc->getSymInfo());
+  reportMissedRelaxation("RISCV_CALL", *region, offset, 6, Reloc->getSymInfo());
   return false;
 }
 
-bool RISCVLDBackend::doRelaxationJal(Relocation *reloc) {
+bool RISCVLDBackend::doRelaxationJal(Relocation *Reloc) {
   if (!getConfig().getOptions().getRISCVRelaxTbljal() || !TableJumpFragment ||
       !TableJumpFragment->getSize() || !TableJumpSection ||
       TableJumpSection->isIgnore() || TableJumpSection->isDiscard())
     return false;
 
-  Fragment *frag = reloc->getTargetRef()->getFragment();
+  Fragment *frag = Reloc->getTargetRef()->getFragment();
   RegionFragmentEx *region = llvm::dyn_cast<RegionFragmentEx>(frag);
   if (!region)
     return false;
 
-  uint64_t offset = reloc->getTargetRef()->getOffset();
+  uint64_t offset = Reloc->getTargetRef()->getOffset();
   uint32_t Jal = 0;
-  reloc->getTargetRef()->memcpy(&Jal, sizeof(Jal), 0);
+  Reloc->getTargetRef()->memcpy(&Jal, sizeof(Jal), 0);
   unsigned rd = (Jal >> 7) & 0x1fu;
 
   int EntryIndex =
-      getTableJumpEntryIndex(*TableJumpFragment, reloc->getSymInfo(), rd);
+      getTableJumpEntryIndex(*TableJumpFragment, Reloc->getSymInfo(), rd);
   if (EntryIndex < 0)
     return false;
 
-  applyTableJumpRelaxation(reloc, *region, offset,
+  applyTableJumpRelaxation(Reloc, *region, offset,
                            static_cast<unsigned>(EntryIndex));
-  relaxDeleteBytes("RISCV_TBJAL", *region, reloc, offset + 2, 2);
+  relaxDeleteBytes("RISCV_TBJAL", *region, Reloc, offset + 2, 2);
   return true;
 }
 
-bool RISCVLDBackend::doRelaxationQCCall(Relocation *reloc) {
+bool RISCVLDBackend::doRelaxationQCCall(Relocation *Reloc) {
   // This function performs the relaxation to replace QC.E.J or QC.E.JAL with
   // one of CM.JT/CM.JALT, JAL, C.J, or C.JAL.
 
-  Fragment *frag = reloc->getTargetRef()->getFragment();
+  Fragment *frag = Reloc->getTargetRef()->getFragment();
   RegionFragmentEx *region = llvm::dyn_cast<RegionFragmentEx>(frag);
   if (!region)
     return true;
-  uint64_t offset = reloc->getTargetRef()->getOffset();
+  uint64_t offset = Reloc->getTargetRef()->getOffset();
 
   // extract instruction
-  uint64_t qc_e_jump = reloc->getTarget() & 0xffffffffffff;
+  uint64_t qc_e_jump = Reloc->getTarget() & 0xffffffffffff;
   unsigned rd = getQCEJumpRd(qc_e_jump);
-  bool isTailCall = rd == 0;
+  bool IsTailCall = rd == 0;
 
-  Relocator::DWord S = getSymbolValuePLT(*reloc);
-  Relocator::DWord A = reloc->getAddend();
-  Relocator::DWord P = reloc->place(getModule(), getConfig());
+  Relocator::DWord S = getSymbolValuePLT(*Reloc);
+  Relocator::DWord A = Reloc->getAddend();
+  Relocator::DWord P = Reloc->place(getModule(), getConfig());
   Relocator::DWord X = S + A - P;
 
-  bool doRelax = getConfig().getOptions().getRISCVRelax();
+  bool DoRelax = getConfig().getOptions().getRISCVRelax();
   bool DoCompressed = getConfig().getOptions().getRISCVRelaxToC();
-  bool canRelaxXqci = getConfig().getTargetOptions().is32Bits() &&
+  bool CanRelaxXqci = getConfig().getTargetOptions().is32Bits() &&
                       getConfig().getOptions().getRISCVRelaxXqci();
-  bool canRelax = doRelax && canRelaxXqci && isValidQCEJumpRd(rd);
-  bool canCompress =
-      canRelax && DoCompressed && llvm::isInt<12>(X) && (rd == 0 || rd == 1);
-  bool canRelaxTbljal = canRelax && DoCompressed &&
+  bool CanRelax = DoRelax && CanRelaxXqci && isValidQCEJumpRd(rd);
+  bool CanCompress =
+      CanRelax && DoCompressed && llvm::isInt<12>(X) && (rd == 0 || rd == 1);
+  bool CanRelaxTbljal = CanRelax && DoCompressed &&
                         getConfig().getOptions().getRISCVRelaxTbljal() &&
                         llvm::isUInt<32>(S + A);
-  bool canRelaxJal = canRelax && llvm::isInt<21>(X);
-  auto reportMissedQCCall = [&]() {
+  bool CanRelaxJal = CanRelax && llvm::isInt<21>(X);
+  auto ReportMissedQCCall = [&]() {
     reportMissedRelaxation("RISCV_QC_E_CALL", *region, offset,
-                           (canCompress || canRelaxTbljal) ? 4 : 2,
-                           reloc->getSymInfo());
+                           (CanCompress || CanRelaxTbljal) ? 4 : 2,
+                           Reloc->getSymInfo());
   };
 
-  if (!canRelax) {
-    reportMissedQCCall();
+  if (!CanRelax) {
+    ReportMissedQCCall();
     return false;
   }
 
   // Prefer direct C.J/C.JAL over table-jump since both end up 2 bytes and
   // direct compression avoids the JVT entry overhead.
-  if (canCompress) {
-    uint32_t compressed = isTailCall ? 0xa001 : 0x2001;
-    const char *msg = isTailCall ? "RISCV_QC_E_J_C" : "RISCV_QC_E_JAL_C";
+  if (CanCompress) {
+    uint32_t compressed = IsTailCall ? 0xa001 : 0x2001;
+    const char *msg = IsTailCall ? "RISCV_QC_E_J_C" : "RISCV_QC_E_JAL_C";
 
     if (getModule().getPrinter()->isVerbose())
       getConfig().raise(Diag::relax_to_compress)
           << msg << llvm::utohexstr(qc_e_jump, true, 12)
           << llvm::utohexstr(compressed, true, 4)
-          << reloc->getSymInfo()->getNameData()
+          << Reloc->getSymInfo()->getNameData()
           << region->getOwningSection()->getName()
           << llvm::utohexstr(region->mapOffset(offset))
           << region->getOwningSection()
@@ -531,27 +531,27 @@ bool RISCVLDBackend::doRelaxationQCCall(Relocation *reloc) {
                  ->getInput()
                  ->decoratedPath();
 
-    relaxDeleteBytes(msg, *region, reloc, offset + 2, 4);
-    region->attachDecision(reloc, llvm::ELF::R_RISCV_RVC_JUMP, compressed,
+    relaxDeleteBytes(msg, *region, Reloc, offset + 2, 4);
+    region->attachDecision(Reloc, llvm::ELF::R_RISCV_RVC_JUMP, compressed,
                            offset, 2);
     return true;
   }
 
-  if (canRelaxTbljal && TableJumpFragment && TableJumpFragment->getSize() &&
+  if (CanRelaxTbljal && TableJumpFragment && TableJumpFragment->getSize() &&
       TableJumpSection && !TableJumpSection->isIgnore() &&
       !TableJumpSection->isDiscard()) {
     int EntryIndex =
-        getTableJumpEntryIndex(*TableJumpFragment, reloc->getSymInfo(), rd);
+        getTableJumpEntryIndex(*TableJumpFragment, Reloc->getSymInfo(), rd);
     if (EntryIndex >= 0) {
-      applyTableJumpRelaxation(reloc, *region, offset,
+      applyTableJumpRelaxation(Reloc, *region, offset,
                                static_cast<unsigned>(EntryIndex));
-      relaxDeleteBytes("RISCV_TBJAL", *region, reloc, offset + 2, 4);
+      relaxDeleteBytes("RISCV_TBJAL", *region, Reloc, offset + 2, 4);
       return true;
     }
   }
 
-  if (!canRelaxJal) {
-    reportMissedQCCall();
+  if (!CanRelaxJal) {
+    ReportMissedQCCall();
     return false;
   }
 
@@ -559,15 +559,15 @@ bool RISCVLDBackend::doRelaxationQCCall(Relocation *reloc) {
   uint32_t jal_instr = 0x6fu | rd << 7;
   // Delete the next instruction
   const char *msg = "RISCV_QC_E_JAL";
-  if (isTailCall)
+  if (IsTailCall)
     msg = "RISCV_QC_E_J";
-  relaxDeleteBytes(msg, *region, reloc, offset + 4, 2);
-  region->attachDecision(reloc, llvm::ELF::R_RISCV_JAL, jal_instr, offset, 4);
+  relaxDeleteBytes(msg, *region, Reloc, offset + 4, 2);
+  region->attachDecision(Reloc, llvm::ELF::R_RISCV_JAL, jal_instr, offset, 4);
 
   return true;
 }
 
-bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
+bool RISCVLDBackend::doRelaxationLui(Relocation *Reloc, Relocator::DWord G) {
 
   /* Three types of relaxation can be applied here, in order of preference:
    * -- zero-page: LUI is deleted and the other instruction is converted to
@@ -575,54 +575,54 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
    * -- GP-relative, same as above but relative to GP, not available for PIC;
    * -- compressed LUI. */
 
-  Fragment *frag = reloc->getTargetRef()->getFragment();
+  Fragment *frag = Reloc->getTargetRef()->getFragment();
   RegionFragmentEx *region = llvm::dyn_cast<RegionFragmentEx>(frag);
   if (!region)
     return false;
 
-  size_t SymbolSize = reloc->getSymInfo()->getOutputSymbol()->getSize();
-  Relocator::DWord S = getSymbolValuePLT(*reloc);
-  Relocator::DWord A = reloc->getAddend();
+  size_t SymbolSize = Reloc->getSymInfo()->getOutputSymbol()->getSize();
+  Relocator::DWord S = getSymbolValuePLT(*Reloc);
+  Relocator::DWord A = Reloc->getAddend();
   Relocator::DWord Value = S + A;
-  uint64_t offset = reloc->getTargetRef()->getOffset();
-  Relocation::Type type = reloc->getType();
+  uint64_t offset = Reloc->getTargetRef()->getOffset();
+  Relocation::Type type = Reloc->getType();
 
   // Do not relax complete zeroes because they can be mistaken for
   // not-yet-assigned values. This applies to both zero-page relaxation and GP
   // relaxation when GP is close to zero.
 
   // First, try zero-page relaxation. It's the cheapest and does not need GP.
-  bool canRelaxZero = getConfig().getOptions().getRISCVRelax() &&
+  bool CanRelaxZero = getConfig().getOptions().getRISCVRelax() &&
                       getConfig().getOptions().getRISCVZeroRelax() &&
                       llvm::isInt<12>(Value) && S != 0;
 
   // HI will be deleted, LO will be converted to use GP as base.
   // GP must be available and relocation must fit in 12 bits relative to GP.
   // There is no GP for shared objects.
-  bool canRelaxToGP =
+  bool CanRelaxToGP =
       getConfig().getOptions().getRISCVRelax() &&
       getConfig().getOptions().getRISCVGPRelax() &&
       !getConfig().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
-      fitsInGP<12>(G, Value, frag, reloc->targetSection(), SymbolSize);
+      fitsInGP<12>(G, Value, frag, Reloc->targetSection(), SymbolSize);
 
   if (type == llvm::ELF::R_RISCV_HI20) {
 
     StringRef Msg;
-    if (canRelaxZero)
+    if (CanRelaxZero)
       Msg = "RISCV_LUI_ZERO";
-    else if (canRelaxToGP)
+    else if (CanRelaxToGP)
       Msg = "RISCV_LUI_GP";
     if (!Msg.empty()) {
-      relaxDeleteBytes(Msg, *region, reloc, offset, 4);
+      relaxDeleteBytes(Msg, *region, Reloc, offset, 4);
       // Deferred, so dropping later needs no restore.
-      region->attachDecision(reloc, llvm::ELF::R_RISCV_NONE);
+      region->attachDecision(Reloc, llvm::ELF::R_RISCV_NONE);
       // Zero takes priority over GP (matches Msg above and the LO12 code
       // below) -- otherwise the HI and LO halves of the same relaxation
       // could disagree on which register the LO ends up using.
-      if (canRelaxZero)
-        GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::ZeroPage});
+      if (CanRelaxZero)
+        GPRelaxRecords.push_back({Reloc, Reloc, region, RelaxKind::ZeroPage});
       else
-        GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::LuiGp});
+        GPRelaxRecords.push_back({Reloc, Reloc, region, RelaxKind::LuiGp});
       return true;
     }
 
@@ -639,7 +639,7 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
     // is not one with a LO12 relocations.
     // TODO: Check if compressed instruction set is available.
 
-    unsigned instr = reloc->getTarget();
+    unsigned instr = Reloc->getTarget();
     unsigned rd = (instr >> 7) & 0x1fu;
 
     // low 12 bits are signed
@@ -652,26 +652,26 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
     // Check for the LUI instruction that does not use x0 or x2 ( these are not
     // allowed in C.LUI) and 6-bit non-zero offset.
     // hi_imm == 0 will be relaxed as zero-page.
-    bool canCompressLUI = getConfig().getOptions().getRISCVRelax() &&
+    bool CanCompressLUI = getConfig().getOptions().getRISCVRelax() &&
                           getConfig().getOptions().getRISCVRelaxToC() &&
                           (instr & 0x00000007fu) == 0x00000037u && rd != 0 &&
                           rd != 2 && hi_imm != 0 && llvm::isInt<6>(hi_imm);
-    if (canCompressLUI) {
+    if (CanCompressLUI) {
       // Still report missing 2-byte relaxation opportunity because we only save
       // two bytes out of four.
       reportMissedRelaxation("RISCV_LUI_GP", *region, offset, 2,
-                             reloc->getSymInfo());
+                             Reloc->getSymInfo());
 
       // Replace encoding and relocation type, keep the register.
       unsigned compressed = 0x6001u | rd << 7;
-      reloc->setTargetData(compressed);
-      reloc->setType(ELF::riscv::internal::R_RISCV_RVC_LUI);
-      relaxDeleteBytes("RISCV_LUI_C", *region, reloc, offset + 2, 2);
+      Reloc->setTargetData(compressed);
+      Reloc->setType(ELF::riscv::internal::R_RISCV_RVC_LUI);
+      relaxDeleteBytes("RISCV_LUI_C", *region, Reloc, offset + 2, 2);
       if (getModule().getPrinter()->isVerbose())
         getConfig().raise(Diag::relax_to_compress)
             << "RISCV_LUI_C" << llvm::utohexstr(instr, true, 8)
             << llvm::utohexstr(compressed, true, 4)
-            << reloc->getSymInfo()->getNameData()
+            << Reloc->getSymInfo()->getNameData()
             << region->getOwningSection()->getName()
             << llvm::utohexstr(region->mapOffset(offset), true)
             << region->getOwningSection()
@@ -686,23 +686,23 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
     // cannot have lui with absolute relocations, anyway.
     if (!getConfig().isSharedLibraryOrPIE())
       reportMissedRelaxation("RISCV_LUI_GP", *region, offset, 4,
-                             reloc->getSymInfo());
+                             Reloc->getSymInfo());
     return false;
   }
 
   // The remaining code deals with LO relocations.
-  if (canRelaxZero) {
-    uint32_t instr = reloc->getTarget();
+  if (CanRelaxZero) {
+    uint32_t instr = Reloc->getTarget();
     uint32_t mask = 0xF8000;
     instr = instr & ~mask; // rs = zero (x0)
     // No deletion, so a plain rewrite edit, not relaxDeleteBytes(). Type is
     // unchanged -- LO12_I/LO12_S still compute S+A, just via x0 now.
-    region->recordRewrite(reloc, offset, type, instr, 4);
+    region->recordRewrite(Reloc, offset, type, instr, 4);
     FragmentsWithPendingRelaxEdits.insert(region);
-    GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::ZeroPage});
+    GPRelaxRecords.push_back({Reloc, Reloc, region, RelaxKind::ZeroPage});
     return true;
   }
-  if (canRelaxToGP) {
+  if (CanRelaxToGP) {
     Relocation::Type new_type;
     switch (type) {
     case llvm::ELF::R_RISCV_LO12_I:
@@ -715,37 +715,37 @@ bool RISCVLDBackend::doRelaxationLui(Relocation *reloc, Relocator::DWord G) {
       ASSERT(0, "Unexpected relocation type for RISCV_LUI_GP");
       return false;
     }
-    uint32_t instr = reloc->getTarget();
+    uint32_t instr = Reloc->getTarget();
     uint32_t mask = 0xF8000;
     instr = (instr & ~mask) | (3u << 15); // rs = gp
     // No deletion, so a plain rewrite edit, not relaxDeleteBytes().
-    region->recordRewrite(reloc, offset, new_type, instr, 4);
+    region->recordRewrite(Reloc, offset, new_type, instr, 4);
     FragmentsWithPendingRelaxEdits.insert(region);
-    GPRelaxRecords.push_back({reloc, reloc, region, RelaxKind::LuiGp});
+    GPRelaxRecords.push_back({Reloc, Reloc, region, RelaxKind::LuiGp});
     return true;
   }
   return false;
 }
 
-bool RISCVLDBackend::doRelaxationQCELi(Relocation *reloc, Relocator::DWord G) {
+bool RISCVLDBackend::doRelaxationQCELi(Relocation *Reloc, Relocator::DWord G) {
   /* Three similar relaxations can be applied here, in order of preference:
    * -- qc.e.li -> qc.li (saves 2 bytes)
    * -- qc.e.li -> addi (GP-relative) (saves 2 bytes, not available for PIC)
    */
 
-  Fragment *frag = reloc->getTargetRef()->getFragment();
+  Fragment *frag = Reloc->getTargetRef()->getFragment();
   RegionFragmentEx *region = llvm::dyn_cast<RegionFragmentEx>(frag);
   if (!region)
     return false;
 
-  Relocator::DWord S = getSymbolValuePLT(*reloc);
-  Relocator::DWord A = reloc->getAddend();
+  Relocator::DWord S = getSymbolValuePLT(*Reloc);
+  Relocator::DWord A = Reloc->getAddend();
   Relocator::DWord Value = S + A;
 
-  uint64_t offset = reloc->getTargetRef()->getOffset();
-  size_t SymbolSize = reloc->getSymInfo()->getOutputSymbol()->getSize();
+  uint64_t offset = Reloc->getTargetRef()->getOffset();
+  size_t SymbolSize = Reloc->getSymInfo()->getOutputSymbol()->getSize();
 
-  uint64_t instr = reloc->getTarget();
+  uint64_t instr = Reloc->getTarget();
   if ((instr & 0x00000000f07fu) != 0x1fu) {
     return false;
   }
@@ -756,92 +756,94 @@ bool RISCVLDBackend::doRelaxationQCELi(Relocation *reloc, Relocator::DWord G) {
   }
 
   // These relaxations need to be enabled, and we need to be 32-bit.
-  bool canRelaxXqci = getConfig().getOptions().getRISCVRelax() &&
+  bool CanRelaxXqci = getConfig().getOptions().getRISCVRelax() &&
                       getConfig().getTargetOptions().is32Bits() &&
                       getConfig().getOptions().getRISCVRelaxXqci();
 
   // For qc.li, we need to have a compatible value
-  bool canRelaxQcLi = canRelaxXqci && llvm::isInt<20>(Value);
+  bool CanRelaxQcLi = CanRelaxXqci && llvm::isInt<20>(Value);
 
   // For addi (gp-relative), we need to enable GP relaxations, not be PIC-code,
   // and be in range of __global_pointer$.
-  bool canRelaxGP =
-      canRelaxXqci && getConfig().getOptions().getRISCVGPRelax() &&
+  bool CanRelaxGP =
+      CanRelaxXqci && getConfig().getOptions().getRISCVGPRelax() &&
       !getConfig().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
-      fitsInGP<12>(G, Value, frag, reloc->targetSection(), SymbolSize);
+      fitsInGP<12>(G, Value, frag, Reloc->targetSection(), SymbolSize);
 
   const char *msg = "RISCV_QC_E_LI_QC_LI";
-  if (canRelaxQcLi) {
+  if (CanRelaxQcLi) {
     uint32_t qc_li = 0x0000001bu | rd << 7;
 
-    region->replaceInstruction(offset, reloc, reinterpret_cast<uint8_t *>(&qc_li), 4);
-    reloc->setTargetData(qc_li);
-    reloc->setType(ELF::riscv::internal::R_RISCV_QC_ABS20_U);
-    relaxDeleteBytes(msg, *region, reloc, offset + 4, 2);
+    region->replaceInstruction(offset, Reloc,
+                               reinterpret_cast<uint8_t *>(&qc_li), 4);
+    Reloc->setTargetData(qc_li);
+    Reloc->setType(ELF::riscv::internal::R_RISCV_QC_ABS20_U);
+    relaxDeleteBytes(msg, *region, Reloc, offset + 4, 2);
     return true;
   }
 
-  if (canRelaxGP) {
+  if (CanRelaxGP) {
     const char *msg = "RISCV_QC_E_LI_GP";
     unsigned rs = 3; // x3 = gp
     uint32_t addi = 0x00000013u | (rd << 7) | (rs << 15);
 
-    region->replaceInstruction(offset, reloc, reinterpret_cast<uint8_t *>(&addi), 4);
-    reloc->setTargetData(addi);
-    reloc->setType(ELF::riscv::internal::R_RISCV_GPREL_I);
-    relaxDeleteBytes(msg, *region, reloc, offset + 4, 2);
+    region->replaceInstruction(offset, Reloc,
+                               reinterpret_cast<uint8_t *>(&addi), 4);
+    Reloc->setTargetData(addi);
+    Reloc->setType(ELF::riscv::internal::R_RISCV_GPREL_I);
+    relaxDeleteBytes(msg, *region, Reloc, offset + 4, 2);
     return true;
   }
 
-  if (canRelaxXqci)
-    reportMissedRelaxation(msg, *region, offset, 2, reloc->getSymInfo());
+  if (CanRelaxXqci)
+    reportMissedRelaxation(msg, *region, offset, 2, Reloc->getSymInfo());
   return false;
 }
 
-uint64_t RISCVLDBackend::QCAccess::build48Bit(unsigned base_reg) const {
-  switch (op) {
+uint64_t RISCVLDBackend::QCAccess::build48Bit(unsigned BaseReg) const {
+  switch (Op) {
   case Operation::Unknown:
     return 0;
   case Operation::Lb:
-    return qceitype(0x5u, 0x0u, reg, base_reg, 0);
+    return qceitype(0x5u, 0x0u, Reg, BaseReg, 0);
   case Operation::Lbu:
-    return qceitype(0x5u, 0x1u, reg, base_reg, 0);
+    return qceitype(0x5u, 0x1u, Reg, BaseReg, 0);
   case Operation::Lh:
-    return qceitype(0x5u, 0x2u, reg, base_reg, 0);
+    return qceitype(0x5u, 0x2u, Reg, BaseReg, 0);
   case Operation::Lhu:
-    return qceitype(0x5u, 0x3u, reg, base_reg, 0);
+    return qceitype(0x5u, 0x3u, Reg, BaseReg, 0);
   case Operation::Lw:
-    return qceitype(0x6u, 0x0u, reg, base_reg, 0);
+    return qceitype(0x6u, 0x0u, Reg, BaseReg, 0);
   case Operation::Sb:
-    return qcestype(0x6u, 0x1u, reg, base_reg, 0);
+    return qcestype(0x6u, 0x1u, Reg, BaseReg, 0);
   case Operation::Sh:
-    return qcestype(0x6u, 0x2u, reg, base_reg, 0);
+    return qcestype(0x6u, 0x2u, Reg, BaseReg, 0);
   case Operation::Sw:
-    return qcestype(0x6u, 0x3u, reg, base_reg, 0);
+    return qcestype(0x6u, 0x3u, Reg, BaseReg, 0);
   }
   llvm_unreachable("Unexpected Operation!");
 }
 
-uint32_t RISCVLDBackend::QCAccess::build32Bit(unsigned base_reg) const {
-  switch (op) {
+uint32_t RISCVLDBackend::QCAccess::build32Bit(unsigned BaseReg) const {
+  switch (Op) {
   case Operation::Unknown:
     return 0;
   case Operation::Lb:
-    return itype(0x03u | (0x0u << 12), reg, base_reg, 0);
+    return itype(0x03u | (0x0u << 12), Reg, BaseReg, 0);
   case Operation::Lh:
-    return itype(0x03u | (0x1u << 12), reg, base_reg, 0);
+    return itype(0x03u | (0x1u << 12), Reg, BaseReg, 0);
   case Operation::Lw:
-    return itype(0x03u | (0x2u << 12), reg, base_reg, 0);
+    return itype(0x03u | (0x2u << 12), Reg, BaseReg, 0);
   case Operation::Lbu:
-    return itype(0x03u | (0x4u << 12), reg, base_reg, 0);
+    return itype(0x03u | (0x4u << 12), Reg, BaseReg, 0);
   case Operation::Lhu:
-    return itype(0x03u | (0x5u << 12), reg, base_reg, 0);
+    return itype(0x03u | (0x5u << 12), Reg, BaseReg, 0);
   case Operation::Sb:
-    return stype(0x23u | (0x0u << 12), reg, base_reg, 0);
+    return stype(0x23u | (0x0u << 12), Reg, BaseReg, 0);
   case Operation::Sh:
-    return stype(0x23u | (0x1u << 12), reg, base_reg, 0);
+    return stype(0x23u | (0x1u << 12), Reg, BaseReg, 0);
   case Operation::Sw:
-    return stype(0x23u | (0x2u << 12), reg, base_reg, 0);
+    return stype(0x23u | (0x2u << 12), Reg, BaseReg, 0);
   }
   llvm_unreachable("Unexpected Operation!");
 }
@@ -863,7 +865,7 @@ bool RISCVLDBackend::doRelaxationQCAccess32(Relocation *QCELiReloc,
 
   uint32_t access_instr = 0;
   AccessReloc->getTargetRef()->memcpy(&access_instr, sizeof(access_instr), 0);
-  QCAccess access = {};
+  QCAccess Access = {};
 
   // Decode the RV32I access instruction so we have enough information to
   // know what width the access is, what its operand register is (rd for loads,
@@ -873,24 +875,24 @@ bool RISCVLDBackend::doRelaxationQCAccess32(Relocation *QCELiReloc,
   switch (extractBits(access_instr, 6, 0)) {
   case 0x03u:
     // Loads are I-type
-    access.reg = extractBits(access_instr, 11, 7);
-    access.offset = llvm::SignExtend64<12>(extractBits(access_instr, 31, 20));
-    access.size = 4;
+    Access.Reg = extractBits(access_instr, 11, 7);
+    Access.Offset = llvm::SignExtend64<12>(extractBits(access_instr, 31, 20));
+    Access.Size = 4;
     switch (extractBits(access_instr, 14, 12)) {
     case 0b000u:
-      access.op = QCAccess::Operation::Lb;
+      Access.Op = QCAccess::Operation::Lb;
       break;
     case 0b100u:
-      access.op = QCAccess::Operation::Lbu;
+      Access.Op = QCAccess::Operation::Lbu;
       break;
     case 0b001u:
-      access.op = QCAccess::Operation::Lh;
+      Access.Op = QCAccess::Operation::Lh;
       break;
     case 0b101u:
-      access.op = QCAccess::Operation::Lhu;
+      Access.Op = QCAccess::Operation::Lhu;
       break;
     case 0b010u:
-      access.op = QCAccess::Operation::Lw;
+      Access.Op = QCAccess::Operation::Lw;
       break;
     default:
       return false;
@@ -898,20 +900,20 @@ bool RISCVLDBackend::doRelaxationQCAccess32(Relocation *QCELiReloc,
     break;
   case 0x23u:
     // Stores are S-type
-    access.reg = extractBits(access_instr, 24, 20);
-    access.offset =
+    Access.Reg = extractBits(access_instr, 24, 20);
+    Access.Offset =
         llvm::SignExtend64<12>((extractBits(access_instr, 31, 25) << 5) |
                                extractBits(access_instr, 11, 7));
-    access.size = 4;
+    Access.Size = 4;
     switch (extractBits(access_instr, 14, 12)) {
     case 0b000u:
-      access.op = QCAccess::Operation::Sb;
+      Access.Op = QCAccess::Operation::Sb;
       break;
     case 0b001u:
-      access.op = QCAccess::Operation::Sh;
+      Access.Op = QCAccess::Operation::Sh;
       break;
     case 0b010u:
-      access.op = QCAccess::Operation::Sw;
+      Access.Op = QCAccess::Operation::Sw;
       break;
     default:
       return false;
@@ -925,8 +927,8 @@ bool RISCVLDBackend::doRelaxationQCAccess32(Relocation *QCELiReloc,
   if (qceli_rd != extractBits(access_instr, 19, 15))
     return false;
 
-  assert(access.isValid() && "function should have returned if access invalid");
-  return doRelaxationQCAccessCommon(QCELiReloc, AccessReloc, G, access);
+  assert(Access.isValid() && "function should have returned if access invalid");
+  return doRelaxationQCAccessCommon(QCELiReloc, AccessReloc, G, Access);
 }
 
 bool RISCVLDBackend::doRelaxationQCAccess16(Relocation *QCELiReloc,
@@ -946,10 +948,10 @@ bool RISCVLDBackend::doRelaxationQCAccess16(Relocation *QCELiReloc,
 
   uint16_t access_instr = 0;
   AccessReloc->getTargetRef()->memcpy(&access_instr, sizeof(access_instr), 0);
-  QCAccess access = {};
+  QCAccess Access = {};
 
-  access.size = 2;
-  access.reg = 8 + extractBits(access_instr, 4, 2);
+  Access.Size = 2;
+  Access.Reg = 8 + extractBits(access_instr, 4, 2);
 
   // Decode the RV32 Zca/Zcb access instruction so we have enough information to
   // know what width the access is, what its operand register is (rd for loads,
@@ -964,15 +966,15 @@ bool RISCVLDBackend::doRelaxationQCAccess16(Relocation *QCELiReloc,
   switch (extractBits(access_instr, 15, 13)) {
   case 0b010u:
     // c.lw: CL-format
-    access.op = QCAccess::Operation::Lw;
-    access.offset = (extractBits(access_instr, 5, 5) << 6) |
+    Access.Op = QCAccess::Operation::Lw;
+    Access.Offset = (extractBits(access_instr, 5, 5) << 6) |
                     (extractBits(access_instr, 12, 10) << 3) |
                     (extractBits(access_instr, 6, 6) << 2);
     break;
   case 0b110u:
     // c.sw: CS-format
-    access.op = QCAccess::Operation::Sw;
-    access.offset = (extractBits(access_instr, 5, 5) << 6) |
+    Access.Op = QCAccess::Operation::Sw;
+    Access.Offset = (extractBits(access_instr, 5, 5) << 6) |
                     (extractBits(access_instr, 12, 10) << 3) |
                     (extractBits(access_instr, 6, 6) << 2);
     break;
@@ -980,28 +982,28 @@ bool RISCVLDBackend::doRelaxationQCAccess16(Relocation *QCELiReloc,
     switch (extractBits(access_instr, 11, 10)) {
     case 0b00u:
       // c.lbu: off[1:0] = {instr[5], instr[6]}, byte offset 0-3
-      access.op = QCAccess::Operation::Lbu;
-      access.offset = (extractBits(access_instr, 5, 5) << 1) |
+      Access.Op = QCAccess::Operation::Lbu;
+      Access.Offset = (extractBits(access_instr, 5, 5) << 1) |
                       extractBits(access_instr, 6, 6);
       break;
     case 0b01u:
       // c.lhu/c.lh: off[1] = instr[5], halfword offset 0 or 2
       if (extractBits(access_instr, 6, 6) == 0b1u)
-        access.op = QCAccess::Operation::Lh;
+        Access.Op = QCAccess::Operation::Lh;
       else
-        access.op = QCAccess::Operation::Lhu;
-      access.offset = extractBits(access_instr, 5, 5) << 1;
+        Access.Op = QCAccess::Operation::Lhu;
+      Access.Offset = extractBits(access_instr, 5, 5) << 1;
       break;
     case 0b10u:
       // c.sb: off[1:0] = {instr[5], instr[6]}, byte offset 0-3
-      access.op = QCAccess::Operation::Sb;
-      access.offset = (extractBits(access_instr, 5, 5) << 1) |
+      Access.Op = QCAccess::Operation::Sb;
+      Access.Offset = (extractBits(access_instr, 5, 5) << 1) |
                       extractBits(access_instr, 6, 6);
       break;
     case 0b11u:
       // c.sh: off[1] = instr[5], halfword offset 0 or 2
-      access.op = QCAccess::Operation::Sh;
-      access.offset = extractBits(access_instr, 5, 5) << 1;
+      Access.Op = QCAccess::Operation::Sh;
+      Access.Offset = extractBits(access_instr, 5, 5) << 1;
       break;
     default:
       llvm_unreachable("Impossible Encoding");
@@ -1015,14 +1017,14 @@ bool RISCVLDBackend::doRelaxationQCAccess16(Relocation *QCELiReloc,
   if (qceli_rd != 8 + extractBits(access_instr, 9, 7))
     return false;
 
-  assert(access.isValid() && "function should have returned if access invalid");
-  return doRelaxationQCAccessCommon(QCELiReloc, AccessReloc, G, access);
+  assert(Access.isValid() && "function should have returned if access invalid");
+  return doRelaxationQCAccessCommon(QCELiReloc, AccessReloc, G, Access);
 }
 
 bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
                                                 Relocation *AccessReloc,
                                                 Relocator::DWord G,
-                                                QCAccess access) {
+                                                QCAccess Access) {
   /* Four relaxation variants, applied in priority order:
    * -- GP-relative standard: -> GP-relative 32-bit load/store (saves 6/4 bytes)
    * -- Absolute standard:    -> x0-based 32-bit load/store (saves 6/4 bytes)
@@ -1031,7 +1033,7 @@ bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
    * All variants require --relax-xqci since qc.e.li is itself an xqci insn.
    */
 
-  assert(access.isValid() &&
+  assert(Access.isValid() &&
          "function should only be called with valid access info");
 
   RegionFragmentEx *region =
@@ -1043,31 +1045,31 @@ bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
   Relocator::Address Value = S + A;
   // The effective address includes the offset from the access instruction;
   // all range checks operate on this adjusted value.
-  Relocator::Address AdjValue = Value + (Relocator::DWord)access.offset;
+  Relocator::Address AdjValue = Value + (Relocator::DWord)Access.Offset;
   size_t SymbolSize = QCELiReloc->getSymInfo()->getOutputSymbol()->getSize();
 
   // These relaxations need to be enabled, and we need to be 32-bit.
-  bool canRelaxXqci = getConfig().getOptions().getRISCVRelax() &&
+  bool CanRelaxXqci = getConfig().getOptions().getRISCVRelax() &&
                       getConfig().getTargetOptions().is32Bits() &&
                       getConfig().getOptions().getRISCVRelaxXqci();
 
-  bool canRelaxGPStd =
-      canRelaxXqci && getConfig().getOptions().getRISCVGPRelax() &&
+  bool CanRelaxGPStd =
+      CanRelaxXqci && getConfig().getOptions().getRISCVGPRelax() &&
       !getConfig().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
       fitsInGP<12>(G, AdjValue, region, QCELiReloc->targetSection(),
                    SymbolSize);
 
-  bool canRelaxAbsStd = canRelaxXqci &&
+  bool CanRelaxAbsStd = CanRelaxXqci &&
                         getConfig().getOptions().getRISCVZeroRelax() &&
                         S != 0 && llvm::isInt<12>(getSignedAddress(AdjValue));
 
-  bool canRelaxGPXqci =
-      canRelaxXqci && getConfig().getOptions().getRISCVGPRelax() &&
+  bool CanRelaxGPXqci =
+      CanRelaxXqci && getConfig().getOptions().getRISCVGPRelax() &&
       !getConfig().isSharedLibraryOrPIE() && G != 0 && S != 0 &&
       fitsInGP<26>(G, AdjValue, region, QCELiReloc->targetSection(),
                    SymbolSize);
 
-  bool canRelaxAbsXqci = canRelaxXqci &&
+  bool CanRelaxAbsXqci = CanRelaxXqci &&
                          getConfig().getOptions().getRISCVZeroRelax() &&
                          S != 0 && llvm::isInt<26>(getSignedAddress(AdjValue));
 
@@ -1075,52 +1077,52 @@ bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
 
   // This replaces the `qc.e.li; access` sequence with a 4-byte RVI access
   // instruction
-  auto applyStdRelax = [&](unsigned base_reg, Relocation::Type reloc_load,
-                           Relocation::Type reloc_store,
-                           const char *variant_msg) {
-    uint32_t new_access = access.build32Bit(base_reg);
+  auto ApplyStdRelax = [&](unsigned BaseReg, Relocation::Type RelocLoad,
+                           Relocation::Type RelocStore,
+                           const char *VariantMsg) {
+    uint32_t new_access = Access.build32Bit(BaseReg);
     region->replaceInstruction(qceli_offset, QCELiReloc,
                                reinterpret_cast<uint8_t *>(&new_access), 4);
     QCELiReloc->setTargetData(new_access);
-    QCELiReloc->setAddend(A + (Relocator::DWord)access.offset);
-    QCELiReloc->setType(access.isLoad() ? reloc_load : reloc_store);
-    relaxDeleteBytes(variant_msg, *region, QCELiReloc, qceli_offset + 4,
-                     2 + access.size);
+    QCELiReloc->setAddend(A + (Relocator::DWord)Access.Offset);
+    QCELiReloc->setType(Access.isLoad() ? RelocLoad : RelocStore);
+    relaxDeleteBytes(VariantMsg, *region, QCELiReloc, qceli_offset + 4,
+                     2 + Access.Size);
     AccessReloc->setType(llvm::ELF::R_RISCV_NONE);
   };
 
   // This replaces the `qc.e.li; access` sequence with a 6-byte Xqcilo access
   // instruction.
-  auto applyXqciloRelax = [&](unsigned base_reg, Relocation::Type reloc_load,
-                              Relocation::Type reloc_store,
-                              const char *variant_msg) {
-    uint64_t new_access = access.build48Bit(base_reg);
+  auto ApplyXqciloRelax = [&](unsigned BaseReg, Relocation::Type RelocLoad,
+                              Relocation::Type RelocStore,
+                              const char *VariantMsg) {
+    uint64_t new_access = Access.build48Bit(BaseReg);
     region->replaceInstruction(qceli_offset, QCELiReloc,
                                reinterpret_cast<uint8_t *>(&new_access), 6);
     QCELiReloc->setTargetData(new_access);
-    QCELiReloc->setAddend(A + (Relocator::DWord)access.offset);
-    QCELiReloc->setType(access.isLoad() ? reloc_load : reloc_store);
-    relaxDeleteBytes(variant_msg, *region, QCELiReloc, qceli_offset + 6,
-                     access.size);
+    QCELiReloc->setAddend(A + (Relocator::DWord)Access.Offset);
+    QCELiReloc->setType(Access.isLoad() ? RelocLoad : RelocStore);
+    relaxDeleteBytes(VariantMsg, *region, QCELiReloc, qceli_offset + 6,
+                     Access.Size);
     AccessReloc->setType(llvm::ELF::R_RISCV_NONE);
   };
 
   // 1. GP-relative standard
-  if (canRelaxGPStd) {
-    applyStdRelax(X_GP, ELF::riscv::internal::R_RISCV_GPREL_I,
+  if (CanRelaxGPStd) {
+    ApplyStdRelax(X_GP, ELF::riscv::internal::R_RISCV_GPREL_I,
                   ELF::riscv::internal::R_RISCV_GPREL_S,
                   "RISCV_QC_E_LI_ACCESS_GP_STD");
     return true;
   }
   // 2. Absolute standard
-  if (canRelaxAbsStd) {
-    applyStdRelax(X_ZERO, llvm::ELF::R_RISCV_LO12_I, llvm::ELF::R_RISCV_LO12_S,
+  if (CanRelaxAbsStd) {
+    ApplyStdRelax(X_ZERO, llvm::ELF::R_RISCV_LO12_I, llvm::ELF::R_RISCV_LO12_S,
                   "RISCV_QC_E_LI_ACCESS_ABS_STD");
     return true;
   }
   // 3. GP-relative xqcilo
-  if (canRelaxGPXqci) {
-    applyXqciloRelax(X_GP, ELF::riscv::internal::R_RISCV_QC_GPREL26_I,
+  if (CanRelaxGPXqci) {
+    ApplyXqciloRelax(X_GP, ELF::riscv::internal::R_RISCV_QC_GPREL26_I,
                      ELF::riscv::internal::R_RISCV_QC_GPREL26_S,
                      "RISCV_QC_E_LI_ACCESS_GP_XQCI");
     reportMissedRelaxation(msg, *region, qceli_offset, 2,
@@ -1128,8 +1130,8 @@ bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
     return true;
   }
   // 4. Absolute xqcilo
-  if (canRelaxAbsXqci) {
-    applyXqciloRelax(X_ZERO, ELF::riscv::internal::R_RISCV_QC_ABS26_I,
+  if (CanRelaxAbsXqci) {
+    ApplyXqciloRelax(X_ZERO, ELF::riscv::internal::R_RISCV_QC_ABS26_I,
                      ELF::riscv::internal::R_RISCV_QC_ABS26_S,
                      "RISCV_QC_E_LI_ACCESS_ABS_XQCI");
     reportMissedRelaxation(msg, *region, qceli_offset, 2,
@@ -1137,8 +1139,8 @@ bool RISCVLDBackend::doRelaxationQCAccessCommon(Relocation *QCELiReloc,
     return true;
   }
 
-  if (canRelaxXqci)
-    reportMissedRelaxation(msg, *region, qceli_offset, access.size,
+  if (CanRelaxXqci)
+    reportMissedRelaxation(msg, *region, qceli_offset, Access.Size,
                            QCELiReloc->getSymInfo());
   return false;
 }
@@ -1184,15 +1186,15 @@ bool RISCVLDBackend::doRelaxationTLSDESC(Relocation &R, bool Relax) {
   if (!BaseReloc)
     return false;
 
-  bool isLocalExec = !isSymbolPreemptible(*BaseReloc->getSymInfo());
-  if (isLocalExec) {
+  bool IsLocalExec = !isSymbolPreemptible(*BaseReloc->getSymInfo());
+  if (IsLocalExec) {
     // We only need the symbol value to determine if it fits in 12 bits so we
     // can use the short form. Hopefully, it will not increase later.
     int64_t S = getRelocator()->getSymValue(BaseReloc);
     int64_t A = BaseReloc->getAddend();
     int64_t Value = S + A;
-    bool isShortForm = hi20(Value) == 0;
-    if (isShortForm) {
+    bool IsShortForm = hi20(Value) == 0;
+    if (IsShortForm) {
       // LE short form is one ADDI instruction.
       switch (R.getType()) {
       case llvm::ELF::R_RISCV_TLSDESC_ADD_LO12:
@@ -1325,28 +1327,28 @@ bool RISCVLDBackend::doRelaxationAlign(Relocation *RelocToProcess) {
 
 template <unsigned N>
 bool RISCVLDBackend::fitsInGP(Relocator::DWord G, Relocation::DWord Value,
-                              Fragment *frag, ELFSection *TargetSection,
+                              Fragment *Frag, ELFSection *TargetSection,
                               size_t SymSize) const {
   int64_t X = 0;
 
   int64_t Alignment = 0;
   // TargetSection may be invalid when using Absolute symbols
-  OutputSectionEntry *targetFragOutputSection =
+  OutputSectionEntry *TargetFragOutputSection =
       TargetSection ? TargetSection->getOutputSection() : nullptr;
 
   // Dont try to relax if the target section is associated with NOLOAD
   // and is not assigned a segment.
-  if (targetFragOutputSection && !targetFragOutputSection->getLoadSegment())
+  if (TargetFragOutputSection && !TargetFragOutputSection->getLoadSegment())
     return false;
 
   // Handle symbols not in the output section
   OutputSectionEntry *GPOutputSection =
       GlobalPointerSection ? GlobalPointerSection->getOutputSection() : nullptr;
   if (TargetSection) {
-    if (GPOutputSection != targetFragOutputSection &&
+    if (GPOutputSection != TargetFragOutputSection &&
         (TargetSection->getSize())) {
       Alignment =
-          targetFragOutputSection->getLoadSegment()->getMaxSectionAlign();
+          TargetFragOutputSection->getLoadSegment()->getMaxSectionAlign();
     } else {
       Alignment = TargetSection->getAddrAlign();
     }
@@ -1377,8 +1379,8 @@ bool RISCVLDBackend::addSymbolToOutput(ResolveInfo *Info) {
   }
   return true;
 }
-bool RISCVLDBackend::isGOTReloc(const Relocation &reloc) const {
-  switch (reloc.getType()) {
+bool RISCVLDBackend::isGOTReloc(const Relocation &Reloc) const {
+  switch (Reloc.getType()) {
   case llvm::ELF::R_RISCV_GOT_HI20:
   case llvm::ELF::R_RISCV_TLS_GOT_HI20:
   case llvm::ELF::R_RISCV_TLS_GD_HI20:
@@ -1525,27 +1527,27 @@ bool RISCVLDBackend::doRelaxationGOT(Relocation &Reloc) {
   return true;
 }
 
-bool RISCVLDBackend::doRelaxationPC(Relocation *reloc, Relocator::DWord G) {
+bool RISCVLDBackend::doRelaxationPC(Relocation *Reloc, Relocator::DWord G) {
 
   // There is no GP for shared objects.
   if (getConfig().isSharedLibraryOrPIE())
     return false;
 
-  if (DisableGPRelocs.count(reloc))
+  if (DisableGPRelocs.count(Reloc))
     return false;
 
-  Fragment *frag = reloc->getTargetRef()->getFragment();
+  Fragment *frag = Reloc->getTargetRef()->getFragment();
   RegionFragmentEx *region = llvm::dyn_cast<RegionFragmentEx>(frag);
   if (!region)
     return false;
 
   // Test if the symbol with size can fall in 12 bits.
-  size_t SymbolSize = reloc->getSymInfo()->getOutputSymbol()->getSize();
-  Relocator::DWord S = getSymbolValuePLT(*reloc);
-  Relocator::DWord A = reloc->getAddend();
+  size_t SymbolSize = Reloc->getSymInfo()->getOutputSymbol()->getSize();
+  Relocator::DWord S = getSymbolValuePLT(*Reloc);
+  Relocator::DWord A = Reloc->getAddend();
 
   Relocation::Type new_type = 0x0;
-  Relocation::Type type = reloc->getType();
+  Relocation::Type type = Reloc->getType();
   switch (type) {
   case llvm::ELF::R_RISCV_PCREL_LO12_I:
     new_type = ELF::riscv::internal::R_RISCV_GPREL_I;
@@ -1557,10 +1559,10 @@ bool RISCVLDBackend::doRelaxationPC(Relocation *reloc, Relocator::DWord G) {
     break;
   }
 
-  Relocation *HIReloc = reloc;
+  Relocation *HIReloc = Reloc;
   if (new_type) {
     // Lookup reloc to get actual addend of HI.
-    HIReloc = getBaseReloc(*reloc);
+    HIReloc = getBaseReloc(*Reloc);
     // If this is a GOT relocation, we cannot convert
     // this relative to GP.
     if (isGOTReloc(*HIReloc))
@@ -1572,35 +1574,35 @@ bool RISCVLDBackend::doRelaxationPC(Relocation *reloc, Relocator::DWord G) {
     SymbolSize = HIReloc->getSymInfo()->getOutputSymbol()->getSize();
   }
 
-  uint64_t offset = reloc->getTargetRef()->getOffset();
-  bool canRelax =
+  uint64_t offset = Reloc->getTargetRef()->getOffset();
+  bool CanRelax =
       getConfig().getOptions().getRISCVRelax() &&
       getConfig().getOptions().getRISCVGPRelax() && G != 0 &&
-      fitsInGP<12>(G, S + A, frag, reloc->targetSection(), SymbolSize);
+      fitsInGP<12>(G, S + A, frag, Reloc->targetSection(), SymbolSize);
 
   // HI will be deleted, Low will be converted to use gp as base.
   if (type == llvm::ELF::R_RISCV_PCREL_HI20) {
-    if (!canRelax) {
+    if (!CanRelax) {
       reportMissedRelaxation("RISCV_PC_GP", *region, offset, 4,
-                             reloc->getSymInfo());
+                             Reloc->getSymInfo());
       return false;
     }
 
-    relaxDeleteBytes("RISCV_PC_GP", *region, reloc, offset, 4);
-    region->attachDecision(reloc, llvm::ELF::R_RISCV_NONE);
-    GPRelaxRecords.push_back({reloc, HIReloc, region, RelaxKind::PcGp});
+    relaxDeleteBytes("RISCV_PC_GP", *region, Reloc, offset, 4);
+    region->attachDecision(Reloc, llvm::ELF::R_RISCV_NONE);
+    GPRelaxRecords.push_back({Reloc, HIReloc, region, RelaxKind::PcGp});
     return true;
   }
 
-  if (!canRelax)
+  if (!CanRelax)
     return false;
 
-  uint64_t instr = reloc->getTarget();
+  uint64_t instr = Reloc->getTarget();
   uint64_t mask = 0x1F << 15;
   instr = (instr & ~mask) | (0x3 << 15);
-  region->recordRewrite(reloc, offset, new_type, instr, 4, A);
+  region->recordRewrite(Reloc, offset, new_type, instr, 4, A);
   FragmentsWithPendingRelaxEdits.insert(region);
-  GPRelaxRecords.push_back({reloc, HIReloc, region, RelaxKind::PcGp});
+  GPRelaxRecords.push_back({Reloc, HIReloc, region, RelaxKind::PcGp});
   return true;
 }
 
@@ -1628,22 +1630,22 @@ bool RISCVLDBackend::shouldIgnoreRelocSync(Relocation *RelocToProcess) const {
   return false;
 }
 
-void RISCVLDBackend::translatePseudoRelocation(Relocation *reloc) {
+void RISCVLDBackend::translatePseudoRelocation(Relocation *Reloc) {
   // Convert the call to R_RISCV_PCREL_HI20
-  reloc->setType(llvm::ELF::R_RISCV_PCREL_HI20);
+  Reloc->setType(llvm::ELF::R_RISCV_PCREL_HI20);
 
   // THe JALR is for a label created when PC was added to the high part of
   // address and saved in a register. Account for the change in PC when
   // computing lower 12 bits.
-  uint64_t offset = reloc->getTargetRef()->getOffset();
-  FragmentRef *fragRef =
-      make<FragmentRef>(*(reloc->getTargetRef()->getFragment()), offset + 4);
-  Relocation *reloc_jalr = Relocation::Create(llvm::ELF::R_RISCV_PCREL_LO12_I,
-                                              32, fragRef, reloc->getAddend());
-  BaseRelocs[reloc_jalr] = reloc;
-  BaseRelocRefs[reloc].push_back(reloc_jalr);
-  reloc_jalr->setSymInfo(reloc->getSymInfo());
-  getInternalRelocs().push_back(reloc_jalr);
+  uint64_t offset = Reloc->getTargetRef()->getOffset();
+  FragmentRef *FragRef =
+      make<FragmentRef>(*(Reloc->getTargetRef()->getFragment()), offset + 4);
+  Relocation *RelocJalr = Relocation::Create(llvm::ELF::R_RISCV_PCREL_LO12_I,
+                                             32, FragRef, Reloc->getAddend());
+  BaseRelocs[RelocJalr] = Reloc;
+  BaseRelocRefs[Reloc].push_back(RelocJalr);
+  RelocJalr->setSymInfo(Reloc->getSymInfo());
+  getInternalRelocs().push_back(RelocJalr);
 }
 
 enum RelaxationPass {
@@ -1661,19 +1663,19 @@ void RISCVLDBackend::preRelaxation() {
   initTableJump();
 }
 
-void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
+void RISCVLDBackend::mayBeRelax(int RelaxationPass, bool &Finished) {
   Finished = true;
 
   // TLSDESC relaxations only apply to executables.
-  if (relaxation_pass == RELAXATION_TLSDESC &&
+  if (RelaxationPass == RELAXATION_TLSDESC &&
       !getConfig().isBuildingExecutable())
     return;
 
-  // RELAXATION_ALIGN pass, which is the last pass, will set pFinished to
+  // RELAXATION_ALIGN pass, which is the last pass, will set finished to
   // false if it has made changes. It is needed to call createProgramHdrs()
   // again in the outer loop. Therefore, this function may be entered once more,
   // for no good reason.
-  if (relaxation_pass >= RELAXATION_PASS_COUNT) {
+  if (RelaxationPass >= RELAXATION_PASS_COUNT) {
     return;
   }
 
@@ -1693,21 +1695,22 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
         continue;
       if (rs->isDiscard())
         continue;
-      auto relocList = rs->getLink()->getRelocations();
-      for (llvm::SmallVectorImpl<Relocation *>::iterator it = relocList.begin();
-           getConfig().getDiagEngine()->diagnose() && it != relocList.end();
+      auto RelocList = rs->getLink()->getRelocations();
+      for (llvm::SmallVectorImpl<Relocation *>::iterator it = RelocList.begin();
+           getConfig().getDiagEngine()->diagnose() && it != RelocList.end();
            ++it) {
-        auto relocation = *it;
-        Relocation::Type type = relocation->getType();
+        auto CurrentReloc = *it;
+        Relocation::Type type = CurrentReloc->getType();
 
         // Processing of R_RISCV_ALIGN is unconditional.
-        if (relaxation_pass == RELAXATION_ALIGN) {
-          if (type == llvm::ELF::R_RISCV_ALIGN && doRelaxationAlign(relocation))
+        if (RelaxationPass == RELAXATION_ALIGN) {
+          if (type == llvm::ELF::R_RISCV_ALIGN &&
+              doRelaxationAlign(CurrentReloc))
             Finished = false;
           continue;
         }
 
-        if (relaxation_pass == RELAXATION_TLSDESC) {
+        if (RelaxationPass == RELAXATION_TLSDESC) {
           // doRelaxationTLSDESC is used for both TLSDESC optimizations and
           // relaxations, therefore this function should be called regardless
           // of whether relaxations are enabled.
@@ -1723,12 +1726,12 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
             // R_RISCV_TLSDESC_HI20 relocation.
             bool Relax;
             if (type == llvm::ELF::R_RISCV_TLSDESC_HI20)
-              Relax = hasRelax(*relocation);
+              Relax = hasRelax(*CurrentReloc);
             else {
-              const Relocation *BaseReloc = getBaseReloc(*relocation);
+              const Relocation *BaseReloc = getBaseReloc(*CurrentReloc);
               Relax = BaseReloc && hasRelax(*BaseReloc);
             }
-            doRelaxationTLSDESC(*relocation, Relax);
+            doRelaxationTLSDESC(*CurrentReloc, Relax);
             break;
           }
           }
@@ -1736,21 +1739,21 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
         }
 
         // try to relax
-        if (!hasRelax(*relocation))
+        if (!hasRelax(*CurrentReloc))
           continue;
 
-        switch (relaxation_pass) {
+        switch (RelaxationPass) {
         case RELAXATION_CALL:
           switch (type) {
           case llvm::ELF::R_RISCV_CALL:
           case llvm::ELF::R_RISCV_CALL_PLT:
-            doRelaxationCall(relocation);
+            doRelaxationCall(CurrentReloc);
             break;
           case llvm::ELF::R_RISCV_JAL:
-            doRelaxationJal(relocation);
+            doRelaxationJal(CurrentReloc);
             break;
           case ELF::riscv::internal::R_RISCV_QC_E_CALL_PLT:
-            doRelaxationQCCall(relocation);
+            doRelaxationQCCall(CurrentReloc);
             break;
           }
           break;
@@ -1758,25 +1761,25 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
           switch (type) {
           case llvm::ELF::R_RISCV_PCREL_HI20:
           case llvm::ELF::R_RISCV_PCREL_LO12_S:
-            doRelaxationPC(relocation, GP);
+            doRelaxationPC(CurrentReloc, GP);
             break;
           case llvm::ELF::R_RISCV_PCREL_LO12_I: {
-            const Relocation *HIReloc = getBaseReloc(*relocation);
+            const Relocation *HIReloc = getBaseReloc(*CurrentReloc);
             if (!HIReloc)
               break;
 
             if (HIReloc->getType() == llvm::ELF::R_RISCV_GOT_HI20 ||
                 relocWasGOTLoadRelaxed(HIReloc)) {
               if (hasRelax(*HIReloc) && allGOTLOsRelaxable(*HIReloc))
-                doRelaxationGOT(*relocation);
+                doRelaxationGOT(*CurrentReloc);
             } else {
-              doRelaxationPC(relocation, GP);
+              doRelaxationPC(CurrentReloc, GP);
             }
             break;
           }
           case llvm::ELF::R_RISCV_GOT_HI20:
-            if (allGOTLOsRelaxable(*relocation))
-              doRelaxationGOT(*relocation);
+            if (allGOTLOsRelaxable(*CurrentReloc))
+              doRelaxationGOT(*CurrentReloc);
             break;
           }
           break;
@@ -1785,22 +1788,24 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
           case llvm::ELF::R_RISCV_LO12_S:
           case llvm::ELF::R_RISCV_LO12_I:
           case llvm::ELF::R_RISCV_HI20:
-            doRelaxationLui(relocation, GP);
+            doRelaxationLui(CurrentReloc, GP);
             break;
           case ELF::riscv::internal::R_RISCV_QC_E_32: {
             bool relaxed = false;
-            if (Relocation *AccessReloc = getBaseReloc(*relocation)) {
+            if (Relocation *AccessReloc = getBaseReloc(*CurrentReloc)) {
               if (hasRelax(*AccessReloc)) {
                 if (AccessReloc->getType() ==
                     ELF::riscv::internal::R_RISCV_QC_ACCESS_32)
-                  relaxed = doRelaxationQCAccess32(relocation, AccessReloc, GP);
+                  relaxed =
+                      doRelaxationQCAccess32(CurrentReloc, AccessReloc, GP);
                 else if (AccessReloc->getType() ==
                          ELF::riscv::internal::R_RISCV_QC_ACCESS_16)
-                  relaxed = doRelaxationQCAccess16(relocation, AccessReloc, GP);
+                  relaxed =
+                      doRelaxationQCAccess16(CurrentReloc, AccessReloc, GP);
               }
             }
             if (!relaxed)
-              doRelaxationQCELi(relocation, GP);
+              doRelaxationQCELi(CurrentReloc, GP);
             break;
           }
           }
@@ -1817,7 +1822,7 @@ void RISCVLDBackend::mayBeRelax(int relaxation_pass, bool &Finished) {
 
   // On RISC-V, relaxation consists of a fixed number of passes, except
   // R_RISCV_ALIGN will cause another empty pass if it made changes.
-  if (relaxation_pass < llvm::ELF::R_RISCV_ALIGN)
+  if (RelaxationPass < llvm::ELF::R_RISCV_ALIGN)
     Finished = false;
 }
 
@@ -1995,31 +2000,31 @@ bool RISCVLDBackend::validateArchOpts() const {
   return checkABIStr(getConfig().getOptions().getABIString());
 }
 
-bool RISCVLDBackend::checkABIStr(llvm::StringRef abi) const {
+bool RISCVLDBackend::checkABIStr(llvm::StringRef Abi) const {
   // Valid strings for abi in RV32: ilp32, ilp32d, ilp32f and optional
   // 'c' with each of these.
-  bool hasError = false;
+  bool HasError = false;
   size_t idx = 0;
-  if (abi.size() < 5 || !abi.starts_with("ilp32")) {
-    hasError = true;
+  if (Abi.size() < 5 || !Abi.starts_with("ilp32")) {
+    HasError = true;
   } else {
-    abi = abi.drop_front(5);
+    Abi = Abi.drop_front(5);
     idx = 5;
   }
-  while (idx < abi.size() && !hasError) {
-    switch (*(abi.data() + idx)) {
+  while (idx < Abi.size() && !HasError) {
+    switch (*(Abi.data() + idx)) {
     case 'c':
     case 'd':
     case 'f':
       idx++;
       break;
     default:
-      hasError = true;
+      HasError = true;
       break;
     }
   }
-  if (hasError) {
-    getConfig().raise(Diag::unsupported_abi) << abi;
+  if (HasError) {
+    getConfig().raise(Diag::unsupported_abi) << Abi;
     return false;
   }
   return true;
@@ -2051,10 +2056,10 @@ bool RISCVLDBackend::handleRelocation(ELFSection *RelocSection,
   // real symbols but not this one. We need to map it to null, otherwise
   // --emit relocs will not find symbol in index map.
   case llvm::ELF::R_RISCV_RELAX: {
-    Relocation *reloc =
+    Relocation *Reloc =
         IRBuilder::addRelocation(getRelocator(), RelocSection, RelocType,
                                  *(LDSymbol::null()), RelocOffset, Addend);
-    RelocSection->addRelocation(reloc);
+    RelocSection->addRelocation(Reloc);
     return true;
   }
 
@@ -2075,16 +2080,16 @@ bool RISCVLDBackend::handleRelocation(ELFSection *RelocSection,
   case llvm::ELF::R_RISCV_SET16:
   case llvm::ELF::R_RISCV_SET32:
   case llvm::ELF::R_RISCV_SET_ULEB128: {
-    Relocation *reloc = IRBuilder::addRelocation(
+    Relocation *Reloc = IRBuilder::addRelocation(
         getRelocator(), RelocSection, RelocType, Symbol, RelocOffset, Addend);
-    RelocSection->addRelocation(reloc);
-    std::unordered_map<uint32_t, Relocation *> &relocMap =
+    RelocSection->addRelocation(Reloc);
+    std::unordered_map<uint32_t, Relocation *> &RelocMap =
         SectionRelocMap[RelocSection];
-    auto offsetToReloc = relocMap.find(RelocOffset);
-    if (offsetToReloc == relocMap.end())
-      relocMap.insert(std::make_pair(RelocOffset, reloc));
+    auto OffsetToReloc = RelocMap.find(RelocOffset);
+    if (OffsetToReloc == RelocMap.end())
+      RelocMap.insert(std::make_pair(RelocOffset, Reloc));
     else
-      GroupRelocs.insert(std::make_pair(reloc, offsetToReloc->second));
+      GroupRelocs.insert(std::make_pair(Reloc, OffsetToReloc->second));
     return true;
   }
   // R_RISCV_PCREL_LO*, R_RISCV_GOT_HI20, and TLSDESC relocations must have an
@@ -2101,10 +2106,10 @@ bool RISCVLDBackend::handleRelocation(ELFSection *RelocSection,
           << RelocSection->getOriginalInput()->getInput()->decoratedPath();
       Addend = 0;
     }
-    Relocation *reloc = IRBuilder::addRelocation(
+    Relocation *Reloc = IRBuilder::addRelocation(
         getRelocator(), RelocSection, RelocType, Symbol, RelocOffset, Addend);
-    if (reloc)
-      RelocSection->addRelocation(reloc);
+    if (Reloc)
+      RelocSection->addRelocation(Reloc);
     return true;
   }
   default: {
@@ -2183,44 +2188,44 @@ bool RISCVLDBackend::handleRelocation(ELFSection *RelocSection,
   return false;
 }
 
-bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
+bool RISCVLDBackend::handlePendingRelocations(ELFSection *Section) {
 
-  std::optional<Relocation *> lastRelocationVisited;
-  std::optional<Relocation *> lastSetUleb128RelocationVisited;
+  std::optional<Relocation *> LastRelocationVisited;
+  std::optional<Relocation *> LastSetUleb128RelocationVisited;
 
-  for (auto &Relocation : section->getRelocations()) {
+  for (auto &Relocation : Section->getRelocations()) {
     switch (Relocation->getType()) {
     case llvm::ELF::R_RISCV_SUB_ULEB128:
-      if (!lastRelocationVisited ||
-          ((lastRelocationVisited.value()->getType() !=
+      if (!LastRelocationVisited ||
+          ((LastRelocationVisited.value()->getType() !=
             llvm::ELF::R_RISCV_SET_ULEB128) ||
-           (lastRelocationVisited.value()->getOffset() !=
+           (LastRelocationVisited.value()->getOffset() !=
             Relocation->getOffset()))) {
         getConfig().raise(Diag::error_relocation_not_paired)
-            << section->getOriginalInput()->getInput()->decoratedPath()
-            << section->getName() << Relocation->getOffset()
+            << Section->getOriginalInput()->getInput()->decoratedPath()
+            << Section->getName() << Relocation->getOffset()
             << getRISCVRelocName(Relocation->getType())
             << "R_RISCV_SET_ULEB128";
         return false;
       }
-      lastRelocationVisited.reset();
-      lastSetUleb128RelocationVisited.reset();
+      LastRelocationVisited.reset();
+      LastSetUleb128RelocationVisited.reset();
       break;
     case llvm::ELF::R_RISCV_SET_ULEB128:
-      lastSetUleb128RelocationVisited = Relocation;
+      LastSetUleb128RelocationVisited = Relocation;
       LLVM_FALLTHROUGH;
     default:
-      lastRelocationVisited = Relocation;
+      LastRelocationVisited = Relocation;
       break;
     }
   }
 
-  if (lastSetUleb128RelocationVisited) {
+  if (LastSetUleb128RelocationVisited) {
     getConfig().raise(Diag::error_relocation_not_paired)
-        << section->getOriginalInput()->getInput()->decoratedPath()
-        << section->getName()
-        << lastSetUleb128RelocationVisited.value()->getOffset()
-        << getRISCVRelocName(lastSetUleb128RelocationVisited.value()->getType())
+        << Section->getOriginalInput()->getInput()->decoratedPath()
+        << Section->getName()
+        << LastSetUleb128RelocationVisited.value()->getOffset()
+        << getRISCVRelocName(LastSetUleb128RelocationVisited.value()->getType())
         << "R_RISCV_SUB_ULEB128";
     return false;
   }
@@ -2229,8 +2234,8 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
   // the offset, or by the symbol offset. This is needed for several reasons:
   // find out which relocations are relaxable, find the correponding HI20
   // relocation for some LO12, and for "group relocation".
-  std::stable_sort(section->getRelocations().begin(),
-                   section->getRelocations().end(),
+  std::stable_sort(Section->getRelocations().begin(),
+                   Section->getRelocations().end(),
                    [](Relocation *A, Relocation *B) {
                      return A->getOffset() < B->getOffset();
                    });
@@ -2251,13 +2256,13 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
 
   // Iterate over groups of relocations with equal offsets.
   llvm::SmallVectorImpl<Relocation *>::iterator RI;
-  for (auto GroupI = section->getRelocations().begin();
-       GroupI != section->getRelocations().end(); GroupI = RI) {
+  for (auto GroupI = Section->getRelocations().begin();
+       GroupI != Section->getRelocations().end(); GroupI = RI) {
     uint64_t Offset = (*GroupI)->getOffset();
 
     // Iterate over relocations within a group.
     for (RI = GroupI;
-         RI != section->getRelocations().end() && (*RI)->getOffset() == Offset;
+         RI != Section->getRelocations().end() && (*RI)->getOffset() == Offset;
          ++RI) {
       Relocation *R = *RI;
 
@@ -2280,8 +2285,8 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
                        R->getType() == llvm::ELF::R_RISCV_PCREL_LO12_S;
         uint64_t HiOffset = R->getSymInfo()->getOutputSymbol()->getValue();
         auto HiRelocRange =
-            std::equal_range(section->getRelocations().begin(),
-                             section->getRelocations().end(), HiOffset, Less());
+            std::equal_range(Section->getRelocations().begin(),
+                             Section->getRelocations().end(), HiOffset, Less());
 
         Relocation *HiReloc = nullptr;
         for (auto HiRI = HiRelocRange.first; HiRI != HiRelocRange.second;
@@ -2301,7 +2306,7 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
           getConfig().raise(Diag::rv_hi20_not_found)
               << R->getSymInfo()->getOutputSymbol()->getNameData()
               << getRISCVRelocName(R->getType())
-              << section->getOriginalInput()->getInput()->decoratedPath();
+              << Section->getOriginalInput()->getInput()->decoratedPath();
           getModule().setFailure(true);
           return false;
         }
@@ -2321,13 +2326,13 @@ bool RISCVLDBackend::handlePendingRelocations(ELFSection *section) {
         // R_RISCV_QC_E_32 is special as in addition to knowing if it is
         // relaxable, we need to distinguish between 32-bit and 16-bit types of
         // relaxation based on the "access" relocation type. We reuse
-        // m_BaseRelocs to store the pointer to the access relocation.
+        // baseRelocs to store the pointer to the access relocation.
         // We look for the access relocation after loading all the relocations
         // because it is at a higher offset and usually follows the original
         // one in the list.
         uint64_t AccessOffset = Offset + 6;
         auto AccessRelocRange = std::equal_range(
-            section->getRelocations().begin(), section->getRelocations().end(),
+            Section->getRelocations().begin(), Section->getRelocations().end(),
             AccessOffset, Less());
         if (AccessRelocRange.first != AccessRelocRange.second) {
           for (auto AccessRI = AccessRelocRange.first + 1;
@@ -2462,7 +2467,7 @@ bool RISCVLDBackend::finalizeScanRelocations() {
   if (!getConfig().isStaticLink())
     return true;
 
-  bool is32Bits = getConfig().getTargetOptions().is32Bits();
+  bool Is32Bits = getConfig().getTargetOptions().is32Bits();
 
   if (!getPLT())
     return true;
@@ -2471,22 +2476,22 @@ bool RISCVLDBackend::finalizeScanRelocations() {
     auto *plt = llvm::dyn_cast<RISCVPLT>(F);
     if (!plt)
       continue;
-    ResolveInfo *symInfo = plt->getSymInfo();
-    if (!symInfo || !symInfo->isIFunc() || !symInfo->hasIFuncDirectRef() ||
-        !symInfo->hasIFuncNeedsGOT())
+    ResolveInfo *SymInfo = plt->getSymInfo();
+    if (!SymInfo || !SymInfo->isIFunc() || !SymInfo->hasIFuncDirectRef() ||
+        !SymInfo->hasIFuncNeedsGOT())
       continue;
 
-    RISCVGOT *G = createGOT(GOT::GOTType::Regular, symInfo);
+    RISCVGOT *G = createGOT(GOT::GOTType::Regular, SymInfo);
 
     FragmentRef *PLTFragRef = make<FragmentRef>(*plt, 0);
     Relocation *r = Relocation::Create(
-        is32Bits ? llvm::ELF::R_RISCV_32 : llvm::ELF::R_RISCV_64,
-        is32Bits ? 32 : 64, make<FragmentRef>(*G, 0), 0);
+        Is32Bits ? llvm::ELF::R_RISCV_32 : llvm::ELF::R_RISCV_64,
+        Is32Bits ? 32 : 64, make<FragmentRef>(*G, 0), 0);
     getGOT()->addRelocation(r);
     r->modifyRelocationFragmentRef(PLTFragRef);
 
-    recordGOT(symInfo, G);
-    symInfo->setReserved(symInfo->reserved() | Relocator::ReserveGOT);
+    recordGOT(SymInfo, G);
+    SymInfo->setReserved(SymInfo->reserved() | Relocator::ReserveGOT);
   }
   return true;
 }
@@ -2578,8 +2583,8 @@ RISCVGOT *RISCVLDBackend::findEntryInGOT(ResolveInfo *I) const {
 }
 
 // Create PLT entry.
-RISCVPLT *RISCVLDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
-  bool is32Bits = getConfig().getTargetOptions().is32Bits();
+RISCVPLT *RISCVLDBackend::createPLT(ResolveInfo *R, bool IsIRelative) {
+  bool Is32Bits = getConfig().getTargetOptions().is32Bits();
   tracePLTCreation(R);
 
   reportErrorIfPLTIsDiscarded(R);
@@ -2589,28 +2594,28 @@ RISCVPLT *RISCVLDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
   bool NeedsLazy = !getConfig().getOptions().hasNow();
   if (NeedsLazy && !getPLT()->hasFragments())
     RISCVPLT::CreatePLT0(*this, createGOT(GOT::GOTPLT0, nullptr), getPLT(),
-                         is32Bits);
+                         Is32Bits);
 
   RISCVGOT *G = createGOT(GOT::GOTPLTN, R);
-  RISCVPLT *P = RISCVPLT::CreatePLTN(G, getPLT(), R, is32Bits);
+  RISCVPLT *P = RISCVPLT::CreatePLTN(G, getPLT(), R, Is32Bits);
   recordPLT(R, P);
   if (NeedsLazy) {
     // Create a static relocation to the PLT0 fragment.
     Relocation *r0 = Relocation::Create(
-        is32Bits ? llvm::ELF::R_RISCV_32 : llvm::ELF::R_RISCV_64,
-        is32Bits ? 32 : 64, make<FragmentRef>(*G));
+        Is32Bits ? llvm::ELF::R_RISCV_32 : llvm::ELF::R_RISCV_64,
+        Is32Bits ? 32 : 64, make<FragmentRef>(*G));
     r0->modifyRelocationFragmentRef(
         make<FragmentRef>(**getPLT()->getFragmentList().begin()));
     getGOTPLT()->addRelocation(r0);
   }
 
-  Relocation::Type relocType = (isIRelative ? llvm::ELF::R_RISCV_IRELATIVE
+  Relocation::Type RelocType = (IsIRelative ? llvm::ELF::R_RISCV_IRELATIVE
                                             : llvm::ELF::R_RISCV_JUMP_SLOT);
   // Create a dynamic relocation for the GOTPLT slot.
-  Relocation *dynRel =
-      Relocation::Create(relocType, is32Bits ? 32 : 64, make<FragmentRef>(*G));
-  dynRel->setSymInfo(R);
-  getRelaPLT()->addRelocation(dynRel);
+  Relocation *DynRel =
+      Relocation::Create(RelocType, Is32Bits ? 32 : 64, make<FragmentRef>(*G));
+  DynRel->setSymInfo(R);
+  getRelaPLT()->addRelocation(DynRel);
   return P;
 }
 
@@ -2632,12 +2637,12 @@ void RISCVLDBackend::reserveTargetDynamicEntries() {
 }
 
 void RISCVLDBackend::applyTargetDynamicEntries() {
-  uint32_t relaCount = 0;
+  uint32_t RelaCount = 0;
   for (auto &it : getRelaDyn()->getRelocations()) {
     if ((*it).getType() == llvm::ELF::R_RISCV_RELATIVE)
-      relaCount++;
+      RelaCount++;
   }
-  getDynamicTable()->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
+  getDynamicTable()->applyOne(llvm::ELF::DT_RELACOUNT, RelaCount);
 }
 
 std::optional<bool>
@@ -2717,12 +2722,12 @@ int RISCVLDBackend::getNumReservedSegments() const {
       getELFSegmentTable().find(llvm::ELF::PT_RISCV_ATTRIBUTES);
   if (attr_segment)
     return GNULDBackend::getNumReservedSegments();
-  int numReservedSegments = 0;
+  int NumReservedSegments = 0;
   ELFSection *attr =
       getModule().getScript().getSectionMap().find(".riscv.attributes");
   if (nullptr != attr && 0x0 != attr->getSize())
-    ++numReservedSegments;
-  return numReservedSegments + GNULDBackend::getNumReservedSegments();
+    ++NumReservedSegments;
+  return NumReservedSegments + GNULDBackend::getNumReservedSegments();
 }
 
 void RISCVLDBackend::addTargetSpecificSegments() {
@@ -2745,8 +2750,8 @@ void RISCVLDBackend::setDefaultConfigs() {
 
 eld::Expected<void>
 RISCVLDBackend::postProcessing(llvm::FileOutputBuffer &Output) {
-  eld::Expected<void> expBasePostProcess = GNULDBackend::postProcessing(Output);
-  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expBasePostProcess);
+  eld::Expected<void> ExpBasePostProcess = GNULDBackend::postProcessing(Output);
+  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpBasePostProcess);
   for (auto &RelocPair : GroupRelocs) {
     const Relocation *RelocToProcess = RelocPair.first;
     if (RelocToProcess->getType() != llvm::ELF::R_RISCV_SUB_ULEB128)

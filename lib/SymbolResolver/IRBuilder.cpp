@@ -108,7 +108,7 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
     }
   }
 
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
+  LayoutInfo *LinkLayout = LinkModule.getLayoutInfo();
 
   switch (Input.getKind()) {
   case InputFile::BinaryFileKind:
@@ -157,10 +157,10 @@ LDSymbol *IRBuilder::addSymbol(InputFile &Input, const std::string &SymbolName,
     if (!InputSym)
       return nullptr;
 
-    // FIXME: Why don't we record symbol if there is no pSection?
-    if (layoutInfo && CurSection) {
-      layoutInfo->recordFragment(&Input, CurSection, FragRef->getFragment());
-      layoutInfo->recordSymbol(FragRef->getFragment(), InputSym);
+    // FIXME: Why don't we record symbol if there is no current section?
+    if (LinkLayout && CurSection) {
+      LinkLayout->recordFragment(&Input, CurSection, FragRef->getFragment());
+      LinkLayout->recordSymbol(FragRef->getFragment(), InputSym);
     }
     ObjFile->addSymbol(InputSym);
     if (CurSection && Config.getOptions().isSectionTracingRequested() &&

@@ -41,9 +41,9 @@ public:
   virtual void TearDown();
 
 protected:
-  eld::StaticResolver *m_pResolver;
-  eld::LinkerConfig *m_pConfig;
-  eld::DiagnosticEngine *m_pDiagEngine = nullptr;
+  eld::StaticResolver *Resolver = nullptr;
+  eld::LinkerConfig *Config = nullptr;
+  eld::DiagnosticEngine *DiagEngine = nullptr;
 };
 
 #endif

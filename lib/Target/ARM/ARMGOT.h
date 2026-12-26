@@ -48,26 +48,26 @@ public:
   llvm::ArrayRef<uint8_t> getContent() const override {
     // Convert uint32_t to ArrayRef.
     typedef union {
-      uint32_t a;
-      uint8_t b[4];
+      uint32_t A;
+      uint8_t B[4];
     } C;
     C Content;
-    Content.a = 0;
+    Content.A = 0;
     // If the GOT contents needs to reflect a symbol value, then we use the
     // symbol value.
     if (getValueType() == GOT::SymbolValue)
-      Content.a = getSymInfo()->getOutputSymbol()->getValue();
+      Content.A = getSymInfo()->getOutputSymbol()->getValue();
     if (getValueType() == GOT::TLSStaticSymbolValue) {
       if (uint32_t Value = getReservedValue(); Value != UINT32_MAX)
-        Content.a = Value;
+        Content.A = Value;
       else if (getSymInfo()) {
         if ((GotType == GOT::TLS_GD) || (GotType == GOT::TLS_LD))
-          Content.a = getSymInfo()->getOutputSymbol()->getValue();
+          Content.A = getSymInfo()->getOutputSymbol()->getValue();
         else
-          Content.a = 0x8 + getSymInfo()->getOutputSymbol()->getValue();
+          Content.A = 0x8 + getSymInfo()->getOutputSymbol()->getValue();
       }
     }
-    std::memcpy((void *)Value, (void *)&Content.a, sizeof(Value));
+    std::memcpy((void *)Value, (void *)&Content.A, sizeof(Value));
     return llvm::ArrayRef(Value);
   }
 

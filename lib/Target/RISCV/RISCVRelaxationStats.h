@@ -19,12 +19,12 @@ public:
 
   void dumpStat(llvm::raw_ostream &OS) const override;
 
-  void addBytesDeleted(size_t bytes) { numBytesDeleted += bytes; }
-  void addBytesNotDeleted(size_t bytes) { numBytesNotDeleted += bytes; }
+  void addBytesDeleted(size_t Bytes) { NumBytesDeleted += Bytes; }
+  void addBytesNotDeleted(size_t Bytes) { NumBytesNotDeleted += Bytes; }
 
 private:
-  size_t numBytesDeleted = 0;
-  size_t numBytesNotDeleted = 0;
+  size_t NumBytesDeleted = 0;
+  size_t NumBytesNotDeleted = 0;
 };
 } // namespace eld
 

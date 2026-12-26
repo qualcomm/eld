@@ -31,7 +31,7 @@ public:
   ~HexagonAbsoluteStub() override;
 
   // observers
-  const std::string &name() const override;
+  const std::string &getName() const override;
 
   const uint8_t *getContent() const override;
 
@@ -44,17 +44,17 @@ public:
   /// for doClone
   HexagonAbsoluteStub(const uint8_t *Data, size_t Size,
                       const_fixup_iterator Begin, const_fixup_iterator End,
-                      size_t align);
+                      size_t Align);
 
-  HexagonAbsoluteStub(const uint8_t *Data, size_t Size, uint32_t align);
+  HexagonAbsoluteStub(const uint8_t *Data, size_t Size, uint32_t Align);
 
   virtual Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
                       const LinkerConfig &Config) override;
 
-  virtual Stub *clone(InputFile *, Relocation *, Fragment *frag,
+  virtual Stub *clone(InputFile *, Relocation *, Fragment *Frag,
                       eld::IRBuilder *, const LinkerConfig &Config) override;
 
-  virtual bool isRelocInRange(const Relocation *Reloc, int64_t targetAddr,
+  virtual bool isRelocInRange(const Relocation *Reloc, int64_t TargetAddr,
                               int64_t &Offset, Module &Module,
                               const LinkerConfig &Config) const override;
 

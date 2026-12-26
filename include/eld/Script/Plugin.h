@@ -257,8 +257,8 @@ private:
   llvm::BitVector *SlowPathRelocBitVector = nullptr;
   std::unordered_map<uint32_t, std::string> RelocPayLoadMap;
   bool Stats = false;
-  Module &ThisModule;
-  LinkerConfig &ThisConfig;
+  Module &LinkModule;
+  LinkerConfig &LinkConfig;
   UnbalancedFragmentMoves PluginUnbalancedFragmentMoves;
   std::vector<void *> LibraryHandles;
   std::vector<CommandLineOptionSpec> PluginCommandLineOptions;

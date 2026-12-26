@@ -28,7 +28,7 @@ template <class ELFT> class RelocELFReader : public ELFReader<ELFT> {
 public:
   /// Creates and returns an instance of RelocELFReader<ELFT>.
   static eld::Expected<std::unique_ptr<RelocELFReader<ELFT>>>
-  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &Module, InputFile &InputFile);
 
   /// defaulted copy-constructor.
   RelocELFReader(const RelocELFReader &) = default;
@@ -41,7 +41,7 @@ public:
 
   /// Create an eld::ELFSection object for the raw section rawSectHdr.
   eld::Expected<ELFSection *>
-  createSection(typename ELFReader<ELFT>::Elf_Shdr rawSectHdr) override;
+  createSection(typename ELFReader<ELFT>::Elf_Shdr RawSectHdr) override;
 
   /// Creates refined section headers by reading raw section headers.
   ///
@@ -72,25 +72,25 @@ public:
   eld::Expected<bool> readRelocationSection(ELFSection *RS) override;
 
 protected:
-  explicit RelocELFReader(LinkerConfig &Config, Module &module,
-                          InputFile &inputFile,
-                          plugin::DiagnosticEntry &diagEntry);
+  explicit RelocELFReader(LinkerConfig &Config, Module &Module,
+                          InputFile &InputFile,
+                          plugin::DiagnosticEntry &DiagEntry);
 
   /// Sets the correct origin for post LTO common symbols.
   void setPostLTOCommonSymbolsOrigin() const override;
 
   /// Computes symbold name.
   eld::Expected<llvm::StringRef>
-  computeSymbolName(const typename ELFReader<ELFT>::Elf_Sym &rawSym,
-                    const ELFSection *S, llvm::StringRef stringTable,
-                    uint32_t st_shndx, ResolveInfo::Type ldType) const override;
+  computeSymbolName(const typename ELFReader<ELFT>::Elf_Sym &RawSym,
+                    const ELFSection *S, llvm::StringRef StringTable,
+                    uint32_t StShndx, ResolveInfo::Type LdType) const override;
 
   template <bool isRela>
   eld::Expected<bool> readRelocationSection(ELFSection *RS);
 
-  LDSymbol *fixWrapSyms(LDSymbol *sym);
+  LDSymbol *fixWrapSyms(LDSymbol *Sym);
 
-  LDSymbol *createUndefReference(llvm::StringRef symName);
+  LDSymbol *createUndefReference(llvm::StringRef SymName);
 };
 } // namespace eld
 #endif

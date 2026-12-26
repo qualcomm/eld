@@ -15,35 +15,35 @@ class Relocation;
 
 struct RelocationDescription;
 
-TemplateRelocator::Result applyNone(Relocation &pEntry,
-                                    TemplateRelocator &pParent,
+TemplateRelocator::Result applyNone(Relocation &Reloc,
+                                    TemplateRelocator &Parent,
                                     RelocationDescription &RelocDesc);
-TemplateRelocator::Result unsupported(Relocation &pEntry,
-                                      TemplateRelocator &pParent,
+TemplateRelocator::Result unsupported(Relocation &Reloc,
+                                      TemplateRelocator &Parent,
                                       RelocationDescription &RelocDesc);
 
-typedef Relocator::Result (*ApplyFunctionType)(
-    eld::Relocation &pReloc, eld::TemplateRelocator &pParent,
-    RelocationDescription &pRelocDesc);
+typedef Relocator::Result (*ApplyFunctionType)(eld::Relocation &Reloc,
+                                               eld::TemplateRelocator &Parent,
+                                               RelocationDescription &Desc);
 
 struct RelocationDescription {
   // The application function for the relocation.
-  const ApplyFunctionType func;
+  const ApplyFunctionType Apply;
   // The Relocation type, this is just kept for convenience when writing new
   // handlers for relocations.
-  const unsigned int type;
+  const unsigned int Type;
   // If the user specified, the relocation to be force verified, the relocation
   // is verified for alignment, truncation errors(only for relocations that take
   // in non signed values, signed values are bound to exceed the number of
   // bits).
-  bool forceVerify;
+  bool ForceVerify;
 };
 
 struct RelocationDescription RelocDesc[1] = {
     {}
-    /* {  func =         &applyNone
-            ,  type =        llvm::ELF::
-            ,  forceVerify =  false
+    /* {  Apply =        &applyNone
+            ,  Type =         llvm::ELF::
+            ,  ForceVerify =  false
     } */
 };
 

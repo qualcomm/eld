@@ -20,11 +20,11 @@
 using namespace eld;
 
 DiagnosticFrameworkTest::DiagnosticFrameworkTest() {
-  m_DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
-  m_Config = make<LinkerConfig>(m_DiagEngine);
-  std::unique_ptr<DiagnosticInfos> diagInfo =
-      std::make_unique<DiagnosticInfos>(*m_Config);
-  m_DiagEngine->setInfoMap(std::move(diagInfo));
+  DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
+  Config = make<LinkerConfig>(DiagEngine);
+  std::unique_ptr<DiagnosticInfos> DiagInfo =
+      std::make_unique<DiagnosticInfos>(*Config);
+  DiagEngine->setInfoMap(std::move(DiagInfo));
 }
 
 DiagnosticFrameworkTest::~DiagnosticFrameworkTest() {}
@@ -67,27 +67,27 @@ TEST_F(DiagnosticFrameworkTest, DiagnosticEntrySeverityTest) {
 
 TEST_F(DiagnosticFrameworkTest, InvalidDiagnosticsTestRaise) {
   testing::internal::CaptureStderr();
-  m_DiagEngine->raise(Diag::err_cannot_find_scriptfile);
+  DiagEngine->raise(Diag::err_cannot_find_scriptfile);
   std::string output = testing::internal::GetCapturedStderr();
   EXPECT_EQ(output, "Fatal: Missing argument 0 when reporting diagnostic "
                     "'cannot open %0 file %1'\n");
-  EXPECT_TRUE(m_DiagEngine->diagnose() == false);
+  EXPECT_TRUE(DiagEngine->diagnose() == false);
 }
 
 TEST_F(DiagnosticFrameworkTest, InvalidDiagnosticsTestRaiseDiagEntry) {
   testing::internal::CaptureStderr();
-  std::unique_ptr<eld::plugin::DiagnosticEntry> de(
+  std::unique_ptr<eld::plugin::DiagnosticEntry> De(
       new eld::plugin::DiagnosticEntry(Diag::err_cannot_find_scriptfile, {}));
-  m_DiagEngine->raiseDiagEntry(std::move(de));
+  DiagEngine->raiseDiagEntry(std::move(De));
   std::string output = testing::internal::GetCapturedStderr();
   EXPECT_EQ(output, "Fatal: Missing argument 0 when reporting diagnostic "
                     "'cannot open %0 file %1'\n");
-  EXPECT_TRUE(m_DiagEngine->diagnose() == false);
+  EXPECT_TRUE(DiagEngine->diagnose() == false);
 }
 
 TEST_F(DiagnosticFrameworkTest, DiagnosticLocationPrintsSourcePrefix) {
   testing::internal::CaptureStderr();
-  m_DiagEngine->raise(Diag::err_no_inputs)
+  DiagEngine->raise(Diag::err_no_inputs)
       .setLocation(DiagnosticLocation{"test.c", 7, 0});
   std::string output = testing::internal::GetCapturedStderr();
   EXPECT_EQ(output, "Error: test.c:7: no inputs\n");
@@ -95,7 +95,7 @@ TEST_F(DiagnosticFrameworkTest, DiagnosticLocationPrintsSourcePrefix) {
 
 TEST_F(DiagnosticFrameworkTest, DiagnosticLocationPrintsColumn) {
   testing::internal::CaptureStderr();
-  m_DiagEngine->raise(Diag::err_no_inputs)
+  DiagEngine->raise(Diag::err_no_inputs)
       .setLocation(DiagnosticLocation{"test.c", 7, 3});
   std::string output = testing::internal::GetCapturedStderr();
   EXPECT_EQ(output, "Error: test.c:7:3: no inputs\n");
@@ -105,8 +105,8 @@ TEST_F(DiagnosticFrameworkTest, InvalidDiagnosticLocationPrintsNoPrefix) {
   const DiagnosticLocation InvalidLocations[] = {{"test.c", 0, 0}, {"", 7, 0}};
   for (const DiagnosticLocation &Location : InvalidLocations) {
     testing::internal::CaptureStderr();
-    m_DiagEngine->getPrinter()->printDiagnostic(
-        llvm::raw_ostream::WHITE, "Error", "no inputs", "", &Location);
+    DiagEngine->getPrinter()->printDiagnostic(llvm::raw_ostream::WHITE, "Error",
+                                              "no inputs", "", &Location);
     std::string output = testing::internal::GetCapturedStderr();
     EXPECT_EQ(output, "Error: no inputs\n");
   }
@@ -114,9 +114,9 @@ TEST_F(DiagnosticFrameworkTest, InvalidDiagnosticLocationPrintsNoPrefix) {
 
 TEST_F(DiagnosticFrameworkTest, DiagnosticLocationIsClearedBetweenMessages) {
   testing::internal::CaptureStderr();
-  m_DiagEngine->raise(Diag::err_no_inputs)
+  DiagEngine->raise(Diag::err_no_inputs)
       .setLocation(DiagnosticLocation{"first.c", 11, 0});
-  m_DiagEngine->raise(Diag::err_no_inputs);
+  DiagEngine->raise(Diag::err_no_inputs);
   std::string output = testing::internal::GetCapturedStderr();
   EXPECT_EQ(output, "Error: first.c:11: no inputs\nError: no inputs\n");
 }

@@ -504,7 +504,7 @@ private:
       MergedStrings;
   std::unordered_map<MergeableConstant *, std::vector<MergeableConstant *>>
       MergedConstants;
-  LinkerConfig &ThisConfig;
+  LinkerConfig &LinkConfig;
   /// It is required to compute relative path when --MapDetail
   /// 'show-relative-path=...' is used.
   // It needs to be 'static' because LayoutInfo::setLayoutDetail member

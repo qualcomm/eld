@@ -36,41 +36,41 @@ const uint32_t AArch64FarcallStub::TEMPLATE_PIC[] = {
 #define FITS_IN_NBITS(D, B)                                                    \
   ((uint64_t)llabs(D) < (~(~(uint64_t)0 << ((B) - 1))))
 
-AArch64FarcallStub::AArch64FarcallStub(bool pIsOutputPIC)
-    : Stub(), m_Name("__trampoline"), m_pData(nullptr) {
-  if (pIsOutputPIC) {
-    m_pData = TEMPLATE_PIC;
+AArch64FarcallStub::AArch64FarcallStub(bool IsOutputPIC) {
+  if (IsOutputPIC) {
+    InstructionData = TEMPLATE_PIC;
     ThisSize = sizeof(TEMPLATE_PIC);
   } else {
-    m_pData = TEMPLATE;
+    InstructionData = TEMPLATE;
     ThisSize = sizeof(TEMPLATE);
   }
   Alignment = getAlignment();
-  if (pIsOutputPIC)
+  if (IsOutputPIC)
     addFixup(16u, 12, llvm::ELF::R_AARCH64_PREL64);
   else
     addFixup(16u, 0x0, llvm::ELF::R_AARCH64_ABS64);
 }
 
-AArch64FarcallStub::AArch64FarcallStub(const uint32_t *pData, size_t pSize,
-                                       const_fixup_iterator pBegin,
-                                       const_fixup_iterator pEnd, size_t align)
-    : Stub(), m_Name("__trampoline"), m_pData(pData) {
-  ThisSize = pSize;
-  Alignment = align;
-  for (auto it = pBegin, ie = pEnd; it != ie; ++it)
-    addFixup(**it);
+AArch64FarcallStub::AArch64FarcallStub(const uint32_t *Data, size_t Size,
+                                       const_fixup_iterator FixupBegin,
+                                       const_fixup_iterator FixupEnd,
+                                       size_t Align)
+    : InstructionData(Data) {
+  ThisSize = Size;
+  Alignment = Align;
+  for (auto It = FixupBegin, Ie = FixupEnd; It != Ie; ++It)
+    addFixup(**It);
 }
 
 AArch64FarcallStub::~AArch64FarcallStub() {}
 
-bool AArch64FarcallStub::isRelocInRange(const Relocation *pReloc,
-                                        int64_t targetAddr, int64_t &Offset,
+bool AArch64FarcallStub::isRelocInRange(const Relocation *Reloc,
+                                        int64_t TargetAddr, int64_t &Offset,
                                         Module &Module,
                                         const LinkerConfig &Config) const {
   int nbits = 0;
   Offset = 0;
-  switch (pReloc->getType()) {
+  switch (Reloc->getType()) {
   case llvm::ELF::R_AARCH64_CALL26:
   case llvm::ELF::R_AARCH64_JUMP26:
     nbits = 26;
@@ -80,12 +80,12 @@ bool AArch64FarcallStub::isRelocInRange(const Relocation *pReloc,
   }
 
   // don't generate trampoline if it is undefined weak symbol.
-  if (pReloc->getSymInfo()->isWeak() && pReloc->getSymInfo()->isUndef() &&
-      !pReloc->getSymInfo()->isDyn() &&
-      !(pReloc->getSymInfo()->reserved() & Relocator::ReservePLT))
+  if (Reloc->getSymInfo()->isWeak() && Reloc->getSymInfo()->isUndef() &&
+      !Reloc->getSymInfo()->isDyn() &&
+      !(Reloc->getSymInfo()->reserved() & Relocator::ReservePLT))
     return true;
 
-  Offset = targetAddr - pReloc->place(Module, Config) + pReloc->getAddend();
+  Offset = TargetAddr - Reloc->place(Module, Config) + Reloc->getAddend();
 
   // The branch range is really +/- 128MB. But the 2 bits are not encoded, if
   // you see the actual application site. The value here needs to be shifted to
@@ -97,16 +97,17 @@ bool AArch64FarcallStub::isRelocInRange(const Relocation *pReloc,
   return false;
 }
 
-const std::string &AArch64FarcallStub::name() const { return m_Name; }
+const std::string &AArch64FarcallStub::getName() const { return StubName; }
 
 const uint8_t *AArch64FarcallStub::getContent() const {
-  return reinterpret_cast<const uint8_t *>(m_pData);
+  return reinterpret_cast<const uint8_t *>(InstructionData);
 }
 
 size_t AArch64FarcallStub::getAlignment() const { return 8u; }
 
 Stub *AArch64FarcallStub::clone(InputFile *, Relocation *, eld::IRBuilder *,
                                 const LinkerConfig &Config) {
-  return make<AArch64FarcallStub>(m_pData, ThisSize, getFixups().begin(),
-                                  getFixups().end(), Alignment);
+  return make<AArch64FarcallStub>(InstructionData, ThisSize,
+                                  getFixups().begin(), getFixups().end(),
+                                  Alignment);
 }
