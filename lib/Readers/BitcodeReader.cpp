@@ -145,7 +145,9 @@ bool BitcodeReader::readInput(InputFile &File,
       (Twine(NameWithArchiveOffset) + "^^" + Twine::utohexstr(ModuleHash))
           .str();
 
-  if (!BitcodeFile->createLTOInputFile(ModuleID))
+  bool IncludeLocalSymbols =
+      LTOPlugin && Config.getOptions().hasLTOLinkerScripts();
+  if (!BitcodeFile->createLTOInputFile(ModuleID, IncludeLocalSymbols))
     return false;
 
   if (LTOPlugin) {
@@ -182,6 +184,14 @@ bool BitcodeReader::readInput(InputFile &File,
     LTOPlugin->ReadSymbols(*BitcodeFile->getPluginModule());
     if (!Config.getDiagEngine()->diagnose())
       return false;
+    for (auto [Index, Sym] :
+         llvm::enumerate(BitcodeFile->getInputFile().symbols())) {
+      if (!Sym.isGlobal() && !BitcodeFile->getResolveInfoForLTOSymbol(Index)) {
+        Config.raise(Diag::error_unregistered_local_lto_symbol)
+            << LTOPlugin->GetName() << Sym.getName() << I->decoratedPath();
+        return false;
+      }
+    }
   } else {
     // Read global symbols from input file.
     unsigned Idx = 0;

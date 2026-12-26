@@ -1,0 +1,107 @@
+# RUN: split-file %s %t
+# RUN: %opt -mtriple=%triple %t/globals.ll -o %t/globals.o
+# RUN: %opt -mtriple=%triple %t/locals.ll -o %t/locals.o
+# RUN: %llvm-mc -filetype=obj -triple=%triple %t/native.s -o %t/native.o
+
+# The registered type identifies the replacement LTO plugin even though its
+# library has a different name. A missing index must not overwrite slot zero.
+# RUN: %link %linkopts --no-default-plugins --plugin-config=%t/legacy.yaml \
+# RUN:   %t/globals.o %t/native.o -e main --trace=lto -o %t/legacy.out 2>&1 | %filecheck %s --check-prefix=LEGACY
+# RUN: %readelf -s -W %t/legacy.out | %filecheck %s --check-prefix=SYMS
+# RUN: %link %linkopts --lto-linker-scripts --plugin-config=%t/indexed.yaml \
+# RUN:   %t/globals.o %t/native.o -e main -o %t/indexed.out 2>&1 | %filecheck %s --check-prefix=READ
+# RUN: %readelf -s -W %t/indexed.out | %filecheck %s --check-prefix=SYMS
+
+# UINT_MAX is the no-index sentinel; other invalid indices must be diagnosed
+# before inserting a symbol or resizing the resolution vector.
+# RUN: %link %linkopts --no-default-plugins --plugin-config=%t/sentinel.yaml \
+# RUN:   %t/globals.o %t/native.o -e main -o %t/sentinel.out
+# RUN: %readelf -s -W %t/sentinel.out | %filecheck %s --check-prefix=SYMS
+# RUN: %not %link %linkopts --no-default-plugins --plugin-config=%t/invalid.yaml \
+# RUN:   %t/globals.o -o %t/invalid.out 2>&1 | %filecheck %s --check-prefix=INVALID
+# RUN: %not %link %linkopts --no-default-plugins --plugin-config=%t/past-end.yaml \
+# RUN:   %t/globals.o -o %t/past-end.out 2>&1 | %filecheck %s --check-prefix=PAST-END
+# RUN: %not %link %linkopts --no-default-plugins --plugin-config=%t/before-read.yaml \
+# RUN:   %t/globals.o -o %t/before-read.out 2>&1 | %filecheck %s --check-prefix=BEFORE-READ
+
+# Unsupported local-symbol registration is an ordinary link error, rather
+# than an unreachable assertion or a guessed, potentially incorrect resolution.
+# RUN: %not %link %linkopts --lto-linker-scripts --plugin-config=%t/indexed.yaml \
+# RUN:   %t/locals.o -e foo -o %t/locals.out 2>&1 | %filecheck %s --check-prefix=LOCALS
+
+# READ: ReadSymbols: foo
+# LEGACY: ReadSymbols: foo
+# LEGACY: LTO resolution for symbol foo: Prevailing=1
+# LEGACY-SAME: Resolved Origin: {{.*}}globals.o
+# SYMS: FUNC GLOBAL DEFAULT {{[0-9]+}} foo
+# INVALID: Invalid LTO symbol index 4294967294
+# PAST-END: Invalid LTO symbol index 2
+# BEFORE-READ: Invalid LTO symbol index 0
+# LOCALS: LTO plugin 'AdvancedLTO' did not register local symbol 'local' in input file '{{.*}}locals.o' with its bitcode symbol index
+
+#--- globals.ll
+define i32 @foo() nounwind {
+  %v = call i32 @bar()
+  ret i32 %v
+}
+declare i32 @bar() nounwind
+
+#--- locals.ll
+@local = internal global i32 7, section ".data.local"
+define i32 @foo() nounwind {
+  %v = load volatile i32, ptr @local
+  ret i32 %v
+}
+
+#--- native.s
+.text
+.globl main
+.type main,%function
+.p2align 3
+main:
+  .long foo
+  .byte 0
+.size main, .-main
+.globl bar
+.type bar,%function
+.p2align 3
+bar:
+  .byte 0
+.size bar, .-bar
+
+#--- legacy.yaml
+GlobalPlugins:
+  - Type: LinkerPlugin
+    Name: AdvancedLTO
+    Library: LTOSymbolRegistration
+    Options: legacy
+#--- indexed.yaml
+GlobalPlugins:
+  - Type: LinkerPlugin
+    Name: AdvancedLTO
+    Library: LTOSymbolRegistration
+    Options: indexed
+#--- sentinel.yaml
+GlobalPlugins:
+  - Type: LinkerPlugin
+    Name: AdvancedLTO
+    Library: LTOSymbolRegistration
+    Options: sentinel
+#--- invalid.yaml
+GlobalPlugins:
+  - Type: LinkerPlugin
+    Name: AdvancedLTO
+    Library: LTOSymbolRegistration
+    Options: invalid
+#--- past-end.yaml
+GlobalPlugins:
+  - Type: LinkerPlugin
+    Name: AdvancedLTO
+    Library: LTOSymbolRegistration
+    Options: past-end
+#--- before-read.yaml
+GlobalPlugins:
+  - Type: LinkerPlugin
+    Name: AdvancedLTO
+    Library: LTOSymbolRegistration
+    Options: before-read

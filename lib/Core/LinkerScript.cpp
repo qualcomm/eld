@@ -24,6 +24,7 @@
 #include "eld/Script/SymbolContainer.h"
 #include "eld/Support/Memory.h"
 #include "eld/Target/Relocator.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MD5.h"
@@ -146,6 +147,18 @@ bool LinkerScript::loadNonUniversalPlugins(Module &M) {
 }
 
 bool LinkerScript::loadUniversalPlugins(Module &M) {
+  auto IsLTOPlugin = [](const Plugin *P) {
+    return P->getType() == plugin::PluginBase::LinkerPlugin &&
+           P->getPluginType() == "AdvancedLTO";
+  };
+  // An explicitly configured LTO plugin replaces the autoloaded one.
+  if (llvm::any_of(ScriptPlugins, [&](const Plugin *P) {
+        return IsLTOPlugin(P) && !P->isDefaultPlugin();
+      }))
+    llvm::erase_if(ScriptPlugins, [&](const Plugin *P) {
+      return IsLTOPlugin(P) && P->isDefaultPlugin();
+    });
+
   for (auto &P : ScriptPlugins) {
     ASSERT(P, "P must not be a nullptr");
     if (P->getType() != plugin::PluginBase::LinkerPlugin)

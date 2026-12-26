@@ -23,6 +23,7 @@
 #include "eld/Readers/CommonELFSection.h"
 #include "eld/Readers/ELFSection.h"
 #include "eld/Readers/EhFrameHdrSection.h"
+#include "eld/Script/Plugin.h"
 #include "eld/Support/Memory.h"
 #include "eld/Support/MsgHandling.h"
 #include "eld/Support/RegisterTimer.h"
@@ -39,6 +40,7 @@
 #include "llvm/Support/Parallel.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/ThreadPool.h"
+#include <climits>
 
 using namespace eld;
 
@@ -679,10 +681,16 @@ void Module::addSymbol(ResolveInfo *R) {
 }
 
 LDSymbol *Module::addSymbolFromBitCode(
-    ObjectFile &CurInput, const std::string &Name, ResolveInfo::Type Type,
+    BitcodeFile &CurInput, const std::string &Name, ResolveInfo::Type Type,
     ResolveInfo::Desc Desc, ResolveInfo::Binding Binding,
     ResolveInfo::SizeType Size, ResolveInfo::Visibility Visibility,
     unsigned int Index) {
+
+  if (Index != UINT_MAX && !CurInput.isValidLTOSymbolIndex(Index)) {
+    ThisConfig.raise(Diag::error_invalid_lto_symbol_index)
+        << Index << CurInput.getInput()->decoratedPath();
+    return nullptr;
+  }
 
   // insert symbol and resolve it immediately
   // resolved_result is a triple <resolved_info, existent, override>
@@ -698,8 +706,8 @@ LDSymbol *Module::addSymbolFromBitCode(
   } else {
     getNamePool().insertSymbol(&CurInput, Name, false, Type, Desc, Binding,
                                Size, 0, Visibility, nullptr, ResolvedResult,
-                               false /*isPostLTOPhase*/, true, Index,
-                               getPrinter());
+                               false /*isPostLTOPhase*/, true,
+                               Index == UINT_MAX ? 0 : Index, getPrinter());
     if (!ThisConfig.getOptions().getRenameMap().empty() &&
         Desc == ResolveInfo::Undefined) {
       if (ThisConfig.getOptions().getRenameMap().count(Name))
@@ -709,6 +717,9 @@ LDSymbol *Module::addSymbolFromBitCode(
 
   if (!ResolvedResult.Info)
     return nullptr;
+
+  if (Index != UINT_MAX)
+    CurInput.setResolveInfoForLTOSymbol(Index, *ResolvedResult.Info);
 
   if (ThisConfig.getOptions().getCref())
     getIRBuilder()->addToCref(CurInput, ResolvedResult);

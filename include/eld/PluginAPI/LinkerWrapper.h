@@ -121,6 +121,11 @@ public:
   /// refactoring.
   void RequestGarbageCollection();
 
+  /// Sets whether LTO follows linker-script section mappings. This is intended
+  /// for a plugin's command-line option handler during initialization.
+  eld::Expected<void> setLTOLinkerScripts(bool Enabled,
+                                          const std::string &Option);
+
   /// Returns a vector of Uses of symbols defined in chunk C.
   /// \param C Chunk containing the symbol definition.
   /// \return vector of Uses that are referred from the Chunk C.
@@ -177,6 +182,15 @@ public:
             plugin::Symbol::Kind Kind,
             plugin::Symbol::Visibility Visibility = plugin::Symbol::Default,
             unsigned Type = 0, uint64_t Size = 0);
+
+  /// Record the symbol's index in the bitcode symbol table. The index must be
+  /// in range; UINT_MAX denotes an unspecified index. Keep the overload above
+  /// for plugins built against the API before symbol indices were exposed.
+  eld::Expected<Symbol>
+  addSymbol(InputFile InputFile, const std::string &Name,
+            plugin::Symbol::Binding Binding, Section InputSection,
+            plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
+            unsigned Type, uint64_t Size, unsigned SymbolIndex);
 
   /// Override the output section to OutputSection for Section S.
   /// \param S Section for which the output section needs to be overriden.
@@ -840,6 +854,12 @@ public:
   eld::Expected<void>
   registerCommandLineOption(const std::string &opt, bool hasValue,
                             const CommandLineOptionHandlerType &optionHandler);
+
+  /// Registers an option with help text shown by the linker's --help output.
+  eld::Expected<void>
+  registerCommandLineOption(const std::string &opt, bool hasValue,
+                            const CommandLineOptionHandlerType &optionHandler,
+                            const std::string &helpText);
 
   /// Enables VisitSymbol hook. VisitSymbol hook is disabled by default.
   eld::Expected<void> enableVisitSymbol();

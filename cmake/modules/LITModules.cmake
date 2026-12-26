@@ -53,6 +53,7 @@ function(add_external_eld_lit TARGET_NAME ARCH OPTION OPTIONNAME)
 
   get_property(ELD_PLUGIN_TEST_DIRS GLOBAL PROPERTY ELD_PLUGIN_TEST_DIRS)
   set(ELD_PLUGIN_LIT_PARAMS
+      "eld_lit_site_cfg=${CMAKE_CURRENT_BINARY_DIR}/${ARCH}-${OPTIONNAME}-config/lit.site.cfg"
       "eld_src_root=${ELD_SOURCE_DIR}"
       "eld_obj_root=${ELD_BINARY_DIR}"
       "llvm_src_root=${LLVM_SOURCE_DIR}"

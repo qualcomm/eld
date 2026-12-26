@@ -1776,6 +1776,10 @@ bool plugin::LinkerConfig::isLTORequested() const {
   return Config.getOptions().hasLTO();
 }
 
+bool plugin::LinkerConfig::hasLTOLinkerScripts() const {
+  return Config.getOptions().hasLTOLinkerScripts();
+}
+
 const std::vector<std::string> &plugin::LinkerConfig::getLTOOptions() const {
   return Config.getOptions().getUnparsedLTOOptions();
 }

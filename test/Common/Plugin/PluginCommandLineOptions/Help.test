@@ -14,6 +14,8 @@ RUN: %filecheck %s --check-prefix=ERROR --implicit-check-not="Miscellaneous Ungr
 #END_TEST
 
 HELP: Plugin Command Line Options:
+HELP-NEXT: {{ *}}--lto-linker-scripts{{ *}}AdvancedLTO: Make LTO respect section mappings specified in linker scripts.
+HELP-NEXT: {{ *}}--no-lto-linker-scripts{{ *}}AdvancedLTO: Ignore section mappings specified in linker scripts during LTO (default).
 HELP-NEXT: {{ *}}--optA=<value>{{ *}}PluginCommandLineOptions
 HELP-NEXT: {{ *}}--optB=<value>{{ *}}PluginCommandLineOptions
 HELP-NEXT: {{ *}}--flagA{{ *}}PluginCommandLineOptions

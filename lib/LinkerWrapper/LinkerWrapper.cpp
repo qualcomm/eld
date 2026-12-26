@@ -45,6 +45,7 @@
 #include "llvm/Support/Process.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
+#include <climits>
 #include <limits>
 #include <memory>
 #include <string>
@@ -114,6 +115,15 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
     plugin::Symbol::Binding Binding, plugin::Section InputSection,
     plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
     unsigned Type, uint64_t Size) {
+  return addSymbol(InputFile, Name, Binding, InputSection, Kind, Visibility,
+                   Type, Size, UINT_MAX);
+}
+
+eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
+    InputFile InputFile, const std::string &Name,
+    plugin::Symbol::Binding Binding, plugin::Section InputSection,
+    plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
+    unsigned Type, uint64_t Size, unsigned SymbolIndex) {
 
   auto GetSymbolKind = [](plugin::Symbol::Kind SymbolKind) {
     switch (SymbolKind) {
@@ -161,12 +171,22 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
         Diag::error_invalid_input_file,
         std::vector<std::string>{InputFile.getFileName()});
 
+  if (SymbolIndex != UINT_MAX &&
+      !BitcodeFile->isValidLTOSymbolIndex(SymbolIndex))
+    return std::make_unique<DiagnosticEntry>(
+        Diag::error_invalid_lto_symbol_index,
+        std::vector<std::string>{std::to_string(SymbolIndex),
+                                 InputFile.getFileName()});
+
   // We cast from an unsigned value to ResolveInfo::Type, assuming the
   // values represent ELF types.
-  // TODO: Index is unused.
   LDSymbol *S = m_Module.addSymbolFromBitCode(
       *BitcodeFile, Name, ResolveInfo::Type(Type), GetSymbolKind(Kind),
-      GetSymbolBinding(Binding), Size, GetSymbolVisibility(Visibility), 0);
+      GetSymbolBinding(Binding), Size, GetSymbolVisibility(Visibility),
+      SymbolIndex);
+
+  if (!S)
+    return std::make_unique<DiagnosticEntry>(Diag::error_invalid_symbol);
 
   if (InputSection && S->getResolveInfo())
     BitcodeFile->setInputSectionForSymbol(*S->getResolveInfo(),
@@ -411,6 +431,14 @@ bool LinkerWrapper::matchPattern(const std::string &Pattern,
 
 bool LinkerWrapper::isLTOEnabled() const {
   return m_Config.getOptions().hasLTO() || hasLTOInputs();
+}
+
+eld::Expected<void>
+LinkerWrapper::setLTOLinkerScripts(bool Enabled, const std::string &Option) {
+  CHECK_LINK_STATE(*this, "Initializing");
+  m_Config.getOptions().setLTOLinkerScripts(Enabled);
+  m_Config.addCommandLine(Option, true);
+  return {};
 }
 
 bool LinkerWrapper::hasLTOInputs() const {
@@ -1132,16 +1160,23 @@ LinkerWrapper::getEnv(const std::string &EnvVar) const {
 }
 
 eld::Expected<void> LinkerWrapper::registerCommandLineOption(
-    const std::string &Opt, bool HasValue,
-    const CommandLineOptionHandlerType &OptionHandler) {
+    const std::string &opt, bool hasValue,
+    const CommandLineOptionHandlerType &optionHandler) {
+  return registerCommandLineOption(opt, hasValue, optionHandler, "");
+}
+
+eld::Expected<void> LinkerWrapper::registerCommandLineOption(
+    const std::string &opt, bool hasValue,
+    const CommandLineOptionHandlerType &optionHandler,
+    const std::string &helpText) {
   CHECK_LINK_STATE(*this, "Initializing");
-  if (!(Opt.size() >= 2 && Opt[0] == '-' && Opt[1] == '-'))
+  if (!(opt.size() >= 2 && opt[0] == '-' && opt[1] == '-'))
     return std::make_unique<DiagnosticEntry>(Diag::error_plugin_opt_prefix,
-                                             std::vector<std::string>{Opt});
-  if (Opt.size() == 2)
+                                             std::vector<std::string>{opt});
+  if (opt.size() == 2)
     return std::make_unique<DiagnosticEntry>(Diag::error_plugin_opt_empty,
-                                             std::vector<std::string>{Opt});
-  m_Plugin->registerCommandLineOption(Opt, HasValue, OptionHandler);
+                                             std::vector<std::string>{opt});
+  m_Plugin->registerCommandLineOption(opt, hasValue, optionHandler, helpText);
   return {};
 }
 

@@ -1419,6 +1419,16 @@ def : J<"plugin-opt=jobs=">,
       HelpText<"Alias for --thinlto-jobs=">,
       Group<grp_ltooptions>;
 
+def thinlto_cache_dir_eq
+    : JJ<"thinlto-cache-dir=">,
+      HelpText<"Path to ThinLTO cached object file directory">,
+      MetaVarName<"<directory>">,
+      Group<grp_ltooptions>;
+def : J<"plugin-opt=cache-dir=">,
+      Alias<thinlto_cache_dir_eq>,
+      HelpText<"Alias for --thinlto-cache-dir=">,
+      Group<grp_ltooptions>;
+
 def lto_O : JJ<"lto-O">,
             MetaVarName<"<opt-level>">,
             HelpText<"Optimization level for LTO">,
