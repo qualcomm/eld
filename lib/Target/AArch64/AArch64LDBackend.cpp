@@ -123,6 +123,8 @@ bool AArch64LDBackend::processInputFiles(
     std::vector<InputFile *> &Inputs) {
   if (!GNUPropertyFragment)
     return getConfig().getDiagEngine()->diagnose();
+  // Only keep the features which all input files have.
+  uint32_t Common = ~0u;
   for (auto &I : Inputs) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(I);
     if (!ObjFile)
@@ -130,7 +132,13 @@ bool AArch64LDBackend::processInputFiles(
     if (!ObjFile->getSize())
       continue;
     processInputFile(I);
+    uint32_t Features = 0;
+    auto Iter = GNUPropertyFeaturesByInput.find(I);
+    if (Iter != GNUPropertyFeaturesByInput.end())
+      Features = Iter->second;
+    Common &= Features;
   }
+  GNUPropertyFragment->resetFlag(~Common);
   return getConfig().getDiagEngine()->diagnose();
 }
 
@@ -158,22 +166,6 @@ bool AArch64LDBackend::processInputFile(InputFile *In) {
     getConfig().raise(Diag::no_feature_found_in_file)
         << "PAC features recorded" << In->getInput()->decoratedPath();
     HasWarning = true;
-  }
-  static bool HasBTIFlag = true;
-  static bool HasPACFlag = true;
-  // reset BTI feature if BTI flag is not seen
-  if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI)) ||
-      (!HasBTIFlag)) {
-    HasBTIFlag = false;
-    GNUPropertyFragment->resetFlag(
-        llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI);
-  }
-  // reset PAC feature if PAC flag is not seen
-  if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC)) ||
-      (!HasPACFlag)) {
-    HasPACFlag = false;
-    GNUPropertyFragment->resetFlag(
-        llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC);
   }
   return !HasWarning;
 }
