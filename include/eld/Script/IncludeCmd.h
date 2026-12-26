@@ -16,9 +16,7 @@ namespace eld {
 
 class IncludeCmd : public ScriptCommand {
 public:
-  IncludeCmd(const std::string FileName, bool IsOptional);
-
-
+  IncludeCmd(const std::string &FileName, bool IsOptional);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -33,7 +31,7 @@ public:
 
   bool isOptional() const { return IsOptional; }
 
-  std::string getFileName() const { return FileName; }
+  const std::string &getFileName() const { return FileName; }
 
 private:
   const std::string FileName;

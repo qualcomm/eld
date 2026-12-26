@@ -19,19 +19,19 @@
 
 namespace eld {
 
-static bool ELDEmulateAArch64ELF(LinkerScript &pScript, LinkerConfig &pConfig) {
+static bool ELDEmulateAArch64ELF(LinkerScript &Script, LinkerConfig &Config) {
   // set up bitclass and endian
-  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
-  pConfig.getTargetOptions().setBitClass(64);
+  Config.getTargetOptions().setEndian(TargetOptions::Little);
+  Config.getTargetOptions().setBitClass(64);
 
-  return (ELDEmulateELF(pScript, pConfig));
+  return (ELDEmulateELF(Script, Config));
 }
 
 //===----------------------------------------------------------------------===//
 // emulateAArch64LD - the help function to emulate AArch64 ld
 //===----------------------------------------------------------------------===//
-bool emulateAArch64LD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  return ELDEmulateAArch64ELF(pScript, pConfig);
+bool emulateAArch64LD(LinkerScript &Script, LinkerConfig &Config) {
+  return ELDEmulateAArch64ELF(Script, Config);
 }
 
 } // namespace eld

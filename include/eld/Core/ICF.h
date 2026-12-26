@@ -20,12 +20,12 @@ class LinkerConfig;
 class ICF {
 public:
   ICF(Module &Module, LinkerConfig &Config)
-      : ThisModule(Module), ThisConfig(Config) {}
+      : LinkModule(Module), LinkConfig(Config) {}
   void run();
 
 private:
-  Module &ThisModule;
-  LinkerConfig &ThisConfig;
+  Module &LinkModule;
+  LinkerConfig &LinkConfig;
 };
 } // namespace eld
 

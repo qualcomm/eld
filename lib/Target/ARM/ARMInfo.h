@@ -31,9 +31,9 @@ public:
 
   // ARM's max page size is 64KB
   // GCC uses 0x4 as segment alignment when linker script is used.
-  uint64_t getABIPageSize(bool linkerScriptHasSectionsCommand) const override {
-    return !linkerScriptHasSectionsCommand
-               ? TargetInfo::getABIPageSize(linkerScriptHasSectionsCommand)
+  uint64_t getABIPageSize(bool LinkerScriptHasSectionsCommand) const override {
+    return !LinkerScriptHasSectionsCommand
+               ? TargetInfo::getABIPageSize(LinkerScriptHasSectionsCommand)
                : 0x4;
   }
 
@@ -44,10 +44,10 @@ public:
   /// from input files.
   void setFloatABIFlag(uint64_t Flag) { FloatABIFlag = Flag; }
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCommand, bool IsDynExec,
+                     bool LoadPhdr) const override {
     // When linker script presents, the start address is 0x0
-    if (linkerScriptHasSectionsCommand)
+    if (LinkerScriptHasSectionsCommand)
       return 0;
 
     // Handle non-shared library executables & Linux.
@@ -60,10 +60,10 @@ public:
     return 0x0;
   }
 
-  bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCmd,
-                bool isPhdr) override {
+  bool needEhdr(Module &LinkModule, bool LinkerScriptHasSectionsCmd,
+                bool IsPhdr) override {
     if (getConfig().getTargetOptions().getTriple().isOSLinux()) {
-      if (linkerScriptHasSectionsCmd)
+      if (LinkerScriptHasSectionsCmd)
         return false;
       return true;
     }
@@ -80,7 +80,7 @@ public:
     return (getConfig().getTargetOptions().getTriple().isAndroid());
   }
 
-  std::string flagString(uint64_t flag) const override;
+  std::string flagString(uint64_t Flag) const override;
 
   bool checkFlags(uint64_t Flag, const InputFile *I, bool) override;
 

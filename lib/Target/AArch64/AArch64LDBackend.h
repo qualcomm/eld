@@ -149,7 +149,7 @@ public:
 
   Stub *getBranchIslandStub(Relocation *, int64_t) const override;
 
-  int64_t getPLTAddr(ResolveInfo *info) const override;
+  int64_t getPLTAddr(ResolveInfo *Info) const override;
 
   bool readSection(InputFile &Input, ELFSection *S) override;
 
@@ -180,7 +180,7 @@ private:
   /// FIXME:
   uint64_t maxBranchOffset() override { return 0x0; }
 
-  void mayBeRelax(int pass, bool &Finished) override;
+  void mayBeRelax(int Pass, bool &Finished) override;
 
   /// getRelEntrySize - the size in BYTE of rel type relocation
   size_t getRelEntrySize() override { return 16; }
@@ -193,9 +193,9 @@ private:
                                 std::string RelocModel,
                                 const std::string &Output) override;
 
-  bool isErratum843419Sequence(uint32_t insn1, uint32_t insn2, uint32_t insn3);
+  bool isErratum843419Sequence(uint32_t Insn1, uint32_t Insn2, uint32_t Insn3);
 
-  void createErratum843419Stub(Fragment *frag, uint32_t offset);
+  void createErratum843419Stub(Fragment *Frag, uint32_t Offset);
 
   // Read features from GNU property sections.
   template <class ELFT>

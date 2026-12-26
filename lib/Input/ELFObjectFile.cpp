@@ -23,7 +23,7 @@ ELFObjectFile::ELFObjectFile(Input *I, DiagnosticEngine *DiagEngine)
     Contents = I->getFileContents();
 }
 
-void ELFObjectFile::createDWARFContext(bool is32Bit) {
+void ELFObjectFile::createDWARFContext(bool Is32Bit) {
   if (DebugSections.empty())
     return;
 
@@ -41,7 +41,7 @@ void ELFObjectFile::createDWARFContext(bool is32Bit) {
          "Debug Sections size mismatch");
 
   llvm::Expected<std::unique_ptr<llvm::DWARFContext>> context =
-      llvm::DWARFContext::create(sectionsByName, is32Bit ? 4 : 8);
+      llvm::DWARFContext::create(sectionsByName, Is32Bit ? 4 : 8);
 
   if (!context) {
     llvm::consumeError(context.takeError());
@@ -62,19 +62,19 @@ void ELFObjectFile::populateDebugSections() {
   }
 }
 
-void ELFObjectFile::addSectionAnnotation(const ELFSection &section,
-                                         const std::string &annotation) {
-  SectionAnnotationsBySection[&section].push_back(annotation);
+void ELFObjectFile::addSectionAnnotation(const ELFSection &Section,
+                                         const std::string &Annotation) {
+  SectionAnnotationsBySection[&Section].push_back(Annotation);
 }
 
-bool ELFObjectFile::hasSectionAnnotations(const ELFSection &section) const {
-  auto entry = SectionAnnotationsBySection.find(&section);
+bool ELFObjectFile::hasSectionAnnotations(const ELFSection &Section) const {
+  auto entry = SectionAnnotationsBySection.find(&Section);
   return entry != SectionAnnotationsBySection.end() && !entry->second.empty();
 }
 
 llvm::ArrayRef<std::string>
-ELFObjectFile::getSectionAnnotations(const ELFSection &section) const {
-  auto entry = SectionAnnotationsBySection.find(&section);
+ELFObjectFile::getSectionAnnotations(const ELFSection &Section) const {
+  auto entry = SectionAnnotationsBySection.find(&Section);
   if (entry == SectionAnnotationsBySection.end())
     return {};
   return entry->second;

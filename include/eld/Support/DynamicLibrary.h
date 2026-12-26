@@ -12,7 +12,7 @@
 
 namespace eld {
 namespace DynamicLibrary {
-void *Load(llvm::StringRef name);
+void *Load(llvm::StringRef Name);
 
 void *GetFunction(void *H, llvm::StringRef Name);
 

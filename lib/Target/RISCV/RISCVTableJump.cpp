@@ -183,10 +183,10 @@ static void selectEntries(
   llvm::sort(Entries, [&Backend](const auto &A, const auto &B) {
     if (A.second.Saved != B.second.Saved)
       return A.second.Saved > B.second.Saved;
-    const uint64_t AVA = getTableJumpTargetVA(Backend, A.first);
-    const uint64_t BVA = getTableJumpTargetVA(Backend, B.first);
-    if (AVA != BVA)
-      return AVA < BVA;
+    const uint64_t LhsAddress = getTableJumpTargetVA(Backend, A.first);
+    const uint64_t RhsAddress = getTableJumpTargetVA(Backend, B.first);
+    if (LhsAddress != RhsAddress)
+      return LhsAddress < RhsAddress;
     return A.first->getNameData() < B.first->getNameData();
   });
 
@@ -229,14 +229,14 @@ static void selectCallEntries(
     AddCandidate(KV, /*UseT0=*/true);
 
   llvm::sort(Entries, [&Backend](const CallEntry &A, const CallEntry &B) {
-    const uint64_t AVA = getTableJumpTargetVA(Backend, A.Sym);
-    const uint64_t BVA = getTableJumpTargetVA(Backend, B.Sym);
-    const int ASaved = -A.Entry.Saved;
-    const int BSaved = -B.Entry.Saved;
-    const llvm::StringRef AName = A.Sym->getNameData();
-    const llvm::StringRef BName = B.Sym->getNameData();
-    return std::tie(ASaved, AVA, AName, A.UseT0) <
-           std::tie(BSaved, BVA, BName, B.UseT0);
+    const uint64_t LhsAddress = getTableJumpTargetVA(Backend, A.Sym);
+    const uint64_t RhsAddress = getTableJumpTargetVA(Backend, B.Sym);
+    const int LhsNegatedSavings = -A.Entry.Saved;
+    const int RhsNegatedSavings = -B.Entry.Saved;
+    const llvm::StringRef LhsName = A.Sym->getNameData();
+    const llvm::StringRef RhsName = B.Sym->getNameData();
+    return std::tie(LhsNegatedSavings, LhsAddress, LhsName, A.UseT0) <
+           std::tie(RhsNegatedSavings, RhsAddress, RhsName, B.UseT0);
   });
 
   if (Entries.size() > MaxSize)

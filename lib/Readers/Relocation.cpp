@@ -160,14 +160,14 @@ ELFSection *Relocation::outputSection() const {
   return nullptr;
 }
 
-std::string Relocation::getSourcePath(const GeneralOptions &options) const {
-  return getFragmentPath(nullptr, getTargetRef()->getFragment(), options);
+std::string Relocation::getSourcePath(const GeneralOptions &Options) const {
+  return getFragmentPath(nullptr, getTargetRef()->getFragment(), Options);
 }
 
-std::string Relocation::getTargetPath(const GeneralOptions &options) const {
+std::string Relocation::getTargetPath(const GeneralOptions &Options) const {
   return getFragmentPath(
       nullptr, getSymInfo()->getOutputSymbol()->getFragRef()->getFragment(),
-      options);
+      Options);
 }
 
 ELFSegment *Relocation::getTargetSegment() const {
@@ -178,17 +178,17 @@ ELFSegment *Relocation::getTargetSegment() const {
   return S->getOutputSection()->getLoadSegment();
 }
 
-std::string Relocation::getFragmentPath(ResolveInfo *symInfo, Fragment *frag,
-                                        const GeneralOptions &options) {
-  if (symInfo && symInfo->isCommon())
+std::string Relocation::getFragmentPath(ResolveInfo *SymInfo, Fragment *Frag,
+                                        const GeneralOptions &Options) {
+  if (SymInfo && SymInfo->isCommon())
     return llvm::Twine(
-               symInfo->getResolvedOrigin()->getInput()->decoratedPath() +
+               SymInfo->getResolvedOrigin()->getInput()->decoratedPath() +
                llvm::Twine("[COMMON]"))
         .str();
   // FIXME: Need to handle true linker internal sections
-  if (frag && frag->getOwningSection()) {
+  if (Frag && Frag->getOwningSection()) {
     std::string decoratedPath;
-    ELFSection *S = frag->getOwningSection();
+    ELFSection *S = Frag->getOwningSection();
     // Use old file name if available. It is required to show the actual
     // originating file name in case of LTO inputs.
     if (S->getOldInputFile())
@@ -199,12 +199,12 @@ std::string Relocation::getFragmentPath(ResolveInfo *symInfo, Fragment *frag,
           S->getInputFile()->getInput()->decoratedPath(/*showAbsolute=*/false);
     if (!decoratedPath.empty())
       return llvm::Twine(decoratedPath + llvm::Twine("[") +
-                         getSectionName(frag->getOwningSection(), options) +
+                         getSectionName(Frag->getOwningSection(), Options) +
                          llvm::Twine("]"))
           .str();
   }
-  if (symInfo && (symInfo != ResolveInfo::null()))
-    return symInfo->getResolvedOrigin()->getInput()->decoratedPath(0);
+  if (SymInfo && (SymInfo != ResolveInfo::null()))
+    return SymInfo->getResolvedOrigin()->getInput()->decoratedPath(0);
   return "(Not Applicable)";
 }
 
@@ -369,10 +369,10 @@ void Relocation::setSymInfo(ResolveInfo *Info) { SymbolInfo = Info; }
 
 void Relocation::setTargetData(DWord Data) { TargetData = Data; }
 
-void Relocation::modifyRelocationFragmentRef(FragmentRef *fragRef) {
-  if (!fragRef)
+void Relocation::modifyRelocationFragmentRef(FragmentRef *FragRef) {
+  if (!FragRef)
     return;
-  ReplacementFragmentRefs[this] = fragRef;
+  ReplacementFragmentRefs[this] = FragRef;
 }
 
 FragmentRef *Relocation::targetFragRef() const {
@@ -409,12 +409,12 @@ std::string Relocation::getSymbolName(const ResolveInfo *R, bool DoDeMangle) {
 }
 
 std::string Relocation::getSectionName(const ELFSection *S,
-                                       const GeneralOptions &options) {
+                                       const GeneralOptions &Options) {
   if (!S)
     return "";
   if (S->isRelocationKind())
     S = S->getLink();
-  return S->getDecoratedName(options);
+  return S->getDecoratedName(Options);
 }
 
 bool Relocation::isMergeKind() const {

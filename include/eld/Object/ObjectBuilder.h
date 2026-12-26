@@ -45,13 +45,13 @@ class SectionMap;
  */
 class ObjectBuilder {
 public:
-  ObjectBuilder(LinkerConfig &PConfig, Module &PTheModule);
+  ObjectBuilder(LinkerConfig &Config, Module &Module);
 
   ELFSection *createSection(const std::string &SectionName,
                             LinkerSectionKind Kind, uint32_t Type,
                             uint32_t Flags, uint32_t Alignment = 0x0);
 
-  ELFSection *mergeSection(GNULDBackend &Backend, ELFSection *InputSection);
+  ELFSection *mergeSection(GNULDBackend &Backend, ELFSection &InputSection);
 
   /// moveSection - move the fragment of Source to Destination section data.
   bool moveSection(ELFSection *Source, ELFSection *Destination);
@@ -60,7 +60,7 @@ public:
   /// data.
   bool moveIntoOutputSection(ELFSection *Source, ELFSection *Destination);
 
-  LinkerConfig &getConfig() { return ThisConfig; }
+  LinkerConfig &getConfig() { return LinkConfig; }
 
   void assignInputFromOutput(eld::InputFile *Obj);
 
@@ -82,7 +82,7 @@ public:
 
   void printStats();
 
-  Module &getModule() { return ThisModule; }
+  Module &getModule() { return LinkModule; }
 
   void updateSectionFlags(ELFSection *Destination, ELFSection *Source);
 
@@ -116,8 +116,8 @@ private:
   /// false.
 
 private:
-  LinkerConfig &ThisConfig;
-  Module &ThisModule;
+  LinkerConfig &LinkConfig;
+  Module &LinkModule;
   std::mutex Mutex;
   bool HasLinkerScript;
 };

@@ -30,7 +30,7 @@ public:
 
   eld::Expected<void> init();
 
-  llvm::raw_ostream &outputStream() const;
+  llvm::raw_ostream &getOutputStream() const;
 
   eld::LDYAML::Module buildYaml(eld::Module &Module,
                                 GNULDBackend const &Backend);
@@ -66,8 +66,8 @@ private:
   std::string CommandLine;
   llvm::raw_fd_ostream *LayoutFile = nullptr;
   llvm::raw_fd_ostream *TrampolineLayoutFile = nullptr;
-  LinkerConfig &ThisConfig;
-  LayoutInfo *ThisLayoutInfo = nullptr;
+  LinkerConfig &LinkConfig;
+  LayoutInfo *LayoutInfo = nullptr;
 };
 
 } // namespace eld

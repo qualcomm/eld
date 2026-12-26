@@ -16,18 +16,18 @@ plugin::ThreadPool::ThreadPool(uint32_t NumThreads)
 plugin::ThreadPool::ThreadPool(const llvm::ThreadPoolStrategy &Strategy)
     : TPool(new llvm::StdThreadPool(Strategy)) {}
 
-ThreadPool::ThreadPool(ThreadPool &&other) noexcept : TPool(nullptr) {
-  *this = std::move(other);
+ThreadPool::ThreadPool(ThreadPool &&Other) noexcept : TPool(nullptr) {
+  *this = std::move(Other);
 }
 
-ThreadPool &ThreadPool::operator=(ThreadPool &&other) noexcept {
-  if (this == &other)
+ThreadPool &ThreadPool::operator=(ThreadPool &&Other) noexcept {
+  if (this == &Other)
     return *this;
 
   std::scoped_lock<std::mutex, std::mutex> Lock(FuturesMutex,
-                                                other.FuturesMutex);
-  std::swap(TPool, other.TPool);
-  std::swap(Futures, other.Futures);
+                                                Other.FuturesMutex);
+  std::swap(TPool, Other.TPool);
+  std::swap(Futures, Other.Futures);
   return *this;
 }
 

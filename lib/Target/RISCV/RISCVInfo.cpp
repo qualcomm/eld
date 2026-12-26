@@ -11,20 +11,20 @@
 
 using namespace eld;
 
-std::string RISCVInfo::flagString(uint64_t flag) const {
+std::string RISCVInfo::flagString(uint64_t ELFFlag) const {
 #define INTOEFLAGSTR(ns, enum, str)                                            \
-  if ((flag & ns::enum) == ns::enum) {                                         \
-    if (!flagStr.empty())                                                      \
-      flagStr += "|";                                                          \
-    flagStr += str;                                                            \
+  if ((ELFFlag & ns::enum) == ns::enum) {                                      \
+    if (!Flags.empty())                                                        \
+      Flags += "|";                                                            \
+    Flags += str;                                                              \
   }
-  std::string flagStr;
+  std::string Flags;
   INTOEFLAGSTR(llvm::ELF, EF_RISCV_RVC, "RVC");
   INTOEFLAGSTR(llvm::ELF, EF_RISCV_FLOAT_ABI_SINGLE, "FloatABISingle");
   INTOEFLAGSTR(llvm::ELF, EF_RISCV_FLOAT_ABI_DOUBLE, "FloatABIDouble");
   INTOEFLAGSTR(llvm::ELF, EF_RISCV_FLOAT_ABI_QUAD, "FloatABIQuad");
   INTOEFLAGSTR(llvm::ELF, EF_RISCV_RVE, "RVE");
-  return flagStr;
+  return Flags;
 }
 
 llvm::StringRef RISCVInfo::getOutputMCPU() const {
@@ -38,8 +38,8 @@ RISCVInfo::RISCVInfo(LinkerConfig &Config) : TargetInfo(Config) {}
 
 uint64_t RISCVInfo::translateFlag(uint64_t Flag) const { return Flag; }
 
-bool RISCVInfo::isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const {
-  if ((inputFlag & ABIFlag) == ABIFlag)
+bool RISCVInfo::isABIFlagSet(uint64_t InputFlag, uint32_t ABIFlag) const {
+  if ((InputFlag & ABIFlag) == ABIFlag)
     return true;
   return false;
 }
@@ -82,22 +82,22 @@ bool RISCVInfo::isCompatible(uint64_t Flag, const std::string &File) const {
   return Result;
 }
 
-bool RISCVInfo::checkFlags(uint64_t flag, const InputFile *Input,
-                           bool hasExecutableSections) {
+bool RISCVInfo::checkFlags(uint64_t Flag, const InputFile *Input,
+                           bool HasExecutableSections) {
   // If flag is empty and no executable sections found in the ELF file
   // skip checking for compatibility.
-  if (!flag && !hasExecutableSections)
+  if (!Flag && !HasExecutableSections)
     return true;
 
   if (!OutputELFFlag)
-    OutputELFFlag = flag;
+    OutputELFFlag = Flag;
 
-  if (!isCompatible(flag, Input->getInput()->decoratedPath()))
+  if (!isCompatible(Flag, Input->getInput()->decoratedPath()))
     return false;
 
-  *OutputELFFlag |= flag;
+  *OutputELFFlag |= Flag;
 
-  InputFlags[Input] = flag;
+  InputFlags[Input] = Flag;
 
   return true;
 }

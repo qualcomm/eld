@@ -125,9 +125,9 @@ void HexagonLDBackend::doPostLayout() {
 
 eld::Expected<void>
 HexagonLDBackend::postProcessing(llvm::FileOutputBuffer &OutputSection) {
-  eld::Expected<void> expBasePostProcess =
+  eld::Expected<void> ExpBasePostProcess =
       GNULDBackend::postProcessing(OutputSection);
-  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expBasePostProcess);
+  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpBasePostProcess);
   return {};
 }
 
@@ -138,12 +138,12 @@ void HexagonLDBackend::reserveTargetDynamicEntries() {
 
 void HexagonLDBackend::applyTargetDynamicEntries() {
   getDynamicTable()->applyOne(DT_HEXAGON_VER, 0x3);
-  uint32_t relaCount = 0;
+  uint32_t RelaCount = 0;
   for (auto &it : getRelaDyn()->getRelocations()) {
     if ((*it).getType() == llvm::ELF::R_HEX_RELATIVE)
-      relaCount++;
+      RelaCount++;
   }
-  getDynamicTable()->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
+  getDynamicTable()->applyOne(llvm::ELF::DT_RELACOUNT, RelaCount);
 }
 
 void HexagonLDBackend::defineGOTSymbol(Fragment &Frag) {
@@ -219,9 +219,9 @@ void HexagonLDBackend::createAttributeSection() {
       ".hexagon.attributes", llvm::ELF::SHT_HEXAGON_ATTRIBUTES, 0, 1);
   AttributeFragment = make<HexagonAttributeFragment>(AttributeSection);
   AttributeSection->addFragment(AttributeFragment);
-  if (auto *layoutInfo = getModule().getLayoutInfo())
-    layoutInfo->recordFragment(AttributeSection->getInputFile(), AttributeSection,
-                            AttributeFragment);
+  if (auto *LayoutInfo = getModule().getLayoutInfo())
+    LayoutInfo->recordFragment(AttributeSection->getInputFile(),
+                               AttributeSection, AttributeFragment);
 }
 
 void HexagonLDBackend::initTargetSections(ObjectBuilder &Builder) {
@@ -230,19 +230,19 @@ void HexagonLDBackend::initTargetSections(ObjectBuilder &Builder) {
       ".text.guard", llvm::ELF::SHT_PROGBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, 4);
 
-  bool linkerScriptHasSectionsCommand =
+  bool LinkerScriptHasSectionsCommand =
       (getModule().getScript().getLinkerScriptHasSectionsCommand());
 
   for (int i = HexagonTLSStub::GD; i <= HexagonTLSStub::LDtoLE; ++i) {
-    std::string stubName =
+    std::string StubName =
         HexagonTLSStub::stubName((HexagonTLSStub::StubType)i).str();
-    TLSStubSections[stubName] = getModule().createInternalSection(
+    TLSStubSections[StubName] = getModule().createInternalSection(
         Module::InternalInputType::TLSStub, LinkerSectionKind::Internal,
-        ".text." + stubName, llvm::ELF::SHT_PROGBITS,
+        ".text." + StubName, llvm::ELF::SHT_PROGBITS,
         llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, 4);
   }
 
-  if (linkerScriptHasSectionsCommand)
+  if (LinkerScriptHasSectionsCommand)
     return;
 
   SmallDataSection = getModule().createInternalSection(
@@ -336,7 +336,7 @@ void HexagonLDBackend::initTargetSymbols() {
     getConfig().raise(Diag::target_specific_symbol) << SymbolName;
 
   SymbolName = "__sbss_start";
-  LDSymbol *sbssStart =
+  LDSymbol *SbssStart =
       getModule()
           .getIRBuilder()
           ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
@@ -345,13 +345,13 @@ void HexagonLDBackend::initTargetSymbols() {
               0x0, // size
               0x0, // value
               FragmentRef::null(), ResolveInfo::Hidden);
-  if (sbssStart)
-    sbssStart->setShouldIgnore(false);
+  if (SbssStart)
+    SbssStart->setShouldIgnore(false);
   if (getConfig().getOptions().isSymbolTracingRequested() &&
       getConfig().getOptions().traceSymbol(SymbolName))
     getConfig().raise(Diag::target_specific_symbol) << SymbolName;
   SymbolName = "__sbss_end";
-  LDSymbol *sbssEnd =
+  LDSymbol *SbssEnd =
       getModule()
           .getIRBuilder()
           ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
@@ -360,8 +360,8 @@ void HexagonLDBackend::initTargetSymbols() {
               0x0, // size
               0x0, // value
               FragmentRef::null(), ResolveInfo::Hidden);
-  if (sbssEnd)
-    sbssEnd->setShouldIgnore(false);
+  if (SbssEnd)
+    SbssEnd->setShouldIgnore(false);
   if (getConfig().getOptions().isSymbolTracingRequested() &&
       getConfig().getOptions().traceSymbol(SymbolName))
     getConfig().raise(Diag::target_specific_symbol) << SymbolName;
@@ -448,7 +448,7 @@ bool HexagonLDBackend::initBRIslandFactory() {
 bool HexagonLDBackend::initStubFactory() {
   if (!getStubFactory())
     StubFactoryInstance = make<StubFactory>(
-        make<HexagonAbsoluteStub>(getConfig().isSharedLibraryOrPIE()));
+        *make<HexagonAbsoluteStub>(getConfig().isSharedLibraryOrPIE()));
   return true;
 }
 
@@ -469,8 +469,8 @@ void HexagonLDBackend::mayBeRelax(int, bool &RelaxationFinished) {
 
   // Insert trampolines
   std::atomic<bool> Finished{true};
-  auto InsertTrampolinesForOutputSection = [&](size_t n) {
-    OutputSectionEntry *Out = OutSections.at(n);
+  auto InsertTrampolinesForOutputSection = [&](size_t N) {
+    OutputSectionEntry *Out = OutSections.at(N);
     std::vector<Fragment *> Frags;
     for (auto &F : OutputSectionToFrags[Out]) {
       if (F->getOwningSection()->isCode()) {
@@ -497,12 +497,12 @@ void HexagonLDBackend::mayBeRelax(int, bool &RelaxationFinished) {
               !reloc->getSymInfo()->isWeakUndef() &&
               !(reloc->getSymInfo()->reserved() & Relocator::ReservePLT))
             continue;
-          std::pair<BranchIsland *, bool> branchIsland =
+          std::pair<BranchIsland *, bool> BranchIsland =
               getStubFactory()->create(*relocation, // relocation
                                        *getModule().getIRBuilder(),
                                        *getBRIslandFactory(), *this,
                                        getConfig());
-          if (branchIsland.first && !branchIsland.second) {
+          if (BranchIsland.first && !BranchIsland.second) {
             switch (getConfig().getOptions().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:
             case GeneralOptions::StripLocals:
@@ -517,7 +517,7 @@ void HexagonLDBackend::mayBeRelax(int, bool &RelaxationFinished) {
               symtab.setSize(symtab.getSize() + sizeof(llvm::ELF::Elf32_Sym));
               symtab.setInfo(symtab.getInfo() + 1);
               strtab.setSize(strtab.getSize() +
-                             branchIsland.first->getSymInfo()->getNameSize() +
+                             BranchIsland.first->getSymInfo()->getNameSize() +
                              1);
             }
             } // end of switch
@@ -556,16 +556,16 @@ bool HexagonLDBackend::finalizeTargetSymbols() {
 
   // Get the pointer to the real end of the image.
   if (EndOfImageSymbol && !EndOfImageSymbol->getScriptDefined()) {
-    uint64_t imageEnd = 0;
+    uint64_t ImageEnd = 0;
     for (auto *seg : getELFSegmentTable().getSegmentRange()) {
       if (seg->getType() != llvm::ELF::PT_LOAD)
         continue;
-      uint64_t segSz = seg->getPaddr() + seg->getMemsz();
-      if (imageEnd < segSz)
-        imageEnd = segSz;
+      uint64_t SegSz = seg->getPaddr() + seg->getMemsz();
+      if (ImageEnd < SegSz)
+        ImageEnd = SegSz;
     }
-    alignAddress(imageEnd, 8);
-    EndOfImageSymbol->setValue(imageEnd + 1);
+    alignAddress(ImageEnd, 8);
+    EndOfImageSymbol->setValue(ImageEnd + 1);
   }
 
   if (getModule().getScript().getLinkerScriptHasSectionsCommand())
@@ -591,9 +591,9 @@ bool HexagonLDBackend::finalizeTargetSymbols() {
     uint64_t memsz = pt_tls->getMemsz();
     alignAddress(memsz, 8ull);
     pt_tls->setMemsz(memsz);
-    uint64_t ptTLSAlign = pt_tls->getAlign();
-    alignAddress(ptTLSAlign, 8ull);
-    pt_tls->setAlign(ptTLSAlign);
+    uint64_t PtTLSAlign = pt_tls->getAlign();
+    alignAddress(PtTLSAlign, 8ull);
+    pt_tls->setAlign(PtTLSAlign);
     if (TLSBaseSymbol)
       TLSBaseSymbol->setValue(pt_tls->getVaddr());
     if (TLSDataEndSymbol)
@@ -663,9 +663,9 @@ uint32_t HexagonLDBackend::getGP() {
 }
 
 uint32_t HexagonLDBackend::getMsgBase() const {
-  bool linkerScriptHasSectionsCommand =
+  bool LinkerScriptHasSectionsCommand =
       getModule().getScript().getLinkerScriptHasSectionsCommand();
-  if (linkerScriptHasSectionsCommand) {
+  if (LinkerScriptHasSectionsCommand) {
     if (!MSGBaseSymbol) {
       getConfig().raise(Diag::msg_base_not_found_linker_script);
       getModule().setFailure(true);
@@ -691,10 +691,10 @@ bool HexagonLDBackend::allocateCommonSymbols() {
 
   for (auto &common_sym : getModule().getCommonSymbols()) {
     LDSymbol *com_sym = common_sym->getOutputSymbol();
-    std::string internalSectionName = computeInternalCommonSectionName(com_sym);
+    std::string InternalSectionName = computeInternalCommonSectionName(com_sym);
     // For common symbols, alignment = symbol value.
     ELFSection *S = getModule().createCommonELFSection(
-        internalSectionName, com_sym->getValue(),
+        InternalSectionName, com_sym->getValue(),
         common_sym->getResolvedOrigin());
 
     Fragment *frag =
@@ -725,26 +725,26 @@ bool HexagonLDBackend::MoveSectionAndSort(ELFSection *From, ELFSection *To) {
   return true;
 }
 
-void HexagonLDBackend::mayWarnSection(ELFSection *sect) const {
-  StringRef sectionName = sect->getName();
+void HexagonLDBackend::mayWarnSection(ELFSection *Sect) const {
+  StringRef SectionName = Sect->getName();
   // If the section has some sort of flag, no need to worry.
-  if (sect->getFlags() != 0)
+  if (Sect->getFlags() != 0)
     return;
-  bool raiseWarn = llvm::StringSwitch<bool>(sectionName)
+  bool RaiseWarn = llvm::StringSwitch<bool>(SectionName)
                        .StartsWith(".sdata", true)
                        .StartsWith(".gnu.linkonce", true)
                        .StartsWith(".tcm", true)
                        .Default(false);
-  if (raiseWarn) {
+  if (RaiseWarn) {
     getConfig().raise(Diag::section_does_not_have_proper_permissions)
-        << sectionName << sect->getInputFile()->getInput()->decoratedPath();
+        << SectionName << Sect->getInputFile()->getInput()->decoratedPath();
     return;
   }
-  GNULDBackend::mayWarnSection(sect);
+  GNULDBackend::mayWarnSection(Sect);
 }
 
 int32_t HexagonLDBackend::getPacketOffset(const Relocation &Reloc) const {
-  bool isPCREL = false;
+  bool IsPCREL = false;
   switch (Reloc.getType()) {
   case llvm::ELF::R_HEX_32_PCREL:
   case llvm::ELF::R_HEX_6_PCREL_X:
@@ -760,13 +760,13 @@ int32_t HexagonLDBackend::getPacketOffset(const Relocation &Reloc) const {
   case llvm::ELF::R_HEX_B9_PCREL:
   case llvm::ELF::R_HEX_B9_PCREL_X:
   case llvm::ELF::R_HEX_PLT_B22_PCREL:
-    isPCREL = true;
+    IsPCREL = true;
     break;
   default:
     break;
   }
 
-  if (!isPCREL)
+  if (!IsPCREL)
     return 0;
 
   const Fragment *frag = Reloc.getTargetRef()->getFragment();
@@ -774,22 +774,22 @@ int32_t HexagonLDBackend::getPacketOffset(const Relocation &Reloc) const {
   uint32_t offset = Reloc.getTargetRef()->getOffset();
   assert(offset < frag->getSize() && "Offset is greater than fragment size!");
   const char *start = RegionStr.data();
-  const char *regionAtOffset = start + offset;
-  uint32_t maxInstructionsToCheck = 0;
+  const char *RegionAtOffset = start + offset;
+  uint32_t MaxInstructionsToCheck = 0;
 
-  while ((regionAtOffset != start) && (maxInstructionsToCheck < 4)) {
-    uint32_t wordAtRegion;
+  while ((RegionAtOffset != start) && (MaxInstructionsToCheck < 4)) {
+    uint32_t WordAtRegion;
 
     memcpy(
-        &wordAtRegion,
-        reinterpret_cast<const uint32_t *>(regionAtOffset - sizeof(uint32_t)),
-        sizeof(wordAtRegion));
-    if (((wordAtRegion & MASK_END_PACKET) == END_OF_PACKET) ||
-        ((wordAtRegion & MASK_END_PACKET) == END_OF_DUPLEX))
+        &WordAtRegion,
+        reinterpret_cast<const uint32_t *>(RegionAtOffset - sizeof(uint32_t)),
+        sizeof(WordAtRegion));
+    if (((WordAtRegion & MASK_END_PACKET) == END_OF_PACKET) ||
+        ((WordAtRegion & MASK_END_PACKET) == END_OF_DUPLEX))
       break;
-    regionAtOffset -= sizeof(uint32_t);
+    RegionAtOffset -= sizeof(uint32_t);
   }
-  return ((start + offset) - regionAtOffset);
+  return ((start + offset) - RegionAtOffset);
 }
 
 bool HexagonLDBackend::ltoNeedAssembler() {
@@ -803,50 +803,50 @@ bool HexagonLDBackend::ltoNeedAssembler() {
 bool HexagonLDBackend::ltoCallExternalAssembler(const std::string &Input,
                                                 std::string RelocModel,
                                                 const std::string &Output) {
-  bool traceLTO = getConfig().getOptions().traceLTO();
+  bool TraceLTO = getConfig().getOptions().traceLTO();
   // Invoke assembler.
   std::string assembler = "llvm-mc";
 
-  llvm::ErrorOr<std::string> assemblerPath =
+  llvm::ErrorOr<std::string> AssemblerPath =
       llvm::sys::findProgramByName(assembler);
-  if (!assemblerPath) {
+  if (!AssemblerPath) {
     // Look for the assembler within the folder where the linker is
     std::string apath = getConfig().getOptions().getLinkerPath();
     apath += "/" + assembler;
     if (!llvm::sys::fs::exists(apath))
       llvm::report_fatal_error("Assembler not found!\n");
     else
-      assemblerPath = apath;
+      AssemblerPath = apath;
   }
 
   std::string triple =
       "-triple=" + getConfig().getTargetOptions().getTriple().str();
   std::string cpu = "-mcpu=" + getConfig().getTargetOptions().getTargetCPU();
 
-  std::vector<StringRef> assemblerArgs;
-  assemblerArgs.push_back(assemblerPath->c_str());
-  assemblerArgs.push_back(triple.c_str());
-  assemblerArgs.push_back(cpu.c_str());
-  assemblerArgs.push_back("-filetype=obj");
+  std::vector<StringRef> AssemblerArgs;
+  AssemblerArgs.push_back(AssemblerPath->c_str());
+  AssemblerArgs.push_back(triple.c_str());
+  AssemblerArgs.push_back(cpu.c_str());
+  AssemblerArgs.push_back("-filetype=obj");
 
   // Do target feature
-  assemblerArgs.push_back(Input.c_str());
-  assemblerArgs.push_back("-o");
-  assemblerArgs.push_back(Output.c_str());
+  AssemblerArgs.push_back(Input.c_str());
+  AssemblerArgs.push_back("-o");
+  AssemblerArgs.push_back(Output.c_str());
   if (getConfig().getOptions().asmopts())
     for (auto i : getConfig().getOptions().getAsmOptionRange())
-      assemblerArgs.push_back(i.c_str());
+      AssemblerArgs.push_back(i.c_str());
 
-  if (traceLTO) {
+  if (TraceLTO) {
     std::stringstream ss;
-    for (auto s : assemblerArgs) {
+    for (auto s : AssemblerArgs) {
       if (s.data())
         ss << s.data() << " ";
     }
     getConfig().raise(Diag::process_launch) << ss.str();
   }
 
-  int exec = llvm::sys::ExecuteAndWait(assemblerPath->c_str(), assemblerArgs);
+  int exec = llvm::sys::ExecuteAndWait(AssemblerPath->c_str(), AssemblerArgs);
   if (exec)
     return false;
   return true;
@@ -936,13 +936,13 @@ HexagonGOT *HexagonLDBackend::findEntryInGOT(ResolveInfo *I) const {
 
 // Create PLT entry.
 HexagonPLT *HexagonLDBackend::createPLT(ResolveInfo *R) {
-  bool hasNow = getConfig().getOptions().hasNow();
+  bool HasNow = getConfig().getOptions().hasNow();
   tracePLTCreation(R);
 
   reportErrorIfPLTIsDiscarded(R);
 
   // If there is no entries GOTPLT and PLT, we dont have a PLT0.
-  if (!hasNow && !getPLT()->hasFragments()) {
+  if (!HasNow && !getPLT()->hasFragments()) {
     HexagonPLT0::Create(*getModule().getIRBuilder(),
                         createGOT(GOT::GOTPLT0, nullptr), getPLT(), nullptr);
   }
@@ -974,41 +974,41 @@ HexagonPLT *HexagonLDBackend::findEntryInPLT(ResolveInfo *I) const {
 
 // Create a stub for GD and LDToLE, GDToIE transformations.
 HexagonTLSStub *HexagonLDBackend::createTLSStub(HexagonTLSStub::StubType T) {
-  std::string stubName = HexagonTLSStub::stubName(T).str();
-  HexagonTLSStub *S = findTLSStub(stubName);
+  std::string StubName = HexagonTLSStub::stubName(T).str();
+  HexagonTLSStub *S = findTLSStub(StubName);
   if (S)
     return S;
   switch (T) {
   case HexagonTLSStub::GD:
     S = HexagonGDStub::Create(getModule(), getConfig(),
-                              TLSStubSections[stubName]);
+                              TLSStubSections[StubName]);
     break;
   case HexagonTLSStub::GDtoIE:
     S = HexagonGDIEStub::Create(getModule(), getConfig(),
-                                TLSStubSections[stubName]);
+                                TLSStubSections[StubName]);
     break;
   case HexagonTLSStub::LDtoLE:
     S = HexagonLDLEStub::Create(getModule(), getConfig(),
-                                TLSStubSections[stubName]);
+                                TLSStubSections[StubName]);
     break;
   }
-  recordTLSStub(stubName, S);
+  recordTLSStub(StubName, S);
   return S;
 }
 
-void HexagonLDBackend::recordTLSStub(std::string stubName, HexagonTLSStub *S) {
-  TLSStubsByName[stubName] = S;
+void HexagonLDBackend::recordTLSStub(std::string StubName, HexagonTLSStub *S) {
+  TLSStubsByName[StubName] = S;
 }
 
 Stub *HexagonLDBackend::getBranchIslandStub(Relocation *Reloc,
-                                            int64_t targetValue) const {
+                                            int64_t TargetValue) const {
   (void)Reloc;
-  (void)targetValue;
+  (void)TargetValue;
   return *(getStubFactory()->getAllStubs().cbegin());
 }
 
-HexagonTLSStub *HexagonLDBackend::findTLSStub(std::string stubName) {
-  auto s = TLSStubsByName.find(stubName);
+HexagonTLSStub *HexagonLDBackend::findTLSStub(std::string StubName) {
+  auto s = TLSStubsByName.find(StubName);
   if (s != TLSStubsByName.end())
     return s->getValue();
   return nullptr;
@@ -1056,31 +1056,31 @@ GNULDBackend *createHexagonLDBackend(LinkerConfig &Config,
 }
 
 std::string HexagonLDBackend::computeInternalCommonSectionName(
-    const LDSymbol *comSym) const {
-  int8_t maxGPSize = getConfig().getOptions().getGPSize();
-  uint32_t shndx = comSym->getSectionIndex();
-  LDSymbol::SizeType comSymSize = comSym->getSize();
+    const LDSymbol *ComSym) const {
+  int8_t MaxGPSize = getConfig().getOptions().getGPSize();
+  uint32_t shndx = ComSym->getSectionIndex();
+  LDSymbol::SizeType ComSymSize = ComSym->getSize();
 
   switch (shndx) {
   case llvm::ELF::SHN_HEXAGON_SCOMMON_1:
-    return std::string(".scommon.1.") + comSym->getNameData();
+    return std::string(".scommon.1.") + ComSym->getNameData();
   case llvm::ELF::SHN_HEXAGON_SCOMMON_2:
-    return std::string(".scommon.2.") + comSym->getNameData();
+    return std::string(".scommon.2.") + ComSym->getNameData();
   case llvm::ELF::SHN_HEXAGON_SCOMMON_4:
-    return std::string(".scommon.4.") + comSym->getNameData();
+    return std::string(".scommon.4.") + ComSym->getNameData();
   case llvm::ELF::SHN_HEXAGON_SCOMMON_8:
-    return std::string(".scommon.8.") + comSym->getNameData();
+    return std::string(".scommon.8.") + ComSym->getNameData();
   default:
-    if (comSymSize <= 1 && maxGPSize >= 1)
-      return std::string(".scommon.1.") + comSym->getNameData();
-    else if (comSymSize <= 2 && maxGPSize >= 2)
-      return std::string(".scommon.2.") + comSym->getNameData();
-    else if (comSymSize <= 4 && maxGPSize >= 4)
-      return std::string(".scommon.4.") + comSym->getNameData();
-    else if (comSymSize <= 8 && maxGPSize >= 8)
-      return std::string(".scommon.8.") + comSym->getNameData();
+    if (ComSymSize <= 1 && MaxGPSize >= 1)
+      return std::string(".scommon.1.") + ComSym->getNameData();
+    else if (ComSymSize <= 2 && MaxGPSize >= 2)
+      return std::string(".scommon.2.") + ComSym->getNameData();
+    else if (ComSymSize <= 4 && MaxGPSize >= 4)
+      return std::string(".scommon.4.") + ComSym->getNameData();
+    else if (ComSymSize <= 8 && MaxGPSize >= 8)
+      return std::string(".scommon.8.") + ComSym->getNameData();
     else
-      return std::string("COMMON.") + comSym->getNameData();
+      return std::string("COMMON.") + ComSym->getNameData();
   }
 }
 

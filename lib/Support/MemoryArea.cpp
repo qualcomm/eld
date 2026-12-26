@@ -72,8 +72,8 @@ MemoryArea::CreateUniqueRef(const std::string &FileName, const uint8_t *Data,
   return std::make_unique<MemoryArea>(std::move(Buffer));
 }
 
-llvm::StringRef MemoryArea::request(size_t offset, size_t length) {
-  return llvm::StringRef(getContents().data() + offset, length);
+llvm::StringRef MemoryArea::request(size_t Offset, size_t Length) const {
+  return llvm::StringRef(getContents().data() + Offset, Length);
 }
 
 size_t MemoryArea::size() const {

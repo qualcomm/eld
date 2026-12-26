@@ -111,21 +111,21 @@ void retargetSymbols(SectionSymbolDefinitions &Definitions, ELFSection &Folded,
 
 // Discover and fold each equivalence class in input order.
 void ICF::run() {
-  if (!ThisConfig.getOptions().icfEnabled())
+  if (!LinkConfig.getOptions().icfEnabled())
     return;
 
   // Plugins can replace symbol contents after ICF and folding could make a
   // plugin update affect multiple functions through the shared fragment.
   // TODO: Return only for plugins that may replace symbol content instead of
   // doing it for all plugins.
-  if (!ThisModule.getScript().getPlugins().empty()) {
-    ThisConfig.raise(Diag::warn_icf_disabled_plugins);
+  if (!LinkModule.getScript().getPlugins().empty()) {
+    LinkConfig.raise(Diag::warn_icf_disabled_plugins);
     return;
   }
 
   llvm::SmallVector<ELFSection *, 0> Candidates;
   llvm::DenseSet<ELFSection *> CandidateSet;
-  for (InputFile *Input : ThisModule.getObjectList()) {
+  for (InputFile *Input : LinkModule.getObjectList()) {
     auto *Object = llvm::dyn_cast<ObjectFile>(Input);
     if (!Object)
       continue;
@@ -139,7 +139,7 @@ void ICF::run() {
   }
 
   SectionSymbolDefinitions Definitions =
-      collectSectionSymbolDefinitions(ThisModule, CandidateSet);
+      collectSectionSymbolDefinitions(LinkModule, CandidateSet);
 
   // Hash candidate contents in parallel, then sort so comparisons are limited
   // to a hash bucket. Equality is still checked below, so a hash collision
@@ -223,12 +223,12 @@ void ICF::run() {
     Canonical->addSectionAnnotation(
         "ICF folded " +
         Folded->getOriginalInput()->getInput()->decoratedPath() + ":" +
-        Folded->getDecoratedName(ThisConfig.getOptions()));
-    if (ThisConfig.getOptions().getPrintICFSections())
-      ThisConfig.raise(Diag::trace_icf_section)
+        Folded->getDecoratedName(LinkConfig.getOptions()));
+    if (LinkConfig.getOptions().getPrintICFSections())
+      LinkConfig.raise(Diag::trace_icf_section)
           << Folded->getOriginalInput()->getInput()->decoratedPath()
-          << Folded->getDecoratedName(ThisConfig.getOptions())
+          << Folded->getDecoratedName(LinkConfig.getOptions())
           << Canonical->getOriginalInput()->getInput()->decoratedPath()
-          << Canonical->getDecoratedName(ThisConfig.getOptions());
+          << Canonical->getDecoratedName(LinkConfig.getOptions());
   }
 }

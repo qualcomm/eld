@@ -80,8 +80,8 @@ public:
   typedef CommandQueue::reference reference;
 
 public:
-  ScriptFile(Kind PKind, LinkerConfig &Config, Module &CurModule,
-             LinkerScriptFile &PInput, InputBuilder &PBuilder);
+  ScriptFile(Kind Kind, LinkerConfig &Config, Module &CurModule,
+             LinkerScriptFile &Input, InputBuilder &Builder);
 
   ~ScriptFile();
 
@@ -124,33 +124,34 @@ public:
 
   /// OUTPUT_FORMAT(bfdname)
   /// OUTPUT_FORMAT(default, big, little)
-  void addOutputFormatCmd(const std::string &PFormat);
-  void addOutputFormatCmd(const std::string &PDefault, const std::string &PBig,
-                          const std::string &PLittle);
+  void addOutputFormatCmd(const std::string &Format);
+  void addOutputFormatCmd(const std::string &DefaultFormat,
+                          const std::string &BigEndianFormat,
+                          const std::string &LittleEndianFormat);
 
   /// GROUP(file, file, ...)
   /// GROUP(file file ...)
-  void addGroupCmd(StringList &PStringList, const Attribute &Attribute);
+  void addGroupCmd(StringList &Strings, const Attribute &Attribute);
 
   /// INPUT(file, file, ...)
   /// INPUT(file file ...)
-  void addInputCmd(StringList &PStringList, const Attribute &Attribute);
+  void addInputCmd(StringList &Strings, const Attribute &Attribute);
 
   /// OUTPUT(filename)
-  void addOutputCmd(const std::string &PFileName);
+  void addOutputCmd(const std::string &FileName);
 
   /// SEARCH_DIR(path)
-  void addSearchDirCmd(const std::string &PPath);
+  void addSearchDirCmd(const std::string &Path);
 
   /// OUTPUT_ARCH(bfdarch)
-  void addOutputArchCmd(const std::string &PArch);
+  void addOutputArchCmd(const std::string &Arch);
 
   /// assignment
   Assignment *
   addAssignment(const std::string &Symbol, Expression *ScriptExpression,
                 Assignment::Type AssignmentType = Assignment::DEFAULT);
 
-  bool linkerScriptHasSectionsCommand() const;
+  bool hasSectionsCommand() const;
 
   void enterSectionsCmd();
 
@@ -160,21 +161,21 @@ public:
 
   void leavePhdrsCmd();
 
-  void enterOutputSectDesc(const std::string &PName,
-                           const OutputSectDesc::Prolog &PProlog);
+  void enterOutputSectDesc(const std::string &Name,
+                           const OutputSectDesc::Prolog &Prolog);
 
-  void leaveOutputSectDesc(const OutputSectDesc::Epilog &PEpilog);
+  void leaveOutputSectDesc(const OutputSectDesc::Epilog &Epilog);
 
-  void addInputSectDesc(InputSectDesc::Policy PPolicy,
-                        const InputSectDesc::Spec &PSpec);
+  void addInputSectDesc(InputSectDesc::Policy Policy,
+                        const InputSectDesc::Spec &Spec);
 
   void addPhdrDesc(const PhdrSpec &Spec);
 
-  void setAsNeeded(bool PEnable = true);
+  void setAsNeeded(bool Enable = true);
 
   bool getAsNeeded() const { return LinkerScriptHasAsNeeded; }
 
-  Module &getModule() { return ThisModule; }
+  Module &getModule() { return LinkModule; }
 
   /* StringList */
   StringList *createStringList();
@@ -209,7 +210,7 @@ public:
 
   NameSpec *createNameSpecToken(const std::string &, bool);
 
-  StrToken *createParserStr(const char *PText, size_t PLength);
+  StrToken *createParserStr(const char *Text, size_t Length);
 
   StrToken *createParserStr(llvm::StringRef S);
 
@@ -306,7 +307,7 @@ public:
   void addASCIZ(std::string Str);
 
   // ------------------------ REGION_ALIAS ------------------------------------
-  void addRegionAlias(const StrToken *Alias, const StrToken *Region);
+  void addRegionAlias(const StrToken &Alias, const StrToken &Region);
 
   // -------------------------- All assignments --------------------------------
   std::vector<Assignment *> getAssignments() { return Assignments; }
@@ -342,8 +343,8 @@ private:
   eld::Expected<void> earlyActivate(Module &CurModule, ScriptCommand *Cmd);
 
   Kind ScriptFileKind;
-  LinkerConfig &ThisConfig;
-  Module &ThisModule;
+  LinkerConfig &LinkConfig;
+  Module &LinkModule;
   LinkerScriptFile &ThisLinkerScriptFile;
   std::string Name;
   CommandQueue LinkerScriptCommandQueue;

@@ -169,10 +169,10 @@ public:
 
   uint32_t getRelocType(std::string Name);
 
-  bool checkPICRelocSupported(const Relocation &reloc) const;
+  bool checkPICRelocSupported(const Relocation &Reloc) const;
 
-  bool checkDynamicRelocAllowed(const Relocation &reloc,
-                                const ELFSection &section, bool isAbs) const;
+  bool checkDynamicRelocAllowed(const Relocation &Reloc,
+                                const ELFSection &Section, bool IsAbs) const;
 
   /// Get Symbol Name
   std::string getSymbolName(const ResolveInfo *R) const;
@@ -200,7 +200,7 @@ private:
   llvm::DenseMap<uint64_t, bool> UndefHits;
 
 protected:
-  bool reportNonPICRelocation(const Relocation &reloc) const;
+  bool reportNonPICRelocation(const Relocation &Reloc) const;
 
   virtual bool isRelocSupported(const Relocation &Reloc) const { return true; }
 
@@ -226,11 +226,11 @@ protected:
                                       ELFSection &Section,
                                       CopyRelocs &CopyRelocSet) = 0;
 
-  virtual bool isPICRelocTypeSupported(const Relocation &reloc) const {
+  virtual bool isPICRelocTypeSupported(const Relocation &Reloc) const {
     return true;
   }
 
-  virtual bool isDynamicRelocSupported(const Relocation &reloc) const {
+  virtual bool isDynamicRelocSupported(const Relocation &Reloc) const {
     return true;
   }
 

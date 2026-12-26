@@ -37,9 +37,9 @@ public:
   TemplateLinkDriver(eld::LinkerConfig &C,
                      std::string InferredArchFromProgramName);
 
-  static TemplateLinkDriver *Create(eld::LinkerConfig &C, bool is64bit);
+  static TemplateLinkDriver *Create(eld::LinkerConfig &C, bool Is64bit);
 
-  TemplateLinkDriver(eld::LinkerConfig &C, bool is64bit);
+  TemplateLinkDriver(eld::LinkerConfig &C, bool Is64bit);
 
   virtual ~TemplateLinkDriver() {}
 
@@ -68,7 +68,7 @@ public:
 
   template <class T = OPT_TemplateLinkOptTable>
   bool createInputActions(llvm::opt::InputArgList &Args,
-                          std::vector<eld::InputAction *> &actions);
+                          std::vector<eld::InputAction *> &Actions);
 
   static bool isValidEmulation(llvm::StringRef Emulation) {
     return Emulation == "template";

@@ -25,12 +25,12 @@ public:
 
   uint8_t OSABI() const override;
 
-  bool checkFlags(uint64_t flag, const InputFile *Input, bool) override;
+  bool checkFlags(uint64_t Flag, const InputFile *Input, bool) override;
 
   std::string flagString(uint64_t ELFFlag) const override;
 
-  bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCmd,
-                bool isPhdr) override {
+  bool needEhdr(Module &LinkModule, bool LinkerScriptHasSectionsCmd,
+                bool IsPhdr) override {
     if (LinkModule.getScript().getLinkerScriptHasSectionsCommand())
       return false;
     return true;
@@ -46,7 +46,7 @@ public:
   bool recordEFlag(InputFile *, uint32_t Flag);
 
 private:
-  bool isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const;
+  bool isABIFlagSet(uint64_t InputFlag, uint32_t ABIFlag) const;
   uint64_t translateFlag(uint64_t ELFFlag) const;
   int32_t OutputELFFlag = 0;
   llvm::DenseMap<const InputFile *, uint64_t> InputFlags;

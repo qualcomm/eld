@@ -36,14 +36,14 @@ public:
                           bool NonArchiveFile = false)
       : InputSpec(Archive, File, NonArchiveFile) {}
 
-  bool isArchive() { return InputSpec.ArchiveLibraryNamePattern != nullptr; }
-  bool isFile() { return InputSpec.FileNamePattern != nullptr; }
-  bool isFileInArchive() { return isArchive() && isFile(); }
-  bool isNonArchiveFile() { return InputSpec.IsNonArchiveFile; }
-  WildcardPattern *getArchivePattern() {
+  bool isArchive() const { return getArchivePattern() != nullptr; }
+  bool isFile() const { return getFilePattern() != nullptr; }
+  bool isFileInArchive() const { return isArchive() && isFile(); }
+  bool isNonArchiveFile() const { return InputSpec.IsNonArchiveFile; }
+  WildcardPattern *getArchivePattern() const {
     return InputSpec.ArchiveLibraryNamePattern;
   }
-  WildcardPattern *getFilePattern() { return InputSpec.FileNamePattern; }
+  WildcardPattern *getFilePattern() const { return InputSpec.FileNamePattern; }
 
   ~ExcludePattern() {}
   Spec InputSpec;
@@ -78,7 +78,7 @@ public:
 
   uint32_t size() const { return ExcludeFilesRule.size(); }
 
-  void pushBack(ExcludePattern *PPattern);
+  void pushBack(ExcludePattern *Pattern);
 
   ~ExcludeFiles();
 

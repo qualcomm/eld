@@ -405,13 +405,13 @@ void ELFObjectWriter::emitSectionHeader(
     else
       Shdr[SectIdx].sh_size = LdSect->getSize();
     Shdr[SectIdx].sh_addralign = LdSect->getAddrAlign();
-    Shdr[SectIdx].sh_entsize = getSectEntrySize<ELFT>(LdSect);
+    Shdr[SectIdx].sh_entsize = getSectEntrySize<ELFT>(*LdSect);
     if (SectIdx == 0 &&
         getModule().getSection(".shstrtab")->getIndex() >= SHN_LORESERVE)
       Shdr[SectIdx].sh_link = getModule().getSection(".shstrtab")->getIndex();
     else
-      Shdr[SectIdx].sh_link = getSectLink(LdSect);
-    Shdr[SectIdx].sh_info = getSectInfo(LdSect);
+      Shdr[SectIdx].sh_link = getSectLink(*LdSect);
+    Shdr[SectIdx].sh_info = getSectInfo(*LdSect);
 
     // adjust strshidx
     Shstridx += LdSect->getName().size() + 1;
@@ -506,7 +506,7 @@ void ELFObjectWriter::emitRel(ELFSection *CurSection, MemoryRegion &CurRegion,
       if (R->getSymInfo()) {
         RSym = static_cast<ElfXX_Word>(getModule().getBackend().getSymbolIdx(
             R->getSymInfo()->getOutputSymbol(), true));
-        if (shouldEmitReloc(R)) {
+        if (shouldEmitReloc(*R)) {
           emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset);
           ++Rel;
         }
@@ -596,7 +596,7 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
         // look for an invalid symbol.
         RSym = static_cast<ElfXX_Word>(getModule().getBackend().getSymbolIdx(
             R->getSymInfo()->getOutputSymbol(), true));
-        if (shouldEmitReloc(R)) {
+        if (shouldEmitReloc(*R)) {
           emitRelocation<ELFT>(*Rel, R->getType(), RSym, ROffset, RAddend);
           ++Rel;
         }
@@ -654,80 +654,80 @@ void ELFObjectWriter::emitRela(ELFSection *S, MemoryRegion &CurRegion,
 
 /// getSectEntrySize - compute ElfXX_Shdr::sh_entsize
 template <typename ELFT>
-uint64_t ELFObjectWriter::getSectEntrySize(ELFSection *CurSection) const {
+uint64_t ELFObjectWriter::getSectEntrySize(const ELFSection &section) const {
   typedef typename ELFT::Word ElfXX_Word;
   typedef typename ELFT::Sym ElfXX_Sym;
   typedef typename ELFT::Rel ElfXX_Rel;
   typedef typename ELFT::Rela ElfXX_Rela;
   typedef typename ELFT::Dyn ElfXX_Dyn;
 
-  if (CurSection->isGroupKind())
+  if (section.isGroupKind())
     return sizeof(llvm::ELF::Elf32_Word);
-  if (llvm::ELF::SHT_DYNSYM == CurSection->getType() ||
-      llvm::ELF::SHT_SYMTAB == CurSection->getType())
+  if (llvm::ELF::SHT_DYNSYM == section.getType() ||
+      llvm::ELF::SHT_SYMTAB == section.getType())
     return sizeof(ElfXX_Sym);
-  if (CurSection->isRel())
+  if (section.isRel())
     return sizeof(ElfXX_Rel);
-  if (CurSection->isRela())
+  if (section.isRela())
     return sizeof(ElfXX_Rela);
-  if (llvm::ELF::SHT_HASH == CurSection->getType() ||
-      llvm::ELF::SHT_GNU_HASH == CurSection->getType() ||
-      llvm::ELF::SHT_SYMTAB_SHNDX == CurSection->getType())
+  if (llvm::ELF::SHT_HASH == section.getType() ||
+      llvm::ELF::SHT_GNU_HASH == section.getType() ||
+      llvm::ELF::SHT_SYMTAB_SHNDX == section.getType())
     return sizeof(ElfXX_Word);
-  if (llvm::ELF::SHT_DYNAMIC == CurSection->getType())
+  if (llvm::ELF::SHT_DYNAMIC == section.getType())
     return sizeof(ElfXX_Dyn);
   // FIXME: We should get the entsize from input since the size of each
   // character is specified in the section header's sh_entsize field.
   // For example, traditional string is 0x1, UCS-2 is 0x2, ... and so on.
   // Ref: http://www.sco.com/developers/gabi/2003-12-17/ch4.sheader.html
-  if (CurSection->getFlags() & llvm::ELF::SHF_STRINGS)
-    return CurSection->getEntSize();
+  if (section.getFlags() & llvm::ELF::SHF_STRINGS)
+    return section.getEntSize();
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (CurSection->getType() == llvm::ELF::SHT_GNU_versym)
-    return CurSection->getEntSize();
-  if (CurSection->getType() == llvm::ELF::SHT_GNU_verdef)
-    return CurSection->getEntSize();
-  if (CurSection->getType() == llvm::ELF::SHT_GNU_verneed)
-    return CurSection->getEntSize();
+  if (section.getType() == llvm::ELF::SHT_GNU_versym)
+    return section.getEntSize();
+  if (section.getType() == llvm::ELF::SHT_GNU_verdef)
+    return section.getEntSize();
+  if (section.getType() == llvm::ELF::SHT_GNU_verneed)
+    return section.getEntSize();
 #endif
   return 0x0;
 }
 
 /// getSectLink - compute ElfXX_Shdr::sh_link
-uint64_t ELFObjectWriter::getSectLink(const ELFSection *S) const {
+uint64_t ELFObjectWriter::getSectLink(const ELFSection &Section) const {
   ELFSection *Link = nullptr;
-  if (S->isGroupKind())
+  if (Section.isGroupKind())
     Link = getModule().getBackend().getSymTab();
-  if (llvm::ELF::SHT_SYMTAB == S->getType())
+  if (llvm::ELF::SHT_SYMTAB == Section.getType())
     Link = getModule().getBackend().getStrTab();
-  if (llvm::ELF::SHT_SYMTAB_SHNDX == S->getType())
+  if (llvm::ELF::SHT_SYMTAB_SHNDX == Section.getType())
     Link = getModule().getBackend().getSymTab();
-  if (llvm::ELF::SHT_DYNSYM == S->getType())
+  if (llvm::ELF::SHT_DYNSYM == Section.getType())
     Link = getModule().getBackend().getDynStrSection();
-  if (llvm::ELF::SHT_DYNAMIC == S->getType())
+  if (llvm::ELF::SHT_DYNAMIC == Section.getType())
     Link = getModule().getBackend().getDynStrSection();
-  if (llvm::ELF::SHT_HASH == S->getType() ||
-      llvm::ELF::SHT_GNU_HASH == S->getType())
+  if (llvm::ELF::SHT_HASH == Section.getType() ||
+      llvm::ELF::SHT_GNU_HASH == Section.getType())
     Link = getModule().getBackend().getDynSymSection();
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (llvm::ELF::SHT_GNU_versym == S->getType())
+  if (llvm::ELF::SHT_GNU_versym == Section.getType())
     Link = getModule().getBackend().getDynSymSection();
-  if (llvm::ELF::SHT_GNU_verdef == S->getType())
+  if (llvm::ELF::SHT_GNU_verdef == Section.getType())
     Link = getModule().getBackend().getDynStrSection();
-  if (llvm::ELF::SHT_GNU_verneed == S->getType())
+  if (llvm::ELF::SHT_GNU_verneed == Section.getType())
     Link = getModule().getBackend().getDynStrSection();
 #endif
   if (getConfig().isLinkPartial() &&
-      llvm::ELF::SHF_LINK_ORDER & S->getFlags() && S->getLink())
-    return S->getLink()->getOutputSection()->getSection()->getIndex();
-  if (S->isRelocationSection()) {
-    if (S->getKind() != LinkerSectionKind::DynamicRelocation)
+      llvm::ELF::SHF_LINK_ORDER & Section.getFlags() && Section.getLink())
+    return Section.getLink()->getOutputSection()->getSection()->getIndex();
+  if (Section.isRelocationSection()) {
+    if (Section.getKind() != LinkerSectionKind::DynamicRelocation)
       Link = getModule().getBackend().getSymTab();
     else
       Link = getModule().getBackend().getDynSymSection();
   }
   if (!Link)
-    return getModule().getBackend().getSectLink(S);
+    return getModule().getBackend().getSectLink(&Section);
 
   if (Link->isIgnore() || Link->isDiscard())
     return 0;
@@ -738,34 +738,32 @@ uint64_t ELFObjectWriter::getSectLink(const ELFSection *S) const {
 }
 
 /// getSectInfo - compute ElfXX_Shdr::sh_info
-uint64_t ELFObjectWriter::getSectInfo(ELFSection *CurSection) const {
-  if (CurSection->isGroupKind())
-    return getModule().getBackend().getSymbolIdx(
-        CurSection->getSignatureSymbol());
+uint64_t ELFObjectWriter::getSectInfo(const ELFSection &Section) const {
+  if (Section.isGroupKind())
+    return getModule().getBackend().getSymbolIdx(Section.getSignatureSymbol());
 
-  if (llvm::ELF::SHT_SYMTAB == CurSection->getType() ||
-      llvm::ELF::SHT_DYNSYM == CurSection->getType())
-    return CurSection->getInfo();
+  if (llvm::ELF::SHT_SYMTAB == Section.getType() ||
+      llvm::ELF::SHT_DYNSYM == Section.getType())
+    return Section.getInfo();
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (llvm::ELF::SHT_GNU_verdef == CurSection->getType()) {
+  if (llvm::ELF::SHT_GNU_verdef == Section.getType()) {
     return getModule().getBackend().getGNUVerDefFragment()->getDefCount();
   }
-  if (llvm::ELF::SHT_GNU_verneed == CurSection->getType())
+  if (llvm::ELF::SHT_GNU_verneed == Section.getType())
     return getModule().getBackend().getGNUVerNeedFragment()->getNeedCount();
 #endif
 
-  if (CurSection->isRelocationSection()) {
-    auto *InfoLink = llvm::dyn_cast_or_null<ELFSection>(CurSection->getLink());
+  if (Section.isRelocationSection()) {
+    auto *InfoLink = llvm::dyn_cast_or_null<ELFSection>(Section.getLink());
     if (nullptr != InfoLink) {
       uint32_t Idx = getModule().getBackend().getSectionIdx(InfoLink);
       if (Idx != UINT32_MAX)
         return Idx;
       Idx = getModule().getBackend().getSectionIdx(
           InfoLink->getOutputELFSection());
-      ASSERT(Idx != UINT32_MAX, "Relocation section " +
-                                    CurSection->getName().str() +
-                                    "is not linked");
+      ASSERT(Idx != UINT32_MAX,
+             "Relocation section " + Section.getName().str() + "is not linked");
       if (Idx != UINT32_MAX)
         return Idx;
     }
@@ -820,8 +818,8 @@ eld::Expected<void> ELFObjectWriter::emitSection(ELFSection *Section,
   return {};
 }
 
-bool ELFObjectWriter::shouldEmitReloc(const Relocation *R) const {
-  ResolveInfo *RI = R->getSymInfo();
+bool ELFObjectWriter::shouldEmitReloc(const Relocation &Reloc) const {
+  const ResolveInfo *RI = Reloc.getSymInfo();
   if (RI == ResolveInfo::null())
     return true;
   return getModule().getBackend().getSymbolIdx(RI->getOutputSymbol(),
@@ -879,9 +877,9 @@ template void ELFObjectWriter::emitRel<llvm::object::ELF32LE>(
 template void ELFObjectWriter::emitRela<llvm::object::ELF64LE>(
     ELFSection *CurSection, MemoryRegion &CurRegion, bool isDyn) const;
 template uint64_t ELFObjectWriter::getSectEntrySize<llvm::object::ELF32LE>(
-    ELFSection *CurSection) const;
+    const ELFSection &section) const;
 template uint64_t ELFObjectWriter::getSectEntrySize<llvm::object::ELF64LE>(
-    ELFSection *CurSection) const;
+    const ELFSection &section) const;
 template uint64_t
 ELFObjectWriter::getLastStartOffset<llvm::object::ELF32LE>() const;
 template uint64_t

@@ -73,10 +73,10 @@ THMToTHMStub::THMToTHMStub(uint32_t Type, ARMGNULDBackend *Target)
 /// for doClone
 THMToTHMStub::THMToTHMStub(const uint32_t *Data, size_t Size,
                            const_fixup_iterator Begin, const_fixup_iterator End,
-                           size_t align, uint32_t NumStub)
+                           size_t Align, uint32_t NumStub)
     : Instructions(Data), StubCount(NumStub) {
   ThisSize = Size;
-  Alignment = align;
+  Alignment = Align;
   for (auto it = Begin, ie = End; it != ie; ++it)
     addFixup(**it);
 }
@@ -116,7 +116,7 @@ bool THMToTHMStub::isRelocInRange(const Relocation *Reloc, int64_t TargetValue,
   return true;
 }
 
-const std::string &THMToTHMStub::name() const { return StubName; }
+const std::string &THMToTHMStub::getName() const { return StubName; }
 
 const uint8_t *THMToTHMStub::getContent() const {
   return reinterpret_cast<const uint8_t *>(Instructions);
@@ -166,16 +166,16 @@ Stub *THMToTHMStub::clone(InputFile *F, Relocation *, eld::IRBuilder *Builder,
   return S;
 }
 
-std::string THMToTHMStub::getStubName(const Relocation &Reloc, bool isClone,
-                                      bool isSectionRelative,
-                                      int64_t numBranchIsland, int64_t numClone,
-                                      uint32_t relocAddend,
-                                      bool useOldStyleTrampolineName) const {
-  (void)isClone;
-  (void)isSectionRelative;
-  (void)numBranchIsland;
-  (void)numClone;
-  (void)relocAddend;
+std::string THMToTHMStub::getStubName(const Relocation &Reloc, bool IsClone,
+                                      bool IsSectionRelative,
+                                      int64_t NumBranchIsland, int64_t NumClone,
+                                      uint32_t RelocAddend,
+                                      bool UseOldStyleTrampolineName) const {
+  (void)IsClone;
+  (void)IsSectionRelative;
+  (void)NumBranchIsland;
+  (void)NumClone;
+  (void)RelocAddend;
   std::string name("__");
   const ResolveInfo *Info = Reloc.getSymInfo();
   name += Info->getNameData() + std::string("_") + StubName +

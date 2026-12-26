@@ -17,10 +17,10 @@ class RISCVStandaloneInfo : public RISCVInfo {
 public:
   RISCVStandaloneInfo(LinkerConfig &Config) : RISCVInfo(Config) {}
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCmd, bool IsDynExec,
+                     bool LoadPhdr) const override {
     // When the linker script is present, the start address is 0x0
-    if (linkerScriptHasSectionsCmd)
+    if (LinkerScriptHasSectionsCmd)
       return 0x0;
 
     // Shared libraries have a load address that begins at 0.
@@ -32,7 +32,7 @@ public:
     if (getConfig().getTargetOptions().is64Bits())
       return 0x400000;
     // 32-bit
-    if (!isDynExec)
+    if (!IsDynExec)
       return 0x8048000;
 
     return 0x0;

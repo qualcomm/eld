@@ -354,6 +354,22 @@ To run the DCO checks locally use the following command:
 repolinter lint </path/to/eld>
 ```
 
+## C++ conventions
+
+- Use `UpperCamelCase` for internal types and variables, including members,
+  parameters, and locals. Use `lowerCamelCase` for functions.
+- Name variables for their role, without `m_` for members, `P` for pointers,
+  or `B` for booleans. Keep meaningful abbreviations such as `PAddr`
+  (physical address).
+- Use `getX` and `setX` for property access, and keep predicate names like `isX`
+  and `hasX`. Keep normal container names such as `begin`, `end`, and `size`.
+- Put invariant default values on the member declarations. Retain constructors
+  that bind references, initialize bases with arguments, or do other work.
+- Use references for required borrowed objects and pointers for inputs that
+  can be null. Mark observers `const` when they do not modify the object.
+- Preserve published plugin APIs, externally defined spellings, and the
+  existing behavior of virtual methods and accessors.
+
 ## Clang-format
 
 ELD uses LLVM clang-format style via the repository `.clang-format` file.

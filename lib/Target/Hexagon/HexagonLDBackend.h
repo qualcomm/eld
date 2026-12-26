@@ -62,9 +62,9 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
-  ResolveInfo::Desc getSymDesc(uint32_t shndx) const override {
-    if (shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON &&
-        shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8)
+  ResolveInfo::Desc getSymDesc(uint32_t Shndx) const override {
+    if (Shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON &&
+        Shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8)
       return ResolveInfo::Common;
     return ResolveInfo::NoneDesc;
   }
@@ -84,7 +84,7 @@ public:
 
   bool initStubFactory() override;
 
-  void mayBeRelax(int pass, bool &Finished) override;
+  void mayBeRelax(int Pass, bool &Finished) override;
 
   bool initTargetStubs() override;
 
@@ -107,7 +107,7 @@ public:
 
   uint32_t getMsgBase() const;
 
-  int32_t getPacketOffset(const Relocation &reloc) const override;
+  int32_t getPacketOffset(const Relocation &Reloc) const override;
 
   /// LTO Flow Setup
   bool ltoNeedAssembler() override;
@@ -121,7 +121,7 @@ public:
 
   uint64_t getDefaultTombstoneValue(const Relocation *R) const override;
 
-  void mayWarnSection(ELFSection *sect) const override;
+  void mayWarnSection(ELFSection *Sect) const override;
 
   Relocation::Type getCopyRelType() const override;
 
@@ -141,12 +141,12 @@ private:
 
   uint64_t maxBranchOffset() override { return ~(~0U << 12); }
 
-  uint64_t getCommonSectionHash(LDSymbol *sym) {
-    int8_t maxGPSize = getConfig().getOptions().getGPSize();
-    uint32_t shndx = sym->getSectionIndex();
-    bool isSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
+  uint64_t getCommonSectionHash(LDSymbol *Sym) {
+    int8_t MaxGPSize = getConfig().getOptions().getGPSize();
+    uint32_t shndx = Sym->getSectionIndex();
+    bool IsSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
                         (shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8));
-    if (isSmallData) {
+    if (IsSmallData) {
       switch (shndx) {
       case llvm::ELF::SHN_HEXAGON_SCOMMON_1:
         return SmallCommon1Hash;
@@ -159,9 +159,9 @@ private:
       }
     }
 
-    int32_t sz = sym->getSize();
+    int32_t sz = Sym->getSize();
 
-    if (maxGPSize < sz)
+    if (MaxGPSize < sz)
       return CommonHash;
 
     if (sz <= 1)
@@ -175,12 +175,12 @@ private:
     return CommonHash;
   }
 
-  std::string getCommonSectionName(LDSymbol *sym) {
-    int8_t maxGPSize = getConfig().getOptions().getGPSize();
-    uint32_t shndx = sym->getSectionIndex();
-    bool isSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
+  std::string getCommonSectionName(LDSymbol *Sym) {
+    int8_t MaxGPSize = getConfig().getOptions().getGPSize();
+    uint32_t shndx = Sym->getSectionIndex();
+    bool IsSmallData = ((shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON) &&
                         (shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8));
-    if (isSmallData) {
+    if (IsSmallData) {
       switch (shndx) {
       case llvm::ELF::SHN_HEXAGON_SCOMMON_1:
         return ".scommon.1";
@@ -193,9 +193,9 @@ private:
       }
     }
 
-    int32_t sz = sym->getSize();
+    int32_t sz = Sym->getSize();
 
-    if (maxGPSize < sz)
+    if (MaxGPSize < sz)
       return "COMMON";
 
     if (sz <= 1)
@@ -214,12 +214,12 @@ public:
 
   HexagonTLSStub *createTLSStub(HexagonTLSStub::StubType T);
 
-  HexagonTLSStub *findTLSStub(std::string stubName);
+  HexagonTLSStub *findTLSStub(std::string StubName);
 
-  void recordTLSStub(std::string stubName, HexagonTLSStub *T);
+  void recordTLSStub(std::string StubName, HexagonTLSStub *T);
 
   // ---  GOT Support ------
-  HexagonGOT *createGOT(GOT::GOTType T, ResolveInfo *sym);
+  HexagonGOT *createGOT(GOT::GOTType T, ResolveInfo *Sym);
 
   void recordGOT(ResolveInfo *, HexagonGOT *);
 
@@ -228,7 +228,7 @@ public:
   HexagonGOT *findEntryInGOT(ResolveInfo *) const;
 
   // ---  PLT Support ------
-  HexagonPLT *createPLT(ResolveInfo *sym);
+  HexagonPLT *createPLT(ResolveInfo *Sym);
 
   void recordPLT(ResolveInfo *, HexagonPLT *);
 
@@ -294,7 +294,7 @@ private:
   /// then return a small common section name '.scommon.x.SymbolName' only if
   /// the symbol size satisfies the group optimization size constraint.
   /// Otherwise, return 'COMMON.SymbolName'
-  std::string computeInternalCommonSectionName(const LDSymbol *comSym) const;
+  std::string computeInternalCommonSectionName(const LDSymbol *ComSym) const;
 
   void createAttributeSection();
 

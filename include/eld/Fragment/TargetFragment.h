@@ -39,7 +39,7 @@ public:
   virtual ~TargetFragment();
 
   /// name - name of this stub
-  virtual const std::string name() const;
+  virtual const std::string getName() const;
 
   /// getContent - content of the stub
   virtual llvm::ArrayRef<uint8_t> getContent() const {

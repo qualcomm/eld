@@ -43,7 +43,7 @@ BranchIslandFactory::~BranchIslandFactory() = default;
 ///  for the relocation, that defines the symbol.
 BranchIsland *BranchIslandFactory::findBranchIsland(Module &LinkModule,
                                                     Relocation &BranchReloc,
-                                                    Stub *TargetStub,
+                                                    Stub &TargetStub,
                                                     int64_t Addend) {
   OutputSectionEntry *OutputSection =
       BranchReloc.getTargetRef()->getOutputSection();
@@ -64,9 +64,9 @@ BranchIsland *BranchIslandFactory::findBranchIsland(Module &LinkModule,
   std::vector<std::pair<BranchIsland *, int64_t>> Candidates;
 
   for (BranchIsland *Island : Islands) {
-    if ((TargetStub->isRelocInRange(
-            &BranchReloc, Island->branchIslandAddr(LinkModule, Config), Offset,
-            LinkModule, Config)) &&
+    if ((TargetStub.isRelocInRange(&BranchReloc,
+                                   Island->branchIslandAddr(LinkModule, Config),
+                                   Offset, LinkModule, Config)) &&
         (Island->canReuseBranchIsland(Symbol, Addend, shouldMatchAddends(),
                                       TargetStub))) {
       Candidates.emplace_back(Island, Offset);
@@ -81,7 +81,7 @@ BranchIsland *BranchIslandFactory::findBranchIsland(Module &LinkModule,
 
 /// createBranchIsland - create a branch island for the relocation.
 std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
-    Relocation &BranchReloc, Stub *TargetStub, eld::IRBuilder &Builder,
+    Relocation &BranchReloc, Stub &TargetStub, eld::IRBuilder &Builder,
     const Relocator *TargetRelocator) {
   Module &LinkModule = Builder.getModule();
   LayoutInfo *Layout = LinkModule.getLayoutInfo();
@@ -139,13 +139,13 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
     if (IsSectionRelative) {
       // Offset from start of packet
       RealAddend =
-          TargetStub->getRealAddend(BranchReloc, Config.getDiagEngine());
+          TargetStub.getRealAddend(BranchReloc, Config.getDiagEngine());
       // Offset to the real symbol
       RelocAddend = BranchReloc.getAddend() - RealAddend;
       BranchReloc.setAddend(RealAddend);
     } else {
       assert(BranchReloc.getAddend() ==
-             TargetStub->getRealAddend(BranchReloc, Config.getDiagEngine()));
+             TargetStub.getRealAddend(BranchReloc, Config.getDiagEngine()));
     }
   }
 
@@ -174,11 +174,10 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
         Module::InternalInputType::Trampoline);
 
     if (ShouldCloneFragment)
-      Clone = TargetStub->clone(TrampolineInput, &BranchReloc, RelocFrag,
-                                &Builder, Config);
+      Clone = TargetStub.clone(TrampolineInput, &BranchReloc, RelocFrag,
+                               &Builder, Config);
     else
-      Clone =
-          TargetStub->clone(TrampolineInput, &BranchReloc, &Builder, Config);
+      Clone = TargetStub.clone(TrampolineInput, &BranchReloc, &Builder, Config);
 
     if (!Clone) {
       std::lock_guard<std::mutex> Guard(Mutex);
@@ -196,10 +195,10 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
         ++CloneCount;
 
       // build a name for stub symbol
-      SymbolName = TargetStub->getStubName(BranchReloc, ShouldCloneFragment,
-                                           IsSectionRelative, BranchIslandCount,
-                                           CloneCount, RelocAddend,
-                                           Config.useOldStyleTrampolineName());
+      SymbolName = TargetStub.getStubName(BranchReloc, ShouldCloneFragment,
+                                          IsSectionRelative, BranchIslandCount,
+                                          CloneCount, RelocAddend,
+                                          Config.useOldStyleTrampolineName());
       if (!ShouldCloneFragment) {
         uint64_t TrampolineCountToSymbol =
             OutputElfSection->getOutputSection()->getTrampolineCount(
@@ -210,8 +209,8 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
 
       // create LDSymbol for the stub
       Symbol = createSymbol(LinkModule, TrampolineInput, SymbolName,
-                            TargetStub->getSize(),      // size
-                            TargetStub->initSymValue(), // value
+                            TargetStub.getSize(),      // size
+                            TargetStub.initSymValue(), // value
                             make<FragmentRef>(*Clone, Clone->initSymValue()));
 
       Symbol->setShouldIgnore(false);
@@ -312,8 +311,8 @@ std::pair<BranchIsland *, bool> BranchIslandFactory::createBranchIsland(
 
     // Lets use the map information to produce more diagnostics, adding
     // information to the data structures will increase memory!
-    if (!TargetStub->isRelocInRange(&BranchReloc, FragAddr, Offset, LinkModule,
-                                    Config)) {
+    if (!TargetStub.isRelocInRange(&BranchReloc, FragAddr, Offset, LinkModule,
+                                   Config)) {
       std::lock_guard<std::mutex> Guard(Mutex);
       Config.raise(Diag::unable_to_insert_trampoline)
           << Str

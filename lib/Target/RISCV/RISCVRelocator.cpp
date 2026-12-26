@@ -28,15 +28,15 @@ typedef Relocator::Result (*ApplyFunctionType)(
 
 struct RelocationDescription {
   // The application function for the relocation.
-  const ApplyFunctionType func;
+  const ApplyFunctionType Func;
   // The Relocation type, this is just kept for convenience when writing new
   // handlers for relocations.
-  const Relocator::Type type;
+  const Relocator::Type Type;
   // If the user specified, the relocation to be force verified, the relocation
   // is verified for alignment, truncation errors(only for relocations that take
   // in non signed values, signed values are bound to exceed the number of
   // bits).
-  bool forceVerify;
+  bool ForceVerify;
 };
 
 #define DECL_RISCV_APPLY_RELOC_FUNC(Name)                                      \
@@ -242,9 +242,9 @@ RISCVRelocator::RISCVRelocator(RISCVLDBackend &Backend, LinkerConfig &Config,
       getConfig().getOptions().getVerifyRelocList().size()) {
     auto &list = getConfig().getOptions().getVerifyRelocList();
     for (auto &[i, desc] : RelocDescs) {
-      const auto RelocName = getRISCVRelocName(desc.type);
+      const auto RelocName = getRISCVRelocName(desc.Type);
       if (list.find(RelocName) != list.end())
-        desc.forceVerify = true;
+        desc.ForceVerify = true;
     }
   }
 }
@@ -254,37 +254,37 @@ namespace {
 /// helper_Rela_init - Get an relocation entry in .rela.dyn
 Relocation *helper_DynRel_init(ELFObjectFile *Obj, Relocation *R,
                                ResolveInfo *Symbol, Fragment *F,
-                               uint32_t Offset, Relocator::Type pType,
+                               uint32_t Offset, Relocator::Type RelocationType,
                                RISCVLDBackend &B) {
-  Relocation *rela_entry = nullptr;
+  Relocation *RelaEntry = nullptr;
 
-  rela_entry = B.getRelaDyn()->createOneReloc();
-  rela_entry->setType(pType);
-  rela_entry->setTargetRef(make<FragmentRef>(*F, Offset));
-  rela_entry->setSymInfo(Symbol);
+  RelaEntry = B.getRelaDyn()->createOneReloc();
+  RelaEntry->setType(RelocationType);
+  RelaEntry->setTargetRef(make<FragmentRef>(*F, Offset));
+  RelaEntry->setSymInfo(Symbol);
   if (R)
-    rela_entry->setAddend(R->getAddend());
+    RelaEntry->setAddend(R->getAddend());
 
   // This is one insane thing, that we need to do. scanRelocations is called
   // rightly before merge sections, so any strings that are merged need to be
   // updated after merge is done to get the right symbol value. Lets record the
   // fact that we created a relative relocation for a relocation that may be
   // pointing to a merge string.
-  if (R && (pType == llvm::ELF::R_RISCV_RELATIVE ||
-            pType == llvm::ELF::R_RISCV_IRELATIVE)) {
-    B.recordRelativeReloc(rela_entry, R);
+  if (R && (RelocationType == llvm::ELF::R_RISCV_RELATIVE ||
+            RelocationType == llvm::ELF::R_RISCV_IRELATIVE)) {
+    B.recordRelativeReloc(RelaEntry, R);
   }
-  return rela_entry;
+  return RelaEntry;
 }
 
 RISCVGOT &CreateGOT(ELFObjectFile *Obj, Relocation &RelocToProcess, bool HasRel,
-                    RISCVLDBackend &B, bool isExec) {
+                    RISCVLDBackend &B, bool IsExec) {
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = RelocToProcess.getSymInfo();
-  RISCVGOT *G = B.createGOT(GOT::Regular, rsym);
+  ResolveInfo *Rsym = RelocToProcess.getSymInfo();
+  RISCVGOT *G = B.createGOT(GOT::Regular, Rsym);
 
   if (!HasRel) {
-    if (!rsym->isWeakUndef())
+    if (!Rsym->isWeakUndef())
       G->setValueType(GOT::SymbolValue);
     return *G;
   }
@@ -294,17 +294,17 @@ RISCVGOT &CreateGOT(ELFObjectFile *Obj, Relocation &RelocToProcess, bool HasRel,
 
   // A non-default-visibility weak undefined symbol resolves to 0; no dynamic
   // relocation needed.
-  if ((rsym->isHidden() || rsym->isProtected()) && rsym->isWeakUndef())
+  if ((Rsym->isHidden() || Rsym->isProtected()) && Rsym->isWeakUndef())
     return *G;
 
   // If the symbol is not preemptible and we are not building an executable,
   // then try to use a relative reloc. We use a relative reloc if the symbol is
   // hidden otherwise.
-  bool useRelative =
-      (rsym->isHidden() || (!isExec && !B.isSymbolPreemptible(*rsym)));
-  helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
-                     useRelative ? llvm::ELF::R_RISCV_RELATIVE : Reloc, B);
-  if (useRelative) {
+  bool UseRelative =
+      (Rsym->isHidden() || (!IsExec && !B.isSymbolPreemptible(*Rsym)));
+  helper_DynRel_init(Obj, &RelocToProcess, Rsym, G, 0x0,
+                     UseRelative ? llvm::ELF::R_RISCV_RELATIVE : Reloc, B);
+  if (UseRelative) {
     G->setValueType(GOT::SymbolValue);
   }
   return *G;
@@ -315,26 +315,26 @@ RISCVGOT &CreateGOT(ELFObjectFile *Obj, Relocation &RelocToProcess, bool HasRel,
 Relocator::Result
 RISCVRelocator::applyRelocation(Relocation &RelocationToProcess) {
 
-  auto applyOne = [&](Relocation &RelocationToProcess,
-                      bool &hasError) -> Relocator::Result {
+  auto ApplyOne = [&](Relocation &RelocationToProcess,
+                      bool &HasError) -> Relocator::Result {
     Relocation::Type type = RelocationToProcess.getType();
-    ResolveInfo *symInfo = RelocationToProcess.getSymInfo();
+    ResolveInfo *SymInfo = RelocationToProcess.getSymInfo();
 
     if (RelocDescs.count(type) == 0) {
-      hasError = true;
+      HasError = true;
       return Relocator::Unknown;
     }
 
-    if (symInfo) {
-      LDSymbol *outSymbol = symInfo->getOutputSymbol();
-      if (outSymbol && outSymbol->hasFragRef()) {
+    if (SymInfo) {
+      LDSymbol *OutSymbol = SymInfo->getOutputSymbol();
+      if (OutSymbol && OutSymbol->hasFragRef()) {
         ELFSection *S =
-            outSymbol->getFragRef()->getFragment()->getOwningSection();
+            OutSymbol->getFragRef()->getFragment()->getOwningSection();
         if (S->isDiscard() ||
             (S->getOutputSection() && S->getOutputSection()->isDiscard())) {
-          std::lock_guard<std::mutex> relocGuard(TargetRelocationMutex);
+          std::lock_guard<std::mutex> RelocGuard(TargetRelocationMutex);
           issueUndefRef(RelocationToProcess, *S->getInputFile(), S);
-          hasError = true;
+          HasError = true;
           return Relocator::OK;
         }
       }
@@ -345,7 +345,7 @@ RISCVRelocator::applyRelocation(Relocation &RelocationToProcess) {
   bool err = false;
 
   // apply the relocation
-  auto result = applyOne(RelocationToProcess, err);
+  auto result = ApplyOne(RelocationToProcess, err);
   if (err)
     return result;
 
@@ -358,13 +358,13 @@ RISCVRelocator::applyRelocation(Relocation &RelocationToProcess) {
   if (Desc == RelocDescs.end())
     return RISCVRelocator::Unsupport;
 
-  return Desc->second.func(RelocationToProcess,
+  return Desc->second.Func(RelocationToProcess,
                            static_cast<RISCVLDBackend &>(getTarget()), *this,
                            Desc->second);
 }
 
-const char *RISCVRelocator::getName(Relocation::Type pType) const {
-  return getRISCVReloc(pType).Name;
+const char *RISCVRelocator::getName(Relocation::Type RelocationType) const {
+  return getRISCVReloc(RelocationType).Name;
 }
 
 RISCVLDBackend &RISCVRelocator::getTarget() { return TargetBackend; }
@@ -373,7 +373,7 @@ const RISCVLDBackend &RISCVRelocator::getTarget() const {
   return TargetBackend;
 }
 
-RISCVGOT *RISCVRelocator::getTLSModuleID(ResolveInfo *R, bool isStatic) {
+RISCVGOT *RISCVRelocator::getTLSModuleID(ResolveInfo *R, bool IsStatic) {
   static RISCVGOT *G = nullptr;
   if (G != nullptr) {
     getTarget().recordGOT(R, G);
@@ -389,8 +389,8 @@ bool RISCVRelocator::isRelocSupported(const Relocation &Reloc) const {
 }
 
 // Check if relocation type is legal in code-independent links.
-bool RISCVRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
-  switch (reloc.getType()) {
+bool RISCVRelocator::isPICRelocTypeSupported(const Relocation &Reloc) const {
+  switch (Reloc.getType()) {
   case llvm::ELF::R_RISCV_HI20:
   case llvm::ELF::R_RISCV_LO12_I:
   case llvm::ELF::R_RISCV_LO12_S:
@@ -401,7 +401,7 @@ bool RISCVRelocator::isPICRelocTypeSupported(const Relocation &reloc) const {
     return getConfig().getOptions().isPIE();
   case llvm::ELF::R_RISCV_SET_ULEB128:
   case llvm::ELF::R_RISCV_SUB_ULEB128:
-    return !getTarget().isSymbolPreemptible(*reloc.getSymInfo());
+    return !getTarget().isSymbolPreemptible(*Reloc.getSymInfo());
   default:
     return true;
   }
@@ -530,10 +530,11 @@ uint32_t RISCVRelocator::getNumRelocs() const {
   return (ELF::riscv::internal::LastInternalRelocation + 1);
 }
 
-Relocation::Size RISCVRelocator::getSize(Relocation::Type pType) const {
-  if (RelocDescs.count(pType) == 0)
+Relocation::Size
+RISCVRelocator::getSize(Relocation::Type RelocationType) const {
+  if (RelocDescs.count(RelocationType) == 0)
     return 0;
-  return getRISCVReloc(pType).Size;
+  return getRISCVReloc(RelocationType).Size;
 }
 
 void RISCVRelocator::scanLocalReloc(InputFile &LinkInput,
@@ -542,7 +543,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &LinkInput,
                                     ELFSection &RelocSection) {
   ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&LinkInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = RelocToProcess.getSymInfo();
+  ResolveInfo *Rsym = RelocToProcess.getSymInfo();
 
   // Special case when the linker makes a symbol local for example linker
   // defined symbols such as _DYNAMIC
@@ -557,37 +558,37 @@ void RISCVRelocator::scanLocalReloc(InputFile &LinkInput,
     if (getConfig().isSharedLibraryOrPIE()) {
       if (!checkDynamicRelocAllowed(RelocToProcess, RelocSection, true))
         return;
-      helper_DynRel_init(Obj, &RelocToProcess, rsym,
+      helper_DynRel_init(Obj, &RelocToProcess, Rsym,
                          RelocToProcess.getTargetRef()->getFragment(),
                          RelocToProcess.getTargetRef()->getOffset(),
                          llvm::ELF::R_RISCV_RELATIVE, getTarget());
       getTarget().checkAndSetHasTextRel(RelocSection);
-      rsym->setReserved(rsym->reserved() | ReserveRel);
+      Rsym->setReserved(Rsym->reserved() | ReserveRel);
     }
     return;
   case RelocationScanKind::GOT: {
     // Symbol needs GOT entry, reserve entry in .got
     // return if we already create GOT for this symbol
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
     // If the GOT is used in statically linked binaries,
     // the GOT entry is enough and no relocation is needed.
     CreateGOT(Obj, RelocToProcess, !getConfig().isStaticLink(), getTarget(),
               getConfig().isNonPIEExecutable());
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   }
   case RelocationScanKind::TLSGD: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToProcess.getType()
           << RelocToProcess.getSymInfo()->getNameData();
     // Symbol needs GOT entry, reserve entry in .got
     // return if we already create GOT for this symbol
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
-    RISCVGOT *G = getTarget().createGOT(GOT::TLS_LD, rsym);
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    RISCVGOT *G = getTarget().createGOT(GOT::TLS_LD, Rsym);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     if (getConfig().isStaticLink()) {
       if (getConfig().getTargetOptions().is32Bits())
         G->getFirst()->setReservedValue(static_cast<uint32_t>(1));
@@ -598,7 +599,7 @@ void RISCVRelocator::scanLocalReloc(InputFile &LinkInput,
       return;
     }
     // setup dyn rel for got_entry1
-    helper_DynRel_init(Obj, &RelocToProcess, rsym, G->getFirst(), 0x0,
+    helper_DynRel_init(Obj, &RelocToProcess, Rsym, G->getFirst(), 0x0,
                        is32bit() ? llvm::ELF::R_RISCV_TLS_DTPMOD32
                                  : llvm::ELF::R_RISCV_TLS_DTPMOD64,
                        getTarget());
@@ -607,19 +608,19 @@ void RISCVRelocator::scanLocalReloc(InputFile &LinkInput,
     break;
   }
   case RelocationScanKind::TLSGOT: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToProcess.getType()
           << RelocToProcess.getSymInfo()->getNameData();
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
-    RISCVGOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    RISCVGOT *G = getTarget().createGOT(GOT::TLS_IE, Rsym);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     if (getConfig().isStaticLink() || getConfig().isBuildingExecutable()) {
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
-    helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
+    helper_DynRel_init(Obj, &RelocToProcess, Rsym, G, 0x0,
                        is32bit() ? llvm::ELF::R_RISCV_TLS_TPREL32
                                  : llvm::ELF::R_RISCV_TLS_TPREL64,
                        getTarget());
@@ -634,62 +635,62 @@ void RISCVRelocator::scanLocalReloc(InputFile &LinkInput,
   }
 }
 
-void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile,
+void RISCVRelocator::scanGlobalReloc(InputFile &LinkInput,
                                      Relocation &RelocToProcess,
                                      eld::IRBuilder &LinkBuilder,
                                      ELFSection &RelocSection,
                                      CopyRelocs &CopyRelocs) {
-  ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&pInputFile);
+  ELFObjectFile *Obj = llvm::dyn_cast<ELFObjectFile>(&LinkInput);
   // rsym - The relocation target symbol
-  ResolveInfo *rsym = RelocToProcess.getSymInfo();
+  ResolveInfo *Rsym = RelocToProcess.getSymInfo();
 
-  if (rsym && rsym->isIFunc() && getConfig().isStaticLink())
+  if (Rsym && Rsym->isIFunc() && getConfig().isStaticLink())
     return handleScanForNonPreemptibleIFunc(RelocToProcess, Obj);
 
   RISCVLDBackend &ld_backend = getTarget();
   switch (getRelocationScanKind(RelocToProcess.getType())) {
   case RelocationScanKind::Address: {
-    ReservedEntryType reservedEntryType = Relocator::None;
-    bool isSymbolPreemptible = getTarget().isSymbolPreemptible(*rsym);
+    ReservedEntryType ReservedEntryType = Relocator::None;
+    bool IsSymbolPreemptible = getTarget().isSymbolPreemptible(*Rsym);
 
     // Absolute relocation type, symbol may needs PLT entry or
     // dynamic relocation entry
-    if ((isSymbolPreemptible) && (rsym->getType() == ResolveInfo::Function)) {
+    if ((IsSymbolPreemptible) && (Rsym->getType() == ResolveInfo::Function)) {
       // create PLT for this symbol if it does not have.
-      if (!(rsym->reserved() & ReservePLT)) {
-        getTarget().createPLT(rsym);
-        rsym->setReserved(rsym->reserved() | ReservePLT);
+      if (!(Rsym->reserved() & ReservePLT)) {
+        getTarget().createPLT(Rsym);
+        Rsym->setReserved(Rsym->reserved() | ReservePLT);
       }
     }
 
-    if (ld_backend.symbolNeedsDynRel(*rsym, (rsym->reserved() & ReservePLT),
+    if (ld_backend.symbolNeedsDynRel(*Rsym, (Rsym->reserved() & ReservePLT),
                                      true)) {
-      ResolveInfo *aliasSym = rsym->getAlias();
-      if (ld_backend.symbolNeedsCopyReloc(RelocToProcess, *rsym)) {
+      ResolveInfo *AliasSym = Rsym->getAlias();
+      if (ld_backend.symbolNeedsCopyReloc(RelocToProcess, *Rsym)) {
         // check if the option -z nocopyreloc is given
         if (getConfig().getOptions().hasNoCopyReloc()) {
           getConfig().raise(Diag::copyrelocs_is_error)
-              << rsym->getNameData() << pInputFile.getInput()->decoratedPath()
-              << rsym->getResolvedOrigin()->getInput()->decoratedPath();
+              << Rsym->getNameData() << LinkInput.getInput()->decoratedPath()
+              << Rsym->getResolvedOrigin()->getInput()->decoratedPath();
           return;
         }
-        CopyRelocs.insert(rsym);
+        CopyRelocs.insert(Rsym);
       } else {
         if (!checkDynamicRelocAllowed(RelocToProcess, RelocSection, true))
           return;
         helper_DynRel_init(
-            Obj, &RelocToProcess, rsym,
+            Obj, &RelocToProcess, Rsym,
             RelocToProcess.getTargetRef()->getFragment(),
             RelocToProcess.getTargetRef()->getOffset(),
-            isSymbolPreemptible
+            IsSymbolPreemptible
                 ? (is32bit() ? llvm::ELF::R_RISCV_32 : llvm::ELF::R_RISCV_64)
                 : llvm::ELF::R_RISCV_RELATIVE,
             getTarget());
-        reservedEntryType = Relocator::ReserveRel;
+        ReservedEntryType = Relocator::ReserveRel;
         getTarget().checkAndSetHasTextRel(RelocSection);
       }
-      if (!aliasSym && (reservedEntryType != Relocator::None))
-        rsym->setReserved(rsym->reserved() | reservedEntryType);
+      if (!AliasSym && (ReservedEntryType != Relocator::None))
+        Rsym->setReserved(Rsym->reserved() | ReservedEntryType);
     }
     return;
   }
@@ -697,7 +698,7 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile,
   case RelocationScanKind::GOT: {
     // Symbol needs GOT entry, reserve entry in .got
     // return if we already create GOT for this symbol
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
     // If the GOT is used in statically linked binaries,
     // the GOT entry is enough and no relocation is needed.
@@ -707,31 +708,31 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile,
     else
       CreateGOT(Obj, RelocToProcess, true, getTarget(),
                 getConfig().isNonPIEExecutable());
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     return;
   }
 
   case RelocationScanKind::Calls: {
-    if (rsym->reserved() & ReservePLT)
+    if (Rsym->reserved() & ReservePLT)
       return;
-    if (!getConfig().isStaticLink() && ld_backend.isSymbolPreemptible(*rsym)) {
-      getTarget().createPLT(rsym);
-      rsym->setReserved(rsym->reserved() | ReservePLT);
+    if (!getConfig().isStaticLink() && ld_backend.isSymbolPreemptible(*Rsym)) {
+      getTarget().createPLT(Rsym);
+      Rsym->setReserved(Rsym->reserved() | ReservePLT);
     }
     return;
   }
 
   case RelocationScanKind::TLSGD: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToProcess.getType()
           << RelocToProcess.getSymInfo()->getNameData();
     // Symbol needs GOT entry, reserve entry in .got
     // return if we already create GOT for this symbol
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
-    RISCVGOT *G = getTarget().createGOT(GOT::TLS_GD, rsym);
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    RISCVGOT *G = getTarget().createGOT(GOT::TLS_GD, Rsym);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     if (getConfig().isStaticLink()) {
       if (is32bit())
         G->getFirst()->setReservedValue(static_cast<uint32_t>(1));
@@ -742,11 +743,11 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile,
       return;
     }
     // setup dyn rel for got entries against rsym
-    helper_DynRel_init(Obj, &RelocToProcess, rsym, G->getFirst(), 0x0,
+    helper_DynRel_init(Obj, &RelocToProcess, Rsym, G->getFirst(), 0x0,
                        is32bit() ? llvm::ELF::R_RISCV_TLS_DTPMOD32
                                  : llvm::ELF::R_RISCV_TLS_DTPMOD64,
                        getTarget());
-    helper_DynRel_init(Obj, &RelocToProcess, rsym, G->getNext(), 0x0,
+    helper_DynRel_init(Obj, &RelocToProcess, Rsym, G->getNext(), 0x0,
                        is32bit() ? llvm::ELF::R_RISCV_TLS_DTPREL32
                                  : llvm::ELF::R_RISCV_TLS_DTPREL64,
                        getTarget());
@@ -755,21 +756,21 @@ void RISCVRelocator::scanGlobalReloc(InputFile &pInputFile,
   }
 
   case RelocationScanKind::TLSGOT: {
-    if (rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
+    if (Rsym->getOutputSymbol()->getType() != llvm::ELF::STT_TLS)
       getConfig().raise(Diag::tls_non_tls_mix)
           << (int)RelocToProcess.getType()
           << RelocToProcess.getSymInfo()->getNameData();
-    if (rsym->reserved() & ReserveGOT)
+    if (Rsym->reserved() & ReserveGOT)
       return;
-    RISCVGOT *G = getTarget().createGOT(GOT::TLS_IE, rsym);
-    rsym->setReserved(rsym->reserved() | ReserveGOT);
+    RISCVGOT *G = getTarget().createGOT(GOT::TLS_IE, Rsym);
+    Rsym->setReserved(Rsym->reserved() | ReserveGOT);
     if (getConfig().isStaticLink() ||
         (getConfig().isBuildingExecutable() &&
-         !getTarget().isSymbolPreemptible(*rsym))) {
+         !getTarget().isSymbolPreemptible(*Rsym))) {
       G->setValueType(GOT::TLSStaticSymbolValue);
       return;
     }
-    helper_DynRel_init(Obj, &RelocToProcess, rsym, G, 0x0,
+    helper_DynRel_init(Obj, &RelocToProcess, Rsym, G, 0x0,
                        is32bit() ? llvm::ELF::R_RISCV_TLS_TPREL32
                                  : llvm::ELF::R_RISCV_TLS_TPREL64,
                        getTarget());
@@ -830,21 +831,21 @@ template <typename T>
 Relocator::Result
 VerifyRelocAsNeededHelper(Relocation &RelocToProcess, T Result,
                           const RelocationDescription &RelocDesc,
-                          LinkerConfig &config, RISCVRelocator &Parent) {
+                          LinkerConfig &Config, RISCVRelocator &Parent) {
   uint32_t RelocType = RelocToProcess.getType();
   auto RelocInfo = getRISCVReloc(RelocType);
   Relocator::Result R = Relocator::OK;
 
-  if ((RelocInfo.VerifyAlignment || RelocDesc.forceVerify) &&
+  if ((RelocInfo.VerifyAlignment || RelocDesc.ForceVerify) &&
       !verifyRISCVAlignment(RelocInfo, Result))
-    config.raise(Diag::not_aligned)
+    Config.raise(Diag::not_aligned)
         << RelocInfo.Name << RelocToProcess.getSymInfo()->getNameData()
-        << RelocToProcess.getTargetPath(config.getOptions())
-        << RelocToProcess.getSourcePath(config.getOptions())
+        << RelocToProcess.getTargetPath(Config.getOptions())
+        << RelocToProcess.getSourcePath(Config.getOptions())
         << RelocInfo.Alignment;
 
-  bool is32Bits = config.getTargetOptions().is32Bits();
-  if (RelocInfo.VerifyRange && !verifyRISCVRange(RelocInfo, Result, is32Bits)) {
+  bool Is32Bits = Config.getTargetOptions().is32Bits();
+  if (RelocInfo.VerifyRange && !verifyRISCVRange(RelocInfo, Result, Is32Bits)) {
     unsigned EffectiveBits =
         getEncodingBitWidth(RelocInfo.EncType) + RelocInfo.Shift;
     if (RelocInfo.IsSigned)
@@ -853,11 +854,11 @@ VerifyRelocAsNeededHelper(Relocation &RelocToProcess, T Result,
                                   EffectiveBits);
   }
 
-  if ((RelocDesc.forceVerify) && (isTruncatedRISCV(RelocInfo, Result))) {
-    config.raise(Diag::reloc_truncated)
+  if ((RelocDesc.ForceVerify) && (isTruncatedRISCV(RelocInfo, Result))) {
+    Config.raise(Diag::reloc_truncated)
         << RelocInfo.Name << RelocToProcess.getSymInfo()->getNameData()
-        << RelocToProcess.getTargetPath(config.getOptions())
-        << RelocToProcess.getSourcePath(config.getOptions());
+        << RelocToProcess.getTargetPath(Config.getOptions())
+        << RelocToProcess.getSourcePath(Config.getOptions());
   }
   return R;
 }
@@ -865,12 +866,12 @@ VerifyRelocAsNeededHelper(Relocation &RelocToProcess, T Result,
 template <typename T>
 Relocator::Result ApplyReloc(Relocation &RelocToProcess, T Result,
                              const RelocationDescription &RelocDesc,
-                             LinkerConfig &config, RISCVRelocator &Parent) {
+                             LinkerConfig &Config, RISCVRelocator &Parent) {
   auto RelocInfo = getRISCVReloc(RelocToProcess.getType());
 
   // Verify the Relocation.
   Relocator::Result R = Relocator::OK;
-  R = VerifyRelocAsNeededHelper(RelocToProcess, Result, RelocDesc, config,
+  R = VerifyRelocAsNeededHelper(RelocToProcess, Result, RelocDesc, Config,
                                 Parent);
   if (R != Relocator::OK)
     return R;
@@ -925,9 +926,9 @@ RISCVRelocator::Result applyAdditive(Relocation &RelocToProcess,
   uint64_t A = RelocToProcess.getAddend();
   uint64_t Result;
 
-  Relocation *groupReloc = Backend.getGroupReloc(RelocToProcess);
+  Relocation *GroupReloc = Backend.getGroupReloc(RelocToProcess);
   Relocation::DWord TargetData =
-      groupReloc ? groupReloc->getTarget() : RelocToProcess.getTarget();
+      GroupReloc ? GroupReloc->getTarget() : RelocToProcess.getTarget();
 
   if (RelocToProcess.getType() >= llvm::ELF::R_RISCV_ADD8 &&
       RelocToProcess.getType() <= llvm::ELF::R_RISCV_ADD64)
@@ -942,8 +943,8 @@ RISCVRelocator::Result applyAdditive(Relocation &RelocToProcess,
 
   RISCVRelocator::Result Res = ApplyReloc(RelocToProcess, Result, RelocDesc,
                                           Backend.getConfig(), Parent);
-  if (groupReloc)
-    groupReloc->getTarget() = RelocToProcess.getTarget();
+  if (GroupReloc)
+    GroupReloc->getTarget() = RelocToProcess.getTarget();
 
   return Res;
 }
@@ -977,9 +978,9 @@ RISCVRelocator::Result applyRel(Relocation &RelocToProcess,
       RelocToProcess.setTargetData(instr);
       RelocToProcess.setType(llvm::ELF::R_RISCV_HI20);
     } else {
-      int wordSize =
+      int WordSize =
           Backend.getConfig().getTargetOptions().is32Bits() ? 32 : 64;
-      int64_t ResultSignExend = llvm::SignExtend64(Value + 0x800, wordSize);
+      int64_t ResultSignExend = llvm::SignExtend64(Value + 0x800, WordSize);
       if (!llvm::isInt<32>(ResultSignExend))
         return checkSignedRange(RelocToProcess, Parent, Value, 32);
     }
@@ -1116,10 +1117,10 @@ RISCVRelocator::Result applyGPRel(Relocation &RelocToProcess,
 
   int64_t A = RelocToProcess.getAddend();
   int64_t G = 0x0;
-  LDSymbol *gpSymbol =
+  LDSymbol *GpSymbol =
       Backend.getModule().getNamePool().findSymbol("__global_pointer$");
-  if (gpSymbol)
-    G = gpSymbol->getValue();
+  if (GpSymbol)
+    G = GpSymbol->getValue();
 
   int64_t Value = S + A - G;
   if (!llvm::isInt<12>(Value))
@@ -1135,8 +1136,8 @@ RISCVRelocator::Result applyXqciloAbs(Relocation &RelocToProcess,
                                       RelocationDescription &RelocDesc) {
   if (RelocDescs.count(RelocToProcess.getType()) == 0)
     return RISCVRelocator::Unsupport;
-  uint64_t S_raw = Backend.getSymbolValuePLT(RelocToProcess);
-  int64_t S = Backend.getSignedAddress(S_raw);
+  uint64_t SRaw = Backend.getSymbolValuePLT(RelocToProcess);
+  int64_t S = Backend.getSignedAddress(SRaw);
   int64_t A = RelocToProcess.getAddend();
   int64_t Result = S + A;
   if (!llvm::isInt<26>(Result))
@@ -1154,10 +1155,10 @@ RISCVRelocator::Result applyXqciloGPRel(Relocation &RelocToProcess,
   int64_t S = Backend.getSymbolValuePLT(RelocToProcess);
   int64_t A = RelocToProcess.getAddend();
   int64_t G = 0;
-  LDSymbol *gpSym =
+  LDSymbol *GpSym =
       Backend.getModule().getNamePool().findSymbol("__global_pointer$");
-  if (gpSym)
-    G = gpSym->getValue();
+  if (GpSym)
+    G = GpSym->getValue();
   int64_t Result = S + A - G;
   if (!llvm::isInt<26>(Result))
     return checkSignedRange(RelocToProcess, Parent, Result, 26);
@@ -1214,22 +1215,22 @@ RISCVRelocator::Result applyVendor(Relocation &RelocToProcess, RISCVLDBackend &,
 void RISCVRelocator::handleScanForNonPreemptibleIFunc(Relocation &R,
                                                       ELFObjectFile *Obj) {
   ResolveInfo *RI = R.getSymInfo();
-  Relocator::Type relocType = R.getType();
+  Relocator::Type RelocType = R.getType();
 
-  bool isValidRelocForIFunc = isRegularAddressInstrRelocation(relocType) ||
-                              isAbsDataRelocation(relocType) ||
-                              isControlFlowRelocation(relocType);
+  bool IsValidRelocForIFunc = isRegularAddressInstrRelocation(RelocType) ||
+                              isAbsDataRelocation(RelocType) ||
+                              isControlFlowRelocation(RelocType);
 
-  if (!isValidRelocForIFunc) {
+  if (!IsValidRelocForIFunc) {
     getConfig().raise(Diag::warn_invalid_reloc_for_ifunc)
-        << getName(relocType)
+        << getName(RelocType)
         << RI->getDecoratedName(getConfig().getOptions().shouldDemangle());
   }
 
-  if (isRegularGOTInstrRelocation(relocType))
+  if (isRegularGOTInstrRelocation(RelocType))
     RI->setIFuncNeedsGOT();
-  if (isAbsDataRelocation(relocType) ||
-      isAbsOrPCRELAddressInstrRelocation(relocType))
+  if (isAbsDataRelocation(RelocType) ||
+      isAbsOrPCRELAddressInstrRelocation(RelocType))
     RI->setIFuncDirectRef();
 
   if (RI->reserved() & Relocator::ReservePLT)
@@ -1240,8 +1241,8 @@ void RISCVRelocator::handleScanForNonPreemptibleIFunc(Relocation &R,
 }
 
 bool RISCVRelocator::isRegularGOTInstrRelocation(
-    Relocation::Type relocType) const {
-  switch (relocType) {
+    Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_RISCV_GOT_HI20:
     return true;
   default:
@@ -1249,8 +1250,8 @@ bool RISCVRelocator::isRegularGOTInstrRelocation(
   }
 }
 
-bool RISCVRelocator::isAbsDataRelocation(Relocation::Type relocType) const {
-  switch (relocType) {
+bool RISCVRelocator::isAbsDataRelocation(Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_RISCV_32:
   case llvm::ELF::R_RISCV_64:
     return true;
@@ -1260,8 +1261,8 @@ bool RISCVRelocator::isAbsDataRelocation(Relocation::Type relocType) const {
 }
 
 bool RISCVRelocator::isAbsOrPCRELAddressInstrRelocation(
-    Relocation::Type relocType) const {
-  switch (relocType) {
+    Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_RISCV_HI20:
   case llvm::ELF::R_RISCV_PCREL_HI20:
   case llvm::ELF::R_RISCV_LO12_S:
@@ -1272,15 +1273,15 @@ bool RISCVRelocator::isAbsOrPCRELAddressInstrRelocation(
 }
 
 bool RISCVRelocator::isRegularAddressInstrRelocation(
-    Relocation::Type relocType) const {
-  return isRegularGOTInstrRelocation(relocType) ||
-         isAbsOrPCRELAddressInstrRelocation(relocType) ||
-         relocType == llvm::ELF::R_RISCV_PCREL_LO12_I ||
-         relocType == llvm::ELF::R_RISCV_PCREL_LO12_S;
+    Relocation::Type RelocType) const {
+  return isRegularGOTInstrRelocation(RelocType) ||
+         isAbsOrPCRELAddressInstrRelocation(RelocType) ||
+         RelocType == llvm::ELF::R_RISCV_PCREL_LO12_I ||
+         RelocType == llvm::ELF::R_RISCV_PCREL_LO12_S;
 }
 
-bool RISCVRelocator::isControlFlowRelocation(Relocation::Type relocType) const {
-  switch (relocType) {
+bool RISCVRelocator::isControlFlowRelocation(Relocation::Type RelocType) const {
+  switch (RelocType) {
   case llvm::ELF::R_RISCV_CALL:
   case llvm::ELF::R_RISCV_CALL_PLT:
   case llvm::ELF::R_RISCV_JAL:

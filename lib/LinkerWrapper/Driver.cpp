@@ -359,9 +359,9 @@ Driver::getDriverFlavorFromLinkCommand(llvm::ArrayRef<const char *> Args) {
 }
 
 std::pair<DriverFlavor, std::string>
-Driver::parseDriverFlavorFromProgramName(const char *argv0) {
+Driver::parseDriverFlavorFromProgramName(const char *Argv0) {
   // Deduct the flavor from argv[0].
-  llvm::StringRef ProgramName = llvm::sys::path::filename(argv0);
+  llvm::StringRef ProgramName = llvm::sys::path::filename(Argv0);
   if (ProgramName.ends_with_insensitive(".exe"))
     ProgramName = ProgramName.drop_back(4);
   std::pair<DriverFlavor, std::string> DriverPair;

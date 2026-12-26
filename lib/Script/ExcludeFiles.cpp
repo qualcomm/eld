@@ -16,8 +16,8 @@ ExcludeFiles::ExcludeFiles() {}
 
 ExcludeFiles::~ExcludeFiles() {}
 
-void ExcludeFiles::pushBack(ExcludePattern *PPattern) {
-  ExcludeFilesRule.push_back(PPattern);
+void ExcludeFiles::pushBack(ExcludePattern *Pattern) {
+  ExcludeFilesRule.push_back(Pattern);
 }
 
 // ExcludeFiles represents list of exclude patterns specified in EXCLUDE_FILE
