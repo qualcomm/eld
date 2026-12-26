@@ -1,0 +1,14 @@
+#---Reproducer.test---------------------------- Executable --------------------#
+#BEGIN_COMMENT
+# Check that the symbol-ordering file is recorded in the mapping file and
+# included with its original contents in the linker reproducer.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/symbols.c -ffunction-sections -fdata-sections -o %t.o
+RUN: %clang %clangopts -c %p/Inputs/extra.c -ffunction-sections -o %t.extra.o
+RUN: %link %linkopts %t.o %t.extra.o -e main -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%p/Inputs/order.txt --reproduce %t.tar --dump-mapping-file %t.mapping
+RUN: %filecheck %s < %t.mapping
+#END_TEST
+
+CHECK: [StringMap]
+CHECK: order.txt

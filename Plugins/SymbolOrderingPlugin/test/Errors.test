@@ -1,0 +1,17 @@
+#---Errors.test-------------------------------- Executable --------------------#
+#BEGIN_COMMENT
+# Check missing and empty ordering-file arguments, missing files, and unknown
+# options when SymbolOrderingPlugin is loaded.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/extra.c -o %t.o
+RUN: %not %link %linkopts %t.o -e extra -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file= 2>&1 | %filecheck %s --check-prefix=EMPTY
+RUN: %not %link %linkopts %t.o -e extra -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file 2>&1 | %filecheck %s --check-prefix=EMPTY
+RUN: %not %link %linkopts %t.o -e extra -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%t.missing 2>&1 | %filecheck %s --check-prefix=MISSING
+RUN: %not %link %linkopts %t.o -e extra -o %t.out --plugin-config %p/../SymbolOrderingPlugin.yaml --symbol-ordering-file=%p/Inputs/empty.txt --not-a-real-option --fatal-warnings 2>&1 | %filecheck %s --check-prefix=UNKNOWN --implicit-check-not="Unrecognized option `--symbol-ordering-file"
+#END_TEST
+
+EMPTY: --symbol-ordering-file requires a non-empty file name
+MISSING: plugin configuration file not found:
+MISSING-SAME: .missing
+UNKNOWN: Unrecognized option `--not-a-real-option'

@@ -4,6 +4,9 @@ Plugins build as part of ELD or against an installed ELD package. Every
 immediate child directory containing a CMakeLists.txt is discovered
 automatically, except the reserved cmake and Support directories.
 
+The [symbol ordering plugin](SymbolOrderingPlugin/README.md) provides
+`--symbol-ordering-file=<path>` through the linker plugin command-line API.
+
 ## Build as part of ELD
 
 Configure ELD normally, then build the desired target:
