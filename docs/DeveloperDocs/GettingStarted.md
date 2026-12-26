@@ -224,6 +224,13 @@ export ELD_AARCH64_SYSROOT=/usr/aarch64-linux-gnu
 export ELD_AARCH64_EMULATOR=qemu-aarch64
 ```
 
+### Running Extended Tests
+
+Extended tests are disabled by default. With `ELD_INCLUDE_TESTS` enabled,
+configure with `-DELD_EXTENDED_TESTS:BOOL=ON` and run
+`cmake --build obj --target check-eld-extended`. This runs `check-eld` plus
+additional lit configurations for `--use-old-rule-matching` and `--progress-bar`.
+
 ### Summarizing Test Results Across Configurations
 
 After running `check-eld`, you can print a consolidated result table across all

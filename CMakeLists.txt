@@ -95,6 +95,8 @@ else()
          ${LLVM_INCLUDE_TESTS})
 endif()
 
+option(ELD_EXTENDED_TESTS "Enable the check-eld-extended target" OFF)
+
 set(ELD_SOURCE_DIR
     ${CMAKE_CURRENT_SOURCE_DIR}
     CACHE STRING "")
