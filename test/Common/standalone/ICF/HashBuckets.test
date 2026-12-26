@@ -1,0 +1,20 @@
+# Verify hash bucketing retains the previous input-order canonical selection
+# and diagnostic order when multiple independent equivalence classes exist.
+
+# RUN: split-file %s %t
+# RUN: %clang -O2 -ffunction-sections -fno-stack-protector -c %t/input.c -o %t/input.o
+# RUN: %link %linkopts --no-default-plugins --threads --thread-count 4 --entry=foo --icf=all --print-icf-sections %t/input.o -o %t/out 2>&1 | %filecheck %s
+# RUN: %readelf -sW %t/out | %filecheck %s --check-prefix=SYMS
+
+# CHECK: ICF folding {{.*}}:(.text.baz) into {{.*}}:(.text.foo)
+# CHECK-NEXT: ICF folding {{.*}}:(.text.quux) into {{.*}}:(.text.bar)
+# SYMS: {{ *}}[[FOO:[0-9a-f]+]] {{[0-9]+}} FUNC {{.*}} foo
+# SYMS: {{ *}}[[BAR:[0-9a-f]+]] {{[0-9]+}} FUNC {{.*}} bar
+# SYMS: {{ *}}[[FOO]] {{[0-9]+}} FUNC {{.*}} baz
+# SYMS: {{ *}}[[BAR]] {{[0-9]+}} FUNC {{.*}} quux
+
+#--- input.c
+int foo(void) { return 42; }
+int bar(void) { return 43; }
+int baz(void) { return 42; }
+int quux(void) { return 43; }
