@@ -1,0 +1,33 @@
+# West project filters: + includes, - excludes; the last matching rule wins.
+# Unmatched projects follow Zephyr's manifest groups. The QEMU boards don't
+# need these vendor HALs, and fetching everything has filled the CI disk.
+-hal_adi
+-hal_afbr
+-hal_ambiq
+-hal_atmel
+-hal_bouffalolab
+-hal_espressif
+-hal_ethos_u
+-hal_gigadevice
+-hal_infineon
+-hal_intel
+-hal_microchip
+-hal_nordic
+-hal_nuvoton
+-hal_nxp
+-hal_openisa
+-hal_quicklogic
+-hal_realtek
+-hal_renesas
+-hal_rpi_pico
+-hal_sifli
+-hal_silabs
+-hal_st
+-hal_stm32
+-hal_tdk
+-hal_telink
+-hal_ti
+-hal_wch
+-hal_wurthelektronik
+-hal_xtensa
+-nrf_hw_models
