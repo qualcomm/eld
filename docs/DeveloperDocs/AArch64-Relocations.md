@@ -42,6 +42,9 @@ see also the [preemption flowchart](Relocation-Reservation-Annotations.md#visibi
   executable targets; preemptible executable and shared-library targets
   use descriptors.
   `TLSDESC_CALL` itself reserves neither GOT nor ordinary function PLT.
+- When a TLS offset is resolved to a constant, it is `S + A` from the thread
+  pointer. This covers local-exec, and IE and TLSDESC sequences that are
+  converted to `movz`/`movk`.
 
 Sources: [scanner](../../lib/Target/AArch64/AArch64Relocator.cpp),
 [range stub](../../lib/Target/AArch64/AArch64FarcallStub.cpp).
