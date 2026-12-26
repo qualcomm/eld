@@ -8,31 +8,31 @@
 #include "eld/Diagnostics/MsgHandler.h"
 using namespace eld::plugin;
 
-DiagnosticBuilder::DiagnosticBuilder(eld::MsgHandler *msgHandler)
-    : m_MsgHandler(msgHandler) {}
+DiagnosticBuilder::DiagnosticBuilder(eld::MsgHandler *MsgHandler)
+    : m_MsgHandler(MsgHandler) {}
 
 DiagnosticBuilder::~DiagnosticBuilder() { delete m_MsgHandler; }
 
 const DiagnosticBuilder &
-DiagnosticBuilder::operator<<(const std::string &pStr) const {
-  *m_MsgHandler << pStr;
+DiagnosticBuilder::operator<<(const std::string &Text) const {
+  *m_MsgHandler << Text;
   return *this;
 }
-const DiagnosticBuilder &DiagnosticBuilder::operator<<(const char *pStr) const {
-  *m_MsgHandler << pStr;
+const DiagnosticBuilder &DiagnosticBuilder::operator<<(const char *Text) const {
+  *m_MsgHandler << Text;
   return *this;
 }
-const DiagnosticBuilder &DiagnosticBuilder::operator<<(int pValue) const {
-  *m_MsgHandler << pValue;
+const DiagnosticBuilder &DiagnosticBuilder::operator<<(int Value) const {
+  *m_MsgHandler << Value;
   return *this;
 }
 const DiagnosticBuilder &
-DiagnosticBuilder::operator<<(unsigned int pValue) const {
-  *m_MsgHandler << pValue;
+DiagnosticBuilder::operator<<(unsigned int Value) const {
+  *m_MsgHandler << Value;
   return *this;
 }
-const DiagnosticBuilder &DiagnosticBuilder::operator<<(long pValue) const {
-  *m_MsgHandler << pValue;
+const DiagnosticBuilder &DiagnosticBuilder::operator<<(long Value) const {
+  *m_MsgHandler << Value;
   return *this;
 }
 const DiagnosticBuilder &DiagnosticBuilder::operator<<(long long Value) const {
@@ -40,16 +40,16 @@ const DiagnosticBuilder &DiagnosticBuilder::operator<<(long long Value) const {
   return *this;
 }
 const DiagnosticBuilder &
-DiagnosticBuilder::operator<<(unsigned long pValue) const {
-  *m_MsgHandler << pValue;
+DiagnosticBuilder::operator<<(unsigned long Value) const {
+  *m_MsgHandler << Value;
   return *this;
 }
 const DiagnosticBuilder &
-DiagnosticBuilder::operator<<(unsigned long long pValue) const {
-  *m_MsgHandler << pValue;
+DiagnosticBuilder::operator<<(unsigned long long Value) const {
+  *m_MsgHandler << Value;
   return *this;
 }
-const DiagnosticBuilder &DiagnosticBuilder::operator<<(bool pValue) const {
-  *m_MsgHandler << pValue;
+const DiagnosticBuilder &DiagnosticBuilder::operator<<(bool Value) const {
+  *m_MsgHandler << Value;
   return *this;
 }

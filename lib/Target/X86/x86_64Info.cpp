@@ -12,7 +12,7 @@
 
 using namespace eld;
 
-std::string x86_64Info::flagString(uint64_t flag) const { return "x86_64"; }
+std::string x86_64Info::flagString(uint64_t Flag) const { return "x86_64"; }
 
 llvm::StringRef x86_64Info::getOutputMCPU() const {
   return getConfig().getTargetOptions().getTargetCPU();
@@ -25,8 +25,8 @@ x86_64Info::x86_64Info(LinkerConfig &Config) : TargetInfo(Config) {}
 
 uint64_t x86_64Info::translateFlag(uint64_t Flag) const { return Flag; }
 
-bool x86_64Info::isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const {
-  return (inputFlag & ABIFlag) == ABIFlag;
+bool x86_64Info::isABIFlagSet(uint64_t InputFlag, uint32_t ABIFlag) const {
+  return (InputFlag & ABIFlag) == ABIFlag;
 }
 
 bool x86_64Info::checkFlags(uint64_t Flag, const InputFile *Input, bool) {

@@ -22,8 +22,8 @@ public:
     Config.getTargetOptions().setArch(InferredArch);
   }
 
-  static x86_32LinkDriver *Create(eld::LinkerConfig &C, bool is64bit) {
-    return eld::make<x86_32LinkDriver>(C, is64bit);
+  static x86_32LinkDriver *Create(eld::LinkerConfig &C, bool Is64bit) {
+    return eld::make<x86_32LinkDriver>(C, Is64bit);
   }
 
   x86_32LinkDriver(eld::LinkerConfig &C, bool)

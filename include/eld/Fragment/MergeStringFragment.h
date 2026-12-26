@@ -96,11 +96,11 @@ private:
 };
 
 void addMergeStringSection(
-    ELFSection *sec, llvm::SmallVectorImpl<MergeStringFragment *> &fragments);
+    ELFSection *Sec, llvm::SmallVectorImpl<MergeStringFragment *> &Fragments);
 
 Expected<void> readMergeStringSections(
-    LinkerConfig &cfg, Module &m, InputFile &file,
-    llvm::SmallVectorImpl<MergeStringFragment *> &fragments);
+    LinkerConfig &Cfg, Module &M, InputFile &File,
+    llvm::SmallVectorImpl<MergeStringFragment *> &Fragments);
 
 } // namespace eld
 

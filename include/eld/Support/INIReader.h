@@ -24,33 +24,33 @@ class ReproduceTarReader;
 /// \brief Represents a particular section within an ini file
 class INIReaderSection {
 public:
-  INIReaderSection(std::string SectionName) : sectionName(SectionName) {}
+  INIReaderSection(std::string SectionName) : SectionName(SectionName) {}
   ~INIReaderSection() = default;
 
-  std::string &operator[](std::string item) { // TODO make this private
-    if (section.find(item) == section.end())
-      section[item] = "";
-    return section[item];
+  std::string &operator[](std::string Item) { // TODO make this private
+    if (Section.find(Item) == Section.end())
+      Section[Item] = "";
+    return Section[Item];
   }
 
-  friend std::ostream &operator<<(std::ostream &os, INIReaderSection const &m) {
-    for (auto pair : m.section)
-      os << pair.first << '=' << pair.second << "\n";
-    return os;
+  friend std::ostream &operator<<(std::ostream &Os, INIReaderSection const &M) {
+    for (const auto &Pair : M.Section)
+      Os << Pair.first << '=' << Pair.second << "\n";
+    return Os;
   }
 
-  bool containsItem(std::string item) {
-    return section.find(item) != section.end();
+  bool containsItem(const std::string &Item) const {
+    return Section.find(Item) != Section.end();
   }
 
-  void addItem(std::string item, std::string value) { section[item] = value; }
+  void addItem(std::string Item, std::string Value) { Section[Item] = Value; }
 
   /// \returns a vector of all key value pairs in this section
-  std::vector<std::pair<std::string, std::string>> getItems();
+  std::vector<std::pair<std::string, std::string>> getItems() const;
 
 private:
-  std::unordered_map<std::string, std::string> section;
-  std::string sectionName;
+  std::unordered_map<std::string, std::string> Section;
+  std::string SectionName;
 };
 
 /// \class INIReader`
@@ -83,38 +83,40 @@ public:
 
   /// \returns The INIReaderSection associated with a section name
   /// \param section The requested ini section
-  INIReaderSection &operator[](std::string section) {
-    if (!INISections[section])
-      INISections[section] = new INIReaderSection(section);
-    return *INISections[section];
+  INIReaderSection &operator[](std::string Section) {
+    if (!INISections[Section])
+      INISections[Section] = new INIReaderSection(Section);
+    return *INISections[Section];
   }
 
   /// \return a representation of this ini file in memory, in the form of an
   /// std::ostream for debug purposes
-  friend std::ostream &operator<<(std::ostream &os, INIReader &m) {
-    for (auto &section : m.INISections) {
-      os << section.first().str() << "\n";
-      os << (*section.second);
+  friend std::ostream &operator<<(std::ostream &Os, const INIReader &M) {
+    for (const auto &Section : M.INISections) {
+      Os << Section.first().str() << "\n";
+      Os << (*Section.second);
     }
-    return os;
+    return Os;
   }
 
   /// \param section section name to check
   /// \returns true if section is found in file otherwise false
-  bool containsSection(const std::string &section) const {
-    return INISections.find(section) != INISections.end();
+  bool containsSection(const std::string &Section) const {
+    return INISections.find(Section) != INISections.end();
   }
 
   /// \param section section name to check
   /// \param item item name to check
   /// \returns true if a sepcified item is fonund in a given ini section
   /// otherwise false
-  bool containsItem(const std::string &section, const std::string &item) {
-    return containsSection(section) && INISections[section]->containsItem(item);
+  bool containsItem(const std::string &Section, const std::string &Item) const {
+    auto FoundSection = INISections.find(Section);
+    return FoundSection != INISections.end() &&
+           FoundSection->second->containsItem(Item);
   }
 
   /// \returns vector of all section names in this file
-  std::vector<std::string> getSections() {
+  std::vector<std::string> getSections() const {
     std::vector<std::string> sectionNames;
     for (llvm::StringRef s : INISections.keys())
       sectionNames.push_back(s.str());

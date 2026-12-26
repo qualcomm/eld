@@ -23,22 +23,22 @@ class AArch64Errata843419Stub : public Stub {
 public:
   AArch64Errata843419Stub();
 
-  AArch64Errata843419Stub(const uint32_t *pData, size_t pSize,
-                          const_fixup_iterator pBegin,
-                          const_fixup_iterator pEnd, size_t align);
+  AArch64Errata843419Stub(const uint32_t *Data, size_t Size,
+                          const_fixup_iterator FixupBegin,
+                          const_fixup_iterator FixupEnd, size_t Align);
 
   virtual ~AArch64Errata843419Stub() {}
 
   virtual Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
                       const LinkerConfig &Config) override;
 
-  virtual bool isRelocInRange(const Relocation *pReloc, int64_t fragAddr,
+  virtual bool isRelocInRange(const Relocation *Reloc, int64_t FragAddr,
                               int64_t &Offset, Module &Module,
                               const LinkerConfig &Config) const override;
 
-  virtual const std::string &name() const override;
+  virtual const std::string &getName() const override;
 
-  virtual const uint32_t *getData() const { return m_pData; }
+  virtual const uint32_t *getData() const { return InstructionData; }
 
   virtual const uint8_t *getContent() const override;
 
@@ -50,9 +50,9 @@ private:
   static const uint32_t TEMPLATE[];
 
 private:
-  std::string m_Name;
-  const uint32_t *m_pData;
-  size_t m_Size;
+  std::string StubName;
+  const uint32_t *InstructionData;
+  size_t StubSize;
 };
 
 } // namespace eld

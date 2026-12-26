@@ -124,32 +124,32 @@ bool MergeableString::isAlloc() const {
 }
 
 void eld::addMergeStringSection(
-    ELFSection *sec, llvm::SmallVectorImpl<MergeStringFragment *> &fragments) {
-  if (sec->getContents().empty())
+    ELFSection *Sec, llvm::SmallVectorImpl<MergeStringFragment *> &Fragments) {
+  if (Sec->getContents().empty())
     return;
-  fragments.push_back(make<MergeStringFragment>(sec));
+  Fragments.push_back(make<MergeStringFragment>(Sec));
 }
 
 Expected<void> eld::readMergeStringSections(
-    LinkerConfig &cfg, Module &m, InputFile &file,
-    llvm::SmallVectorImpl<MergeStringFragment *> &fragments) {
-  if (fragments.empty())
+    LinkerConfig &Cfg, Module &M, InputFile &File,
+    llvm::SmallVectorImpl<MergeStringFragment *> &Fragments) {
+  if (Fragments.empty())
     return {};
 
-  llvm::SmallVector<uint8_t, 0> readStatus(fragments.size(), 1);
-  auto readOne = [&](size_t i) {
-    readStatus[i] = fragments[i]->readStrings(cfg);
+  llvm::SmallVector<uint8_t, 0> readStatus(Fragments.size(), 1);
+  auto readOne = [&](size_t I) {
+    readStatus[I] = Fragments[I]->readStrings(Cfg);
   };
 
-  const bool useThreads = cfg.useThreads();
-  if (useThreads && fragments.size() > 1) {
-    llvm::parallelFor(0, fragments.size(), readOne);
+  const bool useThreads = Cfg.useThreads();
+  if (useThreads && Fragments.size() > 1) {
+    llvm::parallelFor(0, Fragments.size(), readOne);
   } else {
-    for (auto i : llvm::seq<size_t>(0, fragments.size()))
+    for (auto i : llvm::seq<size_t>(0, Fragments.size()))
       readOne(i);
   }
 
-  for (auto [i, frag] : llvm::enumerate(fragments)) {
+  for (auto [i, frag] : llvm::enumerate(Fragments)) {
     if (readStatus[i])
       continue;
     auto *s = frag->getOwningSection();
@@ -157,12 +157,12 @@ Expected<void> eld::readMergeStringSections(
         Diag::err_cannot_read_section, {s->getName().str()}));
   }
 
-  auto *layoutInfo = m.getLayoutInfo();
-  for (auto *frag : fragments) {
+  auto *layoutInfo = M.getLayoutInfo();
+  for (auto *frag : Fragments) {
     auto *s = frag->getOwningSection();
     s->addFragment(frag);
     if (layoutInfo)
-      layoutInfo->recordFragment(&file, s, frag);
+      layoutInfo->recordFragment(&File, s, frag);
   }
 
   return {};

@@ -59,9 +59,9 @@
 using namespace eld;
 using namespace llvm;
 
-Linker::Linker(eld::Module &PModule, LinkerConfig &Config)
-    : ThisModule(&PModule), ThisConfig(&Config) {
-  IR = make<IRBuilder>(PModule, Config);
+Linker::Linker(eld::Module &Module, LinkerConfig &Config)
+    : ThisModule(&Module), ThisConfig(&Config) {
+  IR = make<IRBuilder>(Module, Config);
   ThisModule->setLinker(this);
   // Whenever you add an extra linker step, make sure you adjust the total
   // tick count in the progress bar.
@@ -92,9 +92,9 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
   if (Target) {
     eld::RegisterTimer F("Initialize Linker", "Link Summary",
                          ThisConfig->getOptions().printTimingStats());
-    if (!initEmulator(ThisModule->getScript(), Target))
+    if (!initEmulator(ThisModule->getScript(), *Target))
       return false;
-    if (!initBackend(Target))
+    if (!initBackend(*Target))
       return false;
   }
   {
@@ -838,12 +838,12 @@ bool Linker::reset() {
   return true;
 }
 
-bool Linker::initBackend(const eld::Target *PTarget) {
+bool Linker::initBackend(const eld::Target &Target) {
   if (ThisModule->getPrinter()->isVerbose())
     ThisConfig->raise(Diag::initializing_backend);
   eld::RegisterTimer T("Initialize Backend", "Initialize",
                        ThisConfig->getOptions().printTimingStats());
-  Backend = PTarget->createLDBackend(*ThisConfig, *ThisModule);
+  Backend = Target.createLDBackend(*ThisConfig, *ThisModule);
   LinkerProgress->incrementAndDisplayProgress("Initialize backend");
   bool HasError = false;
   if (nullptr == Backend) {
@@ -863,13 +863,13 @@ bool Linker::initBackend(const eld::Target *PTarget) {
   return true;
 }
 
-bool Linker::initEmulator(LinkerScript &CurScript, const eld::Target *PTarget) {
+bool Linker::initEmulator(LinkerScript &Script, const eld::Target &Target) {
   eld::RegisterTimer T("Initialize Emulator", "Initialize",
                        ThisConfig->getOptions().printTimingStats());
   if (ThisModule->getPrinter()->isVerbose())
     ThisConfig->raise(Diag::initializing_emulator);
   LinkerProgress->incrementAndDisplayProgress("Initialize emulator");
-  return PTarget->emulate(CurScript, *ThisConfig);
+  return Target.emulate(Script, *ThisConfig);
 }
 
 bool Linker::verifyLinkerScript() {
@@ -977,27 +977,27 @@ void Linker::reportUnknownOptions() const {
     ThisConfig->raise(Diag::warn_unsupported_option) << Option;
 }
 
-bool Linker::initializeTarget(uint16_t machine, bool is64bit) {
-  eld::Target *Target = TargetRegistry::findTarget(machine, is64bit);
+bool Linker::initializeTarget(uint16_t Machine, bool Is64bit) {
+  eld::Target *Target = TargetRegistry::findTarget(Machine, Is64bit);
   if (Target)
     ThisConfig->raise(Diag::verbose_infer_target) << Target->getName();
   else {
     ThisConfig->raise(Diag::error_target_not_found)
-        << llvm::ELF::convertEMachineToArchName(machine);
+        << llvm::ELF::convertEMachineToArchName(Machine);
     return false;
   }
-  if (!initEmulator(ThisModule->getScript(), Target)) {
+  if (!initEmulator(ThisModule->getScript(), *Target)) {
     ThisConfig->raise(Diag::error_emulation_failed_for_target)
         << Target->getName();
     return false;
   }
-  if (!initBackend(Target)) {
+  if (!initBackend(*Target)) {
     ThisConfig->raise(Diag::error_backend_init_failed) << Target->getName();
     return false;
   }
 
   // Parse target specific command line options
-  GnuLdDriver *Driver = GnuLdDriver::Create(*ThisConfig, machine, is64bit);
+  GnuLdDriver *Driver = GnuLdDriver::Create(*ThisConfig, Machine, Is64bit);
   if (!Driver) {
     ThisConfig->raise(Diag::error_failed_to_find_driver) << Target->getName();
     return false;

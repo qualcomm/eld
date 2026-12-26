@@ -79,7 +79,7 @@ public:
     LDSymbol *Symbol = nullptr;
   };
 
-  ObjectLinker(LinkerConfig &PConfig, Module &PModule);
+  ObjectLinker(LinkerConfig &Config, Module &Module);
 
   bool initialize();
 
@@ -230,31 +230,31 @@ public:
   void finalizeSymbolValue(ResolveInfo *I) const;
 
   /// emitOutput - emit the output file.
-  bool emitOutput(llvm::FileOutputBuffer &POutput);
+  bool emitOutput(llvm::FileOutputBuffer &Output);
 
   /// postProcessing - do modificatiion after all processes
-  eld::Expected<void> postProcessing(llvm::FileOutputBuffer &POutput);
+  eld::Expected<void> postProcessing(llvm::FileOutputBuffer &Output);
 
   // -----  readers and writers  ----- //
   ELFRelocObjParser *getRelocObjParser() const { return RelocObjParser; }
 
-  ELFExecObjParser *getELFExecObjParser() const { return execObjParser; }
+  ELFExecObjParser *getELFExecObjParser() const { return ExecObjParser; }
 
-  BinaryFileParser *getBinaryFileParser() const { return binaryFileParser; }
+  BinaryFileParser *getBinaryFileParser() const { return BinaryFileParser; }
 
   ELFDynObjParser *getNewDynObjReader() const { return DynObjReader; }
 
-  ArchiveParser *getArchiveParser() const { return archiveParser; }
+  ArchiveParser *getArchiveParser() const { return ArchiveParser; }
 
-  GroupReader *getGroupReader() const { return groupReader; }
+  GroupReader *getGroupReader() const { return GroupReader; }
 
-  LibReader *getLibReader() const { return libReader; }
+  LibReader *getLibReader() const { return LibReader; }
 
-  ScriptReader *getScriptReader() const { return scriptReader; }
+  ScriptReader *getScriptReader() const { return ScriptReader; }
 
   BitcodeReader *getBitcodeReader() const { return MPBitcodeReader; }
 
-  ObjectReader *getSymDefReader() const { return symDefReader; }
+  ObjectReader *getSymDefReader() const { return SymDefReader; }
 
   ELFObjectWriter *getWriter() const { return ObjWriter; }
 
@@ -344,7 +344,7 @@ public:
   }
 
   void sortAllInputSections(
-      std::function<bool(const Section *, const Section *)> cmp);
+      std::function<bool(const Section *, const Section *)> Cmp);
 
   void addInputSection(Section *InputSection) {
     AllInputSections.push_back(InputSection);
@@ -429,15 +429,15 @@ private:
 
   /// writeRelocationResult - helper function of syncRelocationResult, write
   /// relocation target data to output
-  void writeRelocationResult(Relocation &PReloc, uint8_t *POutput);
+  void writeRelocationResult(Relocation &Reloc, uint8_t *Output);
 
   /// writeRelocationData - another helper to write relocation data into the
   /// output
-  void writeRelocationData(Relocation &PReloc, uint64_t Data, uint8_t *POutput);
+  void writeRelocationData(Relocation &Reloc, uint64_t Data, uint8_t *Output);
 
   /// addSymbolToOutput - add a symbol to output symbol table if it's not a
   /// section symbol and not defined in the discarded section
-  bool addSymbolToOutput(const ResolveInfo &PInfo) const;
+  bool addSymbolToOutput(const ResolveInfo &Info) const;
 
   bool insertPostLTOELF();
 
@@ -555,15 +555,15 @@ private:
   // -----  readers and writers  ----- //
   ELFRelocObjParser *RelocObjParser = nullptr;
   ELFDynObjParser *DynObjReader = nullptr;
-  ArchiveParser *archiveParser = nullptr;
-  ELFExecObjParser *execObjParser = nullptr;
-  BinaryFileParser *binaryFileParser = nullptr;
-  GroupReader *groupReader = nullptr;
-  LibReader *libReader = nullptr;
-  ScriptReader *scriptReader = nullptr;
+  ArchiveParser *ArchiveParser = nullptr;
+  ELFExecObjParser *ExecObjParser = nullptr;
+  BinaryFileParser *BinaryFileParser = nullptr;
+  GroupReader *GroupReader = nullptr;
+  LibReader *LibReader = nullptr;
+  ScriptReader *ScriptReader = nullptr;
   ELFObjectWriter *ObjWriter = nullptr;
   BitcodeReader *MPBitcodeReader = nullptr;
-  ObjectReader *symDefReader = nullptr;
+  ObjectReader *SymDefReader = nullptr;
   llvm::StringSet<> DynamicListExports;
   // Maps each output section to its emit-relocs output relocation section.
   llvm::DenseMap<ELFSection *, ELFSection *> EmitRelocSectionMap;

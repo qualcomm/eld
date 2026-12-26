@@ -23,15 +23,15 @@ using namespace eld;
 #define OPTTABLE_CODE
 #include "eld/Driver/RISCVLinkerOptions.inc"
 
-static Triple ParseEmulation(std::string pEmulation, Triple &triple,
+static Triple parseEmulation(StringRef Emulation,
                              DiagnosticEngine *DiagEngine) {
-  Triple result = StringSwitch<Triple>(pEmulation)
+  Triple result = StringSwitch<Triple>(Emulation)
                       .Case("elf32lriscv", Triple("riscv32", "", "", ""))
                       .Case("elf64lriscv", Triple("riscv64", "", "", ""))
                       .Default(Triple("unknown", "", "", ""));
   // Report invalid emulation error for unknown emulation.
   if (result.getArchName() == "unknown")
-    DiagEngine->raise(Diag::err_invalid_emulation) << pEmulation << "\n";
+    DiagEngine->raise(Diag::err_invalid_emulation) << Emulation << "\n";
   return result;
 }
 
@@ -47,13 +47,13 @@ RISCVLinkDriver::RISCVLinkDriver(eld::LinkerConfig &C, std::string InferredArch)
   Config.getTargetOptions().setArch(InferredArch);
 }
 
-RISCVLinkDriver *RISCVLinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
-  return eld::make<RISCVLinkDriver>(C, is64bit);
+RISCVLinkDriver *RISCVLinkDriver::Create(eld::LinkerConfig &C, bool Is64bit) {
+  return eld::make<RISCVLinkDriver>(C, Is64bit);
 }
 
-RISCVLinkDriver::RISCVLinkDriver(eld::LinkerConfig &C, bool is64bit)
+RISCVLinkDriver::RISCVLinkDriver(eld::LinkerConfig &C, bool Is64bit)
     : GnuLdDriver(C, DriverFlavor::RISCV32_RISCV64) {
-  if (!is64bit)
+  if (!Is64bit)
     Config.getTargetOptions().setArch("riscv32");
   else
     Config.getTargetOptions().setArch("riscv64");
@@ -257,8 +257,7 @@ bool RISCVLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   // If a specific emulation was requested, apply it now.
   if (!emulation.empty()) {
     llvm::Triple TheTriple = Config.getTargetOptions().getTriple();
-    Triple EmulationTriple =
-        ParseEmulation(emulation, TheTriple, Config.getDiagEngine());
+    Triple EmulationTriple = parseEmulation(emulation, Config.getDiagEngine());
     if (EmulationTriple.getArch() != Triple::UnknownArch) {
       if (EmulationTriple.getArch() == Triple::riscv32)
         Config.getTargetOptions().setArch("riscv32");

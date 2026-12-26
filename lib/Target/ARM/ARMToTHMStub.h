@@ -30,7 +30,7 @@ public:
   ~ARMToTHMStub() override;
 
   // observers
-  const std::string &name() const override;
+  const std::string &getName() const override;
 
   const uint8_t *getContent() const override;
 
@@ -42,7 +42,7 @@ public:
 
   /// for doClone
   ARMToTHMStub(const uint32_t *Data, size_t Size, const_fixup_iterator Begin,
-               const_fixup_iterator End, size_t align, uint32_t NumStub);
+               const_fixup_iterator End, size_t Align, uint32_t NumStub);
 
   /// doClone
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
@@ -53,16 +53,18 @@ public:
 
   bool supportsPIC() const override { return true; }
 
-  bool isRelocInRange(const Relocation *Reloc, int64_t targetAddr,
+  bool isRelocInRange(const Relocation *Reloc, int64_t TargetAddr,
                       int64_t &Offset, Module &Module,
                       const LinkerConfig &Config) const override;
 
-  std::string getStubName(const Relocation &Reloc, bool isClone,
-                          bool isSectionRelative, int64_t numBranchIsland,
-                          int64_t numClone, uint32_t relocAddend,
-                          bool useOldStyleTrampolineName) const override;
+  std::string getStubName(const Relocation &Reloc, bool IsClone,
+                          bool IsSectionRelative, int64_t NumBranchIsland,
+                          int64_t NumClone, uint32_t RelocAddend,
+                          bool UseOldStyleTrampolineName) const override;
 
-  bool isCompatible(Stub *S) const override { return S->name() == name(); }
+  bool isCompatible(Stub *S) const override {
+    return S->getName() == getName();
+  }
 
 private:
   std::string StubName = "A2T_veneer";

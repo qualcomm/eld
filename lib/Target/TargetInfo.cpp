@@ -23,10 +23,10 @@ using namespace eld;
 namespace {
 
 struct NameMap {
-  const char *from; ///< the prefix of the input string. (match FROM*)
-  const char *to;   ///< the output string.
-  InputSectDesc::Policy policy; /// mark whether the input is kept in GC
-  WildcardPattern::SortPolicy sortPolicy = WildcardPattern::SORT_NONE;
+  const char *From; ///< the prefix of the input string. (match FROM*)
+  const char *To;   ///< the output string.
+  InputSectDesc::Policy Policy; /// mark whether the input is kept in GC
+  WildcardPattern::SortPolicy SortPolicy = WildcardPattern::SORT_NONE;
 };
 
 const NameMap map[] = {
@@ -110,7 +110,7 @@ bool TargetInfo::InitializeDefaultMappings(Module &LinkModule) {
       !getConfig().isLinkPartial()) {
     for (auto &elem : map) {
       std::pair<SectionMap::mapping, bool> res = Script.getSectionMap().insert(
-          elem.from, elem.to, elem.policy, elem.sortPolicy);
+          elem.From, elem.To, elem.Policy, elem.SortPolicy);
       if (!res.second)
         return false;
     }
@@ -141,7 +141,7 @@ uint8_t TargetInfo::ELFClass() const {
 }
 
 TargetInfo::TargetRelocationType TargetInfo::getTargetRelocationType() const {
-  return relocType;
+  return RelocType;
 }
 
 void TargetInfo::setOSABI(const InputFile &In, const uint8_t ABI) {
@@ -155,7 +155,7 @@ void TargetInfo::setOSABI(const InputFile &In, const uint8_t ABI) {
         << std::string(llvm::ELF::convertOSABIToName(ABI))
         << std::string(llvm::ELF::convertOSABIToName(*OSAbi));
   }
-  auto isOSABINone = [](uint8_t T) { return T == llvm::ELF::ELFOSABI_NONE; };
-  if (isOSABINone(*OSAbi) && !isOSABINone(ABI))
+  auto IsOSABINone = [](uint8_t T) { return T == llvm::ELF::ELFOSABI_NONE; };
+  if (IsOSABINone(*OSAbi) && !IsOSABINone(ABI))
     OSAbi = ABI;
 }

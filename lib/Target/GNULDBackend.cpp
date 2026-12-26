@@ -108,15 +108,15 @@
 #include <vector>
 
 namespace {
-uint64_t alignToELFSpec(uint64_t vma, uint64_t offset, uint64_t segAlign) {
+uint64_t alignToELFSpec(uint64_t Vma, uint64_t Offset, uint64_t SegAlign) {
   // Align according to ELF spec.
-  if ((vma & (segAlign - 1)) != (offset & (segAlign - 1))) {
-    int64_t padding = (vma & (segAlign - 1)) - (offset & (segAlign - 1));
+  if ((Vma & (SegAlign - 1)) != (Offset & (SegAlign - 1))) {
+    int64_t padding = (Vma & (SegAlign - 1)) - (Offset & (SegAlign - 1));
     if (padding < 0)
-      padding = segAlign + padding;
-    offset += padding;
+      padding = SegAlign + padding;
+    Offset += padding;
   }
-  return offset;
+  return Offset;
 }
 
 } // anonymous namespace
@@ -164,32 +164,32 @@ size_t GNULDBackend::sectionStartOffset() const {
   }
 }
 
-bool GNULDBackend::handleOrphanSection(const ELFSection *elem) const {
-  if (!elem->getSize())
+bool GNULDBackend::handleOrphanSection(const ELFSection *Elem) const {
+  if (!Elem->getSize())
     return false;
   if (getConfig().getOptions().getOrphanMode() ==
       GeneralOptions::OrphanMode::Error) {
     getConfig().raise(Diag::err_found_orphan_section)
-        << elem->getDecoratedName(getConfig().getOptions());
+        << Elem->getDecoratedName(getConfig().getOptions());
     return true;
   } else if (getConfig().getOptions().getOrphanMode() ==
              GeneralOptions::OrphanMode::Warn) {
     getConfig().raise(Diag::warn_found_orphan_section)
-        << elem->getDecoratedName(getConfig().getOptions());
+        << Elem->getDecoratedName(getConfig().getOptions());
   }
   return false;
 }
 
-bool GNULDBackend::isSymbolStringTableSection(const ELFSection *elem) const {
-  if (elem->getType() == llvm::ELF::SHT_SYMTAB ||
-      elem->getType() == llvm::ELF::SHT_STRTAB)
+bool GNULDBackend::isSymbolStringTableSection(const ELFSection *Elem) const {
+  if (Elem->getType() == llvm::ELF::SHT_SYMTAB ||
+      Elem->getType() == llvm::ELF::SHT_STRTAB)
     return true;
   return false;
 }
 
 bool GNULDBackend::isNonDymSymbolStringTableSection(
-    const ELFSection *elem) const {
-  if (isSymbolStringTableSection(elem) && !(elem->isAlloc()))
+    const ELFSection *Elem) const {
+  if (isSymbolStringTableSection(Elem) && !(Elem->isAlloc()))
     return true;
   return false;
 }
@@ -279,7 +279,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
     DynamicSection = DynSection;
   }
 
-  ELFSection *interp = nullptr;
+  ELFSection *Interp = nullptr;
 
   if (getConfig().getOptions().getInsertTimingStats()) {
     OutputTimingSection = LinkModule.createInternalSection(
@@ -296,7 +296,7 @@ eld::Expected<void> GNULDBackend::initStdSections() {
         (getConfig().getOptions().isPIE())) {
 
       if (getConfig().getOptions().hasDynamicLinker()) {
-        interp = LinkModule.createInternalSection(
+        Interp = LinkModule.createInternalSection(
             Module::InternalInputType::DynamicSections, LinkerSectionKind::Note,
             ".interp", llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC, 1);
       }
@@ -354,31 +354,31 @@ eld::Expected<void> GNULDBackend::initStdSections() {
     BuildIDSection->addFragmentAndUpdateSize(BuildIDNote);
   }
 
-  if (!interp)
+  if (!Interp)
     return eld::Expected<void>();
 
   Fragment *F = nullptr;
   if (getConfig().getOptions().hasDyld())
-    F = make<StringFragment>(getConfig().getOptions().getDyld(), interp);
+    F = make<StringFragment>(getConfig().getOptions().getDyld(), Interp);
   else
-    F = make<StringFragment>(TargetDetails->getDyld(), interp);
-  interp->addFragmentAndUpdateSize(F);
+    F = make<StringFragment>(TargetDetails->getDyld(), Interp);
+  Interp->addFragmentAndUpdateSize(F);
 
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
 
-  if (layoutInfo)
-    layoutInfo->recordFragment(F->getOwningSection()->getInputFile(),
+  if (LayoutInfo)
+    LayoutInfo->recordFragment(F->getOwningSection()->getInputFile(),
                                F->getOwningSection(), F);
 
   return eld::Expected<void>();
 }
 
-ELFSection *GNULDBackend::createOutputSection(llvm::StringRef pName,
-                                              LinkerSectionKind pKind,
-                                              uint32_t pType, uint32_t pFlag,
-                                              uint32_t pAlign) {
+ELFSection *GNULDBackend::createOutputSection(llvm::StringRef Name,
+                                              LinkerSectionKind Kind,
+                                              uint32_t Type, uint32_t Flags,
+                                              uint32_t Alignment) {
   ELFSection *Section =
-      LinkModule.createOutputSection(pName.str(), pKind, pType, pFlag, pAlign);
+      LinkModule.createOutputSection(Name.str(), Kind, Type, Flags, Alignment);
   Section->setHasNoFragments();
   return Section;
 }
@@ -458,7 +458,7 @@ bool GNULDBackend::initStandardSymbols() {
 
 void GNULDBackend::DefineStandardSymFromSegment(
     llvm::StringRef A, llvm::StringRef B, uint32_t IncludePermissions,
-    uint32_t ExcludePermissions, int SymBAlign, bool isBSS, bool isBackWards,
+    uint32_t ExcludePermissions, int SymBAlign, bool IsBSS, bool IsBackWards,
     uint32_t SegType) {
   eld::RegisterTimer T("Define Standard Symbols from Segments",
                        "Perform Layout",
@@ -466,7 +466,7 @@ void GNULDBackend::DefineStandardSymFromSegment(
   LDSymbol *SymA = nullptr;
   LDSymbol *SymB = nullptr;
   ELFSegment *Seg = nullptr;
-  if (isBackWards)
+  if (IsBackWards)
     Seg = getELFSegmentTable().findr(SegType, IncludePermissions,
                                      ExcludePermissions);
   else
@@ -480,7 +480,7 @@ void GNULDBackend::DefineStandardSymFromSegment(
       SymA = nullptr;
     if (SymA) {
       SymA->getResolveInfo()->setBinding(ResolveInfo::Global);
-      if (isBSS)
+      if (IsBSS)
         SymA->setValue(Seg->getVaddr() + Seg->getFilesz());
       else
         SymA->setValue(Seg->getVaddr());
@@ -499,7 +499,7 @@ void GNULDBackend::DefineStandardSymFromSegment(
   }
 }
 
-int64_t GNULDBackend::getPLTAddr(ResolveInfo *pInfo) const { return 0; }
+int64_t GNULDBackend::getPLTAddr(ResolveInfo *Info) const { return 0; }
 
 bool GNULDBackend::finalizeStandardSymbols() {
   eld::RegisterTimer T("Finalize Standard Symbols", "Perform Layout",
@@ -628,18 +628,18 @@ void GNULDBackend::defineStandardAndSectionMagicSymbol(const ResolveInfo &R) {
   // make the start and stop symbols point to them appropriately. These
   // symbols that are added do have a fragment but the section is not in the
   // output as they are zero sized, making those symbols ABSOLUTE symbols.
-  ELFSection *section =
+  ELFSection *Section =
       LinkModule.getScript().getSectionMap().find(SectionName.str());
-  if (section != nullptr && section->getOutputSection()->getFirstFrag()) {
+  if (Section != nullptr && Section->getOutputSection()->getFirstFrag()) {
     FragmentRef *magic_fragref = nullptr;
-    Fragment *F = section->getOutputSection()->getFirstFrag();
+    Fragment *F = Section->getOutputSection()->getFirstFrag();
     if (SymbolName.starts_with("__start_"))
       magic_fragref = make<FragmentRef>(*F, 0x0);
     else
-      magic_fragref = make<FragmentRef>(*F, section->getSize());
+      magic_fragref = make<FragmentRef>(*F, Section->getSize());
 
-    ResolveInfo info;
-    info.override(*LinkModule.getNamePool().findInfo(SymbolName.str()));
+    ResolveInfo Info;
+    Info.override(*LinkModule.getNamePool().findInfo(SymbolName.str()));
     LDSymbol *magic_sym =
         LinkModule.getIRBuilder()
             ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
@@ -653,7 +653,7 @@ void GNULDBackend::defineStandardAndSectionMagicSymbol(const ResolveInfo &R) {
       magic_sym->setShouldIgnore(false);
     // all symbols are already finalized, hence define the symbols address
     if (magic_sym)
-      magic_sym->setValue(section->getAddr() + magic_fragref->getOutputOffset(
+      magic_sym->setValue(Section->getAddr() + magic_fragref->getOutputOffset(
                                                    LinkModule, getConfig()));
   }
 }
@@ -722,9 +722,9 @@ void GNULDBackend::defineIRelativeRange() {
 void GNULDBackend::finalizeIRelativeRange() {
   if (IRelativeStart && IRelativeEnd && getRelaPLT() &&
       getRelaPLT()->getOutputSection()) {
-    ELFSection *relaPltSec = getRelaPLT()->getOutputSection()->getSection();
-    IRelativeStart->setValue(relaPltSec->getAddr());
-    IRelativeEnd->setValue(relaPltSec->getAddr() + relaPltSec->getSize());
+    ELFSection *RelaPltSec = getRelaPLT()->getOutputSection()->getSection();
+    IRelativeStart->setValue(RelaPltSec->getAddr());
+    IRelativeEnd->setValue(RelaPltSec->getAddr() + RelaPltSec->getSize());
     addSectionInfo(IRelativeStart, getRelaPLT());
     addSectionInfo(IRelativeEnd, getRelaPLT());
   }
@@ -732,58 +732,58 @@ void GNULDBackend::finalizeIRelativeRange() {
 
 void GNULDBackend::provideSymbols() {
   // PROVIDE symbols which are directly referenced by the user
-  std::vector<ResolveInfo *> directlyReferencedProvideSyms;
+  std::vector<ResolveInfo *> DirectlyReferencedProvideSyms;
   // PROVIDE symbols upon which directly referenced PROVIDE symbols
   // depend on.
-  std::unordered_set<std::string> indirectlyReferencedProvideSyms;
+  std::unordered_set<std::string> IndirectlyReferencedProvideSyms;
   for (auto &G : LinkModule.getNamePool().getGlobals()) {
     ResolveInfo *R = G.getValue();
     // Check if linker script/target can provide definition
     if (R->isUndef()) {
-      LDSymbol *sym = canProvideSymbol(R);
-      if (sym && ProvideMap.find(R->getNameData()) != ProvideMap.end())
-        directlyReferencedProvideSyms.push_back(R);
+      LDSymbol *Sym = canProvideSymbol(R);
+      if (Sym && ProvideMap.find(R->getNameData()) != ProvideMap.end())
+        DirectlyReferencedProvideSyms.push_back(R);
     }
   }
-  for (const ResolveInfo *R : directlyReferencedProvideSyms)
+  for (const ResolveInfo *R : DirectlyReferencedProvideSyms)
     findIndirectlyReferencedProvideSyms(R->getNameData(),
-                                        indirectlyReferencedProvideSyms);
-  for (const std::string &symName : indirectlyReferencedProvideSyms)
-    canProvideSymbol(symName);
+                                        IndirectlyReferencedProvideSyms);
+  for (const std::string &SymName : IndirectlyReferencedProvideSyms)
+    canProvideSymbol(SymName);
 }
 
 void GNULDBackend::findIndirectlyReferencedProvideSyms(
-    llvm::StringRef symName,
-    std::unordered_set<std::string> &indirectReferenceProvideSyms) {
+    llvm::StringRef SymName,
+    std::unordered_set<std::string> &IndirectReferenceProvideSyms) {
   const NamePool &NP = LinkModule.getNamePool();
-  auto assign = LinkModule.getAssignmentForSymbol(symName);
+  auto assign = LinkModule.getAssignmentForSymbol(SymName);
   // This happens when an undefined symbol is used in the PROVIDE command.
   // PROVIDE(sym = UNDEF_SYM)
   // UNDEF_SYM does not have any corresponding assignment expression.
   if (!assign)
     return;
-  std::unordered_set<std::string> referencedSymNames;
-  for (const std::string &name : assign->getSymbolNames()) {
-    if (!indirectReferenceProvideSyms.count(name) && !NP.findInfo(name)) {
-      indirectReferenceProvideSyms.insert(name);
-      findIndirectlyReferencedProvideSyms(name, indirectReferenceProvideSyms);
+  std::unordered_set<std::string> ReferencedSymNames;
+  for (const std::string &Name : assign->getSymbolNames()) {
+    if (!IndirectReferenceProvideSyms.count(Name) && !NP.findInfo(Name)) {
+      IndirectReferenceProvideSyms.insert(Name);
+      findIndirectlyReferencedProvideSyms(Name, IndirectReferenceProvideSyms);
     }
   }
 }
 
-uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
+uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *Symbol) {
   // Dont finalize TLS symbols with Partial Link.
   if (getConfig().isLinkPartial()) {
-    if (!pSymbol->hasFragRef())
-      return pSymbol->getValue();
-    return pSymbol->getFragRef()->getOutputOffset(LinkModule, getConfig());
+    if (!Symbol->hasFragRef())
+      return Symbol->getValue();
+    return Symbol->getFragRef()->getOutputOffset(LinkModule, getConfig());
   }
 
   // ignore if symbol has no fragRef
   // FIXME: This is probably wrong. If a symbol does not have a fragment ref
   // that implies the symbol is undefined, in that case, the symbol index should
   // be 0 instead of 1 (true).
-  if (!pSymbol->hasFragRef())
+  if (!Symbol->hasFragRef())
     return true;
 
   // the value of a TLS symbol is the offset to the TLS segment
@@ -807,10 +807,10 @@ uint64_t GNULDBackend::finalizeTLSSymbol(LDSymbol *pSymbol) {
     return false;
   }
 
-  uint64_t value =
-      pSymbol->getFragRef()->getOutputOffset(LinkModule, getConfig());
-  uint64_t addr = pSymbol->getFragRef()->getOutputELFSection()->getAddr();
-  return value + addr - tls_seg->getVaddr();
+  uint64_t Value =
+      Symbol->getFragRef()->getOutputOffset(LinkModule, getConfig());
+  uint64_t Addr = Symbol->getFragRef()->getOutputELFSection()->getAddr();
+  return Value + Addr - tls_seg->getVaddr();
 }
 
 /// sizeShstrtab - compute the size of .shstrtab
@@ -819,14 +819,14 @@ void GNULDBackend::sizeShstrtab() {
                        getConfig().getOptions().printTimingStats());
   size_t shstrtab = 0;
   // compute the size of .shstrtab section.
-  Module::const_iterator sect, sectEnd = LinkModule.end();
-  for (sect = LinkModule.begin(); sect != sectEnd; ++sect) {
+  Module::const_iterator sect, SectEnd = LinkModule.end();
+  for (sect = LinkModule.begin(); sect != SectEnd; ++sect) {
     shstrtab += (*sect)->getName().size() + 1;
   } // end of for
   getShStrTab()->setSize(shstrtab);
 }
 
-bool GNULDBackend::canSkipSymbolFromExport(ResolveInfo *R, bool isEntry) const {
+bool GNULDBackend::canSkipSymbolFromExport(ResolveInfo *R, bool IsEntry) const {
   const auto &found = SymbolScopes.find(R);
   if (found != SymbolScopes.end() && !(found->second->isGlobal()))
     return true;
@@ -839,7 +839,7 @@ bool GNULDBackend::canSkipSymbolFromExport(ResolveInfo *R, bool isEntry) const {
   // that can be exported. Dynamic List will control this as well.
   // --export-dynamic is an explicit request to export all globals, so it
   // overrides this default restriction.
-  if (getConfig().getOptions().isPIE() && !isEntry &&
+  if (getConfig().getOptions().isPIE() && !IsEntry &&
       !getConfig().getOptions().getExportDynamic())
     return true;
   if (R->isAbsolute() && found == SymbolScopes.end())
@@ -896,12 +896,12 @@ bool GNULDBackend::SetSymbolsToBeExported() {
   // are defined
   auto &DynExpSymbols = getConfig().getOptions().getExportDynSymList();
   for (const auto &S : DynExpSymbols) {
-    LDSymbol *sym = LinkModule.getNamePool().findSymbol(S->getName());
-    assert(sym != nullptr);
-    ResolveInfo *rInfo = sym->getResolveInfo();
-    if (!rInfo->isUndef() && rInfo->getBinding() != ResolveInfo::Local &&
-        rInfo->getVisibility() == ResolveInfo::Default && !sym->shouldIgnore())
-      rInfo->setExportToDyn();
+    LDSymbol *Sym = LinkModule.getNamePool().findSymbol(S->getName());
+    assert(Sym != nullptr);
+    ResolveInfo *RInfo = Sym->getResolveInfo();
+    if (!RInfo->isUndef() && RInfo->getBinding() != ResolveInfo::Local &&
+        RInfo->getVisibility() == ResolveInfo::Default && !Sym->shouldIgnore())
+      RInfo->setExportToDyn();
   }
 
   // The default set of symbols that can be exported are symbols that have a
@@ -931,17 +931,17 @@ bool GNULDBackend::SetSymbolsToBeExported() {
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
   for (auto &R : LinkModule.getSymbols()) {
     if (R->exportToDyn() && R->getName().contains("@")) {
-      ResolveInfo *nonVerSym =
+      ResolveInfo *NonVerSym =
           LinkModule.getNamePool().findInfo(R->getNonVersionedName().str());
-      if (nonVerSym) {
-        auto nonVerSymScope = SymbolScopes.find(nonVerSym);
+      if (NonVerSym) {
+        auto NonVerSymScope = SymbolScopes.find(NonVerSym);
         // Only clear export for the non-versioned alias when the
         // version script explicitly marks it local. If there is no
         // scope information, keep the export to satisfy relocations
         // against the unversioned name (e.g., foo).
-        if (nonVerSymScope != SymbolScopes.end() &&
-            nonVerSymScope->second->isLocal())
-          nonVerSym->clearExportToDyn();
+        if (NonVerSymScope != SymbolScopes.end() &&
+            NonVerSymScope->second->isLocal())
+          NonVerSym->clearExportToDyn();
       }
     }
   }
@@ -1053,8 +1053,8 @@ void GNULDBackend::sizeDynNamePools() {
           << GNUVerDefSection->getName();
     GNUVerDefFragment *F =
         make<GNUVerDefFragment>(GNUVerDefSection, sizeof(uint32_t));
-    bool is32Bits = getConfig().getTargetOptions().is32Bits();
-    if (is32Bits)
+    bool Is32Bits = getConfig().getTargetOptions().is32Bits();
+    if (Is32Bits)
       F->computeVersionDefs<llvm::object::ELF32LE>(LinkModule, getConfig(),
                                                    DynamicStrings, *DE);
     else
@@ -1071,8 +1071,8 @@ void GNULDBackend::sizeDynNamePools() {
           << GNUVerNeedSection->getName();
     GNUVerNeedFragment *F =
         make<GNUVerNeedFragment>(GNUVerNeedSection, sizeof(uint32_t));
-    bool is32Bits = getConfig().getTargetOptions().is32Bits();
-    if (is32Bits)
+    bool Is32Bits = getConfig().getTargetOptions().is32Bits();
+    if (Is32Bits)
       F->computeVersionNeeds<llvm::object::ELF32LE>(
           LinkModule.getDynLibraryList(), DynamicStrings, *DE);
     else
@@ -1089,7 +1089,7 @@ void GNULDBackend::createEhFrameFillerAndHdrFragment() {
   eld::RegisterTimer T("Create EhFrame Hdr Output Section", "Perform Layout",
                        getConfig().getOptions().printTimingStats());
 
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
   // The LSB standard does not allow a .eh_frame section with zero
   // Call Frame Information records. glibc unwind-dw2-fde.c
   // classify_object_over_fdes expects there is a CIE record length 0 as a
@@ -1098,9 +1098,9 @@ void GNULDBackend::createEhFrameFillerAndHdrFragment() {
     if (LinkModule.getPrinter()->isVerbose())
       getConfig().raise(Diag::verbose_ehframe_log) << "Creating EhFrame Filler";
 
-    Fragment *ehFrameFillerFragment =
+    Fragment *EhFrameFillerFragment =
         make<FillFragment>(getModule(), 0, 4, EhFrameFillerSection);
-    EhFrameFillerSection->addFragmentAndUpdateSize(ehFrameFillerFragment);
+    EhFrameFillerSection->addFragmentAndUpdateSize(EhFrameFillerFragment);
   }
 
   if (!EhFrameHeaderFragment && EhFrameHeaderSection) {
@@ -1109,8 +1109,8 @@ void GNULDBackend::createEhFrameFillerAndHdrFragment() {
     EhFrameHeaderFragment =
         make<EhFrameHdrFragment>(EhFrameHeaderSection, EhFrameHdrContainsTable,
                                  getConfig().getTargetOptions().is64Bits());
-    if (layoutInfo)
-      layoutInfo->recordFragment(EhFrameHeaderSection->getInputFile(),
+    if (LayoutInfo)
+      LayoutInfo->recordFragment(EhFrameHeaderSection->getInputFile(),
                                  EhFrameHeaderSection, EhFrameHeaderFragment);
     EhFrameHeaderSection->addFragmentAndUpdateSize(EhFrameHeaderFragment);
   }
@@ -1136,16 +1136,16 @@ void GNULDBackend::sizeDynamic() {
       !getConfig().getOptions().getForceDynamic()) {
     return;
   }
-  size_t symIdx = 0;
+  size_t SymIdx = 0;
   for (auto &DynSym : DynamicSymbols) {
-    DynSymIndexMap[DynSym->getOutputSymbol()] = symIdx;
+    DynSymIndexMap[DynSym->getOutputSymbol()] = SymIdx;
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-    std::string symName = DynSym->getNonVersionedName().str();
+    std::string SymName = DynSym->getNonVersionedName().str();
 #else
-    std::string symName = std::string(DynSym->getNameData());
+    std::string SymName = std::string(DynSym->getNameData());
 #endif
-    DynamicStrings->addString(symName);
-    ++symIdx;
+    DynamicStrings->addString(SymName);
+    ++SymIdx;
   }
   if (getConfig().isSharedLibraryOrPIE()) {
     if (!getConfig().getOptions().getSOName().empty())
@@ -1153,18 +1153,18 @@ void GNULDBackend::sizeDynamic() {
   }
 
   // add DT_NEEDED
-  std::unordered_set<MemoryArea *> addedLibs;
+  std::unordered_set<MemoryArea *> AddedLibs;
   for (auto &lib : LinkModule.getDynLibraryList()) {
     if (llvm::dyn_cast<ELFFileBase>(lib)->isELFNeeded()) {
-      const ELFDynObjectFile *dynObjFile = llvm::cast<ELFDynObjectFile>(lib);
-      if (addedLibs.count(dynObjFile->getInput()->getMemArea()))
+      const ELFDynObjectFile *DynObjFile = llvm::cast<ELFDynObjectFile>(lib);
+      if (AddedLibs.count(DynObjFile->getInput()->getMemArea()))
         continue;
-      addedLibs.insert(dynObjFile->getInput()->getMemArea());
+      AddedLibs.insert(DynObjFile->getInput()->getMemArea());
       std::size_t SONameOffset =
-          DynamicStrings->addString(dynObjFile->getSOName());
+          DynamicStrings->addString(DynObjFile->getSOName());
       auto DTEntry = getDynamicTable()->reserveNeedEntry();
-      DTEntry->tag = llvm::ELF::DT_NEEDED;
-      DTEntry->value = SONameOffset;
+      DTEntry->Tag = llvm::ELF::DT_NEEDED;
+      DTEntry->Value = SONameOffset;
     }
   }
 
@@ -1179,8 +1179,8 @@ void GNULDBackend::sizeDynamic() {
         RunPath += ":";
     }
     std::size_t RunPathOffset = DynamicStrings->addString(RunPath);
-    DTEntry->tag = llvm::ELF::DT_RUNPATH;
-    DTEntry->value = RunPathOffset;
+    DTEntry->Tag = llvm::ELF::DT_RUNPATH;
+    DTEntry->Value = RunPathOffset;
   }
 }
 
@@ -1218,15 +1218,15 @@ void GNULDBackend::sizeSymTab() {
   if (S == GeneralOptions::StripAllSymbols)
     return;
 
-  bool isStripLocal = (S == GeneralOptions::StripLocals);
-  bool isStripTemporaries = (S == GeneralOptions::StripTemporaries);
+  bool IsStripLocal = (S == GeneralOptions::StripLocals);
+  bool IsStripTemporaries = (S == GeneralOptions::StripTemporaries);
 
-  size_t strtab = 1;
+  size_t Strtab = 1;
   std::vector<ResolveInfo *> &RVect = LinkModule.getSymbols();
   uint64_t NumSymbols = 0;
   for (auto &Sym : RVect) {
-    if ((isStripLocal && NumSymbols && Sym->isLocal()) ||
-        (isStripTemporaries && Sym->isLocal() &&
+    if ((IsStripLocal && NumSymbols && Sym->isLocal()) ||
+        (IsStripTemporaries && Sym->isLocal() &&
          llvm::StringRef(Sym->getNameData()).starts_with(".L")) ||
         SymbolsToRemove.count(Sym)) {
       continue;
@@ -1236,14 +1236,14 @@ void GNULDBackend::sizeSymTab() {
     // ObjectLinker::addSymbolToOutput and must not reach here.
     assert(!isNonCanonicalVersionedSym(Sym) &&
            "non-canonical versioned sym leaked past addSymbolToOutput");
-    std::string symName = getSymbolTableName(*Sym);
+    std::string SymName = getSymbolTableName(*Sym);
 #else
-    std::string symName = Sym->getOutputSymbol()->getNameData();
+    std::string SymName = Sym->getOutputSymbol()->getNameData();
 #endif
-    strtab += symName.size() + 1;
+    Strtab += SymName.size() + 1;
     ++NumSymbols;
   }
-  getStrTab()->setSize(strtab);
+  getStrTab()->setSize(Strtab);
   if (getConfig().getTargetOptions().is32Bits())
     getSymTab()->setSize(++NumSymbols * sizeof(llvm::ELF::Elf32_Sym));
   else
@@ -1306,78 +1306,78 @@ void GNULDBackend::markSymbolForRemoval(const ResolveInfo *S) {
 }
 
 /// emitSymbol32 - emit an ELF32 symbol
-void GNULDBackend::emitSymbol32(llvm::ELF::Elf32_Sym &pSym, LDSymbol *pSymbol,
-                                char *pStrtab, size_t pStrtabsize,
-                                size_t pSymtabIdx, bool IsDynSymTab) {
-  if (pSymbol->getType() == ResolveInfo::Section)
-    pSym.st_name = 0;
+void GNULDBackend::emitSymbol32(llvm::ELF::Elf32_Sym &Sym, LDSymbol *Symbol,
+                                char *Strtab, size_t StringTableSize,
+                                size_t SymtabIdx, bool IsDynSymTab) {
+  if (Symbol->getType() == ResolveInfo::Section)
+    Sym.st_name = 0;
   else {
     if (IsDynSymTab) {
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-      std::string name = pSymbol->getNonVersionedName().str();
+      std::string Name = Symbol->getNonVersionedName().str();
 #else
-      std::string name = std::string(pSymbol->getNameData());
+      std::string Name = std::string(Symbol->getNameData());
 #endif
-      auto optSymNameOffset = DynamicStrings->getStringOffset(name);
-      ASSERT(optSymNameOffset.has_value(),
+      auto OptSymNameOffset = DynamicStrings->getStringOffset(Name);
+      ASSERT(OptSymNameOffset.has_value(),
              "Symbol name must be present in .dynstr!");
-      pSym.st_name = optSymNameOffset.value();
+      Sym.st_name = OptSymNameOffset.value();
     } else {
-      pSym.st_name = pStrtabsize;
+      Sym.st_name = StringTableSize;
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-      std::string SymtabName = getSymbolTableName(*pSymbol->getResolveInfo());
-      strcpy((pStrtab + pStrtabsize), SymtabName.c_str());
+      std::string SymtabName = getSymbolTableName(*Symbol->getResolveInfo());
+      strcpy((Strtab + StringTableSize), SymtabName.c_str());
 #else
-      strcpy((pStrtab + pStrtabsize), pSymbol->getNameData());
+      strcpy((Strtab + StringTableSize), Symbol->getNameData());
 #endif
     }
   }
-  if ((pSymbol->getResolveInfo()->isUndef()) || (pSymbol->isDyn()))
-    pSym.st_value = 0;
+  if ((Symbol->getResolveInfo()->isUndef()) || (Symbol->isDyn()))
+    Sym.st_value = 0;
   else
-    pSym.st_value = pSymbol->getValue();
-  pSym.st_size = getSymbolSize(pSymbol);
-  pSym.st_info = getSymbolInfo(pSymbol);
-  pSym.st_other = pSymbol->getVisibility();
-  pSym.st_shndx = getSymbolShndx(pSymbol).first;
+    Sym.st_value = Symbol->getValue();
+  Sym.st_size = getSymbolSize(Symbol);
+  Sym.st_info = getSymbolInfo(Symbol);
+  Sym.st_other = Symbol->getVisibility();
+  Sym.st_shndx = getSymbolShndx(Symbol).first;
 }
 
 /// emitSymbol64 - emit an ELF64 symbol
-void GNULDBackend::emitSymbol64(llvm::ELF::Elf64_Sym &pSym, LDSymbol *pSymbol,
-                                char *pStrtab, size_t pStrtabsize,
-                                size_t pSymtabIdx, bool IsDynSymTab) {
-  if (pSymbol->getType() == ResolveInfo::Section)
-    pSym.st_name = 0;
+void GNULDBackend::emitSymbol64(llvm::ELF::Elf64_Sym &Sym, LDSymbol *Symbol,
+                                char *Strtab, size_t StringTableSize,
+                                size_t SymtabIdx, bool IsDynSymTab) {
+  if (Symbol->getType() == ResolveInfo::Section)
+    Sym.st_name = 0;
   else {
     if (IsDynSymTab) {
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-      std::string name = pSymbol->getNonVersionedName().str();
+      std::string Name = Symbol->getNonVersionedName().str();
 #else
-      std::string name = std::string(pSymbol->getNameData());
+      std::string Name = std::string(Symbol->getNameData());
 #endif
-      auto optSymNameOffset = DynamicStrings->getStringOffset(name);
-      ASSERT(optSymNameOffset.has_value(),
-             "Symbol name (" + name + ") must be present in .dynstr!");
-      pSym.st_name = optSymNameOffset.value();
+      auto OptSymNameOffset = DynamicStrings->getStringOffset(Name);
+      ASSERT(OptSymNameOffset.has_value(),
+             "Symbol name (" + Name + ") must be present in .dynstr!");
+      Sym.st_name = OptSymNameOffset.value();
     } else {
-      pSym.st_name = pStrtabsize;
+      Sym.st_name = StringTableSize;
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-      std::string SymtabName = getSymbolTableName(*pSymbol->getResolveInfo());
-      strcpy((pStrtab + pStrtabsize), SymtabName.c_str());
+      std::string SymtabName = getSymbolTableName(*Symbol->getResolveInfo());
+      strcpy((Strtab + StringTableSize), SymtabName.c_str());
 #else
-      strcpy((pStrtab + pStrtabsize),
-             std::string(pSymbol->getNameData()).data());
+      strcpy((Strtab + StringTableSize),
+             std::string(Symbol->getNameData()).data());
 #endif
     }
   }
-  if ((pSymbol->getResolveInfo()->isUndef()) || (pSymbol->isDyn()))
-    pSym.st_value = 0;
+  if ((Symbol->getResolveInfo()->isUndef()) || (Symbol->isDyn()))
+    Sym.st_value = 0;
   else
-    pSym.st_value = pSymbol->getValue();
-  pSym.st_size = getSymbolSize(pSymbol);
-  pSym.st_info = getSymbolInfo(pSymbol);
-  pSym.st_other = pSymbol->getVisibility();
-  pSym.st_shndx = getSymbolShndx(pSymbol).first;
+    Sym.st_value = Symbol->getValue();
+  Sym.st_size = getSymbolSize(Symbol);
+  Sym.st_info = getSymbolInfo(Symbol);
+  Sym.st_other = Symbol->getVisibility();
+  Sym.st_shndx = getSymbolShndx(Symbol).first;
 }
 
 /// emitRegNamePools - emit regular name pools - .symtab, .strtab
@@ -1385,7 +1385,7 @@ void GNULDBackend::emitSymbol64(llvm::ELF::Elf64_Sym &pSym, LDSymbol *pSymbol,
 /// the size of these tables should be computed before layout
 /// layout should computes the start offset of these tables
 eld::Expected<void>
-GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
+GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &Output) {
   {
     eld::RegisterTimer T("Sort Symbols", "Emit Output File",
                          getConfig().getOptions().printTimingStats());
@@ -1396,11 +1396,11 @@ GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
     eld::RegisterTimer T("Emit SymDef Information", "Emit Output File",
                          getConfig().getOptions().printTimingStats());
     if (getConfig().getOptions().getSymDef()) {
-      std::unique_ptr<SymDefWriter> symDefWriter(new SymDefWriter(getConfig()));
-      eld::Expected<void> E = symDefWriter->init();
+      std::unique_ptr<SymDefWriter> Writer(new SymDefWriter(getConfig()));
+      eld::Expected<void> E = Writer->init();
       if (!E)
         return E;
-      symDefWriter->writeSymDef(LinkModule);
+      Writer->writeSymDef(LinkModule);
     }
   }
 
@@ -1410,20 +1410,20 @@ GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
   if (S == GeneralOptions::StripAllSymbols)
     return {};
 
-  bool isStripLocal = (S == GeneralOptions::StripLocals);
-  bool isStripTemporaries = (S == GeneralOptions::StripTemporaries);
+  bool IsStripLocal = (S == GeneralOptions::StripLocals);
+  bool IsStripTemporaries = (S == GeneralOptions::StripTemporaries);
 
   // Check if we have symbol tables
   if (!getSymTab())
     return {};
 
-  ELFSection &symtab_sect = *getSymTab();
-  ELFSection &strtab_sect = *getStrTab();
+  ELFSection &SymtabSect = *getSymTab();
+  ELFSection &StrtabSect = *getStrTab();
 
-  MemoryRegion symtab_region = getFileOutputRegion(
-      pOutput, symtab_sect.getOffset(), symtab_sect.getSize());
-  MemoryRegion strtab_region = getFileOutputRegion(
-      pOutput, strtab_sect.getOffset(), strtab_sect.getSize());
+  MemoryRegion symtab_region =
+      getFileOutputRegion(Output, SymtabSect.getOffset(), SymtabSect.getSize());
+  MemoryRegion strtab_region =
+      getFileOutputRegion(Output, StrtabSect.getOffset(), StrtabSect.getSize());
 
   // set up symtab_region
   llvm::ELF::Elf32_Sym *symtab32 = nullptr;
@@ -1437,28 +1437,28 @@ GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
         << getConfig().getTargetOptions().getTriple().str()
         << getConfig().getTargetOptions().getBitClass();
   }
-  char *strtab = (char *)strtab_region.begin();
+  char *Strtab = (char *)strtab_region.begin();
 
   // emit the first ELF symbol
   if (getConfig().getTargetOptions().is32Bits())
-    emitSymbol32(symtab32[0], LDSymbol::null(), strtab, 0, 0,
+    emitSymbol32(symtab32[0], LDSymbol::null(), Strtab, 0, 0,
                  /*IsDynSymTab=*/false);
   else
-    emitSymbol64(symtab64[0], LDSymbol::null(), strtab, 0, 0,
+    emitSymbol64(symtab64[0], LDSymbol::null(), Strtab, 0, 0,
                  /*IsDynSymTab=*/false);
 
   SymIndexMap[LDSymbol::null()] = 0;
 
-  size_t symIdx = 1;
+  size_t SymIdx = 1;
   size_t strtabsize = 1;
 
   std::vector<ResolveInfo *> &symbols = LinkModule.getSymbols();
-  std::optional<size_t> firstNonLocal;
+  std::optional<size_t> FirstNonLocal;
   for (auto &S : symbols) {
-    SymIndexMap[S->getOutputSymbol()] = symIdx;
+    SymIndexMap[S->getOutputSymbol()] = SymIdx;
     // Null symbol is already emitted.
-    if ((isStripLocal && S->isLocal()) ||
-        (isStripTemporaries && S->isLocal() &&
+    if ((IsStripLocal && S->isLocal()) ||
+        (IsStripTemporaries && S->isLocal() &&
          llvm::StringRef(S->getNameData()).starts_with(".L")) ||
         SymbolsToRemove.count(S)) {
       if (LinkModule.getPrinter()->isVerbose())
@@ -1472,110 +1472,111 @@ GNULDBackend::emitRegNamePools(llvm::FileOutputBuffer &pOutput) {
            "non-canonical versioned sym leaked past addSymbolToOutput");
 #endif
     if (getConfig().getTargetOptions().is32Bits())
-      emitSymbol32(symtab32[symIdx], S->getOutputSymbol(), strtab, strtabsize,
-                   symIdx,
+      emitSymbol32(symtab32[SymIdx], S->getOutputSymbol(), Strtab, strtabsize,
+                   SymIdx,
                    /*IsDynSymTab=*/false);
     else
-      emitSymbol64(symtab64[symIdx], S->getOutputSymbol(), strtab, strtabsize,
-                   symIdx,
+      emitSymbol64(symtab64[SymIdx], S->getOutputSymbol(), Strtab, strtabsize,
+                   SymIdx,
                    /*IsDynSymTab=*/false);
     if (getSymbolBinding(S->getOutputSymbol()) != llvm::ELF::STB_LOCAL &&
-        !firstNonLocal)
-      firstNonLocal = symIdx;
+        !FirstNonLocal)
+      FirstNonLocal = SymIdx;
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-    std::string symName = getSymbolTableName(*S);
+    std::string SymName = getSymbolTableName(*S);
 #else
-    std::string symName = std::string(S->getNameData());
+    std::string SymName = std::string(S->getNameData());
 #endif
-    strtabsize += symName.length() + 1;
-    ++symIdx;
+    strtabsize += SymName.length() + 1;
+    ++SymIdx;
   }
-  if (firstNonLocal)
-    symtab_sect.setInfo(*firstNonLocal);
+  if (FirstNonLocal)
+    SymtabSect.setInfo(*FirstNonLocal);
 
-  ELFSection &symtab_shndxr_sect = *getSymTabShndxr();
-  if (symtab_shndxr_sect.getSize()) {
+  ELFSection &SymtabShndxrSect = *getSymTabShndxr();
+  if (SymtabShndxrSect.getSize()) {
     MemoryRegion symtab_shndxr_region = getFileOutputRegion(
-        pOutput, symtab_shndxr_sect.getOffset(), symtab_shndxr_sect.getSize());
+        Output, SymtabShndxrSect.getOffset(), SymtabShndxrSect.getSize());
     unsigned *symtab_shndxr =
         reinterpret_cast<unsigned *>(symtab_shndxr_region.begin());
     symtab_shndxr[0] = 0;
-    size_t symIdx = 1;
+    size_t SymIdx = 1;
     for (auto &S : symbols) {
-      symtab_shndxr[symIdx] = getSymbolShndx(S->getOutputSymbol()).second;
-      ++symIdx;
+      symtab_shndxr[SymIdx] = getSymbolShndx(S->getOutputSymbol()).second;
+      ++SymIdx;
     }
   }
   return {};
 }
 
 /// getSectionOrder
-unsigned int GNULDBackend::getSectionOrder(const ELFSection &pSectHdr) const {
-  bool linkerScriptHasSectionsCommand =
+unsigned int
+GNULDBackend::getSectionOrder(const ELFSection &SectionHeader) const {
+  bool LinkerScriptHasSectionsCommand =
       LinkModule.getScript().getLinkerScriptHasSectionsCommand();
-  llvm::StringRef sectionName = pSectHdr.getName();
+  llvm::StringRef SectionName = SectionHeader.getName();
 
   // nullptr section should be the "1st" section
-  if (LinkerSectionKind::Null == pSectHdr.getKind())
+  if (LinkerSectionKind::Null == SectionHeader.getKind())
     return SHO_nullptr;
 
-  if (&pSectHdr == getShStrTab())
+  if (&SectionHeader == getShStrTab())
     return SHO_SHSTRTAB;
 
-  if (&pSectHdr == getSymTab())
+  if (&SectionHeader == getSymTab())
     return SHO_SYMTAB;
 
-  if (&pSectHdr == getSymTabShndxr())
+  if (&SectionHeader == getSymTabShndxr())
     return SHO_SYMTAB_SHNDX;
 
-  if (&pSectHdr == getStrTab())
+  if (&SectionHeader == getStrTab())
     return SHO_STRTAB;
 
-  if (pSectHdr.isGroupKind())
+  if (SectionHeader.isGroupKind())
     return SHO_GROUP;
 
-  if (pSectHdr.getName() == ".start")
+  if (SectionHeader.getName() == ".start")
     return SHO_START;
 
-  if (pSectHdr.getName() == ".hash")
+  if (SectionHeader.getName() == ".hash")
     return SHO_NAMEPOOL;
 
-  if (pSectHdr.getName() == ".gnu.hash")
+  if (SectionHeader.getName() == ".gnu.hash")
     return SHO_NAMEPOOL;
 
-  if (pSectHdr.getName() == ".dynstr")
+  if (SectionHeader.getName() == ".dynstr")
     return SHO_NAMEPOOL;
 
-  if (pSectHdr.getName() == ".dynsym")
+  if (SectionHeader.getName() == ".dynsym")
     return SHO_NAMEPOOL;
 
-  if (pSectHdr.getName() == ".dynamic")
+  if (SectionHeader.getName() == ".dynamic")
     return SHO_RELRO;
 
   // if the section is not ALLOC, lay it out until the last possible moment
-  if (0 == (pSectHdr.getFlags() & llvm::ELF::SHF_ALLOC)) {
+  if (0 == (SectionHeader.getFlags() & llvm::ELF::SHF_ALLOC)) {
     return SHO_UNDEFINED;
   }
 
-  bool is_write = (pSectHdr.getFlags() & llvm::ELF::SHF_WRITE) != 0;
-  bool is_exec = (pSectHdr.getFlags() & llvm::ELF::SHF_EXECINSTR) != 0;
+  bool IsWrite = (SectionHeader.getFlags() & llvm::ELF::SHF_WRITE) != 0;
+  bool IsExec = (SectionHeader.getFlags() & llvm::ELF::SHF_EXECINSTR) != 0;
   // TODO: need to take care other possible output sections
-  switch (pSectHdr.getKind()) {
+  switch (SectionHeader.getKind()) {
   case LinkerSectionKind::Common:
   case LinkerSectionKind::Internal:
   case LinkerSectionKind::OutputSectData:
   case LinkerSectionKind::Regular:
-    if (is_exec) {
-      if (!linkerScriptHasSectionsCommand && sectionName == ".init")
+    if (IsExec) {
+      if (!LinkerScriptHasSectionsCommand && SectionName == ".init")
         return SHO_INIT;
-      if (!linkerScriptHasSectionsCommand && sectionName == ".fini")
+      if (!LinkerScriptHasSectionsCommand && SectionName == ".fini")
         return SHO_FINI;
-      if (sectionName == ".plt")
+      if (SectionName == ".plt")
         return SHO_PLT;
       return SHO_TEXT;
     } else {
       if (getConfig().getOptions().hasRelro()) {
-        if (sectionName == ".data.rel.ro.local")
+        if (SectionName == ".data.rel.ro.local")
           return SHO_RELRO_LOCAL;
 
         // We can use the same function isRELRO for both cases, but we need to
@@ -1585,34 +1586,34 @@ unsigned int GNULDBackend::getSectionOrder(const ELFSection &pSectHdr) const {
         // .tdata (also SHO_RELRO) as required for a contiguous PT_TLS.
         // It is NOT a RELRO section for segment-membership purposes; see
         // isRelROSection() which explicitly excludes .tbss.
-        if (sectionName == ".ctors" || sectionName == ".data.rel.ro.local" ||
-            sectionName == ".data.rel.ro" || sectionName == ".dtors" ||
-            sectionName == ".fini_array" || sectionName == ".init_array" ||
-            sectionName == ".tdata" || sectionName == ".tbss" ||
-            sectionName == ".preinit_array" || sectionName == ".jcr" ||
-            sectionName == ".dynamic")
+        if (SectionName == ".ctors" || SectionName == ".data.rel.ro.local" ||
+            SectionName == ".data.rel.ro" || SectionName == ".dtors" ||
+            SectionName == ".fini_array" || SectionName == ".init_array" ||
+            SectionName == ".tdata" || SectionName == ".tbss" ||
+            SectionName == ".preinit_array" || SectionName == ".jcr" ||
+            SectionName == ".dynamic")
           return SHO_RELRO;
 
-        if (sectionName == ".got" || sectionName == ".got.plt")
+        if (SectionName == ".got" || SectionName == ".got.plt")
           return SHO_RELRO_LAST;
       }
 
-      if (!is_write)
+      if (!IsWrite)
         return SHO_RO;
 
-      if (pSectHdr.isNoBits()) {
-        if (pSectHdr.isTLS())
+      if (SectionHeader.isNoBits()) {
+        if (SectionHeader.isTLS())
           return SHO_TLS_BSS;
         return SHO_BSS;
       }
-      if (pSectHdr.isTLS()) {
+      if (SectionHeader.isTLS()) {
         return SHO_TLS_DATA;
       }
       return SHO_DATA;
     }
 
   case LinkerSectionKind::MergeStr:
-    if (pSectHdr.isAlloc())
+    if (SectionHeader.isAlloc())
       return SHO_RO;
     return SHO_UNDEFINED;
 
@@ -1629,27 +1630,27 @@ unsigned int GNULDBackend::getSectionOrder(const ELFSection &pSectHdr) const {
     return SHO_NAMEPOOL;
   case LinkerSectionKind::Relocation:
   case LinkerSectionKind::DynamicRelocation:
-    if (sectionName == ".rel.plt" || sectionName == ".rela.plt")
+    if (SectionName == ".rel.plt" || SectionName == ".rela.plt")
       return SHO_REL_PLT;
     return SHO_RELOCATION;
 
   // get the order from target for target specific sections
   case LinkerSectionKind::Target:
-    return getTargetSectionOrder(pSectHdr);
+    return getTargetSectionOrder(SectionHeader);
 
   // handle .interp and .note.* sections
   case LinkerSectionKind::Note:
   case LinkerSectionKind::StackNote: {
-    if (pSectHdr.getName() == ".interp")
+    if (SectionHeader.getName() == ".interp")
       return SHO_INTERP;
-    else if (is_write)
+    else if (IsWrite)
       return SHO_RW_NOTE;
     return SHO_RO_NOTE;
   }
 
   case LinkerSectionKind::EhFrame:
     // set writable .eh_frame as relro
-    if (is_write)
+    if (IsWrite)
       return SHO_RELRO;
     LLVM_FALLTHROUGH;
   case LinkerSectionKind::EhFrameHdr:
@@ -1664,27 +1665,27 @@ unsigned int GNULDBackend::getSectionOrder(const ELFSection &pSectHdr) const {
   }
 }
 
-bool GNULDBackend::isRelROSection(const ELFSection *section) const {
-  llvm::StringRef sectionName = section->getName();
+bool GNULDBackend::isRelROSection(const ELFSection *Section) const {
+  llvm::StringRef SectionName = Section->getName();
   if (!getConfig().getOptions().hasRelro())
     return false;
   // If GOT and GOTPLT sections are merged to form a single output section, then
   // the section is not part of a RELRO section if -z relro is specified.
-  if (isGOTAndGOTPLTMerged() && sectionName == ".got" &&
+  if (isGOTAndGOTPLTMerged() && SectionName == ".got" &&
       !getConfig().getOptions().hasNow())
     return false;
   // .tbss is SHT_NOBITS TLS BSS: it carries no file content and is not
   // covered by PT_GNU_RELRO.  Treating it as a RELRO section suppresses the
   // page-gap that separates the RELRO region from subsequent non-RELRO data
   // and prevents enable_RELRO from being cleared at the right point.
-  if (sectionName == ".ctors" || sectionName == ".data.rel.ro.local" ||
-      sectionName == ".data.rel.ro" || sectionName == ".dtors" ||
-      sectionName == ".fini_array" || sectionName == ".got" ||
-      sectionName == ".init_array" || sectionName == ".tdata" ||
-      sectionName == ".preinit_array" || sectionName == ".jcr" ||
-      sectionName == ".dynamic")
+  if (SectionName == ".ctors" || SectionName == ".data.rel.ro.local" ||
+      SectionName == ".data.rel.ro" || SectionName == ".dtors" ||
+      SectionName == ".fini_array" || SectionName == ".got" ||
+      SectionName == ".init_array" || SectionName == ".tdata" ||
+      SectionName == ".preinit_array" || SectionName == ".jcr" ||
+      SectionName == ".dynamic")
     return true;
-  if (getConfig().getOptions().hasNow() && sectionName == ".got.plt")
+  if (getConfig().getOptions().hasNow() && SectionName == ".got.plt")
     return true;
   return false;
 }
@@ -1697,11 +1698,11 @@ bool GNULDBackend::isGOTAndGOTPLTMerged() const {
 }
 
 /// getSymbolSize
-uint64_t GNULDBackend::getSymbolSize(LDSymbol *pSymbol) const {
+uint64_t GNULDBackend::getSymbolSize(LDSymbol *Symbol) const {
   // undefined and dynamic symbols should have zero size.
-  if (pSymbol->isDyn() || pSymbol->getDesc() == ResolveInfo::Undefined)
+  if (Symbol->isDyn() || Symbol->getDesc() == ResolveInfo::Undefined)
     return 0x0;
-  return pSymbol->getResolveInfo()->getSize();
+  return Symbol->getResolveInfo()->getSize();
 }
 
 Relocation::Type GNULDBackend::getCopyRelType() const {
@@ -1712,46 +1713,46 @@ Relocation::Type GNULDBackend::getCopyRelType() const {
 /// sh_info of a symbol table must equal the index of the first symbol whose
 /// emitted binding is not STB_LOCAL, so the scan that sets sh_info must use
 /// this same classification (e.g. Absolute symbols emit as STB_GLOBAL).
-uint8_t GNULDBackend::getSymbolBinding(LDSymbol *pSymbol) const {
-  uint8_t bind = 0x0;
-  if (pSymbol->getResolveInfo()->isLocal())
-    bind = llvm::ELF::STB_LOCAL;
-  else if (pSymbol->getResolveInfo()->isGlobal())
-    bind = llvm::ELF::STB_GLOBAL;
-  else if (pSymbol->getResolveInfo()->isWeak())
-    bind = llvm::ELF::STB_WEAK;
-  else if (pSymbol->getResolveInfo()->isAbsolute()) {
+uint8_t GNULDBackend::getSymbolBinding(LDSymbol *Symbol) const {
+  uint8_t Bind = 0x0;
+  if (Symbol->getResolveInfo()->isLocal())
+    Bind = llvm::ELF::STB_LOCAL;
+  else if (Symbol->getResolveInfo()->isGlobal())
+    Bind = llvm::ELF::STB_GLOBAL;
+  else if (Symbol->getResolveInfo()->isWeak())
+    Bind = llvm::ELF::STB_WEAK;
+  else if (Symbol->getResolveInfo()->isAbsolute()) {
     // eld's ResolveInfo binding enum stores "absolute-valued" as a distinct
     // binding, so isGlobal()/isWeak() are false here. In ELF this is really a
     // global symbol with SHN_ABS section, so emit STB_GLOBAL.
-    bind = llvm::ELF::STB_GLOBAL;
+    Bind = llvm::ELF::STB_GLOBAL;
   }
 
   if (!getConfig().isLinkPartial() &&
-      pSymbol->getVisibility() == llvm::ELF::STV_INTERNAL)
-    bind = llvm::ELF::STB_LOCAL;
+      Symbol->getVisibility() == llvm::ELF::STV_INTERNAL)
+    Bind = llvm::ELF::STB_LOCAL;
 
-  return bind;
+  return Bind;
 }
 
 /// getSymbolInfo
-uint64_t GNULDBackend::getSymbolInfo(LDSymbol *pSymbol) const {
-  uint8_t bind = getSymbolBinding(pSymbol);
+uint64_t GNULDBackend::getSymbolInfo(LDSymbol *Symbol) const {
+  uint8_t Bind = getSymbolBinding(Symbol);
 
-  uint32_t type = pSymbol->getResolveInfo()->getType();
+  uint32_t Type = Symbol->getResolveInfo()->getType();
   // if the IndirectFunc symbol (i.e., STT_GNU_IFUNC) is from dynobj, change
   // its type to Function
-  if (type == ResolveInfo::IndirectFunc && pSymbol->isDyn())
-    type = ResolveInfo::Function;
-  return (type | (bind << 4));
+  if (Type == ResolveInfo::IndirectFunc && Symbol->isDyn())
+    Type = ResolveInfo::Function;
+  return (Type | (Bind << 4));
 }
 
 /// getSymbolValue - this function is called after layout()
-uint64_t GNULDBackend::getSymbolValue(LDSymbol *pSymbol) const {
-  if (pSymbol->isDyn())
+uint64_t GNULDBackend::getSymbolValue(LDSymbol *Symbol) const {
+  if (Symbol->isDyn())
     return 0x0;
 
-  return pSymbol->getValue();
+  return Symbol->getValue();
 }
 
 ELFSection *GNULDBackend::getGOT() const { return GOTSection; }
@@ -1853,49 +1854,48 @@ void GNULDBackend::tracePLTCreation(const ResolveInfo *R) const {
 
 /// getSymbolShndx - this function is called after layout()
 std::pair<uint16_t, uint32_t>
-GNULDBackend::getSymbolShndx(LDSymbol *pSymbol) const {
-  if (pSymbol->getResolveInfo()->isAbsolute())
+GNULDBackend::getSymbolShndx(LDSymbol *Symbol) const {
+  if (Symbol->getResolveInfo()->isAbsolute())
     return {llvm::ELF::SHN_ABS, 0};
-  if (pSymbol->getResolveInfo()->isCommon() && !pSymbol->hasFragRef())
+  if (Symbol->getResolveInfo()->isCommon() && !Symbol->hasFragRef())
     return {llvm::ELF::SHN_COMMON, 0};
-  if (pSymbol->getResolveInfo()->isUndef() || pSymbol->isDyn())
+  if (Symbol->getResolveInfo()->isUndef() || Symbol->isDyn())
     return {llvm::ELF::SHN_UNDEF, 0};
 
-  ELFSection *sectionInfo = getSectionInfo(pSymbol);
-  if (sectionInfo) {
-    if (getSectionIdx(sectionInfo) == -1)
+  ELFSection *SectionInfo = getSectionInfo(Symbol);
+  if (SectionInfo) {
+    if (getSectionIdx(SectionInfo) == -1)
       return {llvm::ELF::SHN_ABS, 0};
-    uint64_t index = sectionInfo->getIndex();
+    uint64_t index = SectionInfo->getIndex();
     if (index >= llvm::ELF::SHN_LORESERVE)
       return {llvm::ELF::SHN_XINDEX, index};
     return {index, 0};
   }
 
-  if (pSymbol->getResolveInfo()->isDefine() && !pSymbol->hasFragRef())
+  if (Symbol->getResolveInfo()->isDefine() && !Symbol->hasFragRef())
     return {llvm::ELF::SHN_ABS, 0};
 
-  ELFSection *section =
-      pSymbol->getFragRef()->getFragment()->getOwningSection();
-  if (section->getOutputSection())
-    section = section->getOutputSection()->getSection();
+  ELFSection *Section = Symbol->getFragRef()->getFragment()->getOwningSection();
+  if (Section->getOutputSection())
+    Section = Section->getOutputSection()->getSection();
 
-  if (getSectionIdx(section) == -1)
+  if (getSectionIdx(Section) == -1)
     return {llvm::ELF::SHN_ABS, 0};
-  uint64_t index = section->getIndex();
+  uint64_t index = Section->getIndex();
   if (index >= llvm::ELF::SHN_LORESERVE)
     return {llvm::ELF::SHN_XINDEX, index};
   return {index, 0};
 }
 
-ELFSection *GNULDBackend::getSectionInfo(LDSymbol *symbol) const {
-  auto symToSection = SymbolToSection.find(symbol);
-  if (symToSection == SymbolToSection.end())
+ELFSection *GNULDBackend::getSectionInfo(LDSymbol *Symbol) const {
+  auto SymToSection = SymbolToSection.find(Symbol);
+  if (SymToSection == SymbolToSection.end())
     return nullptr;
-  return symToSection->second;
+  return SymToSection->second;
 }
 
-void GNULDBackend::addSectionInfo(LDSymbol *symbol, ELFSection *section) {
-  SymbolToSection[symbol] = section;
+void GNULDBackend::addSectionInfo(LDSymbol *Symbol, ELFSection *Section) {
+  SymbolToSection[Symbol] = Section;
 }
 
 int64_t GNULDBackend::getSectionIdx(ELFSection *S) const {
@@ -1906,26 +1906,26 @@ int64_t GNULDBackend::getSectionIdx(ELFSection *S) const {
 }
 
 /// getSymbolIdx - called by emitRelocation to get the output symbol table index
-size_t GNULDBackend::getSymbolIdx(LDSymbol *pSymbol, bool IgnoreUnknown) const {
+size_t GNULDBackend::getSymbolIdx(LDSymbol *Symbol, bool IgnoreUnknown) const {
   // TODO: IgnoreUnknown was added as a kludge before QTOOL-102747 is resolved.
   // Given that this function dereferenced the past the end iterator, this error
   // probably never legitimately occurs and the error can be replaced with an
   // assertion. However, the callers that pass IgnoreUnknown = true should first
   // figure that the symbol is invalid and do not try to get its index.
-  auto Entry = SymIndexMap.find(pSymbol);
+  auto Entry = SymIndexMap.find(Symbol);
   if (Entry == SymIndexMap.end()) {
     if (!IgnoreUnknown)
-      getConfig().raise(Diag::symbol_not_found) << pSymbol->getNameData();
+      getConfig().raise(Diag::symbol_not_found) << Symbol->getNameData();
     return 0;
   }
   return Entry->second;
 }
 
 /// getDynSymbolIdx - get the symbol index of output dynamic symbol table
-size_t GNULDBackend::getDynSymbolIdx(LDSymbol *pSymbol) const {
-  auto Entry = DynSymIndexMap.find(pSymbol);
+size_t GNULDBackend::getDynSymbolIdx(LDSymbol *Symbol) const {
+  auto Entry = DynSymIndexMap.find(Symbol);
   if (Entry == DynSymIndexMap.end()) {
-    getConfig().raise(Diag::symbol_not_found) << pSymbol->getNameData();
+    getConfig().raise(Diag::symbol_not_found) << Symbol->getNameData();
     return 0;
   }
   return Entry->second;
@@ -1939,70 +1939,70 @@ bool GNULDBackend::allocateCommonSymbols() {
 
   for (auto &com_sym : LinkModule.getCommonSymbols()) {
     // For common symbols, symbol values holds the alignment.
-    ELFSection *section = LinkModule.createCommonELFSection(
+    ELFSection *Section = LinkModule.createCommonELFSection(
         std::string("COMMON.") + com_sym->getNameData(), com_sym->getValue(),
         com_sym->getResolvedOrigin());
-    Fragment *frag = make<FillFragment>(
-        getModule(), 0x0, com_sym->getOutputSymbol()->getSize(), section,
+    Fragment *Frag = make<FillFragment>(
+        getModule(), 0x0, com_sym->getOutputSymbol()->getSize(), Section,
         com_sym->getOutputSymbol()->getValue());
-    section->addFragmentAndUpdateSize(frag);
-    com_sym->getOutputSymbol()->setFragmentRef(make<FragmentRef>(*frag, 0));
+    Section->addFragmentAndUpdateSize(Frag);
+    com_sym->getOutputSymbol()->setFragmentRef(make<FragmentRef>(*Frag, 0));
   }
   return true;
 }
 
 /// readRelocation - read ELF32_Rel entry
-bool GNULDBackend::readRelocation(const llvm::ELF::Elf32_Rel &pRel,
-                                  Relocation::Type &pType, uint32_t &pSymIdx,
-                                  uint32_t &pOffset) const {
-  uint32_t r_info = 0x0;
-  pOffset = pRel.r_offset;
-  r_info = pRel.r_info;
-  // FIXME: Why cast to unsigned char? pType is uint32 value!
-  pType = static_cast<unsigned char>(r_info);
-  pSymIdx = (r_info >> 8);
+bool GNULDBackend::readRelocation(const llvm::ELF::Elf32_Rel &Rel,
+                                  Relocation::Type &Type, uint32_t &SymbolIndex,
+                                  uint32_t &Offset) const {
+  uint32_t RInfo = 0x0;
+  Offset = Rel.r_offset;
+  RInfo = Rel.r_info;
+  // FIXME: Why cast to unsigned char? type is uint32 value!
+  Type = static_cast<unsigned char>(RInfo);
+  SymbolIndex = (RInfo >> 8);
   return true;
 }
 
 /// readRelocation - read ELF32_Rela entry
-bool GNULDBackend::readRelocation(const llvm::ELF::Elf32_Rela &pRel,
-                                  Relocation::Type &pType, uint32_t &pSymIdx,
-                                  uint32_t &pOffset, int32_t &pAddend) const {
-  uint32_t r_info = 0x0;
-  pOffset = pRel.r_offset;
-  r_info = pRel.r_info;
-  pAddend = pRel.r_addend;
+bool GNULDBackend::readRelocation(const llvm::ELF::Elf32_Rela &Rel,
+                                  Relocation::Type &Type, uint32_t &SymbolIndex,
+                                  uint32_t &Offset, int32_t &Addend) const {
+  uint32_t RInfo = 0x0;
+  Offset = Rel.r_offset;
+  RInfo = Rel.r_info;
+  Addend = Rel.r_addend;
 
-  // FIXME: Why cast to unsigned char? pType is uint32 value!
-  pType = static_cast<unsigned char>(r_info);
-  pSymIdx = (r_info >> 8);
+  // FIXME: Why cast to unsigned char? type is uint32 value!
+  Type = static_cast<unsigned char>(RInfo);
+  SymbolIndex = (RInfo >> 8);
   return true;
 }
 
 /// readRelocation - read ELF64_Rel entry
-bool GNULDBackend::readRelocation(const llvm::ELF::Elf64_Rel &pRel,
-                                  Relocation::Type &pType, uint32_t &pSymIdx,
-                                  uint64_t &pOffset) const {
-  uint64_t r_info = 0x0;
-  pOffset = pRel.r_offset;
-  r_info = pRel.r_info;
+bool GNULDBackend::readRelocation(const llvm::ELF::Elf64_Rel &Rel,
+                                  Relocation::Type &Type, uint32_t &SymbolIndex,
+                                  uint64_t &Offset) const {
+  uint64_t RInfo = 0x0;
+  Offset = Rel.r_offset;
+  RInfo = Rel.r_info;
 
-  pType = static_cast<uint32_t>(r_info);
-  pSymIdx = (r_info >> 32);
+  Type = static_cast<uint32_t>(RInfo);
+  SymbolIndex = (RInfo >> 32);
   return true;
 }
 
 /// readRel - read ELF64_Rela entry
-bool GNULDBackend::readRelocation(const llvm::ELF::Elf64_Rela &pRel,
-                                  Relocation::Type &pType, uint32_t &pSymIdx,
-                                  uint64_t &pOffset, int64_t &pAddend) const {
-  uint64_t r_info = 0x0;
-  pOffset = pRel.r_offset;
-  r_info = pRel.r_info;
-  pAddend = pRel.r_addend;
+bool GNULDBackend::readRelocation(const llvm::ELF::Elf64_Rela &Rel,
+                                  Relocation::Type &Type, uint32_t &SymbolIndex,
+                                  uint64_t &Offset, int64_t &Addend) const {
+  uint64_t RInfo = 0x0;
+  Offset = Rel.r_offset;
+  RInfo = Rel.r_info;
+  Addend = Rel.r_addend;
 
-  pType = static_cast<uint32_t>(r_info);
-  pSymIdx = (r_info >> 32);
+  Type = static_cast<uint32_t>(RInfo);
+  SymbolIndex = (RInfo >> 32);
   return true;
 }
 
@@ -2011,16 +2011,16 @@ bool GNULDBackend::readRelocation(const llvm::ELF::Elf64_Rela &pRel,
 #include "CreateProgramHeaders.hpp"
 #include "CreateScriptProgramHeaders.hpp"
 
-void GNULDBackend::changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *out) {
+void GNULDBackend::changeSymbolsFromAbsoluteToGlobal(OutputSectionEntry *Out) {
   eld::RegisterTimer T("Change Symbol to Global", "Setup Output Section Offset",
                        getConfig().getOptions().printTimingStats());
-  for (OutputSectionEntry::iterator in = out->begin(), inEnd = out->end();
-       in != inEnd; ++in) {
+  for (OutputSectionEntry::iterator in = Out->begin(), InEnd = Out->end();
+       in != InEnd; ++in) {
     for (auto *Assign : (*in)->getSymbolAssignmentsRange()) {
-      LDSymbol *symbol = Assign->getSymbol();
-      if (symbol && symbol->getResolveInfo()->isAbsolute()) {
-        symbol->getResolveInfo()->setBinding(ResolveInfo::Global);
-        addSectionInfo(symbol, (*out).getSection());
+      LDSymbol *Symbol = Assign->getSymbol();
+      if (Symbol && Symbol->getResolveInfo()->isAbsolute()) {
+        Symbol->getResolveInfo()->setBinding(ResolveInfo::Global);
+        addSectionInfo(Symbol, (*Out).getSection());
       }
     }
   }
@@ -2054,27 +2054,27 @@ static void checkFragOffset(const Fragment *F, DiagnosticEngine *DiagEngine) {
 
 // Study this function! Use this function to emit diagnostics of
 // getOffset(config().getDiagEngine()).
-void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
+void GNULDBackend::evaluateAssignments(OutputSectionEntry *Out) {
 
   eld::RegisterTimer T("Evaluate Expressions", "Establish Layout",
                        getConfig().getOptions().printTimingStats());
 
-  ELFSection *OutSection = out->getSection();
+  ELFSection *OutSection = Out->getSection();
   ScopedScriptEvalOutputSection Scope(LinkModule.getScript(), OutSection);
 
-  LDSymbol *dotSymbol = LinkModule.getDotSymbol();
+  LDSymbol *DotSymbol = LinkModule.getDotSymbol();
 
   // Initial dot symbol value.
-  dotSymbol->setValue(OutSection->getAddr());
+  DotSymbol->setValue(OutSection->getAddr());
   LDSymbol::ValueType InitialDotValue = OutSection->getAddr();
 
   if (LinkModule.getPrinter()->traceAssignments())
     getConfig().raise(Diag::trace_output_section_addr)
-        << (out->getName().empty() ? "<nullptr>" : out->getName())
+        << (Out->getName().empty() ? "<nullptr>" : Out->getName())
         << utility::toHex(static_cast<uint64_t>(OutSection->getAddr()))
         << utility::toHex(static_cast<uint64_t>(OutSection->getPAddr()));
 
-  uint64_t offset = 0;
+  uint64_t Offset = 0;
 
   // Clear all the fill maps.
   if (PaddingMap.find(OutSection) != PaddingMap.end())
@@ -2082,23 +2082,23 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
 
   PaddingT padding;
 
-  Expression *fillExpression = out->getEpilog().getFillExp();
-  if (fillExpression)
-    fillExpression->evaluateAndRaiseError();
+  Expression *FillExpression = Out->getEpilog().getFillExp();
+  if (FillExpression)
+    FillExpression->evaluateAndRaiseError();
 
-  padding.Exp = fillExpression;
+  padding.Exp = FillExpression;
 
-  bool hasAssignmentsOrFragments = false;
+  bool HasAssignmentsOrFragments = false;
 
   // Create empty entry
-  if (OutputSectionToFrags.find(out) == OutputSectionToFrags.end())
-    OutputSectionToFrags[out];
+  if (OutputSectionToFrags.find(Out) == OutputSectionToFrags.end())
+    OutputSectionToFrags[Out];
 
-  auto &OutputSectionFragVector = OutputSectionToFrags[out];
+  auto &OutputSectionFragVector = OutputSectionToFrags[Out];
   OutputSectionFragVector.clear();
 
-  for (OutputSectionEntry::iterator in = out->begin(), inEnd = out->end();
-       in != inEnd; ++in) {
+  for (OutputSectionEntry::iterator in = Out->begin(), InEnd = Out->end();
+       in != InEnd; ++in) {
 
     RuleContainer *CurRule = (*in);
     ELFSection *InSection = CurRule->getSection();
@@ -2109,50 +2109,50 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
       // We do not need to evaluate PROVIDE expressions for PROVIDE
       if (assign->isProvideOrProvideHidden() && !isProvideSymBeingUsed(assign))
         continue;
-      if (padding.startOffset == -1)
-        padding.startOffset = offset;
-      uint64_t previousDotValue = dotSymbol->getValue();
+      if (padding.StartOffset == -1)
+        padding.StartOffset = Offset;
+      uint64_t PreviousDotValue = DotSymbol->getValue();
       assign->assign(LinkModule, getConfig(), OutSection);
-      offset = dotSymbol->getValue() - OutSection->getAddr();
+      Offset = DotSymbol->getValue() - OutSection->getAddr();
       // Check for backward movement of dot symbol in the current output section
-      if ((dotSymbol->getValue() < previousDotValue) &&
+      if ((DotSymbol->getValue() < PreviousDotValue) &&
           getConfig().showBadDotAssignmentWarnings()) {
-        std::string expressionStr;
-        llvm::raw_string_ostream SS(expressionStr);
+        std::string ExpressionStr;
+        llvm::raw_string_ostream SS(ExpressionStr);
         assign->dumpMap(SS, false, false);
         getConfig().raise(Diag::warn_dot_value_backward_movement)
             << OutSection->getName() << SS.str();
       }
       if (!OutSection->hasNoFragments())
-        OutSection->setSize(offset);
-      hasAssignmentsOrFragments = true;
+        OutSection->setSize(Offset);
+      HasAssignmentsOrFragments = true;
       if (assign->getExpression()->getType() == Expression::FILL) {
-        if (padding.startOffset != -1 && (offset - padding.startOffset)) {
-          padding.endOffset = offset;
+        if (padding.StartOffset != -1 && (Offset - padding.StartOffset)) {
+          padding.EndOffset = Offset;
           PaddingMap[OutSection].push_back(padding);
         }
-        padding.startOffset = offset;
-        padding.endOffset = -1;
+        padding.StartOffset = Offset;
+        padding.EndOffset = -1;
         padding.Exp = assign->getExpression();
-        fillExpression = padding.Exp;
+        FillExpression = padding.Exp;
       }
     }
-    if (padding.startOffset != -1 && (offset - padding.startOffset)) {
-      padding.endOffset = offset;
+    if (padding.StartOffset != -1 && (Offset - padding.StartOffset)) {
+      padding.EndOffset = Offset;
       PaddingMap[OutSection].push_back(padding);
-      padding.Exp = fillExpression;
-      padding.startOffset = -1;
-      padding.endOffset = -1;
+      padding.Exp = FillExpression;
+      padding.StartOffset = -1;
+      padding.EndOffset = -1;
     }
-    if (fillExpression) {
-      fillExpression->evaluateAndRaiseError();
+    if (FillExpression) {
+      FillExpression->evaluateAndRaiseError();
     }
     typedef llvm::SmallVectorImpl<Fragment *>::iterator FragIter;
     FragIter Begin, End;
     Begin = InSection->getFragmentList().begin();
     End = InSection->getFragmentList().end();
     OutputSectionFragVector.insert(OutputSectionFragVector.end(), Begin, End);
-    InSection->setOffset(offset);
+    InSection->setOffset(Offset);
     while (Begin != End) {
       Fragment *F = *Begin;
       if (F->isNull()) {
@@ -2161,9 +2161,9 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
       }
       auto OwningSection = F->getOwningSection();
       if (OwningSection->isFixedAddr())
-        offset = offset + (OwningSection->getAddr() - dotSymbol->getValue());
-      hasAssignmentsOrFragments = true;
-      F->setOffset(offset);
+        Offset = Offset + (OwningSection->getAddr() - DotSymbol->getValue());
+      HasAssignmentsOrFragments = true;
+      F->setOffset(Offset);
       checkFragOffset(F, getConfig().getDiagEngine());
       if (IsSectionTracingRequested &&
           getConfig().getOptions().traceSection(OwningSection)) {
@@ -2176,67 +2176,67 @@ void GNULDBackend::evaluateAssignments(OutputSectionEntry *out) {
                    F->getOutputELFSection()->getAddr() + FragOffset))
             << utility::toHex(FragOffset) << utility::toHex(F->getSize());
       }
-      if (fillExpression)
-        getModule().setFragmentPaddingValue(F, fillExpression->result());
-      offset = F->getOffset(getConfig().getDiagEngine()) + F->getSize();
-      dotSymbol->setValue(OutSection->getAddr() + offset);
-      offset = dotSymbol->getValue() - OutSection->getAddr();
+      if (FillExpression)
+        getModule().setFragmentPaddingValue(F, FillExpression->result());
+      Offset = F->getOffset(getConfig().getDiagEngine()) + F->getSize();
+      DotSymbol->setValue(OutSection->getAddr() + Offset);
+      Offset = DotSymbol->getValue() - OutSection->getAddr();
       ++Begin;
     }
-    CurRule->getSection()->setSize(offset);
-    padding.startOffset = offset;
+    CurRule->getSection()->setSize(Offset);
+    padding.StartOffset = Offset;
   }
-  if (hasAssignmentsOrFragments && !OutSection->hasNoFragments())
-    OutSection->setSize(offset);
-  if (padding.startOffset != -1) {
-    padding.endOffset = OutSection->getSize();
+  if (HasAssignmentsOrFragments && !OutSection->hasNoFragments())
+    OutSection->setSize(Offset);
+  if (padding.StartOffset != -1) {
+    padding.EndOffset = OutSection->getSize();
     PaddingMap[OutSection].push_back(padding);
   }
 
   if (OutSection->isAlloc()) {
     if (OutSection->isTBSS())
-      dotSymbol->setValue(OutSection->getAddr());
+      DotSymbol->setValue(OutSection->getAddr());
     else
-      dotSymbol->setValue(OutSection->getAddr() + OutSection->getSize());
+      DotSymbol->setValue(OutSection->getAddr() + OutSection->getSize());
   }
 
   // Restore dot-value if OutSection is non-alloc section.
   // dot counter (VMA) should not change in a non-alloc section.
   if (!OutSection->isAlloc())
-    dotSymbol->setValue(InitialDotValue);
+    DotSymbol->setValue(InitialDotValue);
 
   if (!(LinkModule.getPrinter()->traceAssignments()))
     return;
 
   getConfig().raise(Diag::output_section_fill)
-      << (out->getName().empty() ? "<nullptr>" : out->getName()) << "\n";
+      << (Out->getName().empty() ? "<nullptr>" : Out->getName()) << "\n";
   if (PaddingMap.find(OutSection) != PaddingMap.end()) {
     auto &fvector = PaddingMap[OutSection];
     for (auto &f : fvector) {
       if (f.Exp)
         f.Exp->dump(llvm::errs(), true);
       getConfig().raise(Diag::padding_map)
-          << llvm::utostr(f.startOffset) << llvm::utostr(f.endOffset);
+          << llvm::utostr(f.StartOffset) << llvm::utostr(f.EndOffset);
     }
   }
 }
 
 void GNULDBackend::evaluatePostOutputSectionAssignments(
-    OutputSectionEntry *out) {
+    OutputSectionEntry *Out) {
   eld::RegisterTimer T("Evaluate Expressions", "Establish Layout",
                        getConfig().getOptions().printTimingStats());
   if (LinkModule.getPrinter()->traceAssignments())
     getConfig().raise(Diag::output_section_eval)
-        << (out->getName().empty() ? "<nullptr>" : out->getName()) << "\n";
-  for (auto *assign : out->getPostOutputSectionAssignmentRange()) {
+        << (Out->getName().empty() ? "<nullptr>" : Out->getName()) << "\n";
+  for (auto *assign : Out->getPostOutputSectionAssignmentRange()) {
     // We do not need to evaluate PROVIDE expressions for PROVIDE
     // symbols that are not being used in the link.
     if (assign->isProvideOrProvideHidden() && !isProvideSymBeingUsed(assign))
       continue;
     if (shouldskipAssert(assign)) {
       if (LinkModule.getPrinter()->isVerbose()) {
-        std::string expressionStr;
-        llvm::raw_string_ostream SS(expressionStr);
+        std::string ExpressionStr;
+        llvm::raw_string_ostream SS(ExpressionStr);
         assign->dumpMap(SS, false, false);
         getConfig().raise(Diag::executing_assert_after_layout_is_complete)
             << SS.str();
@@ -2255,10 +2255,10 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
 
   LinkerScript &ldscript = LinkModule.getScript();
   LinkerScript::PhdrSpecList::iterator phdr = ldscript.getPhdrList().begin(),
-                                       phdrEnd = ldscript.getPhdrList().end();
-  ELFSegment *noteGNUStackSegment = nullptr;
+                                       PhdrEnd = ldscript.getPhdrList().end();
+  ELFSegment *NoteGNUStackSegment = nullptr;
 
-  for (; phdr != phdrEnd; ++phdr) {
+  for (; phdr != PhdrEnd; ++phdr) {
     uint64_t Flags = 0;
     const PhdrSpec &Spec = (*phdr)->getPhdrSpec();
     if (Expression *FlagExpression = Spec.getFlags()) {
@@ -2267,33 +2267,33 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
     }
     ELFSegment *segment =
         make<ELFSegment>(Spec.getType(), Flags, Spec.getAtAddress(), &Spec);
-    const std::string name = Spec.getName();
-    ScriptSegmentsByName[name] = segment;
-    segment->setName(name);
+    const std::string Name = Spec.getName();
+    ScriptSegmentsByName[Name] = segment;
+    segment->setName(Name);
     getELFSegmentTable().addSegment(segment);
     // If the linker script requests for a GNU stack segment to be
     // created, the linker should create one by using the properties
     // of the .note.GNU-stack section.
     if (segment->getType() == llvm::ELF::PT_GNU_STACK)
-      noteGNUStackSegment = segment;
+      NoteGNUStackSegment = segment;
   }
 
   addPhdrsIfNeeded();
 
   SectionMap::OutputSectionEntryDescList::iterator out,
-      outBegin = ldscript.getSectionMap().getOutputSections().begin(),
-      outEnd = ldscript.getSectionMap().getOutputSections().end();
+      OutBegin = ldscript.getSectionMap().getOutputSections().begin(),
+      OutEnd = ldscript.getSectionMap().getOutputSections().end();
   OutputSectionEntry *prev = nullptr;
   OutputSectionEntry *cur = nullptr;
 
-  StringList *curPhdrList = nullptr;
-  StringList *prevPhdrList = nullptr;
+  StringList *CurPhdrList = nullptr;
+  StringList *PrevPhdrList = nullptr;
   std::vector<OutputSectionEntry *> sections;
 
-  for (out = outBegin; out != outEnd; ++out) {
+  for (out = OutBegin; out != OutEnd; ++out) {
     cur = (*out);
 
-    bool isCurNoLoad = (cur->getProlog().getType() == OutputSectDesc::NOLOAD);
+    bool IsCurNoLoad = (cur->getProlog().getType() == OutputSectDesc::NOLOAD);
 
     if (cur->getSection()->isFixedAddr())
       continue;
@@ -2303,32 +2303,32 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
 
     // Attach the Note GNU stack segment to the .note.GNU-stack
     // section.
-    if (noteGNUStackSegment && cur->getSection()->isNoteGNUStack()) {
+    if (NoteGNUStackSegment && cur->getSection()->isNoteGNUStack()) {
       cur->getSection()->setWantedInOutput(true);
-      SegmentsByOutputSection[cur].push_back(noteGNUStackSegment);
+      SegmentsByOutputSection[cur].push_back(NoteGNUStackSegment);
       continue;
     }
 
-    bool isCurAllocSection =
+    bool IsCurAllocSection =
         (cur->getSection()->getFlags() & llvm::ELF::SHF_ALLOC);
-    curPhdrList = nullptr;
+    CurPhdrList = nullptr;
 
     // All orphan sections that dont have a segment assigned, are assigned to
     // the first segment.
-    if (prevPhdrList && !sections.empty()) {
-      for (auto &sec : sections)
-        SegmentsByOutputSection[sec] = SegmentsByOutputSection[prev];
+    if (PrevPhdrList && !sections.empty()) {
+      for (auto &Sec : sections)
+        SegmentsByOutputSection[Sec] = SegmentsByOutputSection[prev];
       sections.clear();
     }
 
-    if (isCurAllocSection) {
+    if (IsCurAllocSection) {
       if (cur->getEpilog().hasPhdrs()) {
-        curPhdrList = cur->getEpilog().getPhdrs();
+        CurPhdrList = cur->getEpilog().getPhdrs();
         ELFSegment *seg = nullptr;
-        for (auto *Token : curPhdrList->getTokenRange()) {
-          std::string phdrName = Token->getName();
-          auto iter = ScriptSegmentsByName.find(phdrName);
-          if (llvm::StringRef(phdrName).lower() == "none") {
+        for (auto *Token : CurPhdrList->getTokenRange()) {
+          std::string PhdrName = Token->getName();
+          auto iter = ScriptSegmentsByName.find(PhdrName);
+          if (llvm::StringRef(PhdrName).lower() == "none") {
             if (!NoneSegment) {
               NoneSegment = make<ELFSegment>(llvm::ELF::PT_NULL);
               NoneSegment->setName("NONE");
@@ -2338,18 +2338,18 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
             // This message needs a context because it's also raised.
             // TODO: each phdr name can be associated with a context.
             getConfig().raise(Diag::fatal_segment_not_defined_ldscript)
-                << "(layout)" << phdrName;
+                << "(layout)" << PhdrName;
             return false;
           } else {
             seg = (*iter).getValue();
           }
           SegmentsByOutputSection[cur].push_back(seg);
         }
-      } else if (!isCurNoLoad) {
+      } else if (!IsCurNoLoad) {
         if (prev->getProlog().getType() == OutputSectDesc::NOLOAD)
           getConfig().raise(Diag::warn_section_no_segment) << cur->getName();
-        else if (prevPhdrList) {
-          curPhdrList = prevPhdrList;
+        else if (PrevPhdrList) {
+          CurPhdrList = PrevPhdrList;
           // Construct a bucket for the current section before copying it.
           SegmentsByOutputSection[cur];
           // Segments for orphan sections need to be set appropriately.
@@ -2359,21 +2359,21 @@ bool GNULDBackend::createSegmentsFromLinkerScript() {
         }
       }
     }
-    bool curHasLMA = cur->getProlog().hasLMA();
+    bool CurHasLMA = cur->getProlog().hasLMA();
     // If current section has LMA and previous also has LMA, and both belong to
     // the same segment, error out.
-    if (prev && curPhdrList && prevPhdrList && prev->getProlog().hasLMA() &&
-        curHasLMA && (prevPhdrList == curPhdrList)) {
-      std::string phdrName;
-      for (auto *s : curPhdrList->getTokenRange()) {
-        phdrName += s->getName();
-        phdrName += ",";
+    if (prev && CurPhdrList && PrevPhdrList && prev->getProlog().hasLMA() &&
+        CurHasLMA && (PrevPhdrList == CurPhdrList)) {
+      std::string PhdrName;
+      for (auto *s : CurPhdrList->getTokenRange()) {
+        PhdrName += s->getName();
+        PhdrName += ",";
       }
       getConfig().raise(Diag::fatal_paddr_ignored)
-          << (*out)->getSection()->getName() << phdrName;
+          << (*out)->getSection()->getName() << PhdrName;
       return false;
     }
-    prevPhdrList = curPhdrList;
+    PrevPhdrList = CurPhdrList;
     prev = *(out);
   }
   return false;
@@ -2383,7 +2383,7 @@ void GNULDBackend::assignOffsetsToSkippedSections() {
   eld::RegisterTimer T("Assign Offsets to Skipped Sections", "Establish Layout",
                        getConfig().getOptions().printTimingStats());
   ELFSection *prev = nullptr;
-  uint64_t offset = 0;
+  uint64_t Offset = 0;
   for (auto &out : LinkModule.getScript().getSectionMap().getOutputSections()) {
     ELFSection *cur = out->getSection();
     if (cur->isNullType()) {
@@ -2392,10 +2392,10 @@ void GNULDBackend::assignOffsetsToSkippedSections() {
     }
     if (!cur->hasOffset() && prev) {
       if (prev->isNoBits())
-        offset = prev->getOffset();
+        Offset = prev->getOffset();
       else
-        offset = prev->getOffset() + prev->getSize();
-      cur->setOffset(offset);
+        Offset = prev->getOffset() + prev->getSize();
+      cur->setOffset(Offset);
     }
   }
 }
@@ -2414,23 +2414,23 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
       (Seg->getType() != llvm::ELF::PT_NULL))
     return std::make_pair(BeginOffset, prev);
 
-  ELFSection *prevProgBitsInSegment = nullptr;
+  ELFSection *PrevProgBitsInSegment = nullptr;
 
-  bool isBeginningOfSection = true;
+  bool IsBeginningOfSection = true;
 
   // Handle PT_TLS segments. These are pretty special that sections part of
   // PT_TLS segment are already part of a PT_LOAD segment (by design), so we
   // cannot assign offsets again.
-  bool isTLSSegment = (Seg->getType() == llvm::ELF::PT_TLS);
+  bool IsTLSSegment = (Seg->getType() == llvm::ELF::PT_TLS);
 
-  int64_t offset = BeginOffset;
+  int64_t Offset = BeginOffset;
   // Sort the sections in the segment. This is to allow decreasing addresses
   // in the same segment and making sure file offset is sane and doesn't
   // become negative.
   Seg->sortSections();
 
-  ELFSegment::iterator iterB = Seg->begin(), iterE = Seg->end(), iterNext;
-  auto isSectionNoLoad = [](const ELFSection *S) -> bool {
+  ELFSegment::iterator IterB = Seg->begin(), IterE = Seg->end(), IterNext;
+  auto IsSectionNoLoad = [](const ELFSection *S) -> bool {
     OutputSectionEntry *Sec = S->getOutputSection();
     if (!Sec)
       return false;
@@ -2439,15 +2439,15 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
 
   if (getConfig().getOptions().getAllowBssConversion()) {
     std::vector<ELFSection *> NoBitsSections;
-    for (; iterB != iterE; ++iterB) {
-      OutputSectionEntry *outSection = (*iterB);
-      ELFSection *cur = outSection->getSection();
-      if (cur->hasOffset() || !cur->getSize() || isSectionNoLoad(cur))
+    for (; IterB != IterE; ++IterB) {
+      OutputSectionEntry *OutSection = (*IterB);
+      ELFSection *cur = OutSection->getSection();
+      if (cur->hasOffset() || !cur->getSize() || IsSectionNoLoad(cur))
         continue;
-      iterNext = iterB + 1;
+      IterNext = IterB + 1;
       ELFSection *next = nullptr;
-      if (iterNext != iterE)
-        next = (*iterNext)->getSection();
+      if (IterNext != IterE)
+        next = (*IterNext)->getSection();
       if (cur->isNoBits() && !cur->isTLS()) {
         NoBitsSections.push_back(cur);
         if (next && !next->isNoBits()) {
@@ -2464,80 +2464,80 @@ GNULDBackend::setupSegmentOffset(ELFSegment *Seg, ELFSection *P,
     } // Iterate over all sections
   } // Check and allow BSS conversion
 
-  iterB = Seg->begin(), iterE = Seg->end();
-  for (; iterB != iterE; ++iterB) {
-    OutputSectionEntry *outSection = (*iterB);
-    ELFSection *cur = outSection->getSection();
+  IterB = Seg->begin(), IterE = Seg->end();
+  for (; IterB != IterE; ++IterB) {
+    OutputSectionEntry *OutSection = (*IterB);
+    ELFSection *cur = OutSection->getSection();
     if (cur->hasOffset()) {
       // This can only happen for multiple sections when they
       // get loaded in multiple segments.
-      if (offset < (int64_t)(cur->getOffset() + cur->getSize()))
+      if (Offset < (int64_t)(cur->getOffset() + cur->getSize()))
         prev = cur;
       continue;
     }
     if (!cur->isWanted()) {
-      cur->setOffset(offset);
+      cur->setOffset(Offset);
       continue;
     }
     if (prev) {
-      bool isPrevTBSS = prev->isTBSS();
+      bool IsPrevTBSS = prev->isTBSS();
       // If the linker has not seen a PROGBITS section in the segment
       // treat the new section as though its the start of the segment
-      if (isPrevTBSS && !prevProgBitsInSegment)
-        isBeginningOfSection = true;
-      if (isPrevTBSS && prevProgBitsInSegment &&
+      if (IsPrevTBSS && !PrevProgBitsInSegment)
+        IsBeginningOfSection = true;
+      if (IsPrevTBSS && PrevProgBitsInSegment &&
           (cur->getType() != llvm::ELF::SHT_NOBITS))
-        offset = prevProgBitsInSegment->getOffset() +
-                 (cur->getAddr() - prevProgBitsInSegment->getAddr());
-      else if (isSectionNoLoad(prev)) {
+        Offset = PrevProgBitsInSegment->getOffset() +
+                 (cur->getAddr() - PrevProgBitsInSegment->getAddr());
+      else if (IsSectionNoLoad(prev)) {
         if (cur->isNoBits())
-          offset = prev->getOffset();
-        else if (prevProgBitsInSegment)
-          offset = prevProgBitsInSegment->getOffset() +
-                   (cur->getAddr() - prevProgBitsInSegment->getAddr());
+          Offset = prev->getOffset();
+        else if (PrevProgBitsInSegment)
+          Offset = PrevProgBitsInSegment->getOffset() +
+                   (cur->getAddr() - PrevProgBitsInSegment->getAddr());
         else // PROGBITS
-          offset =
+          Offset =
               prev->getOffset() + (cur->getAddr() - Seg->front()->getAddr());
       } else if (prev->isNoBits()) {
-        offset = prev->getOffset();
-      } else if ((isBeginningOfSection) ||
+        Offset = prev->getOffset();
+      } else if ((IsBeginningOfSection) ||
                  (cur->getAddr() <= prev->getAddr()) || (cur->isNoBits()))
-        offset = prev->getOffset() + prev->getSize();
+        Offset = prev->getOffset() + prev->getSize();
       else
-        offset = prev->getOffset() + (cur->getAddr() - prev->getAddr());
+        Offset = prev->getOffset() + (cur->getAddr() - prev->getAddr());
     }
     if (!cur->isNoBits())
-      prevProgBitsInSegment = cur;
+      PrevProgBitsInSegment = cur;
     if (!cur->isBSS()) {
-      if (!outSection->getProlog().hasVMA())
-        alignAddress((uint64_t &)offset, cur->getAddrAlign());
+      if (!OutSection->getProlog().hasVMA())
+        alignAddress((uint64_t &)Offset, cur->getAddrAlign());
     }
-    if (isBeginningOfSection && !isTLSSegment) {
-      int64_t segMaxAlign = Seg->getMaxSectionAlign();
-      int64_t segAlign = Seg->getAlign();
-      segAlign = segMaxAlign > segAlign ? segMaxAlign : segAlign;
-      int64_t new_offset = alignToELFSpec(cur->getAddr(), offset, segAlign);
+    if (IsBeginningOfSection && !IsTLSSegment) {
+      int64_t SegMaxAlign = Seg->getMaxSectionAlign();
+      int64_t SegAlign = Seg->getAlign();
+      SegAlign = SegMaxAlign > SegAlign ? SegMaxAlign : SegAlign;
+      int64_t new_offset = alignToELFSpec(cur->getAddr(), Offset, SegAlign);
       // Check for signed integer overflow, as the address is unsigned.
-      if ((cur->getAddr() > (uint64_t)offset) && (new_offset > segAlign) &&
+      if ((cur->getAddr() > (uint64_t)Offset) && (new_offset > SegAlign) &&
           ((uint64_t)new_offset > cur->getAddr()))
-        offset = cur->getAddr();
+        Offset = cur->getAddr();
       else
-        offset = new_offset;
-      isBeginningOfSection = false;
-      BeginOffset = offset;
+        Offset = new_offset;
+      IsBeginningOfSection = false;
+      BeginOffset = Offset;
     }
-    cur->setOffset(offset);
+    cur->setOffset(Offset);
     if (IsSectionTracingRequested && getConfig().getOptions().traceSection(cur))
       getConfig().raise(Diag::section_info)
           << cur->getDecoratedName(getConfig().getOptions())
           << utility::toHex(static_cast<uint64_t>(cur->getPAddr()))
           << utility::toHex(static_cast<uint64_t>(cur->getAddr()))
-          << utility::toHex(static_cast<uint64_t>(offset)) << Seg->getName()
+          << utility::toHex(static_cast<uint64_t>(Offset)) << Seg->getName()
           << Seg->getType();
 
     prev = cur;
   }
-  return std::make_pair(BeginOffset, isTLSSegment ? P : prev);
+  return std::make_pair(BeginOffset, IsTLSSegment ? P : prev);
 }
 
 bool GNULDBackend::setupSegment(ELFSegment *E) {
@@ -2545,21 +2545,21 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
   uint64_t upper = 0;
   uint64_t lower_offset = ULLONG_MAX;
   uint64_t upper_offset = 0;
-  uint64_t segAlign = E->getAlign();
-  bool canMergePrevious = true;
+  uint64_t SegAlign = E->getAlign();
+  bool CanMergePrevious = true;
 
   eld::RegisterTimer T("Setup Segment", "Perform Layout",
                        getConfig().getOptions().printTimingStats());
   for (auto &O : *E) {
-    bool isCurSectionNoLoad =
+    bool IsCurSectionNoLoad =
         (O->getProlog().getType() == OutputSectDesc::NOLOAD);
     // If the section is not bss and the size is more than 0
     ELFSection *cur = O->getSection();
-    bool isTLS = cur->isTLS();
-    bool isCurBSS = cur->isNoBits() || isCurSectionNoLoad;
+    bool IsTLS = cur->isTLS();
+    bool IsCurBSS = cur->isNoBits() || IsCurSectionNoLoad;
 
     // Skip .tbss for PT_LOAD and GNU_RELRO as it is not really a section.
-    if ((isTLS && isCurBSS) && (E->getType() == llvm::ELF::PT_LOAD ||
+    if ((IsTLS && IsCurBSS) && (E->getType() == llvm::ELF::PT_LOAD ||
                                 E->getType() == llvm::ELF::PT_GNU_RELRO))
       continue;
 
@@ -2571,8 +2571,8 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
     // a preceding non-NOBITS section (it occupies no file space).  Exclude
     // .tbss from all file-offset tracking so it doesn't corrupt lower_offset
     // or upper_offset.  Memory-size tracking (lower/upper) is still needed.
-    bool isTBSS = isTLS && isCurBSS;
-    if (isTBSS && E->getType() == llvm::ELF::PT_TLS) {
+    bool IsTBSS = IsTLS && IsCurBSS;
+    if (IsTBSS && E->getType() == llvm::ELF::PT_TLS) {
       // Only update memory bounds; skip file-offset tracking below.
       if (cur->getAddr() < lower)
         lower = cur->getAddr();
@@ -2582,20 +2582,20 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
     }
 
     // All PT_LOAD segments should be compliant to ELF standard.
-    bool isELFCompliant =
+    bool IsELFCompliant =
         (E->getType() == llvm::ELF::PT_LOAD) &&
-        ((cur->getOffset() % segAlign) == (cur->getAddr() % segAlign));
+        ((cur->getOffset() % SegAlign) == (cur->getAddr() % SegAlign));
 
-    if (canMergePrevious && (cur->getSize() || cur->isWanted()) &&
-        isELFCompliant) {
+    if (CanMergePrevious && (cur->getSize() || cur->isWanted()) &&
+        IsELFCompliant) {
       E->setOffset(cur->getOffset());
       E->setVaddr(cur->getAddr());
       E->setPaddr(cur->getPAddr());
-      canMergePrevious = false;
+      CanMergePrevious = false;
       lower = cur->getAddr();
       upper = cur->getAddr() + cur->getSize();
       lower_offset = cur->getOffset();
-      if (!isCurBSS)
+      if (!IsCurBSS)
         upper_offset = cur->getOffset() + cur->getSize();
       else
         upper_offset = cur->getOffset();
@@ -2609,9 +2609,9 @@ bool GNULDBackend::setupSegment(ELFSegment *E) {
     if ((cur->getAddr() + cur->getSize()) > upper)
       upper = cur->getAddr() + cur->getSize();
 
-    if (!isCurBSS && (cur->getOffset() + cur->getSize()) > upper_offset)
+    if (!IsCurBSS && (cur->getOffset() + cur->getSize()) > upper_offset)
       upper_offset = cur->getOffset() + cur->getSize();
-    else if (isCurBSS && cur->getOffset() > upper_offset)
+    else if (IsCurBSS && cur->getOffset() > upper_offset)
       upper_offset = cur->getOffset();
   }
   size_t filesz = 0;
@@ -2644,14 +2644,14 @@ bool GNULDBackend::setupProgramHdrs() {
   {
     eld::RegisterTimer X("Setup Program Headers", "Establish Layout",
                          getConfig().getOptions().printTimingStats());
-    int64_t segmentOffset = 0;
+    int64_t SegmentOffset = 0;
     // update segment info
     for (auto *Seg : getELFSegmentTable().getSegmentRange()) {
 
       // bypass if there is no section in this segment (e.g., PT_GNU_STACK)
       if (Seg->size() == 0) {
         if (Seg->getType() == llvm::ELF::PT_LOAD)
-          Seg->setOffset(segmentOffset);
+          Seg->setOffset(SegmentOffset);
         continue;
       }
 
@@ -2671,12 +2671,12 @@ bool GNULDBackend::setupProgramHdrs() {
       Seg->setVaddr(FirstSec->getAddr());
       Seg->setPaddr(FirstSec->getPAddr());
 
-      segmentOffset = FirstSec->getOffset();
+      SegmentOffset = FirstSec->getOffset();
 
       if (!setupSegment(Seg))
         return false;
 
-      segmentOffset += Seg->getFilesz();
+      SegmentOffset += Seg->getFilesz();
     }
   }
 
@@ -2711,28 +2711,28 @@ bool GNULDBackend::setupProgramHdrs() {
 
 /// getSegmentFlag - give a section flag and return the corresponding segment
 /// flag
-uint32_t GNULDBackend::getSegmentFlag(const uint32_t pSectionFlag) {
-  uint32_t flag = 0x0;
-  if ((pSectionFlag & llvm::ELF::SHF_ALLOC) != 0x0)
-    flag |= llvm::ELF::PF_R;
-  if ((pSectionFlag & llvm::ELF::SHF_WRITE) != 0x0)
-    flag |= llvm::ELF::PF_W;
-  if ((pSectionFlag & llvm::ELF::SHF_EXECINSTR) != 0x0)
-    flag |= llvm::ELF::PF_X;
+uint32_t GNULDBackend::getSegmentFlag(const uint32_t SectionFlag) {
+  uint32_t Flag = 0x0;
+  if ((SectionFlag & llvm::ELF::SHF_ALLOC) != 0x0)
+    Flag |= llvm::ELF::PF_R;
+  if ((SectionFlag & llvm::ELF::SHF_WRITE) != 0x0)
+    Flag |= llvm::ELF::PF_W;
+  if ((SectionFlag & llvm::ELF::SHF_EXECINSTR) != 0x0)
+    Flag |= llvm::ELF::PF_X;
   if (getConfig().getOptions().hasExecuteOnlySegments() &&
-      (flag & llvm::ELF::PF_X))
-    flag &= ~llvm::ELF::PF_R;
-  return flag;
+      (Flag & llvm::ELF::PF_X))
+    Flag &= ~llvm::ELF::PF_R;
+  return Flag;
 }
 
 /// setOutputSectionOffset - helper function to set output sections' offset.
 bool GNULDBackend::setOutputSectionOffset() {
   LinkerScript &script = LinkModule.getScript();
-  uint64_t offset = 0x0;
+  uint64_t Offset = 0x0;
   ELFSection *prev = nullptr;
-  SectionMap::OutputSectionEntryDescList::iterator out, outBegin, outEnd;
-  out = outBegin = script.getSectionMap().getOutputSections().begin();
-  outEnd = script.getSectionMap().getOutputSections().end();
+  SectionMap::OutputSectionEntryDescList::iterator out, OutBegin, OutEnd;
+  out = OutBegin = script.getSectionMap().getOutputSections().begin();
+  OutEnd = script.getSectionMap().getOutputSections().end();
 
   uint64_t one_ehdr_size = 0;
 
@@ -2745,20 +2745,20 @@ bool GNULDBackend::setOutputSectionOffset() {
     one_ehdr_size = sizeof(llvm::ELF::Elf64_Ehdr);
 
   // Set initial dot symbol value.
-  LDSymbol *dotSymbol = LinkModule.getNamePool().findSymbol(".");
+  LDSymbol *DotSymbol = LinkModule.getNamePool().findSymbol(".");
 
   evaluateBeforeSectionsAssignments();
-  while (out != outEnd) {
+  while (out != OutEnd) {
     ELFSection *cur = (*out)->getSection();
 
-    bool isCurAlloc = cur->isAlloc();
+    bool IsCurAlloc = cur->isAlloc();
 
     // Initialize value of dot symbol. For partial linking there is no real VMA.
-    dotSymbol->setValue(0);
+    DotSymbol->setValue(0);
 
     // Ignore Null sections and non allocatable sections
     if ((cur->isNullKind()) && (prev == nullptr)) {
-      offset = one_ehdr_size;
+      Offset = one_ehdr_size;
       cur->setOffset(one_ehdr_size);
     }
     evaluateAssignments(*out);
@@ -2769,14 +2769,14 @@ bool GNULDBackend::setOutputSectionOffset() {
     }
     if (prev) {
       if (prev->isNoBits())
-        offset = prev->getOffset();
+        Offset = prev->getOffset();
       else
-        offset = prev->getOffset() + prev->getSize();
+        Offset = prev->getOffset() + prev->getSize();
     }
     if (!cur->isNoBits())
-      alignAddress(offset, cur->getAddrAlign());
-    cur->setOffset(offset);
-    if (isCurAlloc && cur->getSize())
+      alignAddress(Offset, cur->getAddrAlign());
+    cur->setOffset(Offset);
+    if (IsCurAlloc && cur->getSize())
       changeSymbolsFromAbsoluteToGlobal(*out);
     prev = cur;
     evaluatePostOutputSectionAssignments(*out);
@@ -2785,8 +2785,8 @@ bool GNULDBackend::setOutputSectionOffset() {
   return true;
 }
 
-void GNULDBackend::checkCrossReferencesHelper(InputFile *input) {
-  ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(input);
+void GNULDBackend::checkCrossReferencesHelper(InputFile *Input) {
+  ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(Input);
   if (!ObjFile)
     return;
   for (auto &rs : ObjFile->getRelocationSections()) {
@@ -2797,11 +2797,11 @@ void GNULDBackend::checkCrossReferencesHelper(InputFile *input) {
 
     for (auto &relocation : rs->getLink()->getRelocations()) {
       // bypass the reloc if the symbol is in the discarded input section
-      ResolveInfo *info = relocation->getSymInfo();
+      ResolveInfo *Info = relocation->getSymInfo();
 
-      if (!info->getOutputSymbol()->hasFragRef() &&
-          ResolveInfo::Section == info->getType() &&
-          ResolveInfo::Undefined == info->getDesc())
+      if (!Info->getOutputSymbol()->hasFragRef() &&
+          ResolveInfo::Section == Info->getType() &&
+          ResolveInfo::Undefined == Info->getDesc())
         continue;
 
       ELFSection *target_sect =
@@ -2814,11 +2814,11 @@ void GNULDBackend::checkCrossReferencesHelper(InputFile *input) {
         continue;
 
       // Symbols ignored should not be looked into.
-      if (info->getOutputSymbol()->shouldIgnore())
+      if (Info->getOutputSymbol()->shouldIgnore())
         continue;
 
       // scan relocation
-      getRelocator()->checkCrossReferences(*relocation, *input, *target_sect);
+      getRelocator()->checkCrossReferences(*relocation, *Input, *target_sect);
     } // for all relocations
   } // for all relocation section
 }
@@ -2859,30 +2859,30 @@ static bool isInNonLoadSegment(const OutputSectionEntry *Sec,
     return true;
   if (!Sec->getEpilog().hasPhdrs())
     return false;
-  bool sawPhdr = false;
+  bool SawPhdr = false;
   for (const StrToken *Tok : Sec->getEpilog().getPhdrs()->getTokenRange()) {
-    uint32_t type = llvm::ELF::PT_NULL;
+    uint32_t Type = llvm::ELF::PT_NULL;
     for (const auto *Phdr : Script.getPhdrList())
       if (Phdr->getPhdrSpec().getName() == Tok->getName()) {
-        type = Phdr->getPhdrSpec().getType();
+        Type = Phdr->getPhdrSpec().getType();
         break;
       }
-    if (type == llvm::ELF::PT_LOAD)
+    if (Type == llvm::ELF::PT_LOAD)
       return false;
-    sawPhdr = true;
+    SawPhdr = true;
   }
-  return sawPhdr;
+  return SawPhdr;
 }
 
 /// placeOutputSections - place output sections based on SectionMap
 bool GNULDBackend::placeOutputSections() {
   typedef std::vector<ELFSection *> Orphans;
-  bool isPartialLink = getConfig().isLinkPartial();
+  bool IsPartialLink = getConfig().isLinkPartial();
   Orphans orphans;
-  bool isError = false;
+  bool IsError = false;
   LinkerScript &script = LinkModule.getScript();
-  SectionMap &sectionMap = script.getSectionMap();
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
+  SectionMap &SectionMap = script.getSectionMap();
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
   {
     eld::RegisterTimer T("Select Sections Needed in Output",
                          "Place Output Sections",
@@ -2970,22 +2970,22 @@ bool GNULDBackend::placeOutputSections() {
       // the orphan section deal with it.
       if (!wanted && elem->isWanted()) {
         if (!isNonDymSymbolStringTableSection(elem))
-          isError |= handleOrphanSection(elem);
+          IsError |= handleOrphanSection(elem);
         orphans.push_back(elem);
       }
 
-      OutputSectionEntry *unwantedSection = elem->getOutputSection();
-      if (unwantedSection && !unwantedSection->hasOrder())
-        unwantedSection->setOrder(getSectionOrder(*elem));
+      OutputSectionEntry *UnwantedSection = elem->getOutputSection();
+      if (UnwantedSection && !UnwantedSection->hasOrder())
+        UnwantedSection->setOrder(getSectionOrder(*elem));
 
       if (wanted) {
-        SectionMap::OutputSectionEntryDescList::iterator out, outBegin, outEnd,
-            outMatched;
-        outBegin = sectionMap.begin();
-        outEnd = sectionMap.end();
-        outMatched = sectionMap.end();
+        SectionMap::OutputSectionEntryDescList::iterator out, OutBegin, OutEnd,
+            OutMatched;
+        OutBegin = SectionMap.begin();
+        OutEnd = SectionMap.end();
+        OutMatched = SectionMap.end();
         if (!getConfig().getOptions().shouldEmitUniqueOutputSections()) {
-          for (out = outBegin; out != outEnd; ++out) {
+          for (out = OutBegin; out != OutEnd; ++out) {
             bool matched = false;
             if ((elem)->getName().compare((*out)->getName()) == 0) {
               switch ((*out)->getProlog().getConstraint()) {
@@ -3003,18 +3003,18 @@ bool GNULDBackend::placeOutputSections() {
               // Must assign orders for all matched output sections but use
               // the first seen to do the work.
               if (matched) {
-                if (!elem->isInGroup() || !isPartialLink) {
+                if (!elem->isInGroup() || !IsPartialLink) {
                   (*out)->setOrder(getSectionOrder(*elem));
-                  if (outMatched == sectionMap.end())
-                    outMatched = out;
+                  if (OutMatched == SectionMap.end())
+                    OutMatched = out;
                 }
               }
             }
           } // for each output section description
         }
 
-        out = outMatched;
-        if (out != outEnd) {
+        out = OutMatched;
+        if (out != OutEnd) {
           // force output alignment from ldscript if any
           uint64_t out_align = 0x0;
           if ((*out)->getProlog().hasAlign()) {
@@ -3038,7 +3038,7 @@ bool GNULDBackend::placeOutputSections() {
             (elem)->setKind(LinkerSectionKind::Null);
           else {
             if (!isNonDymSymbolStringTableSection(elem))
-              isError |= handleOrphanSection(elem);
+              IsError |= handleOrphanSection(elem);
             orphans.push_back(elem);
           }
         }
@@ -3047,40 +3047,40 @@ bool GNULDBackend::placeOutputSections() {
   }
 
   // set up sections in SectionMap but do not exist at all.
-  uint32_t flag = 0x0;
-  bool linkerScriptHasSectionsCommand =
+  uint32_t Flag = 0x0;
+  bool LinkerScriptHasSectionsCommand =
       LinkModule.getScript().getLinkerScriptHasSectionsCommand();
   unsigned int order = 0;
-  bool debugSectionSeen = false;
-  OutputSectDesc::Type type = OutputSectDesc::LOAD;
+  bool DebugSectionSeen = false;
+  OutputSectDesc::Type Type = OutputSectDesc::LOAD;
   {
     eld::RegisterTimer T("Set Section Permissions", "Place Output Sections",
                          getConfig().getOptions().printTimingStats());
-    for (auto &elem : sectionMap) {
+    for (auto &elem : SectionMap) {
       ELFSection *cur = (elem)->getSection();
       if (cur->isNullKind() || cur->isNoteGNUStack() || cur->isNoteKind()) {
         (elem)->setOrder(getSectionOrder(*cur));
-        (elem)->getProlog().setType(type);
-        flag = cur->getFlags();
+        (elem)->getProlog().setType(Type);
+        Flag = cur->getFlags();
       } else if (cur->isDebugKind()) {
         order = getSectionOrder(*cur);
         elem->setOrder(order);
-        flag = cur->getFlags();
-        debugSectionSeen = true;
+        Flag = cur->getFlags();
+        DebugSectionSeen = true;
       } else if (!cur->getFlags() &&
-                 (cur->isWanted() || linkerScriptHasSectionsCommand)) {
+                 (cur->isWanted() || LinkerScriptHasSectionsCommand)) {
         elem->setOrder(order);
         if (!getConfig().isLinkPartial()) {
-          if (debugSectionSeen && !cur->getSize())
-            cur->setFlags(flag);
-          llvm::StringRef name = cur->getName();
-          if (name.starts_with(".debug") || name.starts_with(".zdebug") ||
-              name.starts_with(".line") || name.starts_with(".stab")) {
+          if (DebugSectionSeen && !cur->getSize())
+            cur->setFlags(Flag);
+          llvm::StringRef Name = cur->getName();
+          if (Name.starts_with(".debug") || Name.starts_with(".zdebug") ||
+              Name.starts_with(".line") || Name.starts_with(".stab")) {
             if (!cur->isIgnore() && !cur->isDiscard())
               cur->setKind(LinkerSectionKind::Debug);
             cur->setType(llvm::ELF::SHT_PROGBITS);
             cur->setFlags(cur->getFlags());
-            debugSectionSeen = true;
+            DebugSectionSeen = true;
             order = getSectionOrder(*cur);
             elem->setOrder(order);
           } else {
@@ -3093,27 +3093,27 @@ bool GNULDBackend::placeOutputSections() {
             cur->setType(llvm::ELF::SHT_NOBITS);
           if (!cur->getAddrAlign())
             cur->setAddrAlign(1);
-          flag = cur->getFlags();
+          Flag = cur->getFlags();
         }
       } else {
-        flag = cur->getFlags();
-        if (!linkerScriptHasSectionsCommand) {
+        Flag = cur->getFlags();
+        if (!LinkerScriptHasSectionsCommand) {
           order = getSectionOrder(*cur);
           (elem)->setOrder(order);
         } else {
           order = (elem)->getOrder();
         }
-        type = (elem)->getProlog().getType();
+        Type = (elem)->getProlog().getType();
       }
     } // for each output section description
   }
 
   // sort output section orders if there is no default ldscript
-  if (!linkerScriptHasSectionsCommand) {
+  if (!LinkerScriptHasSectionsCommand) {
     eld::RegisterTimer T("Sort Output Section Order", "Place Output Sections",
                          getConfig().getOptions().printTimingStats());
     std::stable_sort(
-        sectionMap.begin(), sectionMap.end(),
+        SectionMap.begin(), SectionMap.end(),
         [](const OutputSectionEntry *LHS, const OutputSectionEntry *RHS) {
           return LHS->getOrder() < RHS->getOrder();
         });
@@ -3124,15 +3124,15 @@ bool GNULDBackend::placeOutputSections() {
     eld::RegisterTimer T("Place Orphan Sections", "Place Output Sections",
                          getConfig().getOptions().printTimingStats());
     for (auto &orphan : orphans) {
-      if (layoutInfo)
-        layoutInfo->recordOrphanSection();
+      if (LayoutInfo)
+        LayoutInfo->recordOrphanSection();
       size_t order = getSectionOrder(*orphan);
-      SectionMap::OutputSectionEntryDescList::iterator out, outBegin, outEnd;
-      outBegin = sectionMap.begin();
-      outEnd = sectionMap.end();
+      SectionMap::OutputSectionEntryDescList::iterator out, OutBegin, OutEnd;
+      OutBegin = SectionMap.begin();
+      OutEnd = SectionMap.end();
 
       if ((orphan)->getKind() == LinkerSectionKind::Null)
-        out = sectionMap.insert(outBegin, orphan);
+        out = SectionMap.insert(OutBegin, orphan);
       else {
         // Orphan placement Doesn't matter so much for partial link steps.
         // Skip the first discard section if any. We cannot skip the discard
@@ -3148,33 +3148,33 @@ bool GNULDBackend::placeOutputSections() {
         // alloc orphan out of a non-load segment by preferring the last
         // loadable segment. Fall back to the last fit if there is none (eg
         // NONE segment layouts).
-        int numSections = -1;
-        SectionMap::OutputSectionEntryDescList::iterator lastFit = outEnd,
-                                                         lastLoadFit = outEnd;
-        for (out = outBegin; out != outEnd; ++out) {
-          if (numSections && (*out)->isDiscard() && (order <= SHO_UNDEFINED))
+        int NumSections = -1;
+        SectionMap::OutputSectionEntryDescList::iterator LastFit = OutEnd,
+                                                         LastLoadFit = OutEnd;
+        for (out = OutBegin; out != OutEnd; ++out) {
+          if (NumSections && (*out)->isDiscard() && (order <= SHO_UNDEFINED))
             break;
           if ((*out)->getOrder() > order) {
-            if (!linkerScriptHasSectionsCommand)
+            if (!LinkerScriptHasSectionsCommand)
               break;
-          } else if (linkerScriptHasSectionsCommand) {
-            lastFit = out;
+          } else if (LinkerScriptHasSectionsCommand) {
+            LastFit = out;
             if (orphan->isAlloc() &&
                 !isInNonLoadSegment(*out, LinkModule.getScript()))
-              lastLoadFit = out;
+              LastLoadFit = out;
           }
-          ++numSections;
+          ++NumSections;
         }
-        if (lastLoadFit != outEnd)
-          lastFit = lastLoadFit;
+        if (LastLoadFit != OutEnd)
+          LastFit = LastLoadFit;
         // lastFit points at the entry to follow; insert after it. No fit
         // (outEnd) means the orphan outranks everything, so insert at front.
-        if (linkerScriptHasSectionsCommand)
-          out = (lastFit == outEnd) ? outBegin : ++lastFit;
+        if (LinkerScriptHasSectionsCommand)
+          out = (LastFit == OutEnd) ? OutBegin : ++LastFit;
         if (orphan->getOutputSection())
-          out = sectionMap.insert(out, orphan->getOutputSection());
+          out = SectionMap.insert(out, orphan->getOutputSection());
         else {
-          out = sectionMap.insert(out, orphan);
+          out = SectionMap.insert(out, orphan);
           if (orphan->hasSectionData()) {
             for (auto &f : orphan->getFragmentList())
               f->getOwningSection()->setOutputSection(*out);
@@ -3183,14 +3183,14 @@ bool GNULDBackend::placeOutputSections() {
       }
       orphan->setOutputSection(*out);
       (*out)->setOrder(order);
-      if (linkerScriptHasSectionsCommand &&
+      if (LinkerScriptHasSectionsCommand &&
           (orphan->getFlags() & llvm::ELF::SHF_ALLOC) == llvm::ELF::SHF_ALLOC) {
         SectionMap::OutputSectionEntryDescList::iterator prev = --out;
         SectionMap::OutputSectionEntryDescList::iterator cur = ++out;
         // Move section assignments only if the orphan section and the previous
         // section prior to the orphan section have the same permissions.
         // Behavior seen from GNU.
-        if ((out != sectionMap.begin() && ((*cur)->getSection()->getFlags() ==
+        if ((out != SectionMap.begin() && ((*cur)->getSection()->getFlags() ==
                                            (*prev)->getSection()->getFlags())))
           (*cur)->movePostOutputSectionAssignments(*prev);
       }
@@ -3202,14 +3202,14 @@ bool GNULDBackend::placeOutputSections() {
                          "Place Output Sections",
                          getConfig().getOptions().printTimingStats());
     for (SectionMap::OutputSectionEntryDescList::iterator
-             out = sectionMap.begin(),
-             outEnd = sectionMap.end();
-         out != outEnd; ++out) {
+             out = SectionMap.begin(),
+             OutEnd = SectionMap.end();
+         out != OutEnd; ++out) {
       ELFSection *cur = (*out)->getSection();
-      uint32_t type = (*out)->getProlog().getType();
-      if (type == OutputSectDesc::DEFAULT_TYPE)
+      uint32_t Type = (*out)->getProlog().getType();
+      if (Type == OutputSectDesc::DEFAULT_TYPE)
         (*out)->getProlog().setType(OutputSectDesc::LOAD);
-      else if (type == OutputSectDesc::PROGBITS) {
+      else if (Type == OutputSectDesc::PROGBITS) {
         if (!cur->isProgBits()) {
           getConfig().raise(Diag::change_section_type)
               << getSectionTypeName(llvm::ELF::SHT_PROGBITS)
@@ -3221,14 +3221,14 @@ bool GNULDBackend::placeOutputSections() {
       // If the prolog doesn't have a flag specified, then move on.
       if (!(*out)->getProlog().hasFlag())
         continue;
-      uint32_t flag = (*out)->getProlog().getFlag();
-      if (flag != OutputSectDesc::DEFAULT_PERMISSIONS) {
+      uint32_t Flag = (*out)->getProlog().getFlag();
+      if (Flag != OutputSectDesc::DEFAULT_PERMISSIONS) {
         uint32_t old_flag = cur->getFlags();
-        uint32_t new_flag = flag | old_flag;
+        uint32_t new_flag = Flag | old_flag;
         // If its an empty section, use user specified flag
         // as the default flag.
         if (!cur->getSize())
-          new_flag = flag;
+          new_flag = Flag;
         getConfig().raise(Diag::change_section_perm)
             << ELFSection::getELFPermissionsStr(new_flag)
             << ELFSection::getELFPermissionsStr(old_flag) << cur->getName();
@@ -3237,12 +3237,12 @@ bool GNULDBackend::placeOutputSections() {
     }
   }
 
-  return !isError;
+  return !IsError;
 }
 
 /// layout - layout method
 bool GNULDBackend::layout() {
-  bool isPartialLink = getConfig().isLinkPartial();
+  bool IsPartialLink = getConfig().isLinkPartial();
 
   // Place output sections and orphan sections properly.
   if (!placeOutputSections())
@@ -3268,7 +3268,7 @@ bool GNULDBackend::layout() {
   LinkModule.clearOutputSections();
 
   // If partial link, we only set offsets, no addresses.
-  if (isPartialLink) {
+  if (IsPartialLink) {
     if (!setOutputSectionOffset()) {
       LinkModule.setFailure(true);
       return false;
@@ -3299,7 +3299,7 @@ bool GNULDBackend::layout() {
   }
 
   // Set up program headers.
-  if (!isPartialLink) {
+  if (!IsPartialLink) {
     if (!setupProgramHdrs()) {
       LinkModule.setFailure(true);
       return false;
@@ -3327,7 +3327,7 @@ bool GNULDBackend::layout() {
   }
 
   // Create program headers.
-  if (!isPartialLink) {
+  if (!IsPartialLink) {
     if (!isEhdrInLayout() ||
         (getEhdr()->getOutputSection() &&
          !isOutputSectionInLoadSegment(getEhdr()->getOutputSection())))
@@ -3373,16 +3373,16 @@ bool GNULDBackend::convergeLayout() {
     }
     CurSnap = captureLayoutSnapshot();
     Diverged = findDivergence(PrevSnap, CurSnap);
-    if (!Diverged.outputSection && !Diverged.assignment)
+    if (!Diverged.OutputSection && !Diverged.Assignment)
       break;
     PrevSnap = std::move(CurSnap);
   }
-  if (Diverged.outputSection) {
-    if (const ELFSection *S = Diverged.outputSection->getSection())
+  if (Diverged.OutputSection) {
+    if (const ELFSection *S = Diverged.OutputSection->getSection())
       getConfig().raise(Diag::note_section_address_not_converging)
           << S->getName() << MaxIterations;
-  } else if (Diverged.assignment) {
-    const Assignment &A = *Diverged.assignment;
+  } else if (Diverged.Assignment) {
+    const Assignment &A = *Diverged.Assignment;
     getConfig().raise(Diag::note_assignment_value_not_converging)
         << A.getContext() << A.getAsString(true) << MaxIterations;
   }
@@ -3403,9 +3403,9 @@ GNULDBackend::LayoutSnapshot GNULDBackend::captureLayoutSnapshot() const {
     const ELFSection *Sec = O->getSection();
     ASSERT(Sec, "Must not be null!");
     SectionAddrs A;
-    A.vma = Sec->getAddr();
-    A.lma = Sec->getPAddr();
-    S.outSections.insert({O, A});
+    A.Vma = Sec->getAddr();
+    A.Lma = Sec->getPAddr();
+    S.OutSections.insert({O, A});
   }
   captureAssignmentsSnapshot(S);
   return S;
@@ -3423,7 +3423,7 @@ void GNULDBackend::captureAssignmentsSnapshot(LayoutSnapshot &S) const {
   for (const Assignment *A : LinkModule.getScript().getAssignments()) {
     if (shouldSkipAssignForLayoutConv(A))
       continue;
-    S.assignmentValues.push_back(A->getValue());
+    S.AssignmentValues.push_back(A->getValue());
   }
 }
 
@@ -3435,9 +3435,9 @@ GNULDBackend::findAssignmentDivergence(const LayoutSnapshot &Prev,
   for (const Assignment *A : Assignments) {
     if (shouldSkipAssignForLayoutConv(A))
       continue;
-    if (Idx >= Prev.assignmentValues.size() ||
-        Idx >= Cur.assignmentValues.size() ||
-        Prev.assignmentValues[Idx] != Cur.assignmentValues[Idx])
+    if (Idx >= Prev.AssignmentValues.size() ||
+        Idx >= Cur.AssignmentValues.size() ||
+        Prev.AssignmentValues[Idx] != Cur.AssignmentValues[Idx])
       return A;
     ++Idx;
   }
@@ -3451,36 +3451,36 @@ GNULDBackend::findDivergence(const LayoutSnapshot &Prev,
   const SectionMap &SM = LinkModule.getScript().getSectionMap();
   for (auto It = SM.begin(), End = SM.end(); It != End; ++It) {
     const OutputSectionEntry *O = *It;
-    auto PrevIt = Prev.outSections.find(O);
-    auto CurIt = Cur.outSections.find(O);
-    if (PrevIt == Prev.outSections.end() || CurIt == Cur.outSections.end()) {
-      Result.outputSection = O;
+    auto PrevIt = Prev.OutSections.find(O);
+    auto CurIt = Cur.OutSections.find(O);
+    if (PrevIt == Prev.OutSections.end() || CurIt == Cur.OutSections.end()) {
+      Result.OutputSection = O;
       break;
     }
     const SectionAddrs &A = PrevIt->second;
     const SectionAddrs &B = CurIt->second;
-    if (A.vma != B.vma || A.lma != B.lma) {
-      Result.outputSection = O;
+    if (A.Vma != B.Vma || A.Lma != B.Lma) {
+      Result.OutputSection = O;
       break;
     }
   }
-  Result.assignment = findAssignmentDivergence(Prev, Cur);
+  Result.Assignment = findAssignmentDivergence(Prev, Cur);
   return Result;
 }
 
 // Create or return an already created relocation output section for partial
 // linking.
 ELFSection *GNULDBackend::getOutputRelocationSection(ELFSection *S,
-                                                     ELFSection *rs) {
+                                                     ELFSection *Rs) {
   // Find if there is a relocation section for the Output Section
   auto R = RelocationSectionForOutputSection.find(S);
   if (R == RelocationSectionForOutputSection.end()) {
-    std::string outputName = getOutputRelocSectName(
+    std::string OutputName = getOutputRelocSectName(
         std::string(S->getName()), getRelocator()->getRelocSectionType());
     ELFSection *output_sect =
-        LinkModule.createOutputSection(outputName, rs->getKind(), rs->getType(),
-                                       rs->getFlags(), rs->getAddrAlign());
-    output_sect->setEntSize(rs->getEntSize());
+        LinkModule.createOutputSection(OutputName, Rs->getKind(), Rs->getType(),
+                                       Rs->getFlags(), Rs->getAddrAlign());
+    output_sect->setEntSize(Rs->getEntSize());
     RelocationSectionForOutputSection[S] = output_sect;
     return output_sect;
   }
@@ -3503,8 +3503,8 @@ void GNULDBackend::preLayout() {
   if (getConfig().isLinkPartial()) {
     eld::RegisterTimer T("Copy Input Relocations to Output", "Perform Layout",
                          getConfig().getOptions().printTimingStats());
-    Module::obj_iterator input, inEnd = LinkModule.objEnd();
-    for (input = LinkModule.objBegin(); input != inEnd; ++input) {
+    Module::obj_iterator input, InEnd = LinkModule.objEnd();
+    for (input = LinkModule.objBegin(); input != InEnd; ++input) {
       ELFObjectFile *ObjFile = llvm::dyn_cast<eld::ELFObjectFile>(*input);
       if (!ObjFile)
         continue;
@@ -3517,11 +3517,11 @@ void GNULDBackend::preLayout() {
 
         // get the output relocation ELFSection with name in accordance with
         // linker script rule for the section where relocations are patched
-        ELFSection *section = rs->getLink();
-        if (section->getOutputSection())
-          section = section->getOutputSection()->getSection();
+        ELFSection *Section = rs->getLink();
+        if (Section->getOutputSection())
+          Section = Section->getOutputSection()->getSection();
 
-        ELFSection *output_sect = getOutputRelocationSection(section, rs);
+        ELFSection *output_sect = getOutputRelocationSection(Section, rs);
 
         // set output relocation section link
         const ELFSection *input_link = rs->getLink();
@@ -3530,9 +3530,9 @@ void GNULDBackend::preLayout() {
         // get the linked output section
         ELFSection *output_link = nullptr;
 
-        OutputSectionEntry *outputSection = input_link->getOutputSection();
-        if (outputSection)
-          output_link = outputSection->getSection();
+        OutputSectionEntry *OutputSection = input_link->getOutputSection();
+        if (OutputSection)
+          output_link = OutputSection->getSection();
         else
           output_link = LinkModule.getSection(input_link->getName().str());
 
@@ -3542,8 +3542,8 @@ void GNULDBackend::preLayout() {
 
         output_sect->setLink(output_link);
 
-        for (auto &reloc : rs->getLink()->getRelocations())
-          output_sect->addRelocation(reloc);
+        for (auto &Reloc : rs->getLink()->getRelocations())
+          output_sect->addRelocation(Reloc);
 
         // size output
         if (llvm::ELF::SHT_REL == output_sect->getType())
@@ -3565,22 +3565,22 @@ void GNULDBackend::preLayout() {
 bool GNULDBackend::postLayout() {
   eld::RegisterTimer T("Do Post Layout", "Post-Layout",
                        getConfig().getOptions().printTimingStats());
-  size_t sectionIdx = 0;
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
-  std::vector<ELFSection *> outputSections;
+  size_t SectionIdx = 0;
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
+  std::vector<ELFSection *> OutputSections;
   for (auto &out : LinkModule.getScript().getSectionMap().getOutputSections()) {
     ELFSection *cur = out->getSection();
     if (cur->isWanted() || cur->getSize() ||
         cur->getKind() == LinkerSectionKind::Null) {
       if (cur->isNullType() && !cur->getName().empty())
         continue;
-      if (layoutInfo)
-        layoutInfo->recordOutputSection();
+      if (LayoutInfo)
+        LayoutInfo->recordOutputSection();
       OutputSectionMap[cur] = cur;
       LinkModule.addOutputSection(cur);
-      cur->setIndex(sectionIdx++);
+      cur->setIndex(SectionIdx++);
       if (cur->getSize())
-        outputSections.push_back(cur);
+        OutputSections.push_back(cur);
     }
   }
   if (!getConfig().getDiagEngine()->diagnose()) {
@@ -3597,12 +3597,12 @@ bool GNULDBackend::postLayout() {
   // the file so Sec->Offset + Sec->Size can overlap with others. If --oformat
   // binary is specified only add SHF_ALLOC sections are added to the output
   // file so we skip any non-allocated sections in that case.
-  std::vector<SectionOffset> fileOffs;
-  for (ELFSection *sec : outputSections) {
-    if (!sec->isNoBits())
-      fileOffs.push_back({sec, sec->getOffset()});
+  std::vector<SectionOffset> FileOffs;
+  for (ELFSection *Sec : OutputSections) {
+    if (!Sec->isNoBits())
+      FileOffs.push_back({Sec, Sec->getOffset()});
   }
-  checkOverlap("file", fileOffs, false);
+  checkOverlap("file", FileOffs, false);
 
   // When linking with -r there is no need to check for overlapping virtual/load
   // addresses since those addresses will only be assigned when the final
@@ -3616,16 +3616,16 @@ bool GNULDBackend::postLayout() {
   // mapped to other addresses at runtime and can therefore have overlapping
   // ranges in the file.
   std::vector<SectionOffset> vmas;
-  for (ELFSection *sec : outputSections) {
-    if (sec->getSize() > 0 && (sec->isAlloc() && !sec->isTLS())) {
+  for (ELFSection *Sec : OutputSections) {
+    if (Sec->getSize() > 0 && (Sec->isAlloc() && !Sec->isTLS())) {
       // Warn if section address is not a multiple of aligment
       // Same behaviour as LLD
-      if (sec->getAddr() % sec->getAddrAlign() != 0 &&
+      if (Sec->getAddr() % Sec->getAddrAlign() != 0 &&
           getConfig().showLinkerScriptWarnings())
         getConfig().raise(Diag::warn_address_not_aligned)
-            << utility::toHex(static_cast<uint64_t>(sec->getAddr()))
-            << sec->getName() << sec->getAddrAlign();
-      vmas.push_back({sec, sec->getAddr()});
+            << utility::toHex(static_cast<uint64_t>(Sec->getAddr()))
+            << Sec->getName() << Sec->getAddrAlign();
+      vmas.push_back({Sec, Sec->getAddr()});
     }
   }
   checkOverlap("virtual address", vmas, true);
@@ -3635,59 +3635,59 @@ bool GNULDBackend::postLayout() {
   // script with AT(). Skip SHT_NOBITS sections as they have no physical content
   // in the output file.
   std::vector<SectionOffset> lmas;
-  for (ELFSection *sec : outputSections) {
-    if (sec->getSize() > 0 && (sec->isAlloc() && !sec->isTLS()) &&
-        !sec->isNoBits()) {
-      lmas.push_back({sec, sec->getPAddr()});
+  for (ELFSection *Sec : OutputSections) {
+    if (Sec->getSize() > 0 && (Sec->isAlloc() && !Sec->isTLS()) &&
+        !Sec->isNoBits()) {
+      lmas.push_back({Sec, Sec->getPAddr()});
     }
   }
   checkOverlap("load address", lmas, false);
   return true;
 }
 
-std::string GNULDBackend::rangeToString(uint64_t addr, uint64_t len) {
-  return "[0x" + llvm::utohexstr(addr) + ", 0x" +
-         llvm::utohexstr(addr + len - 1) + "]";
+std::string GNULDBackend::rangeToString(uint64_t Addr, uint64_t Len) {
+  return "[0x" + llvm::utohexstr(Addr) + ", 0x" +
+         llvm::utohexstr(Addr + Len - 1) + "]";
 }
 // Check whether sections overlap for a specific address range (file offsets,
 // load and virtual addresses).
-void GNULDBackend::checkOverlap(llvm::StringRef name,
-                                std::vector<SectionOffset> &sections,
-                                bool isVirtualAddr) {
-  llvm::sort(sections, [=](const SectionOffset &a, const SectionOffset &b) {
-    return a.offset < b.offset;
+void GNULDBackend::checkOverlap(llvm::StringRef Name,
+                                std::vector<SectionOffset> &Sections,
+                                bool IsVirtualAddr) {
+  llvm::sort(Sections, [=](const SectionOffset &A, const SectionOffset &B) {
+    return A.Offset < B.Offset;
   });
 
   // Finding overlap is easy given a vector is sorted by start position.
   // If an element starts before the end of the previous element, they overlap.
-  for (size_t i = 1, end = sections.size(); i < end; ++i) {
-    SectionOffset a = sections[i - 1];
-    SectionOffset b = sections[i];
-    if (b.offset >= a.offset + a.sec->getSize())
+  for (size_t i = 1, End = Sections.size(); i < End; ++i) {
+    SectionOffset a = Sections[i - 1];
+    SectionOffset b = Sections[i];
+    if (b.Offset >= a.Offset + a.Sec->getSize())
       continue;
 
     // OVERLAY members intentionally share a VMA; permit that overlap only for
     // sections belonging to the same overlay.
-    OutputSectionEntry *A = a.sec->getOutputSection();
-    OutputSectionEntry *B = b.sec->getOutputSection();
-    if (isVirtualAddr && A && B && A->hasOverlayDesc() &&
+    OutputSectionEntry *A = a.Sec->getOutputSection();
+    OutputSectionEntry *B = b.Sec->getOutputSection();
+    if (IsVirtualAddr && A && B && A->hasOverlayDesc() &&
         A->getOverlayDesc() == B->getOverlayDesc())
       continue;
 
     getConfig().raise(Diag::error_section_overlap)
-        << a.sec->getName() << std::string(name) << b.sec->getName()
-        << a.sec->getName() << rangeToString(a.offset, a.sec->getSize())
-        << b.sec->getName() << rangeToString(b.offset, b.sec->getSize());
+        << a.Sec->getName() << std::string(Name) << b.Sec->getName()
+        << a.Sec->getName() << rangeToString(a.Offset, a.Sec->getSize())
+        << b.Sec->getName() << rangeToString(b.Offset, b.Sec->getSize());
   }
 }
 
 void GNULDBackend::finalizeBeforeWrite() {
-  SectionMap::OutputSectionEntryDescList::iterator out, outBegin, outEnd;
+  SectionMap::OutputSectionEntryDescList::iterator out, OutBegin, OutEnd;
   LinkerScript &script = LinkModule.getScript();
-  outBegin = script.getSectionMap().getOutputSections().begin();
-  outEnd = script.getSectionMap().getOutputSections().end();
+  OutBegin = script.getSectionMap().getOutputSections().begin();
+  OutEnd = script.getSectionMap().getOutputSections().end();
 
-  bool recalculateOffsets = false;
+  bool RecalculateOffsets = false;
 
   ELFSection *prev = nullptr;
 
@@ -3698,15 +3698,15 @@ void GNULDBackend::finalizeBeforeWrite() {
   eld::RegisterTimer T("Set Offset of SymTab", "Perform Layout",
                        getConfig().getOptions().printTimingStats());
 
-  for (out = outBegin; out != outEnd; ++out) {
+  for (out = OutBegin; out != OutEnd; ++out) {
     ELFSection *cur = (*out)->getSection();
-    if (recalculateOffsets) {
-      uint64_t offset = prev->getOffset() + prev->getSize();
-      alignAddress(offset, cur->getAddrAlign());
-      cur->setOffset(offset);
+    if (RecalculateOffsets) {
+      uint64_t Offset = prev->getOffset() + prev->getSize();
+      alignAddress(Offset, cur->getAddrAlign());
+      cur->setOffset(Offset);
     }
     if (cur == symtab || cur == shstrtab) {
-      recalculateOffsets = true;
+      RecalculateOffsets = true;
       if (cur == symtab)
         sizeSymTab();
       if (cur == shstrtab)
@@ -3720,9 +3720,9 @@ bool GNULDBackend::printLayout() {
   eld::RegisterTimer T("Emit Map File", "Diagnostics",
                        getConfig().getOptions().printTimingStats());
   // Emit Map
-  TextLayoutPrinter *printer = LinkModule.getTextMapPrinter();
-  if (printer) {
-    printer->printMapFile(LinkModule);
+  TextLayoutPrinter *Printer = LinkModule.getTextMapPrinter();
+  if (Printer) {
+    Printer->printMapFile(LinkModule);
   }
   // print Cross Reference table, either on stdout
   // or in map file
@@ -3738,13 +3738,13 @@ bool GNULDBackend::printLayout() {
 }
 
 std::vector<GNULDBackend::PaddingT>
-GNULDBackend::getPaddingBetweenFragments(ELFSection *section,
+GNULDBackend::getPaddingBetweenFragments(ELFSection *Section,
                                          const Fragment *StartFrag,
                                          const Fragment *EndFrag) const {
 
   std::vector<GNULDBackend::PaddingT> Padding;
 
-  if (PaddingMap.find(section) == PaddingMap.end())
+  if (PaddingMap.find(Section) == PaddingMap.end())
     return Padding;
 
   int64_t FirstFragEnd =
@@ -3755,40 +3755,40 @@ GNULDBackend::getPaddingBetweenFragments(ELFSection *section,
   int64_t LastFragStart =
       EndFrag ? EndFrag->getOffset(getConfig().getDiagEngine()) : 0;
 
-  for (const PaddingT &padding : PaddingMap.lookup(section)) {
+  for (const PaddingT &padding : PaddingMap.lookup(Section)) {
 
-    if (StartFrag && padding.startOffset < FirstFragEnd)
+    if (StartFrag && padding.StartOffset < FirstFragEnd)
       continue;
 
-    if (EndFrag && padding.endOffset > LastFragStart)
+    if (EndFrag && padding.EndOffset > LastFragStart)
       return Padding;
 
-    if (padding.startOffset < padding.endOffset)
+    if (padding.StartOffset < padding.EndOffset)
       Padding.push_back(padding);
   }
   return Padding;
 }
 
-void GNULDBackend::printCref(bool pIsPostLTO) const {
-  llvm::raw_ostream *stream;
-  TextLayoutPrinter *printer = LinkModule.getTextMapPrinter();
-  if (printer)
-    stream = &(printer->outputStream());
+void GNULDBackend::printCref(bool IsPostLTO) const {
+  llvm::raw_ostream *Stream;
+  TextLayoutPrinter *Printer = LinkModule.getTextMapPrinter();
+  if (Printer)
+    Stream = &(Printer->getOutputStream());
   else
-    stream = &(llvm::outs());
+    Stream = &(llvm::outs());
 
   eld::RegisterTimer T("Emit CRef", "Diagnostics",
                        getConfig().getOptions().printTimingStats());
 
   const GeneralOptions::CrefTableType &table =
       getConfig().getOptions().getCrefTable();
-  std::vector<const ResolveInfo *> symVector;
+  std::vector<const ResolveInfo *> SymVector;
   GeneralOptions::CrefTableType::const_iterator itr = table.begin(),
                                                 ite = table.end();
   for (; itr != ite; itr++)
-    symVector.push_back(itr->first);
+    SymVector.push_back(itr->first);
 
-  std::sort(symVector.begin(), symVector.end(),
+  std::sort(SymVector.begin(), SymVector.end(),
             [](const ResolveInfo *A, const ResolveInfo *B) {
               return (std::string(A->getNameData()) <
                       std::string(B->getNameData()));
@@ -3796,51 +3796,51 @@ void GNULDBackend::printCref(bool pIsPostLTO) const {
 
   // GNU linker uses 54 as the column size for the report.
   size_t CRefColumnSize = 54;
-  *stream << "\nCross Reference Table";
-  if (!pIsPostLTO)
-    *stream << " - Pre LTO phase";
-  *stream << "\n\n";
-  *stream << "Symbol";
-  stream->indent(CRefColumnSize - strlen("Symbol"));
-  *stream << "File\n";
+  *Stream << "\nCross Reference Table";
+  if (!IsPostLTO)
+    *Stream << " - Pre LTO phase";
+  *Stream << "\n\n";
+  *Stream << "Symbol";
+  Stream->indent(CRefColumnSize - strlen("Symbol"));
+  *Stream << "File\n";
 
-  for (auto i : symVector) {
+  for (auto i : SymVector) {
     std::string DecoratedName = LinkModule.getNamePool().getDecoratedName(
         i, getConfig().getOptions().shouldDemangle());
 
-    const std::vector<std::pair<const InputFile *, bool>> refSites =
+    const std::vector<std::pair<const InputFile *, bool>> RefSites =
         table.find(i)->second;
 
-    if (pIsPostLTO) {
-      LDSymbol *sym = LinkModule.getNamePool().findSymbol(i->getNameData());
-      if (sym == nullptr || sym->getResolveInfo()->isBitCode() ||
-          !sym->hasFragRef() ||
-          sym->getFragRef()->getFragment()->getOwningSection()->isIgnore() ||
-          sym->getFragRef()->getFragment()->getOwningSection()->isDiscard())
+    if (IsPostLTO) {
+      LDSymbol *Sym = LinkModule.getNamePool().findSymbol(i->getNameData());
+      if (Sym == nullptr || Sym->getResolveInfo()->isBitCode() ||
+          !Sym->hasFragRef() ||
+          Sym->getFragRef()->getFragment()->getOwningSection()->isIgnore() ||
+          Sym->getFragRef()->getFragment()->getOwningSection()->isDiscard())
         continue;
     }
     size_t column = CRefColumnSize;
     if (DecoratedName.size() > (column - 4))
       column = DecoratedName.size() + strlen("Symbol") + 1;
 
-    *stream << DecoratedName;
+    *Stream << DecoratedName;
 
-    bool first = true;
-    for (auto j : refSites) {
-      if (pIsPostLTO && j.second)
+    bool First = true;
+    for (auto J : RefSites) {
+      if (IsPostLTO && J.second)
         continue;
 
-      if (first) {
-        stream->indent(column - DecoratedName.size());
+      if (First) {
+        Stream->indent(column - DecoratedName.size());
       } else {
-        stream->indent(column);
+        Stream->indent(column);
       }
-      first = false;
+      First = false;
 
-      *stream << j.first->getInput()->decoratedPath() << "\n";
+      *Stream << J.first->getInput()->decoratedPath() << "\n";
     }
   }
-  stream->flush();
+  Stream->flush();
 }
 
 void GNULDBackend::maybeFillRegion(const OutputSectionEntry *O,
@@ -3865,13 +3865,13 @@ void GNULDBackend::fillRegion(MemoryRegion &Region,
     std::array<uint8_t, sizeof(uint64_t)> Buf;
     llvm::support::endian::write64be(Buf.data(), FillValue);
     uint32_t StartIdx = 8 - FillValueSize;
-    for (uint32_t I = 0; I < FV.endOffset - FV.startOffset; ++I)
-      std::memcpy(Region.begin() + I + FV.startOffset,
+    for (uint32_t I = 0; I < FV.EndOffset - FV.StartOffset; ++I)
+      std::memcpy(Region.begin() + I + FV.StartOffset,
                   Buf.data() + I % FillValueSize + StartIdx, 1);
   }
 }
 
-void GNULDBackend::fillValuesFromUser(llvm::FileOutputBuffer &pOutput) {
+void GNULDBackend::fillValuesFromUser(llvm::FileOutputBuffer &Output) {
   if (!PaddingMap.size())
     return;
 
@@ -3879,37 +3879,37 @@ void GNULDBackend::fillValuesFromUser(llvm::FileOutputBuffer &pOutput) {
                        getConfig().getOptions().printTimingStats());
 
   for (auto &fsections : PaddingMap) {
-    ELFSection *sec = fsections.first;
+    ELFSection *Sec = fsections.first;
     MemoryRegion region =
-        getFileOutputRegion(pOutput, sec->getOffset(), sec->getSize());
-    if (sec->isNoBits())
+        getFileOutputRegion(Output, Sec->getOffset(), Sec->getSize());
+    if (Sec->isNoBits())
       continue;
     fillRegion(region, fsections.second);
   }
 }
 
 eld::Expected<void>
-GNULDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
-  fillValuesFromUser(pOutput);
+GNULDBackend::postProcessing(llvm::FileOutputBuffer &Output) {
+  fillValuesFromUser(Output);
 
   if (EhFrameHeaderFragment) {
     eld::RegisterTimer T("EhFrameHdr Emit", "Post Processing",
                          getConfig().getOptions().printTimingStats());
     MemoryRegion region =
-        getFileOutputRegion(pOutput, 0, pOutput.getBufferSize());
-    eld::Expected<void> expEmit =
+        getFileOutputRegion(Output, 0, Output.getBufferSize());
+    eld::Expected<void> ExpEmit =
         EhFrameHeaderFragment->emit(region, getModule(), getConfig());
-    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expEmit);
+    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpEmit);
   }
 
   if (SFrameDataFragment) {
     eld::RegisterTimer T("SFrame Emit", "Post Processing",
                          getConfig().getOptions().printTimingStats());
     MemoryRegion region =
-        getFileOutputRegion(pOutput, 0, pOutput.getBufferSize());
-    eld::Expected<void> expEmit =
+        getFileOutputRegion(Output, 0, Output.getBufferSize());
+    eld::Expected<void> ExpEmit =
         SFrameDataFragment->emit(region, getModule(), getConfig());
-    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expEmit);
+    ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpEmit);
   }
   return {};
 }
@@ -3955,18 +3955,18 @@ uint64_t GNULDBackend::getABIPageSize() const {
 
 /// isSymbolPreemtible - whether the symbol can be preemted by other
 /// link unit
-bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
-  if (pSym.isDefine() && pSym.getBinding() == ResolveInfo::Local)
+bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &Sym) const {
+  if (Sym.isDefine() && Sym.getBinding() == ResolveInfo::Local)
     return false;
 
-  if (pSym.getVisibility() != ResolveInfo::Default && pSym.isUndef())
+  if (Sym.getVisibility() != ResolveInfo::Default && Sym.isUndef())
     return false;
 
   // Standard symbols like __ehdr_start will be defined by the linker
   // during layout if not already defined by the user. However, relocation
   // scanning happens before layout, so these symbols appear undefined at
   // this point.
-  if (pSym.isUndef() && isStandardSymbol(pSym.getNameData())) {
+  if (Sym.isUndef() && isStandardSymbol(Sym.getNameData())) {
     // The linker will define it locally during layout, so it's not preemptible
     return false;
   }
@@ -3975,7 +3975,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   // PROTECTED during layout. Relocation scanning happens before layout, so
   // they appear undefined here. Treat them as non-preemptible so the GOT
   // entry gets a RELATIVE relocation rather than GLOB_DAT.
-  if (pSym.isUndef() && isSectionMagicSymbol(pSym.getNameData()))
+  if (Sym.isUndef() && isSectionMagicSymbol(Sym.getNameData()))
     return false;
 
   // For ELD, Weak undefined symbols are treated a bit differently from GNU
@@ -3994,7 +3994,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   // The slot is never going to get filled in and will have the value 0.
   // For static/dynamic executables, we never allow weak undefined symbols to
   // be preemptible.
-  if (pSym.isWeakUndef()) {
+  if (Sym.isWeakUndef()) {
     if (getConfig().getOptions().isPIE())
       return true;
     if (!getConfig().isStaticLink())
@@ -4004,7 +4004,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
     return false;
   }
 
-  if (pSym.isDyn() || pSym.isUndef()) {
+  if (Sym.isDyn() || Sym.isUndef()) {
     if (getConfig().getOptions().isPIE())
       return true;
     if (getConfig().isStaticLink())
@@ -4012,7 +4012,7 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
     return true;
   }
 
-  if (pSym.getOther() != ResolveInfo::Default)
+  if (Sym.getOther() != ResolveInfo::Default)
     return false;
 
   // PIE also produces an ET_DYN file, but gold checks the "shared" option.
@@ -4025,18 +4025,18 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
   if (getConfig().getOptions().getBsymbolic())
     return false;
 
-  if (getConfig().getOptions().getBsymbolicFunctions() && pSym.isDefine() &&
-      pSym.getType() == ResolveInfo::Function)
+  if (getConfig().getOptions().getBsymbolicFunctions() && Sym.isDefine() &&
+      Sym.getType() == ResolveInfo::Function)
     return false;
 
-  if (pSym.isHidden())
+  if (Sym.isHidden())
     return false;
 
   // An IndirectFunc symbol (i.e., STT_GNU_IFUNC) always needs a plt entry
-  if (pSym.getType() == ResolveInfo::IndirectFunc)
+  if (Sym.getType() == ResolveInfo::IndirectFunc)
     return true;
 
-  const auto VersionInfo = SymbolScopes.find(&pSym);
+  const auto VersionInfo = SymbolScopes.find(&Sym);
   if (VersionInfo != SymbolScopes.end() && !(VersionInfo->second->isGlobal()))
     return false;
 
@@ -4044,39 +4044,39 @@ bool GNULDBackend::isSymbolPreemptible(const ResolveInfo &pSym) const {
 }
 
 /// canIssueUndef- check if we can issue an undefined reference
-bool GNULDBackend::canIssueUndef(const ResolveInfo *pSym) {
+bool GNULDBackend::canIssueUndef(const ResolveInfo *Sym) {
   // Expect all non-default visibility symbols in shared objects to
   // be defined within
-  bool MagicSym = isSectionMagicSymbol(pSym->getNameData()) ||
-                  isStandardSymbol(pSym->getNameData());
+  bool MagicSym = isSectionMagicSymbol(Sym->getNameData()) ||
+                  isStandardSymbol(Sym->getNameData());
 
   // Visibility trumps --unresolved-symbols behavior. Dont check Unresolved
   // symbol policy here. Weak undefined symbols with hidden/protected visibility
   // are valid in shared objects — they resolve to 0 at runtime.
-  if (!MagicSym && pSym->isUndef() && !pSym->isWeak() &&
-      pSym->getVisibility() != ResolveInfo::Default &&
+  if (!MagicSym && Sym->isUndef() && !Sym->isWeak() &&
+      Sym->getVisibility() != ResolveInfo::Default &&
       getConfig().isSharedLibraryOrPIE())
     return true;
 
-  if (pSym->isBitCode())
+  if (Sym->isBitCode())
     return true;
 
   // Normal undefined symbol not found anywhere
-  if (!MagicSym && pSym->isUndef() && !pSym->isDyn() && !pSym->isWeak() &&
-      !pSym->isNull()) {
+  if (!MagicSym && Sym->isUndef() && !Sym->isDyn() && !Sym->isWeak() &&
+      !Sym->isNull()) {
     bool IgnoreUndef =
-        LinkModule.getLinker()->shouldIgnoreUndefine(pSym->isDyn());
+        LinkModule.getLinker()->shouldIgnoreUndefine(Sym->isDyn());
     // If we are ignoring undefines, but the symbol visibility is not default
     // the linker still reports it which is insane.
-    if (IgnoreUndef && pSym->getVisibility() != ResolveInfo::Default)
+    if (IgnoreUndef && Sym->getVisibility() != ResolveInfo::Default)
       return true;
     if (!IgnoreUndef || getConfig().getOptions().isNoUndefined())
       return true;
   }
 
   // Reference to a discarded section is not allowed
-  if (pSym->getOutputSymbol()->hasFragRef()) {
-    ELFSection *S = pSym->getOwningSection();
+  if (Sym->getOutputSymbol()->hasFragRef()) {
+    ELFSection *S = Sym->getOwningSection();
 
     // If the section has been marked DISCARD by a plugin, report the undef.
     if (S->isDiscard())
@@ -4092,48 +4092,48 @@ bool GNULDBackend::canIssueUndef(const ResolveInfo *pSym) {
   return false;
 }
 /// symbolNeedsDynRel - return whether the symbol needs a dynamic relocation
-bool GNULDBackend::symbolNeedsDynRel(const ResolveInfo &pSym, bool pSymHasPLT,
-                                     bool isAbsReloc) const {
+bool GNULDBackend::symbolNeedsDynRel(const ResolveInfo &Sym, bool SymHasPLT,
+                                     bool IsAbsReloc) const {
   // an undefined reference in the executables should be statically
   // resolved to 0 and no need a dynamic relocation
-  if (pSym.isUndef() && !pSym.isDyn() &&
+  if (Sym.isUndef() && !Sym.isDyn() &&
       (getConfig().isNonPIEExecutable() || getConfig().isBinaryOutput()))
     return false;
 
   // An absolute symbol can be resolved directly if it is local,
   // non-preemptible (e.g. --defsym in a PIE link), or statically linked.
-  if (pSym.isAbsolute() &&
-      (pSym.getBinding() == ResolveInfo::Local || !isSymbolPreemptible(pSym) ||
+  if (Sym.isAbsolute() &&
+      (Sym.getBinding() == ResolveInfo::Local || !isSymbolPreemptible(Sym) ||
        getConfig().isStaticLink()))
     return false;
-  if (getConfig().isSharedLibraryOrPIE() && isAbsReloc)
+  if (getConfig().isSharedLibraryOrPIE() && IsAbsReloc)
     return true;
-  if (getConfig().isSharedLibraryOrPIE() && !isAbsReloc &&
-      pSym.getVisibility() == ResolveInfo::Hidden)
+  if (getConfig().isSharedLibraryOrPIE() && !IsAbsReloc &&
+      Sym.getVisibility() == ResolveInfo::Hidden)
     return false;
-  if (pSymHasPLT && ResolveInfo::Function == pSym.getType())
+  if (SymHasPLT && ResolveInfo::Function == Sym.getType())
     return false;
-  if (!getConfig().isSharedLibraryOrPIE() && pSymHasPLT)
+  if (!getConfig().isSharedLibraryOrPIE() && SymHasPLT)
     return false;
-  if (pSym.isDyn() || pSym.isUndef() || isSymbolPreemptible(pSym))
+  if (Sym.isDyn() || Sym.isUndef() || isSymbolPreemptible(Sym))
     return true;
 
   return false;
 }
 
 /// symbolNeedsCopyReloc - return whether the symbol needs a copy relocation
-bool GNULDBackend::symbolNeedsCopyReloc(const Relocation &pReloc,
-                                        const ResolveInfo &pSym) const {
+bool GNULDBackend::symbolNeedsCopyReloc(const Relocation &Reloc,
+                                        const ResolveInfo &Sym) const {
   // only the reference from dynamic executable to non-function symbol in
   // the dynamic objects may need copy relocation
-  if (getConfig().isSharedLibraryOrPIE() || !pSym.isDyn() ||
-      pSym.getType() == ResolveInfo::Function || pSym.getSize() == 0)
+  if (getConfig().isSharedLibraryOrPIE() || !Sym.isDyn() ||
+      Sym.getType() == ResolveInfo::Function || Sym.getSize() == 0)
     return false;
 
   // TODO: Is this check necessary?
   // if relocation target place is readonly, a copy relocation is needed
-  uint32_t flag = pReloc.getTargetRef()->getOutputELFSection()->getFlags();
-  if (0 == (flag & llvm::ELF::SHF_WRITE))
+  uint32_t Flag = Reloc.getTargetRef()->getOutputELFSection()->getFlags();
+  if (0 == (Flag & llvm::ELF::SHF_WRITE))
     return true;
 
   return false;
@@ -4154,27 +4154,27 @@ llvm::StringRef GNULDBackend::getEntry() const {
 }
 
 const LDSymbol *GNULDBackend::getEntrySymbol() const {
-  llvm::StringRef entryName = getEntry();
-  if (!string::isValidCIdentifier(entryName))
+  llvm::StringRef EntryName = getEntry();
+  if (!string::isValidCIdentifier(EntryName))
     return nullptr;
-  const LDSymbol *entrySymbol =
-      getModule().getNamePool().findSymbol(entryName.str());
-  if (entrySymbol && entrySymbol->getResolveInfo() &&
-      !entrySymbol->getResolveInfo()->isDefine())
+  const LDSymbol *EntrySymbol =
+      getModule().getNamePool().findSymbol(EntryName.str());
+  if (EntrySymbol && EntrySymbol->getResolveInfo() &&
+      !EntrySymbol->getResolveInfo()->isDefine())
     return nullptr;
-  return entrySymbol;
+  return EntrySymbol;
 }
 
-bool GNULDBackend::isTargetReadOnly(const ELFSection &input) const {
-  if (!input.isAlloc() || input.isWritable())
+bool GNULDBackend::isTargetReadOnly(const ELFSection &Input) const {
+  if (!Input.isAlloc() || Input.isWritable())
     return false;
 
-  assert(input.getOutputELFSection());
-  if (input.getOutputELFSection()->isWritable())
+  assert(Input.getOutputELFSection());
+  if (Input.getOutputELFSection()->isWritable())
     return false;
 
-  assert(input.getOutputSection());
-  for (const RuleContainer *rule : *input.getOutputSection()) {
+  assert(Input.getOutputSection());
+  for (const RuleContainer *rule : *Input.getOutputSection()) {
     if (rule->getSection()->isWritable())
       return false;
     for (const ELFSection *matched : rule->getMatchedInputSections())
@@ -4184,13 +4184,13 @@ bool GNULDBackend::isTargetReadOnly(const ELFSection &input) const {
   return true;
 }
 
-void GNULDBackend::checkAndSetHasTextRel(const ELFSection &pSection) {
+void GNULDBackend::checkAndSetHasTextRel(const ELFSection &Section) {
   if (HasTextRel)
     return;
 
   // if the target section of the dynamic relocation is ALLOCATE but is not
   // writable, than we should set DF_TEXTREL
-  HasTextRel = isTargetReadOnly(pSection);
+  HasTextRel = isTargetReadOnly(Section);
 }
 
 bool GNULDBackend::isRelativeReloc(const Relocation *R) const {
@@ -4200,17 +4200,17 @@ bool GNULDBackend::isRelativeReloc(const Relocation *R) const {
 
 /// sortRelocation - sort the dynamic relocations to let dynamic linker
 /// process relocations more efficiently
-void GNULDBackend::sortRelocation(ELFSection &pSection) {
+void GNULDBackend::sortRelocation(ELFSection &Section) {
   if (!getConfig().getOptions().hasCombReloc())
     return;
 
-  if (pSection.getKind() != LinkerSectionKind::DynamicRelocation)
+  if (Section.getKind() != LinkerSectionKind::DynamicRelocation)
     return;
 
-  if ((pSection.getName() != ".rel.dyn") && (pSection.getName() != ".rela.dyn"))
+  if ((Section.getName() != ".rel.dyn") && (Section.getName() != ".rela.dyn"))
     return;
 
-  std::sort(pSection.getRelocations().begin(), pSection.getRelocations().end(),
+  std::sort(Section.getRelocations().begin(), Section.getRelocations().end(),
             [this](Relocation *X, Relocation *Y) {
               // 1. compare if relocation is relative
               bool XIsRelative = isRelativeReloc(X);
@@ -4225,13 +4225,13 @@ void GNULDBackend::sortRelocation(ELFSection &pSection) {
                 return false;
               } else {
                 // 2. compare the symbol index
-                size_t symIdxX =
+                size_t SymIdxX =
                     getDynSymbolIdx(X->getSymInfo()->getOutputSymbol());
-                size_t symIdxY =
+                size_t SymIdxY =
                     getDynSymbolIdx(Y->getSymInfo()->getOutputSymbol());
-                if (symIdxX < symIdxY)
+                if (SymIdxX < SymIdxY)
                   return true;
-                if (symIdxX > symIdxY)
+                if (SymIdxX > SymIdxY)
                   return false;
               }
 
@@ -4306,12 +4306,12 @@ uint64_t GNULDBackend::getTombstoneValue(const Relocation *R) const {
   return getDefaultTombstoneValue(R);
 }
 
-bool GNULDBackend::maySkipRelocProcessing(Relocation *pReloc) const {
-  auto canSkip = [&](Relocation *relocation) -> bool {
-    const ResolveInfo *info = relocation->getSymInfo();
+bool GNULDBackend::maySkipRelocProcessing(Relocation *Reloc) const {
+  auto CanSkip = [&](Relocation *Relocation) -> bool {
+    const ResolveInfo *Info = Relocation->getSymInfo();
     // bypass the reloc if the section where it sits will be discarded.
     const auto *OwningSection =
-        relocation->getTargetRef()->getFragment()->getOwningSection();
+        Relocation->getTargetRef()->getFragment()->getOwningSection();
     if (OwningSection->isIgnore())
       return true;
 
@@ -4320,7 +4320,7 @@ bool GNULDBackend::maySkipRelocProcessing(Relocation *pReloc) const {
       return true;
 
     // Symbols ignored should not be looked into.
-    const auto *OutSym = info->getOutputSymbol();
+    const auto *OutSym = Info->getOutputSymbol();
     if (OutSym->shouldIgnore())
       return true;
 
@@ -4330,13 +4330,13 @@ bool GNULDBackend::maySkipRelocProcessing(Relocation *pReloc) const {
            (OutFrag->getFragment()->getOwningSection()->isIgnore() ||
             OutFrag->getFragment()->getOwningSection()->isDiscard()))) {
         if (!shouldIgnoreDiscardedRelocationsFromSection(*OwningSection) &&
-            !lookupTombstoneOverride(relocation)) {
+            !lookupTombstoneOverride(Relocation)) {
           // ld also reports the name and file of the discarded section. We
           // don't have this information because such sections are not loaded,
           // there are no fragments, and resolve info points to a discard
           // fragment instead.
           getConfig().raise(Diag::error_referenced_discarded_section)
-              << info->getDecoratedName(
+              << Info->getDecoratedName(
                      getConfig().getOptions().shouldDemangle())
               << OwningSection->getName()
               << OwningSection->getInputFile()->getInput()->decoratedPath();
@@ -4345,19 +4345,19 @@ bool GNULDBackend::maySkipRelocProcessing(Relocation *pReloc) const {
       }
     return false;
   };
-  return canSkip(pReloc);
+  return CanSkip(Reloc);
 }
 
 bool GNULDBackend::relax() {
-  bool finished = false;
+  bool Finished = false;
   int iteration = 0;
 
   // Create file header and program header
   createFileHeader();
   createProgramHeader();
 
-  while (!finished) {
-    auto start = std::chrono::steady_clock::now();
+  while (!Finished) {
+    auto Start = std::chrono::steady_clock::now();
     if (!convergeLayout())
       return false;
 
@@ -4380,7 +4380,7 @@ bool GNULDBackend::relax() {
     {
       eld::RegisterTimer T("Create Trampolines", "Establish Layout",
                            getConfig().getOptions().printTimingStats());
-      mayBeRelax(iteration, finished);
+      mayBeRelax(iteration, Finished);
     }
 
     if (!getConfig().getDiagEngine()->diagnose()) {
@@ -4388,11 +4388,11 @@ bool GNULDBackend::relax() {
         getConfig().raise(Diag::function_has_error) << __PRETTY_FUNCTION__;
       return false;
     }
-    auto end = std::chrono::steady_clock::now();
+    auto End = std::chrono::steady_clock::now();
     if (LinkModule.getPrinter()->allStats())
       getConfig().raise(Diag::layout_stats)
           << iteration
-          << (int)std::chrono::duration<double, std::milli>(end - start)
+          << (int)std::chrono::duration<double, std::milli>(End - Start)
                  .count();
     iteration++;
   }
@@ -4400,13 +4400,13 @@ bool GNULDBackend::relax() {
   // Commit any relaxation edits a backend deferred instead of applying
   // eagerly; layout above already accounted for their effect. A backend
   // that rolls an edit back mid-settle asks for another round by leaving
-  // pFinished false, and we recompute program headers before calling it
+  // finished false, and we recompute program headers before calling it
   // again.
-  bool postRelaxFinished = false;
-  while (!postRelaxFinished) {
-    postRelaxFinished = true;
-    postRelax(postRelaxFinished);
-    if (!postRelaxFinished)
+  bool PostRelaxFinished = false;
+  while (!PostRelaxFinished) {
+    PostRelaxFinished = true;
+    postRelax(PostRelaxFinished);
+    if (!PostRelaxFinished)
       if (!convergeLayout())
         return false;
   }
@@ -4434,7 +4434,7 @@ MemoryRegion GNULDBackend::getFileOutputRegion(llvm::FileOutputBuffer &Buffer,
   return MemoryRegion(Buffer.getBufferStart() + Offset, Length);
 }
 
-void GNULDBackend::evaluateBeforeSectionsAssignments(bool evaluateAsserts) {
+void GNULDBackend::evaluateBeforeSectionsAssignments(bool EvaluateAsserts) {
   for (auto &assign : LinkModule.getScript().getAssignments()) {
     // Only evaluate BeforeSections assignments here.
     // AfterSections and AfterOutputSection assignments are evaluated
@@ -4443,8 +4443,8 @@ void GNULDBackend::evaluateBeforeSectionsAssignments(bool evaluateAsserts) {
       continue;
     if (shouldskipAssert(assign)) {
       if (LinkModule.getPrinter()->isVerbose()) {
-        std::string expressionStr;
-        llvm::raw_string_ostream SS(expressionStr);
+        std::string ExpressionStr;
+        llvm::raw_string_ostream SS(ExpressionStr);
         assign->dumpMap(SS, false, false);
         getConfig().raise(Diag::executing_assert_after_layout_is_complete)
             << SS.str();
@@ -4463,16 +4463,16 @@ void GNULDBackend::evaluateAsserts() {
       continue;
     if (a->hasDot()) {
       if (LinkModule.getPrinter()->isVerbose()) {
-        std::string expressionStr;
-        llvm::raw_string_ostream SS(expressionStr);
+        std::string ExpressionStr;
+        llvm::raw_string_ostream SS(ExpressionStr);
         a->dumpMap(SS, false, false);
         getConfig().raise(Diag::skipping_executed_asserts) << SS.str();
       }
       continue;
     }
     if (LinkModule.getPrinter()->isVerbose()) {
-      std::string expressionStr;
-      llvm::raw_string_ostream SS(expressionStr);
+      std::string ExpressionStr;
+      llvm::raw_string_ostream SS(ExpressionStr);
       a->dumpMap(SS, false, false);
       getConfig().raise(Diag::executing_assert_after_layout) << SS.str();
     }
@@ -4480,21 +4480,21 @@ void GNULDBackend::evaluateAsserts() {
   }
 }
 
-void GNULDBackend::mayWarnSection(ELFSection *sect) const {
-  llvm::StringRef sectionName = sect->getName();
+void GNULDBackend::mayWarnSection(ELFSection *Sect) const {
+  llvm::StringRef SectionName = Sect->getName();
   // If the section has some sort of flag, no need to worry.
-  if (sect->getFlags() != 0)
+  if (Sect->getFlags() != 0)
     return;
-  bool raiseWarn = llvm::StringSwitch<bool>(sectionName)
+  bool RaiseWarn = llvm::StringSwitch<bool>(SectionName)
                        .StartsWith(".text", true)
                        .StartsWith(".rodata", true)
                        .StartsWith(".data", true)
                        .StartsWith(".bss", true)
                        .Default(false);
-  if (!raiseWarn)
+  if (!RaiseWarn)
     return;
   getConfig().raise(Diag::section_does_not_have_proper_permissions)
-      << sectionName << sect->getInputFile()->getInput()->decoratedPath();
+      << SectionName << Sect->getInputFile()->getInput()->decoratedPath();
 }
 
 /// defineSymbolforCopyReloc
@@ -4502,136 +4502,135 @@ void GNULDBackend::mayWarnSection(ELFSection *sect) const {
 /// section and all other reference to this symbol should refer to this
 /// copy.
 /// @note This is executed at `scan relocation' stage.
-LDSymbol &GNULDBackend::defineSymbolforCopyReloc(eld::IRBuilder &pBuilder,
-                                                 ResolveInfo *pSym,
-                                                 ResolveInfo *origSym) {
+LDSymbol &GNULDBackend::defineSymbolforCopyReloc(eld::IRBuilder &Builder,
+                                                 ResolveInfo *Sym,
+                                                 ResolveInfo *OrigSym) {
 
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
-  ResolveInfo *curSym = pSym;
-  ResolveInfo *aliasSym = pSym->getAlias();
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
+  ResolveInfo *CurSym = Sym;
+  ResolveInfo *AliasSym = Sym->getAlias();
 
   eld::RegisterTimer T("Define Symbol for COPY Reloc", "Perform Layout",
                        getConfig().getOptions().printTimingStats());
   // If the alias symbol and the aliasee are from different input files,
   // they are not really aliases.
-  if (aliasSym &&
-      (aliasSym->getResolvedOrigin() != curSym->getResolvedOrigin())) {
-    aliasSym = nullptr;
-    pSym->setAlias(nullptr);
+  if (AliasSym &&
+      (AliasSym->getResolvedOrigin() != CurSym->getResolvedOrigin())) {
+    AliasSym = nullptr;
+    Sym->setAlias(nullptr);
   }
 
   // If the alias has a fragment already, just use the fragment from the alias
   // symbol.
-  if (aliasSym && aliasSym->getOutputSymbol() &&
-      aliasSym->getOutputSymbol()->hasFragRef()) {
-    LDSymbol *cpy_sym =
-        pBuilder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-            pSym->getResolvedOrigin(), pSym->getNameData(),
-            (ResolveInfo::Type)pSym->getType(), ResolveInfo::Define,
-            ResolveInfo::Global,
-            pSym->getSize(), // size
-            0x0,             // value
-            aliasSym->getOutputSymbol()->getFragRef(),
-            (ResolveInfo::Visibility)pSym->getOther());
-    cpy_sym->setShouldIgnore(false);
-    return *cpy_sym;
+  if (AliasSym && AliasSym->getOutputSymbol() &&
+      AliasSym->getOutputSymbol()->hasFragRef()) {
+    LDSymbol *CpySym = Builder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+        Sym->getResolvedOrigin(), Sym->getNameData(),
+        (ResolveInfo::Type)Sym->getType(), ResolveInfo::Define,
+        ResolveInfo::Global,
+        Sym->getSize(), // size
+        0x0,            // value
+        AliasSym->getOutputSymbol()->getFragRef(),
+        (ResolveInfo::Visibility)Sym->getOther());
+    CpySym->setShouldIgnore(false);
+    return *CpySym;
   }
 
   // If the alias symbol doesn't have a fragment, first create a fragment for
   // the alias.
-  if (aliasSym && aliasSym->getOutputSymbol() &&
-      !aliasSym->getOutputSymbol()->hasFragRef())
-    pSym = aliasSym;
+  if (AliasSym && AliasSym->getOutputSymbol() &&
+      !AliasSym->getOutputSymbol()->hasFragRef())
+    Sym = AliasSym;
 
   // Create a unique section for each copy relocation symbol.
-  ELFSection *copyRelocSect = LinkModule.createInternalSection(
+  ELFSection *CopyRelocSect = LinkModule.createInternalSection(
       Module::InternalInputType::CopyRelocSymbols, LinkerSectionKind::Internal,
-      ".dynbss." + origSym->getName().str(), llvm::ELF::SHT_NOBITS,
+      ".dynbss." + OrigSym->getName().str(), llvm::ELF::SHT_NOBITS,
       llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, 1);
 
   uint32_t SecAlign =
-      llvm::dyn_cast<eld::ELFFileBase>(origSym->getResolvedOrigin())
-          ->getELFSection(origSym->getOutputSymbol()->getSectionIndex())
+      llvm::dyn_cast<eld::ELFFileBase>(OrigSym->getResolvedOrigin())
+          ->getELFSection(OrigSym->getOutputSymbol()->getSectionIndex())
           ->getAddrAlign();
   int TrailingZeros =
       std::min(llvm::countr_zero(SecAlign),
-               llvm::countr_zero(origSym->getOutputSymbol()->getValue()));
+               llvm::countr_zero(OrigSym->getOutputSymbol()->getValue()));
   uint32_t addralign = 1U << TrailingZeros;
 
   // allocate space in BSS for the copy symbol
-  Fragment *frag = make<FillFragment>(getModule(), 0x0, pSym->getSize(),
-                                      copyRelocSect, addralign);
-  copyRelocSect->addFragmentAndUpdateSize(frag);
-  if (layoutInfo)
-    layoutInfo->recordFragment(copyRelocSect->getInputFile(), copyRelocSect,
-                               frag);
+  Fragment *Frag = make<FillFragment>(getModule(), 0x0, Sym->getSize(),
+                                      CopyRelocSect, addralign);
+  CopyRelocSect->addFragmentAndUpdateSize(Frag);
+  if (LayoutInfo)
+    LayoutInfo->recordFragment(CopyRelocSect->getInputFile(), CopyRelocSect,
+                               Frag);
 
   // change symbol binding to Global if it's a weak symbol
-  ResolveInfo::Binding binding = (ResolveInfo::Binding)pSym->getBinding();
-  if (binding == ResolveInfo::Weak)
-    binding = ResolveInfo::Global;
+  ResolveInfo::Binding Binding = (ResolveInfo::Binding)Sym->getBinding();
+  if (Binding == ResolveInfo::Weak)
+    Binding = ResolveInfo::Global;
 
   // Define the copy symbol in the bss section and resolve it
-  LDSymbol *cpy_sym = pBuilder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-      pSym->getResolvedOrigin(), pSym->getNameData(),
-      (ResolveInfo::Type)pSym->getType(), ResolveInfo::Define, binding,
-      pSym->getSize(), // size
-      0x0,             // value
-      make<FragmentRef>(*frag, 0x0), (ResolveInfo::Visibility)pSym->getOther());
+  LDSymbol *CpySym = Builder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+      Sym->getResolvedOrigin(), Sym->getNameData(),
+      (ResolveInfo::Type)Sym->getType(), ResolveInfo::Define, Binding,
+      Sym->getSize(), // size
+      0x0,            // value
+      make<FragmentRef>(*Frag, 0x0), (ResolveInfo::Visibility)Sym->getOther());
 
-  cpy_sym->setShouldIgnore(false);
+  CpySym->setShouldIgnore(false);
 
-  if ((curSym != pSym) && aliasSym && aliasSym->getOutputSymbol() &&
-      aliasSym->getOutputSymbol()->hasFragRef()) {
+  if ((CurSym != Sym) && AliasSym && AliasSym->getOutputSymbol() &&
+      AliasSym->getOutputSymbol()->hasFragRef()) {
     LDSymbol *new_cur_sym =
-        pBuilder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-            curSym->getResolvedOrigin(), curSym->getNameData(),
-            (ResolveInfo::Type)curSym->getType(), ResolveInfo::Define,
+        Builder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+            CurSym->getResolvedOrigin(), CurSym->getNameData(),
+            (ResolveInfo::Type)CurSym->getType(), ResolveInfo::Define,
             ResolveInfo::Global,
-            curSym->getSize(), // size
+            CurSym->getSize(), // size
             0x0,               // value
-            aliasSym->getOutputSymbol()->getFragRef(),
-            (ResolveInfo::Visibility)curSym->getOther());
+            AliasSym->getOutputSymbol()->getFragRef(),
+            (ResolveInfo::Visibility)CurSym->getOther());
     new_cur_sym->setShouldIgnore(false);
     return *new_cur_sym;
   }
-  return *cpy_sym;
+  return *CpySym;
 }
 
 bool GNULDBackend::checkBssMixing(const ELFSegment &Seg) const {
-  const ELFSection *bssSect = nullptr;
+  const ELFSection *BssSect = nullptr;
   for (const OutputSectionEntry *O : Seg) {
     const ELFSection *cur = O->getSection();
-    bool isCurSectionNoLoad =
+    bool IsCurSectionNoLoad =
         O->getProlog().getType() == OutputSectDesc::NOLOAD;
-    bool isCurBSS = cur->isNoBits() || isCurSectionNoLoad;
-    bool isTLS = cur->isTLS();
+    bool IsCurBSS = cur->isNoBits() || IsCurSectionNoLoad;
+    bool IsTLS = cur->isTLS();
     // Skip .tbss for PT_LOAD and GNU_RELRO as it is not really a section.
-    if (isTLS && isCurBSS &&
+    if (IsTLS && IsCurBSS &&
         (Seg.getType() == llvm::ELF::PT_LOAD ||
          Seg.getType() == llvm::ELF::PT_GNU_RELRO))
       continue;
     // If the section is not bss and the size is more than 0
     if (!cur->getSize())
       continue;
-    if (bssSect) {
-      if (!isCurSectionNoLoad && !Seg.isNoneSegment() &&
-          handleBSS(bssSect, cur)) {
+    if (BssSect) {
+      if (!IsCurSectionNoLoad && !Seg.isNoneSegment() &&
+          handleBSS(BssSect, cur)) {
         getConfig().raise(Diag::err_mix_bss_section)
-            << cur->getName() << bssSect->getName();
+            << cur->getName() << BssSect->getName();
         return false;
       }
-    } else if (isCurBSS) {
-      if (isCurSectionNoLoad)
+    } else if (IsCurBSS) {
+      if (IsCurSectionNoLoad)
         break;
-      bssSect = cur;
+      BssSect = cur;
     }
   }
   return true;
 }
 
 // Assign offsets.
-bool GNULDBackend::assignOffsets(uint64_t offset) {
+bool GNULDBackend::assignOffsets(uint64_t Offset) {
   std::vector<OutputSectionEntry *> NonAllocSections;
   std::vector<ELFSegment *> segments = getELFSegmentTable().getSegments();
 
@@ -4646,7 +4645,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
 
   SectionMap::OutputSectionEntryDescList::iterator
       out = script.getSectionMap().getOutputSections().begin(),
-      outEnd = script.getSectionMap().getOutputSections().end();
+      OutEnd = script.getSectionMap().getOutputSections().end();
 
   SectionMap::OutputSectionEntryDescList OList =
       LinkModule.getScript()
@@ -4659,7 +4658,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
   {
     eld::RegisterTimer T("Get Debug Sections", "Establish Layout",
                          getConfig().getOptions().printTimingStats());
-    while (out != outEnd) {
+    while (out != OutEnd) {
       ELFSection *cur = (*out)->getSection();
       if (!cur->isAlloc() && !cur->isNullKind())
         NonAllocSections.push_back(*out);
@@ -4677,7 +4676,7 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
     }
   }
 
-  int64_t BeginOffset = offset;
+  int64_t BeginOffset = Offset;
 
   // All segments have not been assigned offsets.
   OffsetsAssigned = false;
@@ -4706,16 +4705,16 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
   // All segments have offsets assigned.
   OffsetsAssigned = true;
 
-  for (auto &nonAllocSect : NonAllocSections) {
-    ELFSection *cur = nonAllocSect->getSection();
+  for (auto &NonAllocSect : NonAllocSections) {
+    ELFSection *cur = NonAllocSect->getSection();
     if (prev) {
       if (prev->isNoBits())
-        offset = prev->getOffset();
+        Offset = prev->getOffset();
       else
-        offset = prev->getOffset() + prev->getSize();
+        Offset = prev->getOffset() + prev->getSize();
     }
-    alignAddress((uint64_t &)offset, cur->getAddrAlign());
-    cur->setOffset(offset);
+    alignAddress((uint64_t &)Offset, cur->getAddrAlign());
+    cur->setOffset(Offset);
     if (cur->getSize())
       cur->setWanted(true);
     if (!getConfig().getDiagEngine()->diagnose()) {
@@ -4729,16 +4728,16 @@ bool GNULDBackend::assignOffsets(uint64_t offset) {
   // Set the appropriate section information for NOLOAD sections.
   // NOLOAD sections are turned into NOBITS sections as per GNU linker.
   // May be there is some reason behind it. TODO : print a diagnostic note.
-  for (auto &sec : NoLoadSections) {
-    auto &Segments = getSegmentsForSection(sec->getOutputSection());
+  for (auto &Sec : NoLoadSections) {
+    auto &Segments = getSegmentsForSection(Sec->getOutputSection());
     // Only set the offset to NOLOAD sections mapped to NOLOAD segments to 0.
-    bool isLoadSegment = true;
+    bool IsLoadSegment = true;
     for (auto &S : Segments) {
       if (!S->isLoadSegment())
-        isLoadSegment = false;
+        IsLoadSegment = false;
     }
-    if (!isLoadSegment)
-      sec->setOffset(0);
+    if (!IsLoadSegment)
+      Sec->setOffset(0);
   }
   assignOffsetsToSkippedSections();
 
@@ -4766,8 +4765,8 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
       return true;
 
     std::vector<ELFSection *> PluginSections;
-    LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
-    ObjectBuilder builder(getConfig(), LinkModule);
+    LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
+    ObjectBuilder Builder(getConfig(), LinkModule);
     ELFObjectWriter *Writer =
         LinkModule.getLinker()->getObjectLinker()->getWriter();
 
@@ -4781,8 +4780,8 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
 
       ELFSection *S = O->getSection();
 
-      if (layoutInfo)
-        layoutInfo->recordPlugin(S, O->getProlog().getPlugin());
+      if (LayoutInfo)
+        LayoutInfo->recordPlugin(S, O->getProlog().getPlugin());
 
       // Reserve memory region.
       std::error_code ec;
@@ -4801,10 +4800,10 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
       MemoryRegion mr(reinterpret_cast<uint8_t *>(MB.base()),
                       MB.allocatedSize());
       for (auto &Cur : *O) {
-        eld::Expected<void> expWrite =
+        eld::Expected<void> ExpWrite =
             Writer->writeRegion(Cur->getSection(), mr);
-        if (!expWrite) {
-          getConfig().raiseDiagEntry(std::move(expWrite.error()));
+        if (!ExpWrite) {
+          getConfig().raiseDiagEntry(std::move(ExpWrite.error()));
           return false;
         }
       }
@@ -4870,14 +4869,14 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
             M.Name, LinkerSectionKind::Regular, llvm::ELF::SHT_PROGBITS,
             llvm::ELF::SHF_ALLOC, /*EntSize=*/0);
         PluginSections.push_back(N);
-        Fragment *frag = make<RegionFragment>(
+        Fragment *Frag = make<RegionFragment>(
             llvm::StringRef(reinterpret_cast<const char *>(M.Data), M.Size),
             OutputSection, Fragment::Type::Region);
-        N->addFragmentAndUpdateSize(frag);
-        frag->setOwningSection(N);
-        frag->setAlignment(M.Alignment);
-        frag->setOffset(Offset);
-        Offset = frag->getOffset(getConfig().getDiagEngine()) + frag->getSize();
+        N->addFragmentAndUpdateSize(Frag);
+        Frag->setOwningSection(N);
+        Frag->setAlignment(M.Alignment);
+        Frag->setOffset(Offset);
+        Offset = Frag->getOffset(getConfig().getDiagEngine()) + Frag->getSize();
       }
       if (!MatchSections && (Offset > S->getSize()))
         getConfig().raise(Diag::plugin_returned_blocks_more_than_input_size)
@@ -4887,7 +4886,7 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
       if (!MatchSections) {
         ELFSection *DefaultRuleSection = O->getLastRule()->getSection();
         for (auto &P : PluginSections)
-          builder.moveSection(P, DefaultRuleSection);
+          Builder.moveSection(P, DefaultRuleSection);
       }
     }
 
@@ -4902,43 +4901,43 @@ bool GNULDBackend::RunPluginsAndProcessHelper(
     InputFile *input =
         LinkModule.getInternalInput(Module::InternalInputType::Plugin);
 
-    bool hasError = false;
+    bool HasError = false;
 
-    for (auto &sec : PluginSections) {
+    for (auto &Sec : PluginSections) {
       // Hash of all the required things for Match.
-      uint64_t inputFileHash = input->getInput()->getRuleMatchingPathHash();
-      uint64_t nameHash = input->getInput()->getArchiveMemberNameHash();
-      uint64_t inputSectionHash = sec->getSectionNameHash();
+      uint64_t InputFileHash = input->getInput()->getRuleMatchingPathHash();
+      uint64_t NameHash = input->getInput()->getArchiveMemberNameHash();
+      uint64_t InputSectionHash = Sec->getSectionNameHash();
       SectionMap::mapping pair = LinkModule.getScript().getSectionMap().findIn(
           LinkModule.getScript().getSectionMap().getOutputSections().begin(),
-          input->getInput()->getRuleMatchingPath(), *sec, false,
-          input->getInput()->getName(), inputSectionHash, inputFileHash,
-          nameHash);
+          input->getInput()->getRuleMatchingPath(), *Sec, false,
+          input->getInput()->getName(), InputSectionHash, InputFileHash,
+          NameHash);
       if (!pair.first) {
         getConfig().raise(Diag::cannot_find_output_section_for_input)
-            << sec->getName();
-        hasError = true;
+            << Sec->getName();
+        HasError = true;
         continue;
       }
-      sec->setOutputSection(pair.first);
+      Sec->setOutputSection(pair.first);
       if (IsSectionTracingRequested &&
-          getConfig().getOptions().traceSection(sec))
+          getConfig().getOptions().traceSection(Sec))
         getConfig().raise(Diag::section_mapping_info)
-            << sec->getDecoratedName(getConfig().getOptions())
+            << Sec->getDecoratedName(getConfig().getOptions())
             << pair.first->getSection()->getDecoratedName(
                    getConfig().getOptions());
-      sec->setMatchedLinkerScriptRule(pair.second);
-      builder.moveSection(sec, pair.second->getSection());
+      Sec->setMatchedLinkerScriptRule(pair.second);
+      Builder.moveSection(Sec, pair.second->getSection());
       OutputSectionSet.insert(pair.first);
     }
 
     // If there have been no sections that matched
-    if (hasError)
+    if (HasError)
       return false;
 
     for (auto &O : OutputSectionSet) {
       O->getSection()->setType(llvm::ELF::SHT_PROGBITS);
-      LinkModule.getLinker()->getObjLinker()->createOutputSection(builder, O,
+      LinkModule.getLinker()->getObjLinker()->createOutputSection(Builder, O,
                                                                   true);
     }
   }
@@ -5029,45 +5028,45 @@ void GNULDBackend::doPostLayout() {
   }
 }
 
-LDSymbol *GNULDBackend::canProvideSymbol(ResolveInfo *rsym) {
-  if (rsym->isBitCode())
+LDSymbol *GNULDBackend::canProvideSymbol(ResolveInfo *Rsym) {
+  if (Rsym->isBitCode())
     return nullptr;
-  return canProvideSymbol(rsym->getNameData());
+  return canProvideSymbol(Rsym->getNameData());
 }
 
-LDSymbol *GNULDBackend::canProvideSymbol(llvm::StringRef symName) {
-  uint64_t symVal = 0x0;
-  ResolveInfo::Type resolverType = ResolveInfo::NoType;
+LDSymbol *GNULDBackend::canProvideSymbol(llvm::StringRef SymName) {
+  uint64_t SymVal = 0x0;
+  ResolveInfo::Type ResolverType = ResolveInfo::NoType;
   ResolveInfo::Visibility V = ResolveInfo::Default;
-  InputFile *file = nullptr;
-  auto P = ProvideMap.find(symName.str());
-  auto PSymDef = SymDefProvideMap.find(symName);
-  bool isPSymDef = PSymDef != SymDefProvideMap.end();
+  InputFile *File = nullptr;
+  auto P = ProvideMap.find(SymName.str());
+  auto SymDefIt = SymDefProvideMap.find(SymName);
+  const bool HasSymDef = SymDefIt != SymDefProvideMap.end();
   if (P != ProvideMap.end()) {
     if (P->second->isProvideHidden())
       V = ResolveInfo::Hidden;
-    resolverType = ResolveInfo::NoType;
-    file = P->second->getInputFileInContext();
-    if (!file) {
+    ResolverType = ResolveInfo::NoType;
+    File = P->second->getInputFileInContext();
+    if (!File) {
       getConfig().raise(Diag::internal_error_script_symbol_missing_context)
-          << symName;
+          << SymName;
       return nullptr;
     }
     P->second->setUsed(true);
-  } else if (isPSymDef) {
-    resolverType = std::get<0>(PSymDef->second);
-    symVal = std::get<1>(PSymDef->second);
-    file = std::get<2>(PSymDef->second);
+  } else if (HasSymDef) {
+    ResolverType = std::get<0>(SymDefIt->second);
+    SymVal = std::get<1>(SymDefIt->second);
+    File = std::get<2>(SymDefIt->second);
   } else
     return nullptr;
 
   LDSymbol *provided_sym =
       LinkModule.getIRBuilder()
           ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-              file, symName.str(), resolverType, ResolveInfo::Define,
+              File, SymName.str(), ResolverType, ResolveInfo::Define,
               ResolveInfo::Absolute,
               0x0,                 // size
-              symVal,              // value
+              SymVal,              // value
               FragmentRef::null(), // FragRef
               V, /* isPostLTOPhase */ false, /* isBitCode */ false);
   if (provided_sym != nullptr) {
@@ -5075,12 +5074,12 @@ LDSymbol *GNULDBackend::canProvideSymbol(llvm::StringRef symName) {
     provided_sym->setScriptDefined();
     if (P != ProvideMap.end())
       P->second->getExpression()->recordSegmentStarts();
-    if (isPSymDef && ((getConfig().getOptions().isSymbolTracingRequested() &&
+    if (HasSymDef && ((getConfig().getOptions().isSymbolTracingRequested() &&
                        getConfig().getOptions().traceSymbol(
                            *(provided_sym->getResolveInfo()))) ||
                       LinkModule.getPrinter()->traceSymDef()))
       getConfig().raise(Diag::note_resolving_from_provide_symdef_file)
-          << symName << file->getInput()->decoratedPath();
+          << SymName << File->getInput()->decoratedPath();
   }
   return provided_sym;
 }
@@ -5103,9 +5102,9 @@ void GNULDBackend::makeVersionString() {
   }
   Fragment *F = make<StringFragment>(VersionString, CommentSection);
   CommentSection->addFragmentAndUpdateSize(F);
-  LayoutInfo *layoutInfo = LinkModule.getLayoutInfo();
-  if (layoutInfo)
-    layoutInfo->recordFragment(F->getOwningSection()->getInputFile(),
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
+  if (LayoutInfo)
+    LayoutInfo->recordFragment(F->getOwningSection()->getInputFile(),
                                F->getOwningSection(), F);
   // Add LLVM revision information as well if available.
   // This check is required because eld do not necessarily have access
@@ -5117,8 +5116,8 @@ void GNULDBackend::makeVersionString() {
     Fragment *LLVMRevisionF =
         make<StringFragment>(LLVMRevisionInfo, CommentSection);
     CommentSection->addFragmentAndUpdateSize(LLVMRevisionF);
-    if (layoutInfo)
-      layoutInfo->recordFragment(
+    if (LayoutInfo)
+      LayoutInfo->recordFragment(
           LLVMRevisionF->getOwningSection()->getInputFile(),
           LLVMRevisionF->getOwningSection(), LLVMRevisionF);
   }
@@ -5136,8 +5135,8 @@ void GNULDBackend::makeVersionString() {
   }
   Fragment *CmdLineFragment = make<StringFragment>(CommandLine, CommentSection);
   CommentSection->addFragmentAndUpdateSize(CmdLineFragment);
-  if (layoutInfo)
-    layoutInfo->recordFragment(
+  if (LayoutInfo)
+    LayoutInfo->recordFragment(
         CmdLineFragment->getOwningSection()->getInputFile(),
         CmdLineFragment->getOwningSection(), CmdLineFragment);
 }
@@ -5145,53 +5144,53 @@ void GNULDBackend::makeVersionString() {
 bool GNULDBackend::addPhdrsIfNeeded(void) {
   eld::RegisterTimer T("Add Phdrs", "Perform Layout",
                        getConfig().getOptions().printTimingStats());
-  bool hasFileHdrOrPhdr = false;
-  std::optional<PhdrSpec> firstPTLOAD;
+  bool HasFileHdrOrPhdr = false;
+  std::optional<PhdrSpec> FirstPTLOAD;
 
   // Check if the PHDR command lists FILEHDR/PHDR to be
   for (auto &Phdr : LinkModule.getScript().getPhdrList()) {
     if (Phdr->getPhdrSpec().hasFileHdr() || Phdr->getPhdrSpec().hasPhdr())
-      hasFileHdrOrPhdr = true;
+      HasFileHdrOrPhdr = true;
     if (Phdr->getPhdrSpec().getType() == llvm::ELF::PT_PHDR)
       continue;
     // If the PHDR or FILEHDR is part of the following PT_LOAD and not the first
     // PT_LOAD, its an error.
     if ((Phdr->getPhdrSpec().getType() == llvm::ELF::PT_LOAD) &&
         (Phdr->getPhdrSpec().hasFileHdr() || Phdr->getPhdrSpec().hasPhdr())) {
-      if (firstPTLOAD &&
-          (!firstPTLOAD->hasFileHdr() || !firstPTLOAD->hasPhdr())) {
+      if (FirstPTLOAD &&
+          (!FirstPTLOAD->hasFileHdr() || !FirstPTLOAD->hasPhdr())) {
         getConfig().raise(Diag::first_pt_load_doesnot_have_phdr);
         return false;
       }
     }
-    if (!firstPTLOAD && Phdr->getPhdrSpec().getType() == llvm::ELF::PT_LOAD)
-      firstPTLOAD = Phdr->getPhdrSpec();
+    if (!FirstPTLOAD && Phdr->getPhdrSpec().getType() == llvm::ELF::PT_LOAD)
+      FirstPTLOAD = Phdr->getPhdrSpec();
   }
 
-  if (!hasFileHdrOrPhdr)
+  if (!HasFileHdrOrPhdr)
     return true;
 
   //
   // Check if file header or program header is requested
   //
-  bool hasFileHdr = false;
-  bool hasPhdr = false;
+  bool HasFileHdr = false;
+  bool HasPhdr = false;
 
   for (auto &Phdr : LinkModule.getScript().getPhdrList()) {
     if (Phdr->getPhdrSpec().hasFileHdr())
-      hasFileHdr = true;
+      HasFileHdr = true;
     if (Phdr->getPhdrSpec().hasPhdr())
-      hasPhdr = true;
+      HasPhdr = true;
   }
 
   // If FILEHDR is requested, lets add the file hader.
-  if (hasFileHdr)
+  if (HasFileHdr)
     setNeedEhdr();
 
   // Add the program header even if only file header is requested. If we dont do
   // this, sections would start right from end of the file header, which is
   // totally wrong.
-  if (hasFileHdr || hasPhdr)
+  if (HasFileHdr || HasPhdr)
     setNeedPhdr();
 
   // SuccessFul.
@@ -5241,39 +5240,39 @@ GNULDBackend::getSegmentsForSection(const OutputSectionEntry *O) const {
 }
 
 size_t GNULDBackend::getGOTSymbolAddr() const {
-  ResolveInfo *info = GOTSymbol->getResolveInfo();
-  if (!info->getOutputSymbol()->hasFragRef())
-    return info->getOutputSymbol()->getValue();
-  FragmentRef *fragRef = info->getOutputSymbol()->getFragRef();
-  ELFSection *section = fragRef->getOutputELFSection();
-  return (fragRef->getOutputOffset(LinkModule, getConfig()) +
-          section->getAddr());
+  ResolveInfo *Info = GOTSymbol->getResolveInfo();
+  if (!Info->getOutputSymbol()->hasFragRef())
+    return Info->getOutputSymbol()->getValue();
+  FragmentRef *FragRef = Info->getOutputSymbol()->getFragRef();
+  ELFSection *Section = FragRef->getOutputELFSection();
+  return (FragRef->getOutputOffset(LinkModule, getConfig()) +
+          Section->getAddr());
 }
 
 std::string
-GNULDBackend::getCommonSymbolName(const CommonELFSection *commonSection) const {
-  llvm::StringRef sectionName = commonSection->getName();
-  if (sectionName.starts_with("COMMON."))
-    return sectionName.substr(llvm::StringRef("COMMON.").size()).str();
-  std::vector<std::string> smallSizes = {"1", "2", "4", "8"};
-  for (const std::string &size : smallSizes) {
-    std::string commonPrefix = std::string(".scommon.") + size + ".";
-    llvm::StringRef commonPrefixRef(commonPrefix);
-    if (sectionName.starts_with(commonPrefixRef))
-      return sectionName.substr(commonPrefixRef.size()).str();
+GNULDBackend::getCommonSymbolName(const CommonELFSection *CommonSection) const {
+  llvm::StringRef SectionName = CommonSection->getName();
+  if (SectionName.starts_with("COMMON."))
+    return SectionName.substr(llvm::StringRef("COMMON.").size()).str();
+  std::vector<std::string> SmallSizes = {"1", "2", "4", "8"};
+  for (const std::string &Size : SmallSizes) {
+    std::string CommonPrefix = std::string(".scommon.") + Size + ".";
+    llvm::StringRef CommonPrefixRef(CommonPrefix);
+    if (SectionName.starts_with(CommonPrefixRef))
+      return SectionName.substr(CommonPrefixRef.size()).str();
   }
   llvm_unreachable("Invalid CommonELFSection name!");
 }
 
 LDSymbol *
-GNULDBackend::getCommonSymbol(const CommonELFSection *commonSection) const {
-  std::string commonSymbolName = getCommonSymbolName(commonSection);
-  LDSymbol *commonSymbol =
-      LinkModule.getNamePool().findSymbol(commonSymbolName);
-  ASSERT(commonSymbol,
+GNULDBackend::getCommonSymbol(const CommonELFSection *CommonSection) const {
+  std::string CommonSymbolName = getCommonSymbolName(CommonSection);
+  LDSymbol *CommonSymbol =
+      LinkModule.getNamePool().findSymbol(CommonSymbolName);
+  ASSERT(CommonSymbol,
          "Missing common symbol!!. Each CommonELFSection should have a "
          "corresponding common symbol.");
-  return commonSymbol;
+  return CommonSymbol;
 }
 
 uint64_t GNULDBackend::getImageStartVMA() const {
@@ -5284,14 +5283,14 @@ uint64_t GNULDBackend::getImageStartVMA() const {
 bool GNULDBackend::checkForLinkerScriptPhdrErrors() const {
   LinkerScript &ldscript = LinkModule.getScript();
   SectionMap::OutputSectionEntryDescList::iterator out,
-      outBegin = ldscript.getSectionMap().getOutputSections().begin(),
-      outEnd = ldscript.getSectionMap().getOutputSections().end();
-  bool hasError = false;
-  for (out = outBegin; out != outEnd; ++out) {
+      OutBegin = ldscript.getSectionMap().getOutputSections().begin(),
+      OutEnd = ldscript.getSectionMap().getOutputSections().end();
+  bool HasError = false;
+  for (out = OutBegin; out != OutEnd; ++out) {
     OutputSectionEntry *cur = (*out);
-    bool isCurAllocSection =
+    bool IsCurAllocSection =
         (cur->getSection()->getFlags() & llvm::ELF::SHF_ALLOC);
-    if (!isCurAllocSection)
+    if (!IsCurAllocSection)
       continue;
     if (cur->getSection() == getPhdr() || cur->getSection() == getEhdr())
       continue;
@@ -5322,14 +5321,14 @@ bool GNULDBackend::checkForLinkerScriptPhdrErrors() const {
       }
     }
     if (!found && cur->getSection() && cur->getSection()->getSize()) {
-      hasError = true;
+      HasError = true;
       getConfig().raise(Diag::loadable_section_not_in_load_segment)
           << cur->getName();
     }
   }
 
-  hasError = hasError || !getConfig().getDiagEngine()->diagnose();
-  return hasError;
+  HasError = HasError || !getConfig().getDiagEngine()->diagnose();
+  return HasError;
 }
 
 void GNULDBackend::clearMemoryRegions() {
@@ -5344,9 +5343,9 @@ void GNULDBackend::verifyMemoryRegions() {
 
 bool GNULDBackend::assignMemoryRegions() {
   LinkerScript &script = LinkModule.getScript();
-  bool linkerScriptHasMemoryCommand = LinkModule.getScript().hasMemoryCommand();
+  bool LinkerScriptHasMemoryCommand = LinkModule.getScript().hasMemoryCommand();
 
-  if (!linkerScriptHasMemoryCommand)
+  if (!LinkerScriptHasMemoryCommand)
     return true;
 
   for (auto &out : script.getSectionMap().getOutputSections()) {
@@ -5371,8 +5370,8 @@ bool GNULDBackend::assignMemoryRegions() {
   return status;
 }
 
-bool GNULDBackend::isProvideSymBeingUsed(const Assignment *provideCmd) const {
-  return provideCmd->isUsed();
+bool GNULDBackend::isProvideSymBeingUsed(const Assignment *ProvideCmd) const {
+  return ProvideCmd->isUsed();
 }
 
 eld::Expected<void> GNULDBackend::printMemoryRegionsUsage() {
@@ -5404,14 +5403,14 @@ void GNULDBackend::setDefaultConfigs() {
 }
 
 eld::Expected<void>
-GNULDBackend::finalizeAndEmitBuildID(llvm::FileOutputBuffer &buffer) {
+GNULDBackend::finalizeAndEmitBuildID(llvm::FileOutputBuffer &Buffer) {
   if (!BuildIDNote)
     return eld::Expected<void>();
-  auto E = BuildIDNote->finalizeBuildID(buffer.getBufferStart(),
-                                        buffer.getBufferSize());
+  auto E = BuildIDNote->finalizeBuildID(Buffer.getBufferStart(),
+                                        Buffer.getBufferSize());
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
   auto region = getFileOutputRegion(
-      buffer, BuildIDSection->getOutputELFSection()->getOffset(),
+      Buffer, BuildIDSection->getOutputELFSection()->getOffset(),
       BuildIDSection->getOutputELFSection()->getSize());
   if (!region.size())
     return eld::Expected<void>();
@@ -5482,15 +5481,15 @@ void GNULDBackend::createProgramHeader() {
 }
 
 void GNULDBackend::addProgramHeaderToLayout() {
-  ELFSegment *phdrSeg =
+  ELFSegment *PhdrSeg =
       getELFSegmentTable().find(llvm::ELF::PT_PHDR, llvm::ELF::PF_R, 0x0);
   if (!isPhdrNeeded()) {
-    if (phdrSeg) {
+    if (PhdrSeg) {
       OutputSectionEntry *PhdrOutputSection = eld::make<OutputSectionEntry>(
           &LinkModule.getScript().getSectionMap(), getPhdr());
-      phdrSeg->append(PhdrOutputSection);
-      phdrSeg->updateFlag(getSegmentFlag(getPhdr()->getFlags()));
-      phdrSeg->setAlign(getPhdr()->getAddrAlign());
+      PhdrSeg->append(PhdrOutputSection);
+      PhdrSeg->updateFlag(getSegmentFlag(getPhdr()->getFlags()));
+      PhdrSeg->setAlign(getPhdr()->getAddrAlign());
       getPhdr()->setOffset(getOneEhdrSize());
     }
     return;
@@ -5506,10 +5505,10 @@ void GNULDBackend::addProgramHeaderToLayout() {
     Iter = script.getSectionMap().insert(out + 1, getPhdr());
   getPhdr()->setOutputSection(*Iter);
   getPhdr()->setOffset(getOneEhdrSize());
-  if (phdrSeg) {
-    phdrSeg->append(getPhdr()->getOutputSection());
-    phdrSeg->updateFlag(getSegmentFlag(getPhdr()->getFlags()));
-    phdrSeg->setAlign(getPhdr()->getAddrAlign());
+  if (PhdrSeg) {
+    PhdrSeg->append(getPhdr()->getOutputSection());
+    PhdrSeg->updateFlag(getSegmentFlag(getPhdr()->getFlags()));
+    PhdrSeg->setAlign(getPhdr()->getAddrAlign());
   }
   setNewSectionsAddToLayout();
   setPhdrInLayout();
@@ -5570,14 +5569,14 @@ bool GNULDBackend::allocateHeaders() {
   if (!isEhdrInLayout() && !isPhdrInLayout())
     return true;
 
-  bool isEhdrInLoadSegment =
+  bool IsEhdrInLoadSegment =
       (getEhdr()->getOutputSection() &&
        isOutputSectionInLoadSegment(getEhdr()->getOutputSection()));
-  bool isPhdrInLoadSegment =
+  bool IsPhdrInLoadSegment =
       (getPhdr()->getOutputSection() &&
        isOutputSectionInLoadSegment(getPhdr()->getOutputSection()));
 
-  if (!isEhdrInLoadSegment && !isPhdrInLoadSegment) {
+  if (!IsEhdrInLoadSegment && !IsPhdrInLoadSegment) {
     if (LinkModule.getScript().hasSizeOfHeader())
       setHeaderAddresses(getImageStartVMA(), getImageStartVMA());
     return true;
@@ -5608,39 +5607,39 @@ bool GNULDBackend::verifySegments() const {
 }
 
 bool GNULDBackend::setupTLS() {
-  ELFSection *firstTLS = nullptr;
-  bool seenTLS = false;
-  bool lastSectTLS = false;
+  ELFSection *FirstTLS = nullptr;
+  bool SeenTLS = false;
+  bool LastSectTLS = false;
   uint32_t MaxAlignment = 1;
-  SectionMap::OutputSectionEntryDescList::iterator out, outBegin, outEnd;
-  outBegin = LinkModule.getScript().getSectionMap().getOutputSections().begin();
-  outEnd = LinkModule.getScript().getSectionMap().getOutputSections().end();
-  out = outBegin;
-  while (out != outEnd) {
-    auto sec = (*out)->getSection();
-    if (!sec->getSize()) {
+  SectionMap::OutputSectionEntryDescList::iterator out, OutBegin, OutEnd;
+  OutBegin = LinkModule.getScript().getSectionMap().getOutputSections().begin();
+  OutEnd = LinkModule.getScript().getSectionMap().getOutputSections().end();
+  out = OutBegin;
+  while (out != OutEnd) {
+    auto Sec = (*out)->getSection();
+    if (!Sec->getSize()) {
       out++;
       continue;
     }
-    if (sec->isTLS()) {
-      if (seenTLS && !lastSectTLS) {
+    if (Sec->isTLS()) {
+      if (SeenTLS && !LastSectTLS) {
         getConfig().raise(Diag::non_contiguous_TLS)
-            << firstTLS->getName() << sec->getName();
+            << FirstTLS->getName() << Sec->getName();
       }
-      if (!firstTLS)
-        firstTLS = sec;
-      lastSectTLS = true;
-      seenTLS = true;
+      if (!FirstTLS)
+        FirstTLS = Sec;
+      LastSectTLS = true;
+      SeenTLS = true;
     } else {
-      lastSectTLS = false;
+      LastSectTLS = false;
     }
-    if (lastSectTLS && MaxAlignment < sec->getAddrAlign())
-      MaxAlignment = sec->getAddrAlign();
+    if (LastSectTLS && MaxAlignment < Sec->getAddrAlign())
+      MaxAlignment = Sec->getAddrAlign();
     out++;
   }
-  if (firstTLS)
-    firstTLS->setAddrAlign(MaxAlignment);
-  return seenTLS;
+  if (FirstTLS)
+    FirstTLS->setAddrAlign(MaxAlignment);
+  return SeenTLS;
 }
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
@@ -5705,9 +5704,9 @@ std::string GNULDBackend::getSymbolTableName(const ResolveInfo &R) const {
 }
 
 void GNULDBackend::assignOutputVersionIDs() {
-  bool shouldTraceSymbolVersioning =
+  bool ShouldTraceSymbolVersioning =
       LinkModule.getPrinter()->traceSymbolVersioning();
-  if (shouldTraceSymbolVersioning)
+  if (ShouldTraceSymbolVersioning)
     getConfig().raise(Diag::trace_assign_output_version_ids);
   if (DynamicSymbols.empty())
     return;
@@ -5724,20 +5723,20 @@ void GNULDBackend::assignOutputVersionIDs() {
       continue;
     VerNameToID[VSNode->getName().str()] = NextVerID++;
   }
-  uint16_t defaultVersionID = llvm::ELF::VER_NDX_GLOBAL;
+  uint16_t DefaultVersionID = llvm::ELF::VER_NDX_GLOBAL;
 
   setSymbolVersionID(DynamicSymbols[0], llvm::ELF::VER_NDX_LOCAL);
-  if (shouldTraceSymbolVersioning)
+  if (ShouldTraceSymbolVersioning)
     getConfig().raise(Diag::trace_symbol_to_output_version_id)
         << DynamicSymbols[0]->getNameData() << llvm::ELF::VER_NDX_LOCAL;
   // First, assign default version to any symbol without an explicit one.
   for (std::size_t i = 1, e = DynamicSymbols.size(); i < e; ++i) {
     ResolveInfo *R = DynamicSymbols[i];
     if (!getSymbolVersionID(R)) {
-      setSymbolVersionID(R, defaultVersionID);
-      if (shouldTraceSymbolVersioning)
+      setSymbolVersionID(R, DefaultVersionID);
+      if (ShouldTraceSymbolVersioning)
         getConfig().raise(Diag::trace_symbol_to_output_version_id)
-            << R->getNameData() << defaultVersionID;
+            << R->getNameData() << DefaultVersionID;
     }
   }
 
@@ -5748,31 +5747,31 @@ void GNULDBackend::assignOutputVersionIDs() {
     if (llvm::isa<ELFDynObjectFile>(R->getResolvedOrigin()) || R->isUndef())
       continue;
     std::string FullName = R->getName().str();
-    bool isDefaultVersionSymbol = false;
+    bool IsDefaultVersionSymbol = false;
     uint16_t VernID = 0;
     VersionSymbol *VernSymbol = getSymbolScope(R);
     auto Pos = FullName.find('@');
     if (!VernSymbol || !R->getVersionName().empty()) {
       llvm::StringRef VerName = R->getVersionName();
-      auto it = VerNameToID.find(VerName.str());
-      ASSERT(it != VerNameToID.end(), "We should not reach here if the link "
+      auto It = VerNameToID.find(VerName.str());
+      ASSERT(It != VerNameToID.end(), "We should not reach here if the link "
                                       "contains symbols with invalid versions");
-      VernID = it->second;
+      VernID = It->second;
     } else {
       VersionScriptNode *VSN = VernSymbol->getBlock()->getNode();
       llvm::StringRef VerName = (VSN->isAnonymous() ? "" : VSN->getName());
-      auto it = VerNameToID.find(VerName.str());
-      ASSERT(it != VerNameToID.end(), "Map must contain the entry!");
-      VernID = it->second;
+      auto It = VerNameToID.find(VerName.str());
+      ASSERT(It != VerNameToID.end(), "Map must contain the entry!");
+      VernID = It->second;
     }
 
-    isDefaultVersionSymbol =
+    IsDefaultVersionSymbol =
         (Pos == std::string::npos) || R->isDefaultVersion();
 
-    if (!isDefaultVersionSymbol)
+    if (!IsDefaultVersionSymbol)
       VernID |= llvm::ELF::VERSYM_HIDDEN;
     setSymbolVersionID(R, VernID);
-    if (shouldTraceSymbolVersioning)
+    if (ShouldTraceSymbolVersioning)
       getConfig().raise(Diag::trace_symbol_to_output_version_id)
           << R->getNameData() << (VernID & ~llvm::ELF::VERSYM_HIDDEN);
   }
@@ -5783,14 +5782,14 @@ void GNULDBackend::assignOutputVersionIDs() {
         llvm::dyn_cast<ELFDynObjectFile>(R->getResolvedOrigin());
     if (!DynObjFile)
       continue;
-    LDSymbol *sym = R->getOutputSymbol();
-    ASSERT(sym, "Must not be null!");
+    LDSymbol *Sym = R->getOutputSymbol();
+    ASSERT(Sym, "Must not be null!");
     if (R->isUndef())
       continue;
     if (!DynObjFile->hasSymbolVersioningInfo())
       continue;
     uint16_t InputVersionID =
-        DynObjFile->getSymbolVersionID(sym->getSymbolIndex());
+        DynObjFile->getSymbolVersionID(Sym->getSymbolIndex());
     if (InputVersionID == llvm::ELF::VER_NDX_LOCAL ||
         InputVersionID == llvm::ELF::VER_NDX_GLOBAL)
       continue;
@@ -5800,7 +5799,7 @@ void GNULDBackend::assignOutputVersionIDs() {
       DynObjFile->setOutputVernAuxID(InputVersionID, VernAuxID);
     }
     setSymbolVersionID(R, VernAuxID);
-    if (shouldTraceSymbolVersioning)
+    if (ShouldTraceSymbolVersioning)
       getConfig().raise(Diag::trace_symbol_to_output_version_id)
           << R->getNameData() << VernAuxID;
   }
@@ -5819,7 +5818,7 @@ bool GNULDBackend::validateVersionedSymbolsAndAddImplicitNodes() {
       DefinedVersions.insert(VSNode->getName());
   }
   VersionScript *ImplicitVersions = nullptr;
-  bool hasError = false;
+  bool HasError = false;
   for (std::size_t i = 1, e = DynamicSymbols.size(); i < e; ++i) {
     ResolveInfo *R = DynamicSymbols[i];
     if (llvm::isa<ELFDynObjectFile>(R->getResolvedOrigin()))
@@ -5834,13 +5833,13 @@ bool GNULDBackend::validateVersionedSymbolsAndAddImplicitNodes() {
     if (R->isUndef()) {
       getConfig().raise(Diag::error_versioned_undef_symbol)
           << origin->getInput()->decoratedPath() << R->getNameData();
-      hasError = true;
+      HasError = true;
     } else if (!DefinedVersions.contains(VerName)) {
       if (!getConfig().isBuildingExecutable()) {
         getConfig().raise(Diag::error_missing_version_node)
             << origin->getInput()->decoratedPath() << R->getNonVersionedName()
             << VerName;
-        hasError = true;
+        HasError = true;
         continue;
       }
 
@@ -5858,7 +5857,7 @@ bool GNULDBackend::validateVersionedSymbolsAndAddImplicitNodes() {
       setShouldEmitVersioningSections(true);
     }
   }
-  return !hasError;
+  return !HasError;
 }
 #endif
 

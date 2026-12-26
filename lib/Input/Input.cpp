@@ -48,21 +48,21 @@ llvm::StringRef Input::toString(Input::InputType Type) {
 //===----------------------------------------------------------------------===//
 // eld::Input
 //===----------------------------------------------------------------------===//
-Input::Input(std::string PName, DiagnosticEngine *DiagEngine,
-             Input::InputType PType)
-    : FileName(PName), InputOrdinal(Order++), Type(PType),
+Input::Input(std::string Name, DiagnosticEngine *DiagEngine,
+             Input::InputType Type)
+    : FileName(Name), InputOrdinal(Order++), Type(Type),
       DiagEngine(DiagEngine) {}
 
-Input::Input(std::string PName, const Attribute &Attr,
-             DiagnosticEngine *DiagEngine, Input::InputType PType)
-    : FileName(PName), Attr(Attr), InputOrdinal(Order++), Type(PType),
+Input::Input(std::string Name, const Attribute &Attr,
+             DiagnosticEngine *DiagEngine, Input::InputType Type)
+    : FileName(Name), Attr(Attr), InputOrdinal(Order++), Type(Type),
       DiagEngine(DiagEngine) {}
 
-bool Input::resolvePathMappingFile(const LinkerConfig &PConfig,
+bool Input::resolvePathMappingFile(const LinkerConfig &Config,
                                    const std::string &MappingKey) {
   // Inputs may already name the captured file or still need a mapping lookup.
-  std::string MappedFileName = PConfig.getHashFromFile(MappingKey);
-  ResolvedPath = eld::sys::fs::Path(PConfig.getFileFromHash(MappedFileName));
+  std::string MappedFileName = Config.getHashFromFile(MappingKey);
+  ResolvedPath = eld::sys::fs::Path(Config.getFileFromHash(MappedFileName));
   std::string ResolvedPathStr = ResolvedPath->getNativePath();
   if (!isPathValid(MappedFileName)) {
     return false;
@@ -71,10 +71,10 @@ bool Input::resolvePathMappingFile(const LinkerConfig &PConfig,
   RuleMatchingPathHash = computeFilePathHash(RuleMatchingPath);
   MemberNameHash = computeFilePathHash(FileName);
   MemoryArea *InputMem =
-      Input::getMemoryAreaForPath(MappedFileName, PConfig.getDiagEngine());
+      Input::getMemoryAreaForPath(MappedFileName, Config.getDiagEngine());
   if (!InputMem)
-    InputMem = createMemoryArea(MappedFileName, PConfig.getDiagEngine(),
-                                PConfig.getReproduceTarReader());
+    InputMem = createMemoryArea(MappedFileName, Config.getDiagEngine(),
+                                Config.getReproduceTarReader());
   setMemArea(InputMem);
   // All queries to return the name of the Input return FileName for the main
   // driver.
@@ -108,7 +108,7 @@ bool Input::isPathValid(const std::string &Path) const {
 }
 
 std::string Input::expandSysrootMarkers(llvm::StringRef Name,
-                                        const SearchDirs &PSearchDirs,
+                                        const SearchDirs &SearchDirs,
                                         DiagnosticEngine &DiagEngine) {
   llvm::StringRef Suffix;
   if (Name.starts_with("="))
@@ -119,31 +119,31 @@ std::string Input::expandSysrootMarkers(llvm::StringRef Name,
     return Name.str();
 
   std::string ExpandedPath = Suffix.str();
-  if (PSearchDirs.hasSysRoot())
-    ExpandedPath = (PSearchDirs.getSysRoot().getNativePath() + Suffix).str();
+  if (SearchDirs.hasSysRoot())
+    ExpandedPath = (SearchDirs.getSysRoot().getNativePath() + Suffix).str();
 
   DiagEngine.raise(Diag::verbose_sysroot_expansion) << Name << ExpandedPath;
   return ExpandedPath;
 }
 
 /// \return True if path able to be resolved, otherwise false
-bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
+bool Input::resolvePath(const LinkerConfig &Config, bool PathAlreadyResolved) {
   if (ResolvedPath)
     return true;
   // Apply --remap-inputs remappings (in order, first match wins).
-  if (auto Replacement = PConfig.getOptions().findRemapInput(FileName)) {
-    if (PConfig.getPrinter()->isVerbose())
-      PConfig.raise(Diag::verbose_remap_input) << FileName << *Replacement;
+  if (auto Replacement = Config.getOptions().findRemapInput(FileName)) {
+    if (Config.getPrinter()->isVerbose())
+      Config.raise(Diag::verbose_remap_input) << FileName << *Replacement;
     OriginalFileName = FileName;
     FileName = std::move(*Replacement);
   }
-  if (resolveMappedPath(PConfig))
+  if (resolveMappedPath(Config))
     return true;
-  auto &PSearchDirs = PConfig.getSearchDirs();
+  auto &SearchDirs = Config.getSearchDirs();
 
   std::string ExpandedFileName = FileName;
   if (Type == Input::InputType::Script || Type == Input::InputType::Default)
-    ExpandedFileName = expandSysrootMarkers(FileName, PSearchDirs, *DiagEngine);
+    ExpandedFileName = expandSysrootMarkers(FileName, SearchDirs, *DiagEngine);
   bool shouldApplyChroot = !PathAlreadyResolved;
 
   switch (Type) {
@@ -159,19 +159,19 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
     return true;
   }
   if (Type == Input::Script && !PathAlreadyResolved) {
-    const ReproduceTarReader *TarReader = PConfig.getReproduceTarReader();
-    if (shouldPrependSysrootToScriptInput(PConfig)) {
-      ResolvedPath = PSearchDirs.getSysRoot();
+    const ReproduceTarReader *TarReader = Config.getReproduceTarReader();
+    if (shouldPrependSysrootToScriptInput(Config)) {
+      ResolvedPath = SearchDirs.getSysRoot();
       ResolvedPath->append(ExpandedFileName);
     }
-    bool ExistsOnDisk = PConfig.existsInChroot(ResolvedPath->getNativePath());
+    bool ExistsOnDisk = Config.existsInChroot(ResolvedPath->getNativePath());
     // During --replay, script files may exist only in the tarball.
     bool ExistsInReplay =
         TarReader && TarReader->hasFile(ResolvedPath->getNativePath());
     if (!ExistsOnDisk && !ExistsInReplay) {
       // FIXME: Should we use expanded filename here?
       const eld::sys::fs::Path *P =
-          PSearchDirs.find(FileName, SearchDirs::SearchInputType::Script);
+          SearchDirs.find(FileName, SearchDirs::SearchInputType::Script);
       if (P != nullptr) {
         ResolvedPath = *P;
         shouldApplyChroot = false;
@@ -183,12 +183,12 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
     if (Attr.isStatic()) {
       // with --static, we must search an archive.
       NameSpecPath =
-          PSearchDirs.find(FileName, SearchDirs::SearchInputType::Archive);
+          SearchDirs.find(FileName, SearchDirs::SearchInputType::Archive);
     } else {
       // otherwise, with --Bdynamic, we can find either an archive or a
       // shared object.
       NameSpecPath =
-          PSearchDirs.find(FileName, SearchDirs::SearchInputType::DynObj);
+          SearchDirs.find(FileName, SearchDirs::SearchInputType::DynObj);
     }
     if (nullptr == NameSpecPath) {
       DiagEngine->raise(Diag::err_cannot_find_namespec) << FileName;
@@ -201,7 +201,7 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
   RuleMatchingPath = ResolvedPath->getNativePath();
   if (shouldApplyChroot) {
     ResolvedPath =
-        eld::sys::fs::Path(PConfig.applyChroot(ResolvedPath->getNativePath()));
+        eld::sys::fs::Path(Config.applyChroot(ResolvedPath->getNativePath()));
   }
 
   std::string ResolvedPathStr = ResolvedPath->getNativePath();
@@ -212,10 +212,10 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
   RuleMatchingPathHash = computeFilePathHash(RuleMatchingPath);
   MemberNameHash = computeFilePathHash(FileName);
   MemoryArea *InputMem =
-      Input::getMemoryAreaForPath(ResolvedPathStr, PConfig.getDiagEngine());
+      Input::getMemoryAreaForPath(ResolvedPathStr, Config.getDiagEngine());
   if (!InputMem)
-    InputMem = Input::createMemoryArea(ResolvedPathStr, PConfig.getDiagEngine(),
-                                       PConfig.getReproduceTarReader());
+    InputMem = Input::createMemoryArea(ResolvedPathStr, Config.getDiagEngine(),
+                                       Config.getReproduceTarReader());
   if (!InputMem)
     return false;
   setMemArea(InputMem);
@@ -227,8 +227,8 @@ bool Input::resolvePath(const LinkerConfig &PConfig, bool PathAlreadyResolved) {
 
 bool Input::shouldPrependSysrootToScriptInput(
     const LinkerConfig &Config) const {
-  auto &searchDirs = Config.getSearchDirs();
-  if (!searchDirs.hasSysRoot())
+  auto &SearchDirs = Config.getSearchDirs();
+  if (!SearchDirs.hasSysRoot())
     return false;
   if (Type != Input::Script)
     return false;
@@ -243,15 +243,13 @@ bool Input::shouldPrependSysrootToScriptInput(
   Input *scriptInput = ParentScriptFile->getInput();
 
   std::string scriptPath = scriptInput->getResolvedPath().getFullPath();
-  std::string sysrootPath = searchDirs.getSysRoot().getFullPath();
+  std::string sysrootPath = SearchDirs.getSysRoot().getFullPath();
 
   return scriptPath.size() >= sysrootPath.size() &&
          scriptPath.compare(0, sysrootPath.size(), sysrootPath) == 0;
 }
 
 void Input::setInputFile(InputFile *Inp) { IF = Inp; }
-
-void Input::overrideInputFile(InputFile *Inp) { IF = Inp; }
 
 llvm::StringRef Input::getFileContents() const {
   // FIXME: The assert should instead be:

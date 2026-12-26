@@ -30,7 +30,7 @@ eld::Expected<void> PLT::emit(MemoryRegion &Mr, Module &M,
   return {};
 }
 
-const std::string PLT::name() const {
+const std::string PLT::getName() const {
   if (const ResolveInfo *Info = getSymInfo())
     return (llvm::Twine("PLT entry for ") + Info->getNameData()).str();
   return {};

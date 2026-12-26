@@ -45,7 +45,7 @@ public:
 
   /// Invokes command-line option handlers for registered options present in the
   /// link command-line.
-  bool processPluginCommandLineOptions(GeneralOptions &options);
+  bool processPluginCommandLineOptions(GeneralOptions &Options);
 
   /// Call VisitInput hook handler of each universal plugin. Returns false if
   /// any of the callbacks fails.

@@ -9,12 +9,12 @@
 using namespace eld;
 
 void RISCVRelaxationStats::dumpStat(llvm::raw_ostream &OS) const {
-  if (numBytesDeleted)
+  if (NumBytesDeleted)
     OS << "# "
        << "RelaxationBytesDeleted"
-       << " : " << numBytesDeleted << "\n";
-  if (numBytesNotDeleted)
+       << " : " << NumBytesDeleted << "\n";
+  if (NumBytesNotDeleted)
     OS << "# "
        << "RelaxationBytesMissed"
-       << " : " << numBytesNotDeleted << "\n";
+       << " : " << NumBytesNotDeleted << "\n";
 }

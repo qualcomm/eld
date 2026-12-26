@@ -373,7 +373,7 @@ public:
 
   Fragment *getFirstFragmentInRule() const;
 
-  std::string getDecoratedName(const GeneralOptions &options) const override;
+  std::string getDecoratedName(const GeneralOptions &Options) const override;
 
   /// Return a descriptive location string in the format:
   /// <input-file>:(<section>+<offset>) similar to lld.

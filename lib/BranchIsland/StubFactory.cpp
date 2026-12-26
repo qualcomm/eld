@@ -28,14 +28,14 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // StubFactory
 //===----------------------------------------------------------------------===//
-StubFactory::StubFactory(Stub *TargetStub) : Stubs{TargetStub} {}
+StubFactory::StubFactory(Stub &TargetStub) : Stubs{&TargetStub} {}
 
 StubFactory::StubFactory() = default;
 
 StubFactory::~StubFactory() = default;
 
-void StubFactory::registerStub(Stub *TargetStub) {
-  Stubs.emplace_back(TargetStub);
+void StubFactory::registerStub(Stub &TargetStub) {
+  Stubs.emplace_back(&TargetStub);
 }
 
 /// create - create a stub if needed, otherwise return nullptr
@@ -79,7 +79,7 @@ StubFactory::create(Relocation &BranchReloc, eld::IRBuilder &Builder,
     return std::make_pair(nullptr, false);
 
   std::pair<BranchIsland *, bool> BranchIsland =
-      IslandFactory.createBranchIsland(BranchReloc, Stub, Builder,
+      IslandFactory.createBranchIsland(BranchReloc, *Stub, Builder,
                                        Backend.getRelocator());
 
   if (BranchIsland.first) {

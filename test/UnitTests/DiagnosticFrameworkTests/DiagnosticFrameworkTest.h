@@ -36,8 +36,8 @@ public:
   virtual void TearDown() override;
 
 protected:
-  eld::LinkerConfig *m_Config = nullptr;
-  eld::DiagnosticEngine *m_DiagEngine = nullptr;
+  eld::LinkerConfig *Config = nullptr;
+  eld::DiagnosticEngine *DiagEngine = nullptr;
 };
 
 #endif

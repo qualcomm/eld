@@ -33,9 +33,10 @@ INIReaderSection *INIReader::addSection(llvm::StringRef L) {
   return (INISections[L.str()] = new INIReaderSection(L.str()));
 }
 
-std::vector<std::pair<std::string, std::string>> INIReaderSection::getItems() {
+std::vector<std::pair<std::string, std::string>>
+INIReaderSection::getItems() const {
   std::vector<std::pair<std::string, std::string>> Res;
-  Res.assign(section.begin(), section.end());
+  Res.assign(Section.begin(), Section.end());
   return Res;
 }
 

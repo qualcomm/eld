@@ -46,7 +46,7 @@ public:
 
   virtual uint64_t getSize() const { return SectionSize; }
 
-  virtual void setSize(uint64_t size) { SectionSize = size; }
+  virtual void setSize(uint64_t Size) { SectionSize = Size; }
 
   virtual ~Section() = default;
 
@@ -59,9 +59,9 @@ public:
   }
   bool isBitcode() const { return getSectionKind() == Kind::Bitcode; }
 
-  void setName(llvm::StringRef name) {
-    SectionName = name.str();
-    SectionNameHash = llvm::hash_combine(name);
+  void setName(llvm::StringRef Name) {
+    SectionName = Name.str();
+    SectionNameHash = llvm::hash_combine(Name);
   }
 
   void setInputFile(InputFile *File) { SourceFile = File; }
@@ -83,8 +83,8 @@ public:
   // ----------------- Speedup Linkerscript processing -----------------------
   void setOutputSection(OutputSectionEntry *Entry) { OutputEntry = Entry; }
 
-  virtual void setMatchedLinkerScriptRule(RuleContainer *rule) {
-    MatchedRule = rule;
+  virtual void setMatchedLinkerScriptRule(RuleContainer *Rule) {
+    MatchedRule = Rule;
   }
 
   OutputSectionEntry *getOutputSection() const { return OutputEntry; }

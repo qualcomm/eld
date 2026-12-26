@@ -96,9 +96,9 @@ public:
   /// false.
   bool apply(Relocator &TargetRelocator, const LinkerConfig &Config);
 
-  std::string getSourcePath(const GeneralOptions &options) const;
+  std::string getSourcePath(const GeneralOptions &Options) const;
 
-  std::string getTargetPath(const GeneralOptions &options) const;
+  std::string getTargetPath(const GeneralOptions &Options) const;
 
   /// updateAddend - A relocation with a section symbol must update addend
   /// before reading its value.
@@ -113,17 +113,17 @@ public:
 
   void setTargetData(DWord Data);
 
-  void modifyRelocationFragmentRef(FragmentRef *fragRef);
+  void modifyRelocationFragmentRef(FragmentRef *FragRef);
 
   FragmentRef *targetFragRef() const;
 
-  static std::string getFragmentPath(ResolveInfo *symInfo, Fragment *frag,
-                                     const GeneralOptions &options);
+  static std::string getFragmentPath(ResolveInfo *SymInfo, Fragment *Frag,
+                                     const GeneralOptions &Options);
 
-  static std::string getSymbolName(const ResolveInfo *R, bool shouldDemangle);
+  static std::string getSymbolName(const ResolveInfo *R, bool ShouldDemangle);
 
   static std::string getSectionName(const ELFSection *S,
-                                    const GeneralOptions &options);
+                                    const GeneralOptions &Options);
 
   ELFSegment *getTargetSegment() const;
 

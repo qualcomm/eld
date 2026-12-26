@@ -14,10 +14,6 @@
 #include "llvm/TargetParser/Triple.h"
 #include <optional>
 
-namespace eld {
-class DiagnosticEngine;
-}
-
 // Create OptTable class for parsing actual command line arguments
 class OPT_ARMLinkOptTable : public llvm::opt::OptTable {
 public:
@@ -41,9 +37,9 @@ public:
 
   ARMLinkDriver(eld::LinkerConfig &C, std::string InferredArchFromProgramName);
 
-  static ARMLinkDriver *Create(eld::LinkerConfig &C, bool is64bit);
+  static ARMLinkDriver *Create(eld::LinkerConfig &C, bool Is64bit);
 
-  ARMLinkDriver(eld::LinkerConfig &C, bool is64bit);
+  ARMLinkDriver(eld::LinkerConfig &C, bool Is64bit);
 
   virtual ~ARMLinkDriver() {}
 
@@ -69,10 +65,7 @@ public:
 
   template <class T>
   bool createInputActions(llvm::opt::InputArgList &Args,
-                          std::vector<eld::InputAction *> &actions);
-
-  static std::optional<llvm::Triple>
-  ParseEmulation(std::string pEmulation, eld::DiagnosticEngine *DiagEngine);
+                          std::vector<eld::InputAction *> &Actions);
 
   static std::string getInferredArch(llvm::StringRef Emulation) {
     if (Emulation.starts_with("arm"))

@@ -25,19 +25,18 @@ class IRBuilder;
  */
 class AArch64ErrataFactory {
 public:
-  AArch64ErrataFactory(Stub *targetStub);
+  AArch64ErrataFactory(Stub *TargetStub);
 
   ~AArch64ErrataFactory();
 
   /// create - create a stub if needed.
-  BranchIsland *create(Fragment *frag, uint32_t pOffset,
-                       eld::IRBuilder &pBuilder,
-                       AArch64ErrataIslandFactory &pBRIslandFactory);
+  BranchIsland *create(Fragment *Frag, uint32_t Offset, eld::IRBuilder &Builder,
+                       AArch64ErrataIslandFactory &BRIslandFactory);
 
-  Stub *targetStub() const { return S; }
+  Stub *getTargetStub() const { return ErrataStub; }
 
 private:
-  Stub *S;
+  Stub *ErrataStub;
 };
 
 } // namespace eld

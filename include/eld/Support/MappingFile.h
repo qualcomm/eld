@@ -34,13 +34,13 @@ public:
     Unknown
   };
 
-  static std::string getMappingCategoryForInputFile(const InputFile *F);
+  static std::string getMappingCategoryForInputFile(const InputFile &File);
 
   static std::string getDirectoryNameForMappingKind(MappingFile::Kind K);
 
   /// \return path as [directory]/[filename] where directory is determined by
   /// Kind
-  static std::string getPathWithDirectory(std::string FileName,
+  static std::string getPathWithDirectory(const std::string &FileName,
                                           MappingFile::Kind K);
 
   /// Thin archive members are stored in the 'Object Files' section of the

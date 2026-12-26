@@ -31,7 +31,7 @@ EhFrameHdrFragment::EhFrameHdrFragment(EhFrameHdrSection *Section,
     : Fragment(Fragment::EhFrameHdr, Section, Section->getAddrAlign()),
       Is64Bit(Is64Bit), CreateTable(CreateTable) {}
 
-const std::string EhFrameHdrFragment::name() const { return "EhFrameHdr"; }
+const std::string EhFrameHdrFragment::getName() const { return "EhFrameHdr"; }
 
 size_t EhFrameHdrFragment::getSize() const {
   EhFrameHdrSection *S =

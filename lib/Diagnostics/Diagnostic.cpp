@@ -26,16 +26,15 @@ Diagnostic::Diagnostic(DiagnosticEngine &Engine) : DiagEngine(Engine) {}
 
 Diagnostic::~Diagnostic() = default;
 
-// format - format this diagnostic into string, subsituting the formal
-// arguments. Append the result to Output.
 eld::Expected<void> Diagnostic::format(std::string &Output) const {
   // DWARF LoC diagnostics are not implemented yet.
-  eld::Expected<llvm::StringRef> ExpDesc =
+  eld::Expected<llvm::StringRef> Description =
       DiagEngine.infoMap().getDescription(getID(), /*UseLoC=*/false);
-  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(ExpDesc);
-  llvm::StringRef Desc = ExpDesc.value();
-  eld::Expected<void> ExpFormat = format(Desc.begin(), Desc.end(), Output);
-  return ExpFormat;
+  ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Description);
+  llvm::StringRef FormatString = Description.value();
+  eld::Expected<void> Result =
+      format(FormatString.begin(), FormatString.end(), Output);
+  return Result;
 }
 
 const char *Diagnostic::findMatch(char MatchChar, const char *FormatBegin,

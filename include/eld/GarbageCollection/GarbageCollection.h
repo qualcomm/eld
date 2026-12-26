@@ -62,8 +62,8 @@ public:
     // For bit code sections
     void findReachedBitCodeSectionsAndSymbols(Module &LinkModule);
 
-    void enqueueBitcodeSection(Section *InputSection) {
-      PendingBitcodeSections.push(InputSection);
+    void enqueueBitcodeSection(Section &InputSection) {
+      PendingBitcodeSections.push(&InputSection);
     }
 
   private:
@@ -88,7 +88,7 @@ public:
   bool run(const std::string &Phase, bool CommonSectionsOnly = false);
 
   // is section part of garbage collection ?
-  bool mayProcessGC(ELFSection &CurSection);
+  bool mayProcessGC(const ELFSection &Section) const;
 
 private:
   void setUpReachedSectionsAndSymbols();

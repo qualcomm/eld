@@ -48,7 +48,7 @@ public:
     return (I->getKind() == InputFile::BitcodeFileKind);
   }
 
-  bool createLTOInputFile(const std::string &ModuleID);
+  bool createLTOInputFile(const std::string &InputModuleID);
 
   llvm::lto::InputFile &getInputFile() const { return *LTOInputFile; }
 

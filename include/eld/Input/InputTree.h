@@ -66,7 +66,7 @@ public:
 
   bool isJustSymbols() const { return JustSymbols; }
 
-  void setIsBinary(bool pIsBinary = true) { IsBinary = true; }
+  void setIsBinary(bool = true) { IsBinary = true; }
 
   bool isBinary() const { return IsBinary; }
 
@@ -87,16 +87,16 @@ private:
 };
 
 // -----  comparisons  ----- //
-inline bool operator==(const Attribute &PLhs, const Attribute &PRhs) {
-  return ((PLhs.isWholeArchive() == PRhs.isWholeArchive()) &&
-          (PLhs.isAsNeeded() == PRhs.isAsNeeded()) &&
-          (PLhs.isAddNeeded() == PRhs.isAddNeeded()) &&
-          (PLhs.isStatic() == PRhs.isStatic()) &&
-          (PLhs.isJustSymbols() == PRhs.isJustSymbols()));
+inline bool operator==(const Attribute &Lhs, const Attribute &Rhs) {
+  return ((Lhs.isWholeArchive() == Rhs.isWholeArchive()) &&
+          (Lhs.isAsNeeded() == Rhs.isAsNeeded()) &&
+          (Lhs.isAddNeeded() == Rhs.isAddNeeded()) &&
+          (Lhs.isStatic() == Rhs.isStatic()) &&
+          (Lhs.isJustSymbols() == Rhs.isJustSymbols()));
 }
 
-inline bool operator!=(const Attribute &PLhs, const Attribute &PRhs) {
-  return !(PLhs == PRhs);
+inline bool operator!=(const Attribute &Lhs, const Attribute &Rhs) {
+  return !(Lhs == Rhs);
 }
 
 class FileNode : public Node {

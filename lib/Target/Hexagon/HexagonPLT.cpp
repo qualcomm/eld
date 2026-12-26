@@ -18,28 +18,28 @@ HexagonPLT0 *HexagonPLT0::Create(eld::IRBuilder &I, HexagonGOT *G,
   O->addFragmentAndUpdateSize(P);
 
   // Create a relocation and point to the GOT.
-  Relocation *r1 = nullptr;
-  Relocation *r2 = nullptr;
+  Relocation *HighReloc = nullptr;
+  Relocation *LowReloc = nullptr;
 
-  std::string name = "__gotplt0__";
+  std::string SymbolName = "__gotplt0__";
   // create LDSymbol for the stub
-  LDSymbol *symbol = I.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-      O->getInputFile(), name, ResolveInfo::NoType, ResolveInfo::Define,
+  LDSymbol *PLTSymbol = I.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+      O->getInputFile(), SymbolName, ResolveInfo::NoType, ResolveInfo::Define,
       ResolveInfo::Local,
       4, // size
       0, // value
       make<FragmentRef>(*G, 0), ResolveInfo::Internal,
       true /* isPostLTOPhase */);
-  symbol->setShouldIgnore(false);
+  PLTSymbol->setShouldIgnore(false);
 
-  r1 = Relocation::Create(llvm::ELF::R_HEX_B32_PCREL_X, 32,
-                          make<FragmentRef>(*P, 0), 0);
-  r1->setSymInfo(symbol->getResolveInfo());
-  r2 = Relocation::Create(llvm::ELF::R_HEX_6_PCREL_X, 32,
-                          make<FragmentRef>(*P, 4), 4);
-  r2->setSymInfo(symbol->getResolveInfo());
-  O->addRelocation(r1);
-  O->addRelocation(r2);
+  HighReloc = Relocation::Create(llvm::ELF::R_HEX_B32_PCREL_X, 32,
+                                 make<FragmentRef>(*P, 0), 0);
+  HighReloc->setSymInfo(PLTSymbol->getResolveInfo());
+  LowReloc = Relocation::Create(llvm::ELF::R_HEX_6_PCREL_X, 32,
+                                make<FragmentRef>(*P, 4), 4);
+  LowReloc->setSymInfo(PLTSymbol->getResolveInfo());
+  O->addRelocation(HighReloc);
+  O->addRelocation(LowReloc);
 
   return P;
 }
@@ -51,25 +51,25 @@ HexagonPLTN *HexagonPLTN::Create(eld::IRBuilder &I, HexagonGOT *G,
   O->addFragmentAndUpdateSize(P);
 
   // Create a relocation and point to the GOT.
-  Relocation *r1 = nullptr;
-  Relocation *r2 = nullptr;
-  std::string name = "__gotpltn_for_" + std::string(R->getNameData());
+  Relocation *HighReloc = nullptr;
+  Relocation *LowReloc = nullptr;
+  std::string SymbolName = "__gotpltn_for_" + std::string(R->getNameData());
   // create LDSymbol for the stub
-  LDSymbol *symbol = I.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-      O->getInputFile(), name, ResolveInfo::NoType, ResolveInfo::Define,
+  LDSymbol *PLTSymbol = I.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+      O->getInputFile(), SymbolName, ResolveInfo::NoType, ResolveInfo::Define,
       ResolveInfo::Local,
       4, // size
       0, // value
       make<FragmentRef>(*G, 0), ResolveInfo::Internal,
       true /* isPostLTOPhase */);
-  symbol->setShouldIgnore(false);
-  r1 = Relocation::Create(llvm::ELF::R_HEX_B32_PCREL_X, 32,
-                          make<FragmentRef>(*P, 0), 0);
-  r1->setSymInfo(symbol->getResolveInfo());
-  r2 = Relocation::Create(llvm::ELF::R_HEX_6_PCREL_X, 32,
-                          make<FragmentRef>(*P, 4), 4);
-  r2->setSymInfo(symbol->getResolveInfo());
-  O->addRelocation(r1);
-  O->addRelocation(r2);
+  PLTSymbol->setShouldIgnore(false);
+  HighReloc = Relocation::Create(llvm::ELF::R_HEX_B32_PCREL_X, 32,
+                                 make<FragmentRef>(*P, 0), 0);
+  HighReloc->setSymInfo(PLTSymbol->getResolveInfo());
+  LowReloc = Relocation::Create(llvm::ELF::R_HEX_6_PCREL_X, 32,
+                                make<FragmentRef>(*P, 4), 4);
+  LowReloc->setSymInfo(PLTSymbol->getResolveInfo());
+  O->addRelocation(HighReloc);
+  O->addRelocation(LowReloc);
   return P;
 }

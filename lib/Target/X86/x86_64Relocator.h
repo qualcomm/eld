@@ -84,7 +84,7 @@ private:
                                eld::IRBuilder &Builder,
                                ELFSection &RelocSection, CopyRelocs &);
 
-  x86_64GOT *getTLSModuleID(ResolveInfo *R, bool isStatic = false);
+  x86_64GOT *getTLSModuleID(ResolveInfo *R, bool IsStatic = false);
 
   x86_64LDBackend &TargetBackend;
 };
