@@ -13,8 +13,10 @@ namespace eld {
 class LinkerConfig;
 
 /// The initial identical code folding pass. It intentionally accepts only
-/// relocation-free sections for now. Relocation equivalence support will be
-/// added later.
+/// relocation-free sections for now. Candidates are grouped by content hash
+/// before full identity comparison; the first matching input section remains
+/// the canonical representative. Relocation equivalence support will be added
+/// later.
 class ICF {
 public:
   ICF(Module &Module, LinkerConfig &Config)

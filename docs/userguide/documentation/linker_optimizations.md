@@ -27,6 +27,14 @@
 >   >   conservative until relocation-aware ICF is available.
 >   > - The first matching input section is retained as the canonical section.
 >   >   Symbols that refer to folded sections are redirected to it.
+>   > - To avoid comparing every candidate pair, ELD hashes section contents
+>   >   and compares only candidates in the same hash bucket. When
+>   >   **--threads** is enabled, hashing and independent bucket analysis use
+>   >   the linker worker threads. A full identity comparison follows hashing,
+>   >   so a hash collision cannot cause an incorrect fold.
+>   > - The mutation and reporting phase remains deterministic: the first
+>   >   matching input section stays canonical, and reported folds retain input
+>   >   discovery order regardless of the worker count.
 >   > - Use **--print-icf-sections** to print each folded section and its
 >   >   canonical representative. Output follows input discovery order.
 >   > - ICF is disabled for partial (`-r`) links.
