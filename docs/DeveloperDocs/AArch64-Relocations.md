@@ -177,6 +177,26 @@ The static IFUNC entries here refer to the global-bound IFUNC scan path.
 | `R_AARCH64_TLSLE_ADD_TPREL_LO12` | Direct TP-relative low part | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | No |
 | `R_AARCH64_TLSLE_ADD_TPREL_LO12_NC` | Direct TP-relative low part | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: X</code></li></ul> | No |
 
+### TLS Local-Exec Range Checks
+
+`X` is the offset of the symbol from the thread pointer.
+
+| Relocation | Operator | Instruction | Encoded Bits | Range Check |
+|------------|----------|-------------|--------------|-------------|
+| `R_AARCH64_TLSLE_ADD_TPREL_HI12` | `:tprel_hi12:` | `add` | `X[23:12]` | `0 <= X < 2^24` |
+| `R_AARCH64_TLSLE_ADD_TPREL_LO12` | `:tprel_lo12:` | `add` | `X[11:0]` | `0 <= X < 2^12` |
+| `R_AARCH64_TLSLE_ADD_TPREL_LO12_NC` | `:tprel_lo12_nc:` | `add` | `X[11:0]` | none |
+
+Use the `_NC` form together with `HI12`, which holds the rest of the offset:
+
+```asm
+mrs x0, TPIDR_EL0
+add x0, x0, :tprel_hi12:var
+add x0, x0, :tprel_lo12_nc:var
+```
+
+The checked `LO12` form is for a single `add`, when every offset is below 4 KB.
+
 ---
 
 ## Common Prefix Cheat Sheet
