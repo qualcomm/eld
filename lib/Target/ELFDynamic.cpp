@@ -20,10 +20,12 @@
 #include "eld/Object/OutputSectionEntry.h"
 #include "eld/Object/RuleContainer.h"
 #include "eld/Readers/ELFSection.h"
+#include "eld/Readers/Relocation.h"
 #include "eld/Support/MsgHandling.h"
 #include "eld/SymbolResolver/LDSymbol.h"
 #include "eld/Target/GNULDBackend.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include "llvm/Object/ELF.h"
 #include "llvm/Support/ErrorHandling.h"
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
 #include "eld/Fragment/GNUVerNeedFragment.h"
@@ -125,6 +127,18 @@ void ELFDynamic::applyOne(uint64_t pTag, uint64_t pValue) {
   ++m_Idx;
 }
 
+std::optional<uint64_t>
+ELFDynamic::getRelativeCountTag(const GNULDBackend &pBackend) const {
+  const ELFSection *RelDyn = pBackend.getRelaDyn();
+  if (!RelDyn)
+    return std::nullopt;
+
+  if (!llvm::object::getELFRelativeRelocationType(pBackend.getInfo().machine()))
+    return std::nullopt;
+
+  return RelDyn->isRela() ? llvm::ELF::DT_RELACOUNT : llvm::ELF::DT_RELCOUNT;
+}
+
 /// reserveEntries - reserve entries
 void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
                                 Module &pModule) {
@@ -186,6 +200,9 @@ void ELFDynamic::reserveEntries(GNULDBackend &pBackend, DynStrFragment *DynStr,
   }
 
   pBackend.reserveTargetDynamicEntries();
+
+  if (std::optional<uint64_t> Tag = getRelativeCountTag(pBackend))
+    reserveOne(*Tag);
 
   if (pModule.getSection(".rel.plt") || pModule.getSection(".rela.plt")) {
     reserveOne(llvm::ELF::DT_PLTREL);   // DT_PLTREL
@@ -370,6 +387,17 @@ void ELFDynamic::applyEntries(GNULDBackend &pBackend,
     }
 
   pBackend.applyTargetDynamicEntries();
+
+  if (std::optional<uint64_t> Tag = getRelativeCountTag(pBackend)) {
+    // DT_REL[A]COUNT counts the relative relocations that
+    // GNULDBackend::sortRelocation keeps at the front of .rel[a].dyn, so both
+    // must use the same predicate.
+    uint64_t RelativeCount = 0;
+    for (const Relocation *R : pBackend.getRelaDyn()->getRelocations())
+      if (pBackend.isRelativeReloc(R))
+        ++RelativeCount;
+    applyOne(*Tag, RelativeCount);
+  }
 
   if (pModule.getSection(".rel.plt")) {
     applyOne(llvm::ELF::DT_PLTREL, llvm::ELF::DT_REL); // DT_PLTREL

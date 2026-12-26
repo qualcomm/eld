@@ -15,6 +15,7 @@
 
 #include "eld/Support/MemoryRegion.h"
 #include "llvm/BinaryFormat/ELF.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -88,6 +89,9 @@ public:
 
 private:
   bool is32Bits() const;
+
+  std::optional<uint64_t>
+  getRelativeCountTag(const GNULDBackend &pBackend) const;
 
   EntryListType m_EntryList;
   EntryListType m_NeedList;

@@ -137,15 +137,12 @@ HexagonLDBackend::postProcessing(llvm::FileOutputBuffer &pOutput) {
   return {};
 }
 
-// GNULDBackend reserves and applies the DT_REL[A]COUNT entry.
 void HexagonLDBackend::reserveTargetDynamicEntries() {
   m_pDynamic->reserveOne(DT_HEXAGON_VER);
-  GNULDBackend::reserveTargetDynamicEntries();
 }
 
 void HexagonLDBackend::applyTargetDynamicEntries() {
   m_pDynamic->applyOne(DT_HEXAGON_VER, 0x3);
-  GNULDBackend::applyTargetDynamicEntries();
 }
 
 void HexagonLDBackend::defineGOTSymbol(Fragment &pFrag) {
