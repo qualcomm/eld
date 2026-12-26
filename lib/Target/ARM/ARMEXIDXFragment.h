@@ -96,7 +96,7 @@ public:
 
   ~EXIDXSentinelFragment() override = default;
 
-  const std::string name() const override { return "EXIDXSentinel"; }
+  const std::string getName() const override { return "EXIDXSentinel"; }
   // Size is 0 until setActive(true) is called; this keeps the fragment
   // invisible when no real .ARM.exidx input sections exist.
   size_t getSize() const override { return Active ? 8 : 0; }

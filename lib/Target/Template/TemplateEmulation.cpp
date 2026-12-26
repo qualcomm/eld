@@ -15,13 +15,12 @@ using namespace llvm;
 
 namespace eld {
 
-static bool ELDEmulateTemplateELF(LinkerScript &pScript,
-                                  LinkerConfig &pConfig) {
+static bool ELDEmulateTemplateELF(LinkerScript &script, LinkerConfig &config) {
   // Set Endianness and BitClass(32/64).
-  pConfig.getTargetOptions().setEndian(TargetOptions::Little);
-  pConfig.getTargetOptions().setBitClass(32);
+  config.getTargetOptions().setEndian(TargetOptions::Little);
+  config.getTargetOptions().setBitClass(32);
 
-  if (!ELDEmulateELF(pScript, pConfig))
+  if (!ELDEmulateELF(script, config))
     return false;
 
   return true;
@@ -30,8 +29,8 @@ static bool ELDEmulateTemplateELF(LinkerScript &pScript,
 //===----------------------------------------------------------------------===//
 // emulateTemplateLD - the help function to emulate Template ld
 //===----------------------------------------------------------------------===//
-bool emulateTemplateLD(LinkerScript &pScript, LinkerConfig &pConfig) {
-  return ELDEmulateTemplateELF(pScript, pConfig);
+bool emulateTemplateLD(LinkerScript &script, LinkerConfig &config) {
+  return ELDEmulateTemplateELF(script, config);
 }
 
 } // namespace eld

@@ -12,8 +12,8 @@ namespace eld {
 
 class InternalInputFile : public ObjectFile {
 public:
-  InternalInputFile(Input *I, DiagnosticEngine *diagEngine)
-      : ObjectFile(I, InputFile::InternalInputKind, diagEngine) {
+  InternalInputFile(Input *I, DiagnosticEngine *DiagEngine)
+      : ObjectFile(I, InputFile::InternalInputKind, DiagEngine) {
     setUsed(true);
   }
 

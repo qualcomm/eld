@@ -35,15 +35,15 @@ class Module;
 enum class ARMVFPArgKind { Default, Base, VFP, ToolChain };
 
 struct OutputARMAttributes {
-  bool armHasBlx = false;
-  bool armJ1J2BranchEncoding = false;
-  bool armHasMovtMovw = false;
-  std::optional<unsigned> armR9Args;
-  std::optional<unsigned> armEnumSize;
-  std::optional<unsigned> ABI_PCS_RW_data;
-  std::optional<unsigned> ABI_PCS_RO_data;
-  std::optional<unsigned> cpuArchProfile;
-  ARMVFPArgKind armVFPArgs = ARMVFPArgKind::Default;
+  bool ArmHasBlx = false;
+  bool ArmJ1J2BranchEncoding = false;
+  bool ArmHasMovtMovw = false;
+  std::optional<unsigned> ArmR9Args;
+  std::optional<unsigned> ArmEnumSize;
+  std::optional<unsigned> ABIPCSRWData;
+  std::optional<unsigned> ABIPCSROData;
+  std::optional<unsigned> CpuArchProfile;
+  ARMVFPArgKind ArmVFPArgs = ARMVFPArgKind::Default;
 };
 
 class ARMAttributeFragment : public TargetFragment {
@@ -53,7 +53,7 @@ public:
   ~ARMAttributeFragment() override;
 
   /// name - name of this stub
-  virtual const std::string name() const override;
+  virtual const std::string getName() const override;
 
   virtual size_t getSize() const override;
 
@@ -63,7 +63,7 @@ public:
 
   static bool classof(const ARMAttributeFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
 
   virtual void dump(llvm::raw_ostream &OS) override;
@@ -71,9 +71,9 @@ public:
   bool updateAttributes(llvm::StringRef Contents, eld::Module &M, ObjectFile *I,
                         const LinkerConfig &);
 
-  bool isBLXSupported() const { return OutputAttributes.armHasBlx; }
+  bool isBLXSupported() const { return OutputAttributes.ArmHasBlx; }
 
-  ARMVFPArgKind getVFPArgKind() const { return OutputAttributes.armVFPArgs; }
+  ARMVFPArgKind getVFPArgKind() const { return OutputAttributes.ArmVFPArgs; }
 
   bool isCPUProfileMicroController() const;
 
@@ -85,26 +85,26 @@ private:
   size_t calculateContentSize() const;
 
   void updateSupportedARMFeatures(const llvm::ARMAttributeParser &Parser,
-                                  eld::Module &M, ObjectFile *f,
+                                  eld::Module &M, ObjectFile *F,
                                   const LinkerConfig &Config);
 
-  bool updateARMVFPArgs(const llvm::ARMAttributeParser &attributes,
-                        eld::Module &M, ObjectFile *f, const LinkerConfig &);
+  bool updateARMVFPArgs(const llvm::ARMAttributeParser &Attributes,
+                        eld::Module &M, ObjectFile *F, const LinkerConfig &);
 
-  bool updatePCS(const llvm::ARMAttributeParser &attributes, eld::Module &M,
-                 ObjectFile *f, const LinkerConfig &);
+  bool updatePCS(const llvm::ARMAttributeParser &Attributes, eld::Module &M,
+                 ObjectFile *F, const LinkerConfig &);
 
-  bool updatePCSRO(const llvm::ARMAttributeParser &attributes, eld::Module &M,
-                   ObjectFile *f, const LinkerConfig &);
+  bool updatePCSRO(const llvm::ARMAttributeParser &Attributes, eld::Module &M,
+                   ObjectFile *F, const LinkerConfig &);
 
-  bool updatePCSRW(const llvm::ARMAttributeParser &attributes, eld::Module &M,
-                   ObjectFile *f, const LinkerConfig &);
+  bool updatePCSRW(const llvm::ARMAttributeParser &Attributes, eld::Module &M,
+                   ObjectFile *F, const LinkerConfig &);
 
-  bool updateEnumSize(const llvm::ARMAttributeParser &attributes,
-                      eld::Module &M, ObjectFile *f, const LinkerConfig &);
+  bool updateEnumSize(const llvm::ARMAttributeParser &Attributes,
+                      eld::Module &M, ObjectFile *F, const LinkerConfig &);
 
-  bool updateCPUArchProfile(const llvm::ARMAttributeParser &attributes,
-                            eld::Module &M, ObjectFile *f,
+  bool updateCPUArchProfile(const llvm::ARMAttributeParser &Attributes,
+                            eld::Module &M, ObjectFile *F,
                             const LinkerConfig &);
 
 protected:

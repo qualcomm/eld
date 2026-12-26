@@ -42,10 +42,10 @@ bool PluginManager::callDestroyHook() {
   return true;
 }
 
-bool PluginManager::processPluginCommandLineOptions(GeneralOptions &options) {
+bool PluginManager::processPluginCommandLineOptions(GeneralOptions &Options) {
   RegisterTimer timer("PluginCommandLineOptions", "Plugins",
                       ShouldPrintTimingStats);
-  const auto &unknownOptions = options.getUnknownOptions();
+  const auto &unknownOptions = Options.getUnknownOptions();
   std::unordered_set<std::size_t> usedOptionIndices;
   for (Plugin *plugin : UniversalPlugins) {
     for (std::size_t optionIndex = 0; optionIndex < unknownOptions.size();
@@ -72,7 +72,7 @@ bool PluginManager::processPluginCommandLineOptions(GeneralOptions &options) {
     if (!usedOptionIndices.count(index))
       unusedOptions.push_back(unknownOptions[index]);
   }
-  options.setUnknownOptions(unusedOptions);
+  Options.setUnknownOptions(unusedOptions);
   return true;
 }
 

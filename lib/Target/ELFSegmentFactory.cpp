@@ -52,8 +52,8 @@ std::vector<ELFSegment *> ELFSegmentFactory::getSegments(uint32_t Type) const {
 
 ELFSegment *ELFSegmentFactory::findr(uint32_t Type, uint32_t RequiredFlags,
                                      uint32_t ExcludedFlags) {
-  for (auto segment = SegmentList.rbegin(), segEnd = SegmentList.rend();
-       segment != segEnd; ++segment) {
+  for (auto segment = SegmentList.rbegin(), SegEnd = SegmentList.rend();
+       segment != SegEnd; ++segment) {
     ELFSegment *Seg = *segment;
     if (Seg->getType() == Type &&
         (Seg->getFlag() & RequiredFlags) == RequiredFlags &&
@@ -68,9 +68,9 @@ uint32_t ELFSegmentFactory::size() const { return SegmentList.size(); }
 
 void ELFSegmentFactory::sortSegments() {
   std::stable_sort(SegmentList.begin(), SegmentList.end(),
-                   [](ELFSegment *s1, ELFSegment *s2) {
-                     uint64_t type1 = s1->getType();
-                     uint64_t type2 = s2->getType();
+                   [](ELFSegment *S1, ELFSegment *S2) {
+                     uint64_t type1 = S1->getType();
+                     uint64_t type2 = S2->getType();
 
                      if (type1 == type2)
                        return false;

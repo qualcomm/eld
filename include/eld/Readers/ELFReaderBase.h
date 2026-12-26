@@ -99,7 +99,7 @@ public:
   /// dynamic input library and a little-endian 32-bits architecture, then the
   /// reader class would be DynamicELFReader<llvm::object::ELF32LE>.
   static eld::Expected<std::unique_ptr<ELFReaderBase>>
-  Create(LinkerConfig &Config, Module &module, InputFile &inputFile);
+  Create(LinkerConfig &Config, Module &Module, InputFile &InputFile);
 
   /// Sets the correct origin for post LTO common symbols.
   virtual void setPostLTOCommonSymbolsOrigin() const;
@@ -114,15 +114,15 @@ public:
 #endif
 
   /// Returns the symbol type.
-  static ResolveInfo::Type getSymbolType(uint8_t info, uint32_t shndx);
+  static ResolveInfo::Type getSymbolType(uint8_t Info, uint32_t Shndx);
 
   /// Returns the symbol description.
-  static ResolveInfo::Desc getSymbolDesc(const GNULDBackend &backend,
-                                         uint32_t shndx, uint8_t binding,
-                                         InputFile &inputFile, bool isOrdinary);
+  static ResolveInfo::Desc getSymbolDesc(const GNULDBackend &Backend,
+                                         uint32_t Shndx, uint8_t Binding,
+                                         InputFile &InputFile, bool IsOrdinary);
 
   /// Returns the symbol binding information.
-  static ResolveInfo::Binding getSymbolBinding(uint8_t binding, uint32_t shndx,
+  static ResolveInfo::Binding getSymbolBinding(uint8_t Binding, uint32_t Shndx,
                                                ELFFileBase &EFileBase);
 
   static eld::Expected<ObjectFile::ELFKind> inspectELFKind(const InputFile &I);
@@ -144,7 +144,7 @@ protected:
   /// Creates and returns an instance of a reader class.
   template <class ELFT>
   static eld::Expected<std::unique_ptr<ELFReaderBase>>
-  createImpl(LinkerConfig &Config, Module &module, InputFile &inputFile);
+  createImpl(LinkerConfig &Config, Module &Module, InputFile &InputFile);
 
 protected:
   Module &getModule() const { return LinkModule; }

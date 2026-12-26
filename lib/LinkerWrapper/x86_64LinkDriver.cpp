@@ -30,11 +30,11 @@ x86_64LinkDriver::x86_64LinkDriver(eld::LinkerConfig &C,
   Config.getTargetOptions().setArch(InferredArch);
 }
 
-x86_64LinkDriver *x86_64LinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
-  return eld::make<x86_64LinkDriver>(C, is64bit);
+x86_64LinkDriver *x86_64LinkDriver::Create(eld::LinkerConfig &C, bool Is64bit) {
+  return eld::make<x86_64LinkDriver>(C, Is64bit);
 }
 
-x86_64LinkDriver::x86_64LinkDriver(eld::LinkerConfig &C, bool is64bit)
+x86_64LinkDriver::x86_64LinkDriver(eld::LinkerConfig &C, bool Is64bit)
     : GnuLdDriver(C, DriverFlavor::x86_64) {
   Config.getTargetOptions().setArch("x86_64");
 }

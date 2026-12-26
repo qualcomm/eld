@@ -102,17 +102,17 @@ const char *InputFile::getCopyForWrite(uint32_t S, uint32_t E) {
   return Buf;
 }
 
-void InputFile::setUsed(bool PUsed) {
+void InputFile::setUsed(bool UsedByArchive) {
   std::lock_guard<std::mutex> Guard(Mutex);
   Input *I = getInput();
   if (I->isArchiveMember()) {
     ArchiveMemberInput *AMI = llvm::dyn_cast<eld::ArchiveMemberInput>(I);
-    AMI->getArchiveFile()->setUsed(PUsed);
+    AMI->getArchiveFile()->setUsed(UsedByArchive);
   }
   Used = true;
 }
 
-bool InputFile::isUsed() {
+bool InputFile::isUsed() const {
   std::lock_guard<std::mutex> Guard(Mutex);
   return Used;
 }

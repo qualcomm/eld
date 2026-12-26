@@ -60,22 +60,22 @@ public:
 
   virtual RISCVGOT *getNext() { return nullptr; }
 
-  static RISCVGOT *Create(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGOT0(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGOTPLT0(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGOTPLTN(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGD(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateLD(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateIE(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateTLSDESC(ELFSection *O, ResolveInfo *R, bool is32bit);
+  static RISCVGOT *Create(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGOT0(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGOTPLT0(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGOTPLTN(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGD(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateLD(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateIE(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateTLSDESC(ELFSection *O, ResolveInfo *R, bool Is32bit);
 };
 
 template <typename T, uint32_t Align, uint32_t Size>
 class RISCVTGOT : public RISCVGOT {
 public:
   // Going to be used by GOTPLT0
-  RISCVTGOT(GOTType gotType, ELFSection *O, ResolveInfo *R)
-      : RISCVGOT(gotType, O, R, Align, Size) {}
+  RISCVTGOT(GOTType GotType, ELFSection *O, ResolveInfo *R)
+      : RISCVGOT(GotType, O, R, Align, Size) {}
 
   bool isReserved() const override {
     return getReservedValue() != std::numeric_limits<T>::max();

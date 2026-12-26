@@ -16,10 +16,10 @@ using namespace eld;
 
 // PLT0
 RISCVPLT *RISCVPLT::CreatePLT0(RISCVLDBackend &Backend, RISCVGOT *G,
-                               ELFSection *O, bool is32bit) {
+                               ELFSection *O, bool Is32bit) {
   RISCVPLT *P = nullptr;
   // RISCV PLT size is 32 bytes
-  if (is32bit)
+  if (Is32bit)
     P = make<RISCVPLT0<uint32_t, 4, 32>>(G, Backend, O);
   else
     P = make<RISCVPLT0<uint64_t, 8, 32>>(G, Backend, O);
@@ -29,10 +29,10 @@ RISCVPLT *RISCVPLT::CreatePLT0(RISCVLDBackend &Backend, RISCVGOT *G,
 
 // PLTN
 RISCVPLT *RISCVPLT::CreatePLTN(RISCVGOT *G, ELFSection *O, ResolveInfo *R,
-                               bool is32bit) {
+                               bool Is32bit) {
   RISCVPLT *P = nullptr;
   // RISCV PLT size is 32 bytes
-  if (is32bit)
+  if (Is32bit)
     P = make<RISCVPLTN<uint32_t, 4, 16>>(G, O, R);
   else
     P = make<RISCVPLTN<uint32_t, 8, 16>>(G, O, R);

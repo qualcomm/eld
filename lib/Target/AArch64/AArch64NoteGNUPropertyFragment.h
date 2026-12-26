@@ -26,7 +26,7 @@ public:
   virtual ~AArch64NoteGNUPropertyFragment();
 
   /// name - name of this stub
-  virtual const std::string name() const override;
+  virtual const std::string getName() const override;
 
   virtual size_t getSize() const override;
 
@@ -36,19 +36,19 @@ public:
 
   static bool classof(const AArch64NoteGNUPropertyFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
 
   bool updateInfo(GNULDBackend *G) override;
 
   virtual void dump(llvm::raw_ostream &OS) override;
 
-  bool updateInfo(uint32_t featureSet);
+  bool updateInfo(uint32_t FeatureSet);
 
-  void resetFlag(uint32_t F) { featureSet &= ~F; }
+  void resetFlag(uint32_t F) { FeatureSet &= ~F; }
 
 protected:
-  uint32_t featureSet = 0;
+  uint32_t FeatureSet = 0;
 };
 
 } // namespace eld

@@ -49,18 +49,19 @@ public:
 
   ~DiagnosticInfos();
 
-  /// Returns the corresponding format string of the diagnostic ID 'pID'.
+  /// Returns the corresponding format string of diagnostic ID `ID`.
   ///
   /// \note Function call to this function is thread-safe only if it is called
   /// from within the diagnostic framework.
   eld::Expected<llvm::StringRef> getDescription(DiagnosticEngine::DiagIDType ID,
                                                 bool UseLoC) const;
 
-  /// Returns the corresponding severity of the diagnostic ID 'pID'.
+  /// Returns the corresponding severity of diagnostic ID `ID`.
   ///
   /// \note Function call to this function is thread-safe only if it is called
   /// from within the diagnostic framework.
-  DiagnosticEngine::Severity getSeverity(const Diagnostic &Id, bool Ploc) const;
+  DiagnosticEngine::Severity getSeverity(const Diagnostic &Id,
+                                         bool UseLocation) const;
 
   /// Returns the diagnostic ID for a diagnostic that has severity and formatStr
   /// attributes same as the ones provided through parameters.

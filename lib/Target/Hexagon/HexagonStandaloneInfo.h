@@ -18,8 +18,8 @@ class HexagonStandaloneInfo : public HexagonInfo {
 public:
   HexagonStandaloneInfo(LinkerConfig &Config) : HexagonInfo(Config) {}
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCommand, bool IsDynExec,
+                     bool LoadPhdr) const override {
     return 0;
   }
 

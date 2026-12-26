@@ -120,8 +120,8 @@ public:
   }
 
 public:
-  InputSectDesc(uint32_t ID, Policy PPolicy, const Spec &PSpec,
-                OutputSectDesc &POutputDesc);
+  InputSectDesc(uint32_t ID, Policy Policy, const Spec &Spec,
+                OutputSectDesc &OutputDesc);
 
   InputSectDesc(ScriptCommand::Kind Kind, uint32_t ID, Policy Policy,
                 const Spec &Spec, OutputSectDesc &OutputDesc);

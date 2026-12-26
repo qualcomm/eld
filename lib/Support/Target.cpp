@@ -24,18 +24,18 @@ Target::Target() = default;
 
 /// emulate - given MCLinker default values for the other aspects of the
 /// target system.
-bool Target::emulate(LinkerScript &script, LinkerConfig &config) const {
+bool Target::emulate(LinkerScript &Script, LinkerConfig &Config) const {
   if (nullptr == EmulationFn)
     return false;
-  if (!config.getTargetOptions().hasArch())
-    config.getTargetOptions().setArch(std::string(Name));
-  return EmulationFn(script, config);
+  if (!Config.getTargetOptions().hasArch())
+    Config.getTargetOptions().setArch(std::string(Name));
+  return EmulationFn(Script, Config);
 }
 
 /// createLDBackend - create target-specific LDBackend
-GNULDBackend *Target::createLDBackend(LinkerConfig &config,
-                                      Module &module) const {
+GNULDBackend *Target::createLDBackend(LinkerConfig &Config,
+                                      Module &Module) const {
   if (nullptr == GNULDBackendCtorFn)
     return nullptr;
-  return GNULDBackendCtorFn(config, module);
+  return GNULDBackendCtorFn(Config, Module);
 }

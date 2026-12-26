@@ -48,7 +48,8 @@ void VersionScript::dump(
 }
 
 // -----------------------VersionScriptNode -------------------------------
-VersionScriptNode::VersionScriptNode(const VersionScript &pVS) : VS(pVS) {}
+VersionScriptNode::VersionScriptNode(const VersionScript &VersionScript)
+    : VS(VersionScript) {}
 
 VersionScriptBlock *VersionScriptNode::switchToGlobal() {
   if (LocalBlock && !GlobalBlock) {
@@ -164,7 +165,7 @@ void VersionSymbol::dump(
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
 bool VersionSymbol::matched(const ResolveInfo &R, const NamePool &NP,
-                            llvm::StringRef demangledName) const {
+                            llvm::StringRef DemangledName) const {
   auto *VB = getBlock();
   VersionScriptNode *VN = VB->getNode();
   if (!VN->isAnonymous()) {
@@ -188,7 +189,7 @@ bool VersionSymbol::matched(const ResolveInfo &R, const NamePool &NP,
   ScriptSymbol *symbolPattern = getSymbolPattern();
 
   if (isExternCpp())
-    return symbolPattern->matches(demangledName);
+    return symbolPattern->matches(DemangledName);
 
   return symbolPattern->matches(R);
 }

@@ -22,7 +22,7 @@ public:
   // Going to be used by GOTPLT0
   x86_64GOT(GOTType T, ELFSection *O, ResolveInfo *R, uint32_t Align,
             uint32_t Size)
-      : GOT(T, O, R, Align, Size), Value(0) {
+      : GOT(T, O, R, Align, Size) {
     if (O)
       O->addFragmentAndUpdateSize(this);
   }
@@ -65,7 +65,7 @@ public:
   }
 
 private:
-  mutable uint64_t Value;
+  mutable uint64_t Value = 0;
 };
 
 /** \class x86_64GOTPLT0
@@ -133,11 +133,11 @@ public:
     if (shouldSkipInit())
       return llvm::ArrayRef(reinterpret_cast<uint8_t *>(&Value), sizeof(Value));
     Fragment *Entry = getPLTEntry();
-    ELFSection *pltSection = Entry->getOwningSection()->getOutputELFSection();
+    ELFSection *PltSection = Entry->getOwningSection()->getOutputELFSection();
 
     // Point to PLT entry + 6 (pushq instruction)
 
-    Value = pltSection->getAddr() + Entry->getOffset() + 6;
+    Value = PltSection->getAddr() + Entry->getOffset() + 6;
 
     return llvm::ArrayRef(reinterpret_cast<uint8_t *>(&Value), sizeof(Value));
   }

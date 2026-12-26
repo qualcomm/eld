@@ -24,12 +24,12 @@ class ResolveInfo;
  */
 class AArch64FarcallStub : public Stub {
 public:
-  AArch64FarcallStub(bool pIsOutputPIC);
+  AArch64FarcallStub(bool IsOutputPIC);
 
   ~AArch64FarcallStub();
 
   // observers
-  const std::string &name() const override;
+  const std::string &getName() const override;
 
   const uint8_t *getContent() const override;
 
@@ -40,29 +40,29 @@ public:
   AArch64FarcallStub &operator=(const AArch64FarcallStub &);
 
   /// for doClone
-  AArch64FarcallStub(const uint32_t *pData, size_t pSize,
-                     const_fixup_iterator pBegin, const_fixup_iterator pEnd,
-                     size_t align);
+  AArch64FarcallStub(const uint32_t *Data, size_t Size,
+                     const_fixup_iterator FixupBegin,
+                     const_fixup_iterator FixupEnd, size_t Align);
 
   Stub *clone(InputFile *, Relocation *, eld::IRBuilder *,
               const LinkerConfig &Config) override;
 
-  bool isRelocInRange(const Relocation *pReloc, int64_t targetAddr,
+  bool isRelocInRange(const Relocation *Reloc, int64_t TargetAddr,
                       int64_t &Offset, Module &M,
                       const LinkerConfig &Config) const override;
 
   bool shouldUsePLTAddrForRangeCheck() const override { return true; }
 
-  uint32_t getRealAddend(const Relocation &reloc,
+  uint32_t getRealAddend(const Relocation &Reloc,
                          DiagnosticEngine *) const override {
     return 0;
   }
 
 private:
-  std::string m_Name;
+  std::string StubName = "__trampoline";
   static const uint32_t TEMPLATE[];
   static const uint32_t TEMPLATE_PIC[];
-  const uint32_t *m_pData;
+  const uint32_t *InstructionData = nullptr;
 };
 
 } // namespace eld

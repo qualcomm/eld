@@ -91,7 +91,7 @@ ARMAttributeFragment::ARMAttributeFragment(ELFSection *O)
 
 ARMAttributeFragment::~ARMAttributeFragment() = default;
 
-const std::string ARMAttributeFragment::name() const {
+const std::string ARMAttributeFragment::getName() const {
   return "Fragment for ARM Attributes";
 }
 
@@ -99,11 +99,11 @@ size_t ARMAttributeFragment::getSize() const {
   return ARMAttributeContents.size();
 }
 
-eld::Expected<void> ARMAttributeFragment::emit(MemoryRegion &mr, Module &M,
+eld::Expected<void> ARMAttributeFragment::emit(MemoryRegion &Mr, Module &M,
                                                const LinkerConfig &Config) {
   if (!getSize())
     return {};
-  uint8_t *out = mr.begin() + getOffset(Config.getDiagEngine());
+  uint8_t *out = Mr.begin() + getOffset(Config.getDiagEngine());
   memcpy(out, ARMAttributeContents.begin(), getSize());
   return {};
 }
@@ -134,7 +134,7 @@ void ARMAttributeFragment::updateSupportedARMFeatures(
     if (M.getPrinter()->isVerbose())
       DiagEngine->raise(Diag::record_arm_attribute)
           << "BLX" << Obj->getInput()->decoratedPath();
-    OutputAttributes.armHasBlx = true;
+    OutputAttributes.ArmHasBlx = true;
     Obj->recordFeature("blx");
     // Architectures used in pre-Cortex processors do not support
     // The J1 = 1 J2 = 1 Thumb branch range extension, with the exception
@@ -143,12 +143,12 @@ void ARMAttributeFragment::updateSupportedARMFeatures(
   }
   default:
     // All other Architectures have BLX and extended branch encoding
-    OutputAttributes.armHasBlx = true;
+    OutputAttributes.ArmHasBlx = true;
     Obj->recordFeature("blx");
     if (M.getPrinter()->isVerbose())
       DiagEngine->raise(Diag::record_arm_attribute)
           << "BLX" << Obj->getInput()->decoratedPath();
-    OutputAttributes.armJ1J2BranchEncoding = true;
+    OutputAttributes.ArmJ1J2BranchEncoding = true;
     Obj->recordFeature("j1j2");
     if (M.getPrinter()->isVerbose())
       DiagEngine->raise(Diag::record_arm_attribute)
@@ -157,7 +157,7 @@ void ARMAttributeFragment::updateSupportedARMFeatures(
         arch != llvm::ARMBuildAttrs::v6S_M) {
       // All Architectures used in Cortex processors with the exception
       // of v6-M and v6S-M have the MOVT and MOVW instructions.
-      OutputAttributes.armHasMovtMovw = true;
+      OutputAttributes.ArmHasMovtMovw = true;
       Obj->recordFeature("movtmovw");
       if (M.getPrinter()->isVerbose())
         DiagEngine->raise(Diag::record_arm_attribute)
@@ -171,11 +171,11 @@ void ARMAttributeFragment::updateSupportedARMFeatures(
 // flag in the ELF Header we need to look at Tag_ABI_VFP_args to find out how
 // the input objects have been compiled.
 bool ARMAttributeFragment::updateARMVFPArgs(
-    const llvm::ARMAttributeParser &attributes, eld::Module &M, ObjectFile *f,
+    const llvm::ARMAttributeParser &Attributes, eld::Module &M, ObjectFile *F,
     const LinkerConfig &Config) {
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::optional<unsigned> attr =
-      attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_VFP_args);
+      Attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_VFP_args);
   if (!attr.has_value())
     // If an ABI tag isn't present then it is implicitly given the value of 0
     // which maps to ARMBuildAttrs::BaseAAPCS. However many assembler files,
@@ -185,9 +185,9 @@ bool ARMAttributeFragment::updateARMVFPArgs(
     return true;
 
   bool WarnMismatch = Config.getOptions().getWarnMismatch();
-  unsigned vfpArgs = attr.value();
+  unsigned VfpArgs = attr.value();
   ARMVFPArgKind arg = ARMVFPArgKind::Default;
-  switch (vfpArgs) {
+  switch (VfpArgs) {
   case llvm::ARMBuildAttrs::BaseAAPCS:
     arg = ARMVFPArgKind::Base;
     break;
@@ -203,60 +203,60 @@ bool ARMAttributeFragment::updateARMVFPArgs(
     return true;
   default: {
     std::string ErrorMsg =
-        "unknown Tag_ABI_VFP_args value: " + std::to_string(vfpArgs);
+        "unknown Tag_ABI_VFP_args value: " + std::to_string(VfpArgs);
     DiagEngine->raise(Diag::attribute_parsing_error)
-        << f->getInput()->decoratedPath() << ErrorMsg;
+        << F->getInput()->decoratedPath() << ErrorMsg;
     if (WarnMismatch)
       return false;
     break;
   }
   }
   // Follow ld.bfd and error if there is a mix of calling conventions.
-  if (OutputAttributes.armVFPArgs != arg &&
-      OutputAttributes.armVFPArgs != ARMVFPArgKind::Default) {
+  if (OutputAttributes.ArmVFPArgs != arg &&
+      OutputAttributes.ArmVFPArgs != ARMVFPArgKind::Default) {
     DiagEngine->raise(Diag::attribute_parsing_error)
-        << f->getInput()->decoratedPath() << "incompatible Tag_ABI_VFP_args";
+        << F->getInput()->decoratedPath() << "incompatible Tag_ABI_VFP_args";
     if (WarnMismatch)
       return false;
   }
   std::string VFPStr = "ARM VFP " + std::to_string((uint32_t)arg);
-  f->recordFeature(VFPStr);
+  F->recordFeature(VFPStr);
   if (M.getPrinter()->isVerbose()) {
     DiagEngine->raise(Diag::record_arm_attribute)
-        << VFPStr << f->getInput()->decoratedPath();
+        << VFPStr << F->getInput()->decoratedPath();
   }
   // The first input with Tag_ABI_VFP_args establishes the convention, as the
   // first object establishes the EABI version in ARMInfo::checkFlags(). With
   // --no-warn-mismatch a conflicting input is only diagnosed and does not
   // override it, matching ld.bfd and lld.
-  if (OutputAttributes.armVFPArgs == ARMVFPArgKind::Default)
-    OutputAttributes.armVFPArgs = arg;
+  if (OutputAttributes.ArmVFPArgs == ARMVFPArgKind::Default)
+    OutputAttributes.ArmVFPArgs = arg;
   return true;
 }
 
-bool ARMAttributeFragment::updatePCS(const llvm::ARMAttributeParser &attributes,
-                                     eld::Module &M, ObjectFile *f,
+bool ARMAttributeFragment::updatePCS(const llvm::ARMAttributeParser &Attributes,
+                                     eld::Module &M, ObjectFile *F,
                                      const LinkerConfig &Config) {
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
-  std::optional<unsigned> attr =
-      attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_PCS_R9_use);
-  if (!attr.has_value())
+  std::optional<unsigned> R9Attribute =
+      Attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_PCS_R9_use);
+  if (!R9Attribute.has_value())
     return true;
-  unsigned r9args = attr.value();
-  std::string R9_Str = R9Str(r9args);
-  f->recordFeature(R9_Str);
+  unsigned R9Args = R9Attribute.value();
+  std::string R9Usage = R9Str(R9Args);
+  F->recordFeature(R9Usage);
   if (M.getPrinter()->isVerbose()) {
     DiagEngine->raise(Diag::record_arm_attribute)
-        << R9_Str << f->getInput()->decoratedPath();
+        << R9Usage << F->getInput()->decoratedPath();
   }
-  if (!OutputAttributes.armR9Args) {
-    OutputAttributes.armR9Args = r9args;
+  if (!OutputAttributes.ArmR9Args) {
+    OutputAttributes.ArmR9Args = R9Args;
     return true;
   }
-  if (OutputAttributes.armR9Args != r9args) {
+  if (OutputAttributes.ArmR9Args != R9Args) {
     DiagEngine->raise(Diag::err_mismatch_r9_use)
-        << R9Str(*OutputAttributes.armR9Args) << R9Str(r9args)
-        << f->getInput()->decoratedPath();
+        << R9Str(*OutputAttributes.ArmR9Args) << R9Str(R9Args)
+        << F->getInput()->decoratedPath();
     if (Config.getOptions().getWarnMismatch())
       return false;
   }
@@ -264,27 +264,27 @@ bool ARMAttributeFragment::updatePCS(const llvm::ARMAttributeParser &attributes,
 }
 
 bool ARMAttributeFragment::updatePCSRO(
-    const llvm::ARMAttributeParser &attributes, eld::Module &M, ObjectFile *f,
+    const llvm::ARMAttributeParser &Attributes, eld::Module &M, ObjectFile *F,
     const LinkerConfig &Config) {
   std::optional<unsigned> attr =
-      attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_PCS_RO_data);
+      Attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_PCS_RO_data);
   if (!attr.has_value())
     return true;
-  unsigned ABI_PCS_RO_data_val = attr.value();
-  std::string PCS_RO_data_str = PCS_ROStr(ABI_PCS_RO_data_val);
-  f->recordFeature(PCS_RO_data_str);
+  unsigned ABIPCSRODataVal = attr.value();
+  std::string PCSRODataStr = PCS_ROStr(ABIPCSRODataVal);
+  F->recordFeature(PCSRODataStr);
   if (M.getPrinter()->isVerbose()) {
     Config.raise(Diag::record_arm_attribute)
-        << PCS_RO_data_str << f->getInput()->decoratedPath();
+        << PCSRODataStr << F->getInput()->decoratedPath();
   }
-  if (!OutputAttributes.ABI_PCS_RO_data) {
-    OutputAttributes.ABI_PCS_RO_data = ABI_PCS_RO_data_val;
+  if (!OutputAttributes.ABIPCSROData) {
+    OutputAttributes.ABIPCSROData = ABIPCSRODataVal;
     return true;
   }
-  if (OutputAttributes.ABI_PCS_RO_data != ABI_PCS_RO_data_val) {
+  if (OutputAttributes.ABIPCSROData != ABIPCSRODataVal) {
     Config.raise(Diag::err_mismatch_r9_use)
-        << PCS_ROStr(*OutputAttributes.ABI_PCS_RO_data)
-        << PCS_ROStr(ABI_PCS_RO_data_val) << f->getInput()->decoratedPath();
+        << PCS_ROStr(*OutputAttributes.ABIPCSROData)
+        << PCS_ROStr(ABIPCSRODataVal) << F->getInput()->decoratedPath();
     if (Config.getOptions().getWarnMismatch())
       return false;
   }
@@ -292,28 +292,28 @@ bool ARMAttributeFragment::updatePCSRO(
 }
 
 bool ARMAttributeFragment::updatePCSRW(
-    const llvm::ARMAttributeParser &attributes, eld::Module &M, ObjectFile *f,
+    const llvm::ARMAttributeParser &Attributes, eld::Module &M, ObjectFile *F,
     const LinkerConfig &Config) {
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::optional<unsigned> attr =
-      attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_PCS_RW_data);
+      Attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_PCS_RW_data);
   if (!attr.has_value())
     return true;
-  unsigned ABI_PCS_RW_data_val = attr.value();
-  std::string PCS_RW_data_str = PCS_RWStr(ABI_PCS_RW_data_val);
-  f->recordFeature(PCS_RW_data_str);
+  unsigned ABIPCSRWDataVal = attr.value();
+  std::string PCSRWDataStr = PCS_RWStr(ABIPCSRWDataVal);
+  F->recordFeature(PCSRWDataStr);
   if (M.getPrinter()->isVerbose()) {
     DiagEngine->raise(Diag::record_arm_attribute)
-        << PCS_RW_data_str << f->getInput()->decoratedPath();
+        << PCSRWDataStr << F->getInput()->decoratedPath();
   }
-  if (!OutputAttributes.ABI_PCS_RW_data) {
-    OutputAttributes.ABI_PCS_RW_data = ABI_PCS_RW_data_val;
+  if (!OutputAttributes.ABIPCSRWData) {
+    OutputAttributes.ABIPCSRWData = ABIPCSRWDataVal;
     return true;
   }
-  if (OutputAttributes.ABI_PCS_RW_data != ABI_PCS_RW_data_val) {
+  if (OutputAttributes.ABIPCSRWData != ABIPCSRWDataVal) {
     DiagEngine->raise(Diag::err_mismatch_r9_use)
-        << PCS_RWStr(*OutputAttributes.ABI_PCS_RW_data)
-        << PCS_RWStr(ABI_PCS_RW_data_val) << f->getInput()->decoratedPath();
+        << PCS_RWStr(*OutputAttributes.ABIPCSRWData)
+        << PCS_RWStr(ABIPCSRWDataVal) << F->getInput()->decoratedPath();
     if (Config.getOptions().getWarnMismatch())
       return false;
   }
@@ -321,28 +321,28 @@ bool ARMAttributeFragment::updatePCSRW(
 }
 
 bool ARMAttributeFragment::updateEnumSize(
-    const llvm::ARMAttributeParser &attributes, eld::Module &M, ObjectFile *f,
+    const llvm::ARMAttributeParser &Attributes, eld::Module &M, ObjectFile *F,
     const LinkerConfig &Config) {
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::optional<unsigned> attr =
-      attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_enum_size);
+      Attributes.getAttributeValue(llvm::ARMBuildAttrs::ABI_enum_size);
   if (!attr.has_value())
     return true;
-  unsigned enumSize = attr.value();
-  std::string enumSizeStr = "EnumSize " + std::to_string(enumSize);
-  f->recordFeature(enumSizeStr);
+  unsigned EnumSize = attr.value();
+  std::string EnumSizeStr = "EnumSize " + std::to_string(EnumSize);
+  F->recordFeature(EnumSizeStr);
   if (M.getPrinter()->isVerbose()) {
     DiagEngine->raise(Diag::record_arm_attribute)
-        << enumSizeStr << f->getInput()->decoratedPath();
+        << EnumSizeStr << F->getInput()->decoratedPath();
   }
-  if (!OutputAttributes.armEnumSize) {
-    OutputAttributes.armEnumSize = enumSize;
+  if (!OutputAttributes.ArmEnumSize) {
+    OutputAttributes.ArmEnumSize = EnumSize;
     return true;
   }
-  if (OutputAttributes.armEnumSize != enumSize) {
+  if (OutputAttributes.ArmEnumSize != EnumSize) {
     DiagEngine->raise(Diag::warn_mismatch_enum_size)
-        << f->getInput()->decoratedPath() << enumSize
-        << *OutputAttributes.armEnumSize;
+        << F->getInput()->decoratedPath() << EnumSize
+        << *OutputAttributes.ArmEnumSize;
     if (Config.getOptions().getWarnMismatch())
       return false;
   }
@@ -350,30 +350,30 @@ bool ARMAttributeFragment::updateEnumSize(
 }
 
 bool ARMAttributeFragment::updateCPUArchProfile(
-    const llvm::ARMAttributeParser &attributes, eld::Module &M, ObjectFile *f,
+    const llvm::ARMAttributeParser &Attributes, eld::Module &M, ObjectFile *F,
     const LinkerConfig &Config) {
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   std::optional<unsigned> attr =
-      attributes.getAttributeValue(llvm::ARMBuildAttrs::CPU_arch_profile);
+      Attributes.getAttributeValue(llvm::ARMBuildAttrs::CPU_arch_profile);
   if (!attr.has_value())
     return true;
-  unsigned cpuArchProfile = attr.value();
-  f->recordFeature(CPUArchProfileStr(cpuArchProfile));
+  unsigned CpuArchProfile = attr.value();
+  F->recordFeature(CPUArchProfileStr(CpuArchProfile));
   if (M.getPrinter()->isVerbose()) {
-    std::string cpuArchProfileStr =
-        "CPUArchProfile " + CPUArchProfileStr(cpuArchProfile);
+    std::string CpuArchProfileStr =
+        "CPUArchProfile " + CPUArchProfileStr(CpuArchProfile);
     DiagEngine->raise(Diag::record_arm_attribute)
-        << cpuArchProfileStr << f->getInput()->decoratedPath();
+        << CpuArchProfileStr << F->getInput()->decoratedPath();
   }
-  if (!OutputAttributes.cpuArchProfile) {
-    OutputAttributes.cpuArchProfile = cpuArchProfile;
+  if (!OutputAttributes.CpuArchProfile) {
+    OutputAttributes.CpuArchProfile = CpuArchProfile;
     return true;
   }
-  if (OutputAttributes.cpuArchProfile != cpuArchProfile) {
+  if (OutputAttributes.CpuArchProfile != CpuArchProfile) {
     DiagEngine->raise(Diag::err_mismatch_attr)
-        << "CPU Arch Profile" << f->getInput()->decoratedPath()
-        << CPUArchProfileStr(cpuArchProfile)
-        << CPUArchProfileStr(*OutputAttributes.cpuArchProfile);
+        << "CPU Arch Profile" << F->getInput()->decoratedPath()
+        << CPUArchProfileStr(CpuArchProfile)
+        << CPUArchProfileStr(*OutputAttributes.CpuArchProfile);
     return false;
   }
   return true;
@@ -414,16 +414,16 @@ bool ARMAttributeFragment::updateAttributes(llvm::StringRef Contents,
 }
 
 bool ARMAttributeFragment::isCPUProfileMicroController() const {
-  if (!OutputAttributes.cpuArchProfile)
+  if (!OutputAttributes.CpuArchProfile)
     return false;
-  return (*OutputAttributes.cpuArchProfile ==
+  return (*OutputAttributes.CpuArchProfile ==
           llvm::ARMBuildAttrs::MicroControllerProfile);
 }
 
 bool ARMAttributeFragment::hasJ1J2Encoding() const {
-  return OutputAttributes.armJ1J2BranchEncoding;
+  return OutputAttributes.ArmJ1J2BranchEncoding;
 }
 
 bool ARMAttributeFragment::hasMovtMovW() const {
-  return OutputAttributes.armHasMovtMovw;
+  return OutputAttributes.ArmHasMovtMovw;
 }

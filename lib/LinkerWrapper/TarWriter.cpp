@@ -15,20 +15,20 @@ plugin::TarWriter::TarWriter(std::unique_ptr<llvm::TarWriter> TW) {
   m_TW = std::move(TW);
 }
 
-TarWriter::TarWriter(TarWriter &&other) noexcept : m_TW(nullptr) {
-  *this = std::move(other);
+TarWriter::TarWriter(TarWriter &&Other) noexcept : m_TW(nullptr) {
+  *this = std::move(Other);
 }
 
-TarWriter &TarWriter::operator=(TarWriter &&other) noexcept {
-  if (this == &other)
+TarWriter &TarWriter::operator=(TarWriter &&Other) noexcept {
+  if (this == &Other)
     return *this;
-  std::swap(m_TW, other.m_TW);
+  std::swap(m_TW, Other.m_TW);
   return *this;
 }
 
 eld::Expected<void>
-plugin::TarWriter::addBufferToTar(plugin::MemoryBuffer &buffer) const {
-  auto buf = buffer.getBuffer();
+plugin::TarWriter::addBufferToTar(plugin::MemoryBuffer &Buffer) const {
+  auto buf = Buffer.getBuffer();
   m_TW->append(buf->getName(), buf->getContents());
   return {};
 }

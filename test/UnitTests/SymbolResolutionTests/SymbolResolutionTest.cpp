@@ -32,11 +32,11 @@
 using namespace eld;
 
 SymbolResolutionTest::SymbolResolutionTest() {
-  m_DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
-  m_Config = make<LinkerConfig>(m_DiagEngine);
-  LinkerScript *LScript = make<LinkerScript>(*m_Config);
-  m_Module = make<Module>(*LScript, *m_Config, /*layoutInfo=*/nullptr);
-  m_IRBuilder = make<IRBuilder>(*m_Module, *m_Config);
+  DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
+  Config = make<LinkerConfig>(DiagEngine);
+  LinkerScript *LScript = make<LinkerScript>(*Config);
+  Module = make<eld::Module>(*LScript, *Config, /*layoutInfo=*/nullptr);
+  IrBuilder = make<IRBuilder>(*Module, *Config);
 }
 
 SymbolResolutionTest::~SymbolResolutionTest() = default;
@@ -45,195 +45,195 @@ void SymbolResolutionTest::SetUp() {}
 void SymbolResolutionTest::TearDown() {}
 
 TEST_F(SymbolResolutionTest, StaticSymbolResolution) {
-  Input *in1 = make<Input>("a.o", m_DiagEngine);
-  InputFile *inFile1 = make<ELFObjectFile>(in1, m_DiagEngine);
-  ELFSection *sect1 =
+  Input *In1 = make<Input>("a.o", DiagEngine);
+  InputFile *InFile1 = make<ELFObjectFile>(In1, DiagEngine);
+  ELFSection *Sect1 =
       make<ELFSection>(LinkerSectionKind::Regular, ".data.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, 0, 0,
                        llvm::ELF::SHT_PROGBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooWeak = m_IRBuilder->addSymbol(
-      *inFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
-      ResolveInfo::Binding::Weak, /*pSize=*/12, /*pValue=*/0x10, sect1,
+  LDSymbol *SymFooWeak = IrBuilder->addSymbol(
+      *InFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
+      ResolveInfo::Binding::Weak, /*size=*/12, /*value=*/0x10, Sect1,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooWeak != nullptr);
-  ASSERT_TRUE(symFooWeak->getResolveInfo()->getOutputSymbol() == symFooWeak);
-  ASSERT_EQ(symFooWeak->getResolveInfo()->getOutputSymbol()->getValue(),
+  ASSERT_TRUE(SymFooWeak != nullptr);
+  ASSERT_TRUE(SymFooWeak->getResolveInfo()->getOutputSymbol() == SymFooWeak);
+  ASSERT_EQ(SymFooWeak->getResolveInfo()->getOutputSymbol()->getValue(),
             static_cast<uint64_t>(0x10));
 
-  Input *in2 = make<Input>("b.o", m_DiagEngine);
-  InputFile *inFile2 = make<ELFObjectFile>(in2, m_DiagEngine);
-  ELFSection *sect2 =
+  Input *In2 = make<Input>("b.o", DiagEngine);
+  InputFile *InFile2 = make<ELFObjectFile>(In2, DiagEngine);
+  ELFSection *Sect2 =
       make<ELFSection>(LinkerSectionKind::Common, ".bss.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, 0, 0,
                        llvm::ELF::SHT_NOBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooCommon = m_IRBuilder->addSymbol(
-      *inFile2, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
-      ResolveInfo::Binding::Global, /*pSize=*/10, /*pValue=*/0x0, sect2,
+  LDSymbol *SymFooCommon = IrBuilder->addSymbol(
+      *InFile2, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
+      ResolveInfo::Binding::Global, /*size=*/10, /*value=*/0x0, Sect2,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooCommon->getResolveInfo()->getOutputSymbol() ==
-              symFooCommon);
-  ASSERT_TRUE(symFooWeak->getResolveInfo()->getOutputSymbol() == symFooCommon);
-  ASSERT_TRUE(symFooCommon->getResolveInfo() == symFooWeak->getResolveInfo());
-  ASSERT_EQ(symFooCommon->getResolveInfo()->getValue(),
+  ASSERT_TRUE(SymFooCommon->getResolveInfo()->getOutputSymbol() ==
+              SymFooCommon);
+  ASSERT_TRUE(SymFooWeak->getResolveInfo()->getOutputSymbol() == SymFooCommon);
+  ASSERT_TRUE(SymFooCommon->getResolveInfo() == SymFooWeak->getResolveInfo());
+  ASSERT_EQ(SymFooCommon->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x0));
 
-  Input *in3 = make<Input>("c.o", m_DiagEngine);
-  InputFile *inFile3 = make<ELFObjectFile>(in3, m_DiagEngine);
-  ELFSection *sect3 =
+  Input *In3 = make<Input>("c.o", DiagEngine);
+  InputFile *InFile3 = make<ELFObjectFile>(In3, DiagEngine);
+  ELFSection *Sect3 =
       make<ELFSection>(LinkerSectionKind::Regular, ".data.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, 0, 0,
                        llvm::ELF::SHT_PROGBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooGlobalDef = m_IRBuilder->addSymbol(
-      *inFile3, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
-      ResolveInfo::Binding::Global, /*pSize=*/10, /*pValue=*/0x30, sect3,
+  LDSymbol *SymFooGlobalDef = IrBuilder->addSymbol(
+      *InFile3, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
+      ResolveInfo::Binding::Global, /*size=*/10, /*value=*/0x30, Sect3,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooGlobalDef->getResolveInfo()->getOutputSymbol() ==
-              symFooGlobalDef);
-  ASSERT_TRUE(symFooGlobalDef->getResolveInfo() ==
-              symFooCommon->getResolveInfo());
-  ASSERT_EQ(symFooGlobalDef->getResolveInfo()->getValue(),
+  ASSERT_TRUE(SymFooGlobalDef->getResolveInfo()->getOutputSymbol() ==
+              SymFooGlobalDef);
+  ASSERT_TRUE(SymFooGlobalDef->getResolveInfo() ==
+              SymFooCommon->getResolveInfo());
+  ASSERT_EQ(SymFooGlobalDef->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x30));
 }
 
 TEST_F(SymbolResolutionTest, CommonSymbolResolution) {
-  Input *in1 = make<Input>("a.o", m_DiagEngine);
-  InputFile *inFile1 = make<ELFObjectFile>(in1, m_DiagEngine);
-  ELFSection *sect1 =
+  Input *In1 = make<Input>("a.o", DiagEngine);
+  InputFile *InFile1 = make<ELFObjectFile>(In1, DiagEngine);
+  ELFSection *Sect1 =
       make<ELFSection>(LinkerSectionKind::Common, ".bss.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, 0, 0,
                        llvm::ELF::SHT_NOBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooCommon50 = m_IRBuilder->addSymbol(
-      *inFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
-      ResolveInfo::Binding::Global, /*pSize=*/50, /*pValue=*/0x0, sect1,
+  LDSymbol *SymFooCommon50 = IrBuilder->addSymbol(
+      *InFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
+      ResolveInfo::Binding::Global, /*size=*/50, /*value=*/0x0, Sect1,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooCommon50 != nullptr);
-  ASSERT_TRUE(symFooCommon50->getResolveInfo()->getOutputSymbol() ==
-              symFooCommon50);
+  ASSERT_TRUE(SymFooCommon50 != nullptr);
+  ASSERT_TRUE(SymFooCommon50->getResolveInfo()->getOutputSymbol() ==
+              SymFooCommon50);
 
-  Input *in2 = make<Input>("b.o", m_DiagEngine);
-  InputFile *inFile2 = make<ELFObjectFile>(in2, m_DiagEngine);
-  ELFSection *sect2 =
+  Input *In2 = make<Input>("b.o", DiagEngine);
+  InputFile *InFile2 = make<ELFObjectFile>(In2, DiagEngine);
+  ELFSection *Sect2 =
       make<ELFSection>(LinkerSectionKind::Common, ".bss.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, 0, 0,
                        llvm::ELF::SHT_NOBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooCommon10 = m_IRBuilder->addSymbol(
-      *inFile2, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
-      ResolveInfo::Binding::Global, /*pSize=*/10, /*pValue=*/0x20, sect2,
+  LDSymbol *SymFooCommon10 = IrBuilder->addSymbol(
+      *InFile2, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
+      ResolveInfo::Binding::Global, /*size=*/10, /*value=*/0x20, Sect2,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooCommon10 != nullptr);
-  ASSERT_TRUE(symFooCommon10->getResolveInfo()->getOutputSymbol() ==
-              symFooCommon50);
-  ASSERT_TRUE(symFooCommon10->getResolveInfo() ==
-              symFooCommon50->getResolveInfo());
+  ASSERT_TRUE(SymFooCommon10 != nullptr);
+  ASSERT_TRUE(SymFooCommon10->getResolveInfo()->getOutputSymbol() ==
+              SymFooCommon50);
+  ASSERT_TRUE(SymFooCommon10->getResolveInfo() ==
+              SymFooCommon50->getResolveInfo());
 
-  Input *in3 = make<Input>("c.o", m_DiagEngine);
-  InputFile *inFile3 = make<ELFObjectFile>(in3, m_DiagEngine);
-  ELFSection *sect3 =
+  Input *In3 = make<Input>("c.o", DiagEngine);
+  InputFile *InFile3 = make<ELFObjectFile>(In3, DiagEngine);
+  ELFSection *Sect3 =
       make<ELFSection>(LinkerSectionKind::Common, ".bss.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_WRITE, 0, 0,
                        llvm::ELF::SHT_NOBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooCommon200 = m_IRBuilder->addSymbol(
-      *inFile3, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
-      ResolveInfo::Binding::Global, /*pSize=*/200, /*pValue=*/0x0, sect3,
+  LDSymbol *SymFooCommon200 = IrBuilder->addSymbol(
+      *InFile3, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Common,
+      ResolveInfo::Binding::Global, /*size=*/200, /*value=*/0x0, Sect3,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooCommon200 != nullptr);
-  ASSERT_TRUE(symFooCommon200->getResolveInfo()->getOutputSymbol() ==
-              symFooCommon200);
-  ASSERT_TRUE(symFooCommon200->getResolveInfo() ==
-              symFooCommon10->getResolveInfo());
+  ASSERT_TRUE(SymFooCommon200 != nullptr);
+  ASSERT_TRUE(SymFooCommon200->getResolveInfo()->getOutputSymbol() ==
+              SymFooCommon200);
+  ASSERT_TRUE(SymFooCommon200->getResolveInfo() ==
+              SymFooCommon10->getResolveInfo());
 }
 
 TEST_F(SymbolResolutionTest, DynamicSymbolResolution) {
-  Input *in1 = make<Input>("a.o", m_DiagEngine);
-  InputFile *inFile1 = make<ELFDynObjectFile>(in1, m_DiagEngine);
-  ELFSection *sect1 =
+  Input *In1 = make<Input>("a.o", DiagEngine);
+  InputFile *InFile1 = make<ELFDynObjectFile>(In1, DiagEngine);
+  ELFSection *Sect1 =
       make<ELFSection>(LinkerSectionKind::Regular, ".text.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, 0, 0,
                        llvm::ELF::SHT_PROGBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooDyn1 = m_IRBuilder->addSymbol(
-      *inFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
-      ResolveInfo::Binding::Global, /*pSize=*/12, /*pValue=*/0x10, sect1,
+  LDSymbol *SymFooDyn1 = IrBuilder->addSymbol(
+      *InFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
+      ResolveInfo::Binding::Global, /*size=*/12, /*value=*/0x10, Sect1,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooDyn1 != nullptr);
-  ASSERT_TRUE(symFooDyn1->getResolveInfo()->getOutputSymbol() == nullptr);
-  ASSERT_EQ(symFooDyn1->getResolveInfo()->getValue(),
+  ASSERT_TRUE(SymFooDyn1 != nullptr);
+  ASSERT_TRUE(SymFooDyn1->getResolveInfo()->getOutputSymbol() == nullptr);
+  ASSERT_EQ(SymFooDyn1->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x10));
 
-  Input *in2 = make<Input>("b.o", m_DiagEngine);
-  InputFile *inFile2 = make<ELFObjectFile>(in2, m_DiagEngine);
-  LDSymbol *symFooUndef = m_IRBuilder->addSymbol(
-      *inFile2, "foo", ResolveInfo::Type::Function,
-      ResolveInfo::Desc::Undefined, ResolveInfo::Binding::Global, /*pSize=*/10,
-      /*pValue=*/0x0, /*pSection=*/nullptr, ResolveInfo::Visibility::Default,
+  Input *In2 = make<Input>("b.o", DiagEngine);
+  InputFile *InFile2 = make<ELFObjectFile>(In2, DiagEngine);
+  LDSymbol *SymFooUndef = IrBuilder->addSymbol(
+      *InFile2, "foo", ResolveInfo::Type::Function,
+      ResolveInfo::Desc::Undefined, ResolveInfo::Binding::Global, /*size=*/10,
+      /*value=*/0x0, /*section=*/nullptr, ResolveInfo::Visibility::Default,
       /*isPostLTOPhase=*/false, /*shndx=*/0,
       /*idx=*/1);
-  ASSERT_TRUE(symFooUndef != nullptr);
-  ASSERT_TRUE(symFooUndef->getResolveInfo()->getOutputSymbol() == symFooDyn1);
-  ASSERT_TRUE(symFooUndef->getResolveInfo() == symFooDyn1->getResolveInfo());
-  ASSERT_EQ(symFooUndef->getResolveInfo()->getValue(),
+  ASSERT_TRUE(SymFooUndef != nullptr);
+  ASSERT_TRUE(SymFooUndef->getResolveInfo()->getOutputSymbol() == SymFooDyn1);
+  ASSERT_TRUE(SymFooUndef->getResolveInfo() == SymFooDyn1->getResolveInfo());
+  ASSERT_EQ(SymFooUndef->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x10));
-  ASSERT_TRUE(symFooUndef->getResolveInfo()->getResolvedOrigin() == inFile1);
+  ASSERT_TRUE(SymFooUndef->getResolveInfo()->getResolvedOrigin() == InFile1);
 
-  Input *in3 = make<Input>("c.o", m_DiagEngine);
-  InputFile *inFile3 = make<ELFDynObjectFile>(in3, m_DiagEngine);
-  ELFSection *sect3 =
+  Input *In3 = make<Input>("c.o", DiagEngine);
+  InputFile *InFile3 = make<ELFDynObjectFile>(In3, DiagEngine);
+  ELFSection *Sect3 =
       make<ELFSection>(LinkerSectionKind::Regular, ".text.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, 0, 0,
                        llvm::ELF::SHT_PROGBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooDyn2 = m_IRBuilder->addSymbol(
-      *inFile3, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
-      ResolveInfo::Binding::Global, /*pSize=*/10,
-      /*pValue=*/0x30, sect3, ResolveInfo::Visibility::Default,
+  LDSymbol *SymFooDyn2 = IrBuilder->addSymbol(
+      *InFile3, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
+      ResolveInfo::Binding::Global, /*size=*/10,
+      /*value=*/0x30, Sect3, ResolveInfo::Visibility::Default,
       /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooDyn2->getResolveInfo()->getOutputSymbol() == symFooDyn1);
-  ASSERT_TRUE(symFooDyn2->getResolveInfo() == symFooUndef->getResolveInfo());
-  ASSERT_EQ(symFooDyn2->getResolveInfo()->getValue(),
+  ASSERT_TRUE(SymFooDyn2->getResolveInfo()->getOutputSymbol() == SymFooDyn1);
+  ASSERT_TRUE(SymFooDyn2->getResolveInfo() == SymFooUndef->getResolveInfo());
+  ASSERT_EQ(SymFooDyn2->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x10));
-  ASSERT_TRUE(symFooDyn2->getResolveInfo()->getResolvedOrigin() == inFile1);
+  ASSERT_TRUE(SymFooDyn2->getResolveInfo()->getResolvedOrigin() == InFile1);
 }
 TEST_F(SymbolResolutionTest, LTOSymbolResolution) {
-  Input *in1 = make<Input>("a.o", m_DiagEngine);
-  InputFile *inFile1 = make<ELFObjectFile>(in1, m_DiagEngine);
-  ELFSection *sect1 =
+  Input *In1 = make<Input>("a.o", DiagEngine);
+  InputFile *InFile1 = make<ELFObjectFile>(In1, DiagEngine);
+  ELFSection *Sect1 =
       make<ELFSection>(LinkerSectionKind::Regular, ".text.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, 0, 0,
                        llvm::ELF::SHT_PROGBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooBitcode = m_IRBuilder->addSymbol(
-      *inFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
-      ResolveInfo::Binding::Global, /*pSize=*/12, /*pValue=*/0x10, sect1,
+  LDSymbol *SymFooBitcode = IrBuilder->addSymbol(
+      *InFile1, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
+      ResolveInfo::Binding::Global, /*size=*/12, /*value=*/0x10, Sect1,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooBitcode != nullptr);
-  ASSERT_TRUE(symFooBitcode->getResolveInfo()->getOutputSymbol() ==
-              symFooBitcode);
-  ASSERT_EQ(symFooBitcode->getResolveInfo()->getValue(),
+  ASSERT_TRUE(SymFooBitcode != nullptr);
+  ASSERT_TRUE(SymFooBitcode->getResolveInfo()->getOutputSymbol() ==
+              SymFooBitcode);
+  ASSERT_EQ(SymFooBitcode->getResolveInfo()->getValue(),
             static_cast<uint64_t>(0x10));
 
-  symFooBitcode->getResolveInfo()->setInBitCode(true);
+  SymFooBitcode->getResolveInfo()->setInBitCode(true);
 
-  Input *in2 = make<Input>("b.o", m_DiagEngine);
-  InputFile *inFile2 = make<ELFObjectFile>(in2, m_DiagEngine);
-  ELFSection *sect2 =
+  Input *In2 = make<Input>("b.o", DiagEngine);
+  InputFile *InFile2 = make<ELFObjectFile>(In2, DiagEngine);
+  ELFSection *Sect2 =
       make<ELFSection>(LinkerSectionKind::Regular, ".text.foo",
                        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, 0, 0,
                        llvm::ELF::SHT_PROGBITS, 0, nullptr, 0, 0);
-  LDSymbol *symFooLTOObject = m_IRBuilder->addSymbol(
-      *inFile2, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
-      ResolveInfo::Binding::Global, /*pSize=*/12, /*pValue=*/0x10, sect2,
+  LDSymbol *SymFooLTOObject = IrBuilder->addSymbol(
+      *InFile2, "foo", ResolveInfo::Type::Function, ResolveInfo::Desc::Define,
+      ResolveInfo::Binding::Global, /*size=*/12, /*value=*/0x10, Sect2,
       ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/true, /*shndx=*/1,
       /*idx=*/1);
-  ASSERT_TRUE(symFooLTOObject != nullptr);
-  ASSERT_TRUE(symFooLTOObject->getResolveInfo()->getOutputSymbol() ==
-              symFooLTOObject);
-  ASSERT_TRUE(symFooLTOObject->getResolveInfo() ==
-              symFooBitcode->getResolveInfo());
-  ASSERT_TRUE(symFooLTOObject->getResolveInfo()->isBitCode() == false);
+  ASSERT_TRUE(SymFooLTOObject != nullptr);
+  ASSERT_TRUE(SymFooLTOObject->getResolveInfo()->getOutputSymbol() ==
+              SymFooLTOObject);
+  ASSERT_TRUE(SymFooLTOObject->getResolveInfo() ==
+              SymFooBitcode->getResolveInfo());
+  ASSERT_TRUE(SymFooLTOObject->getResolveInfo()->isBitCode() == false);
 }

@@ -10,15 +10,15 @@
 
 using namespace eld;
 
-RISCVGOT *RISCVGOT::Create(ELFSection *O, ResolveInfo *R, bool is32bit) {
-  if (is32bit)
+RISCVGOT *RISCVGOT::Create(ELFSection *O, ResolveInfo *R, bool Is32bit) {
+  if (Is32bit)
     return make<RISCVTGOT<uint32_t, 4, 4>>(GOT::Regular, O, R);
   return make<RISCVTGOT<uint64_t, 8, 8>>(GOT::Regular, O, R);
 }
 
-RISCVGOT *RISCVGOT::CreateGOT0(ELFSection *O, ResolveInfo *R, bool is32bit) {
+RISCVGOT *RISCVGOT::CreateGOT0(ELFSection *O, ResolveInfo *R, bool Is32bit) {
   RISCVGOT *G = nullptr;
-  if (is32bit)
+  if (Is32bit)
     G = make<RISCVTGOT<uint32_t, 4, 4>>(GOT::Regular, O, R);
   else
     G = make<RISCVTGOT<uint64_t, 8, 8>>(GOT::Regular, O, R);
@@ -26,7 +26,7 @@ RISCVGOT *RISCVGOT::CreateGOT0(ELFSection *O, ResolveInfo *R, bool is32bit) {
     return G;
   // Create a relocation and point to the ResolveInfo.
   Relocation *r1 = nullptr;
-  if (is32bit)
+  if (Is32bit)
     r1 = Relocation::Create(llvm::ELF::R_RISCV_32, 32, make<FragmentRef>(*G, 0),
                             0);
   else
@@ -37,44 +37,44 @@ RISCVGOT *RISCVGOT::CreateGOT0(ELFSection *O, ResolveInfo *R, bool is32bit) {
   return G;
 }
 
-RISCVGOT *RISCVGOT::CreateGOTPLT0(ELFSection *O, ResolveInfo *R, bool is32bit) {
+RISCVGOT *RISCVGOT::CreateGOTPLT0(ELFSection *O, ResolveInfo *R, bool Is32bit) {
   RISCVGOT *G = nullptr;
-  if (is32bit)
+  if (Is32bit)
     G = make<RISCVGOTPLT0<uint32_t>>(O, R);
   else
     G = make<RISCVGOTPLT0<uint64_t>>(O, R);
   return G;
 }
 
-RISCVGOT *RISCVGOT::CreateGOTPLTN(ELFSection *O, ResolveInfo *R, bool is32bit) {
+RISCVGOT *RISCVGOT::CreateGOTPLTN(ELFSection *O, ResolveInfo *R, bool Is32bit) {
   RISCVGOT *G = nullptr;
-  if (is32bit)
+  if (Is32bit)
     G = make<RISCVGOTPLTN<uint32_t, 4, 4>>(O, R);
   else
     G = make<RISCVGOTPLTN<uint64_t, 8, 8>>(O, R);
   return G;
 }
 
-RISCVGOT *RISCVGOT::CreateGD(ELFSection *O, ResolveInfo *R, bool is32bit) {
-  if (is32bit)
+RISCVGOT *RISCVGOT::CreateGD(ELFSection *O, ResolveInfo *R, bool Is32bit) {
+  if (Is32bit)
     return make<RISCVGDGOT<uint32_t, 4, 4>>(O, R);
   return make<RISCVGDGOT<uint64_t, 8, 8>>(O, R);
 }
 
-RISCVGOT *RISCVGOT::CreateLD(ELFSection *O, ResolveInfo *R, bool is32bit) {
-  if (is32bit)
+RISCVGOT *RISCVGOT::CreateLD(ELFSection *O, ResolveInfo *R, bool Is32bit) {
+  if (Is32bit)
     return make<RISCVLDGOT<uint32_t, 4, 4>>(O, R);
   return make<RISCVLDGOT<uint64_t, 8, 8>>(O, R);
 }
 
-RISCVGOT *RISCVGOT::CreateIE(ELFSection *O, ResolveInfo *R, bool is32bit) {
-  if (is32bit)
+RISCVGOT *RISCVGOT::CreateIE(ELFSection *O, ResolveInfo *R, bool Is32bit) {
+  if (Is32bit)
     return make<RISCVIEGOT<uint32_t, 4, 4>>(O, R);
   return make<RISCVIEGOT<uint64_t, 8, 8>>(O, R);
 }
 
-RISCVGOT *RISCVGOT::CreateTLSDESC(ELFSection *O, ResolveInfo *R, bool is32bit) {
-  if (is32bit)
+RISCVGOT *RISCVGOT::CreateTLSDESC(ELFSection *O, ResolveInfo *R, bool Is32bit) {
+  if (Is32bit)
     return make<RISCVTLSDESCGOT<uint32_t, 4, 4>>(O, R);
   return make<RISCVTLSDESCGOT<uint64_t, 8, 8>>(O, R);
 }

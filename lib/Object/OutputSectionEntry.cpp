@@ -16,16 +16,16 @@ namespace {
 uint64_t Index = 0;
 } // namespace
 
-OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName)
-    : Name(PName) {
-  OutputSectionDesc = eld::make<OutputSectDesc>(PName);
+OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string Name)
+    : Name(Name) {
+  OutputSectionDesc = eld::make<OutputSectDesc>(Name);
   OutputELFSection =
-      Parent->createELFSection(PName, LinkerSectionKind::Regular,
+      Parent->createELFSection(Name, LinkerSectionKind::Regular,
                                /*Type=*/0, /*Flags=*/0, /*EntSize=*/0);
   // Set a default index. This index will be overwritten later by postLayout.
   OutputELFSection->setIndex(Index++);
   OutputELFSection->setOutputSection(this);
-  IsDiscard = PName.compare("/DISCARD/") == 0;
+  IsDiscard = Name.compare("/DISCARD/") == 0;
 }
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, ELFSection *S)
@@ -35,23 +35,23 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, ELFSection *S)
   IsDiscard = Name.compare("/DISCARD/") == 0;
 }
 
-OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName,
-                                       LinkerSectionKind PKind, uint32_t PType,
-                                       uint32_t PFlag, uint32_t PAlign)
-    : Name(PName) {
-  OutputSectionDesc = eld::make<OutputSectDesc>(PName);
+OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string Name,
+                                       LinkerSectionKind Kind, uint32_t Type,
+                                       uint32_t Flags, uint32_t Alignment)
+    : Name(Name) {
+  OutputSectionDesc = eld::make<OutputSectDesc>(Name);
   OutputELFSection =
-      Parent->createELFSection(PName, PKind, PType, PFlag, /*EntSize*/ 0);
-  OutputELFSection->setAddrAlign(PAlign);
+      Parent->createELFSection(Name, Kind, Type, Flags, /*EntSize*/ 0);
+  OutputELFSection->setAddrAlign(Alignment);
   OutputELFSection->setOutputSection(this);
   // Set a default index. This index will be overwritten later by postLayout.
   OutputELFSection->setIndex(Index++);
-  IsDiscard = PName.compare("/DISCARD/") == 0;
+  IsDiscard = Name.compare("/DISCARD/") == 0;
 }
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent,
-                                       OutputSectDesc &POutputDesc)
-    : Name(POutputDesc.getName()), OutputSectionDesc(&POutputDesc) {
+                                       OutputSectDesc &OutputDesc)
+    : Name(OutputDesc.getName()), OutputSectionDesc(&OutputDesc) {
   OutputELFSection =
       Parent->createELFSection(Name, LinkerSectionKind::Regular,
                                /*Type*/ 0, /*Flags*/ 0, /*EntSize*/ 0);

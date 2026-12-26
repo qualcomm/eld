@@ -39,7 +39,7 @@ eld::Expected<void> TargetFragment::emit(MemoryRegion &Mr, Module &M,
   return {};
 }
 
-const std::string TargetFragment::name() const {
+const std::string TargetFragment::getName() const {
   if (const ResolveInfo *Info = getSymInfo())
     return std::string(Info->getNameData());
   return {};

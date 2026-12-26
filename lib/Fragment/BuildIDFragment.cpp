@@ -122,18 +122,18 @@ std::vector<llvm::ArrayRef<uint8_t>> split(llvm::ArrayRef<uint8_t> Arr,
 // of the hash values.
 void computeHash(
     llvm::MutableArrayRef<uint8_t> HashBuf, llvm::ArrayRef<uint8_t> Data,
-    std::function<void(uint8_t *Dest, llvm::ArrayRef<uint8_t> Arr)> hashFn) {
+    std::function<void(uint8_t *Dest, llvm::ArrayRef<uint8_t> Arr)> HashFn) {
   std::vector<llvm::ArrayRef<uint8_t>> chunks = split(Data, 1024 * 1024);
   const size_t HashesSize = chunks.size() * HashBuf.size();
   std::unique_ptr<uint8_t[]> hashes(new uint8_t[HashesSize]);
 
   // Compute hash values.
   llvm::parallelFor(0, chunks.size(), [&](size_t I) {
-    hashFn(hashes.get() + I * HashBuf.size(), chunks[I]);
+    HashFn(hashes.get() + I * HashBuf.size(), chunks[I]);
   });
 
   // Write to the final output buffer.
-  hashFn(HashBuf.data(), llvm::ArrayRef(hashes.get(), HashesSize));
+  HashFn(HashBuf.data(), llvm::ArrayRef(hashes.get(), HashesSize));
 }
 } // namespace
 

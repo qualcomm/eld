@@ -72,8 +72,8 @@ def parse_args():
     parser.add_argument("--scenario", metavar="NAME", action="append", default=[],
                         help="run only this Twister scenario (repeatable)")
     parser.add_argument("--quarantine-list", metavar="FILE", type=Path,
-                        default=Path(__file__).resolve().parents[2] / "zephyr-quarantine.yml",
-                        help="use FILE instead of the repo's .github/zephyr-quarantine.yml")
+                        default=Path(__file__).resolve().parents[2] / "zephyr" / "zephyr-quarantine.yml",
+                        help="use FILE instead of the repo's .github/zephyr/zephyr-quarantine.yml")
     parser.add_argument("--phase", choices=("all", "hello", "twister", "quarantine", "setup"),
                         help="choose a phase (default: twister with --scenario, otherwise all)")
     if len(sys.argv) == 1:

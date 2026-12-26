@@ -67,23 +67,23 @@ GNULDBackend *createFakeBackend(LinkerConfig &Config, Module &M) {
 class VersionedSymbolsSymbolResolutionTest : public SymbolResolutionTest {
 public:
   VersionedSymbolsSymbolResolutionTest() : SymbolResolutionTest() {
-    Linker *L = make<Linker>(*m_Module, *m_Config);
+    Linker *L = make<Linker>(*Module, *Config);
     Target T;
     T.Name = "fake";
     T.Machine = llvm::ELF::EM_NONE;
     T.Is64bit = true;
     T.GNULDBackendCtorFn = createFakeBackend;
-    EXPECT_TRUE(L->initBackend(&T));
+    EXPECT_TRUE(L->initBackend(T));
     std::vector<InputAction *> InputActions;
     EXPECT_TRUE(L->initializeInputTree(InputActions));
   }
 
 protected:
   InputFile *object(llvm::StringRef Name) {
-    Input *I = make<Input>(Name.str(), m_DiagEngine);
+    Input *I = make<Input>(Name.str(), DiagEngine);
     I->setResolvedPath(Name.str());
-    ELFObjectFile *Obj = make<ELFObjectFile>(I, m_DiagEngine);
-    m_Module->getObjectList().push_back(Obj);
+    ELFObjectFile *Obj = make<ELFObjectFile>(I, DiagEngine);
+    Module->getObjectList().push_back(Obj);
     return Obj;
   }
 
@@ -95,28 +95,28 @@ protected:
 
   LDSymbol *define(InputFile &File, llvm::StringRef Name,
                    ResolveInfo::Binding Binding, uint64_t Value) {
-    return m_IRBuilder->addSymbol(
+    return IrBuilder->addSymbol(
         File, Name.str(), ResolveInfo::Type::Function,
-        ResolveInfo::Desc::Define, Binding, /*pSize=*/12, Value, textSection(),
+        ResolveInfo::Desc::Define, Binding, /*size=*/12, Value, textSection(),
         ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false,
         /*shndx=*/1, /*idx=*/1);
   }
 
   LDSymbol *ref(InputFile &File, llvm::StringRef Name) {
-    return m_IRBuilder->addSymbol(
+    return IrBuilder->addSymbol(
         File, Name.str(), ResolveInfo::Type::Function,
         ResolveInfo::Desc::Undefined, ResolveInfo::Binding::Global,
-        /*pSize=*/0, /*pValue=*/0, /*pSection=*/nullptr,
+        /*size=*/0, /*value=*/0, /*section=*/nullptr,
         ResolveInfo::Visibility::Default, /*isPostLTOPhase=*/false,
         /*shndx=*/0, /*idx=*/1);
   }
 
   LDSymbol *findInfo(llvm::StringRef Name) {
-    ResolveInfo *Info = m_Module->getNamePool().findInfo(Name.str());
+    ResolveInfo *Info = Module->getNamePool().findInfo(Name.str());
     return Info ? Info->getOutputSymbol() : nullptr;
   }
 
-  void normalizeSymbols() { m_IRBuilder->normalizeSymbols(); }
+  void normalizeSymbols() { IrBuilder->normalizeSymbols(); }
 };
 
 } // namespace
@@ -284,7 +284,7 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
                                 /*Value=*/0x10);
 
   InputFile *File2 = object("2.o");
-  m_DiagEngine->setInfoMap(std::make_unique<DiagnosticInfos>(*m_Config));
+  DiagEngine->setInfoMap(std::make_unique<DiagnosticInfos>(*Config));
   testing::internal::CaptureStderr();
   LDSymbol *FooV1 = define(*File2, "foo@V1", ResolveInfo::Binding::Global,
                            /*Value=*/0x20);
@@ -304,7 +304,7 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
              /*Value=*/0x10);
 
   InputFile *File2 = object("2.o");
-  m_DiagEngine->setInfoMap(std::make_unique<DiagnosticInfos>(*m_Config));
+  DiagEngine->setInfoMap(std::make_unique<DiagnosticInfos>(*Config));
   testing::internal::CaptureStderr();
   LDSymbol *FooDefaultV2 =
       define(*File2, "foo@@V2", ResolveInfo::Binding::Global,
@@ -343,7 +343,7 @@ TEST_F(VersionedSymbolsSymbolResolutionTest,
   LDSymbol *Foo = define(*File3, "foo", ResolveInfo::Binding::Global,
                          /*Value=*/0x30);
 
-  m_DiagEngine->setInfoMap(std::make_unique<DiagnosticInfos>(*m_Config));
+  DiagEngine->setInfoMap(std::make_unique<DiagnosticInfos>(*Config));
   testing::internal::CaptureStderr();
   normalizeSymbols();
   std::string Output = testing::internal::GetCapturedStderr();

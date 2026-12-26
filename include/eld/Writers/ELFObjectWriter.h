@@ -82,13 +82,14 @@ private:
   void emitRela(ELFSection *S, MemoryRegion &CurRegion, bool IsDyn) const;
 
   // getSectEntrySize - compute ElfXX_Shdr::sh_entsize
-  template <typename ELFT> uint64_t getSectEntrySize(ELFSection *S) const;
+  template <typename ELFT>
+  uint64_t getSectEntrySize(const ELFSection &Section) const;
 
   // getSectLink - compute ElfXX_Shdr::sh_link
-  uint64_t getSectLink(const ELFSection *S) const;
+  uint64_t getSectLink(const ELFSection &Section) const;
 
   // getSectInfo - compute ElfXX_Shdr::sh_info
-  uint64_t getSectInfo(ELFSection *S) const;
+  uint64_t getSectInfo(const ELFSection &Section) const;
 
   template <typename ELFT> uint64_t getLastStartOffset() const;
 
@@ -97,7 +98,7 @@ private:
 
   void emitGroup(ELFSection *S, MemoryRegion &CurRegion);
 
-  bool shouldEmitReloc(const Relocation *R) const;
+  bool shouldEmitReloc(const Relocation &Reloc) const;
 
   // Emit SHT_REL/SHT_RELA relocations
   template <typename ELFT>

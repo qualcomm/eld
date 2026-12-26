@@ -23,22 +23,22 @@ class LinkerConfig;
  */
 class TemplateRelocator : public Relocator {
 public:
-  TemplateRelocator(TemplateLDBackend &pParent, LinkerConfig &pConfig,
-                    Module &pModule);
+  TemplateRelocator(TemplateLDBackend &Backend, LinkerConfig &Config,
+                    Module &LinkModule);
 
-  Result applyRelocation(Relocation &pRelocation) override;
+  Result applyRelocation(Relocation &relocation) override;
 
   // Handle partial linking
-  void partialScanRelocation(Relocation &pReloc,
-                             const ELFSection &pSection) override;
+  void partialScanRelocation(Relocation &reloc,
+                             const ELFSection &section) override;
 
-  TemplateLDBackend &getTarget() override { return m_Target; }
+  TemplateLDBackend &getTarget() override { return TargetBackend; }
 
-  const TemplateLDBackend &getTarget() const override { return m_Target; }
+  const TemplateLDBackend &getTarget() const override { return TargetBackend; }
 
-  const char *getName(Relocation::Type pType) const override;
+  const char *getName(Relocation::Type type) const override;
 
-  Size getSize(Relocation::Type pType) const override;
+  Size getSize(Relocation::Type type) const override;
 
   uint32_t getNumRelocs() const override;
 
@@ -48,14 +48,14 @@ protected:
                               CopyRelocs &CopyRelocSet) override;
 
 private:
-  virtual void scanLocalReloc(InputFile &pInput, Relocation &pReloc,
-                              eld::IRBuilder &pBuilder, ELFSection &pSection);
+  virtual void scanLocalReloc(InputFile &input, Relocation &reloc,
+                              eld::IRBuilder &builder, ELFSection &section);
 
-  virtual void scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
-                               eld::IRBuilder &pBuilder, ELFSection &pSection);
+  virtual void scanGlobalReloc(InputFile &input, Relocation &reloc,
+                               eld::IRBuilder &builder, ELFSection &section);
 
 private:
-  TemplateLDBackend &m_Target;
+  TemplateLDBackend &TargetBackend;
   std::mutex TargetRelocationMutex;
 };
 

@@ -23,7 +23,7 @@ public:
   virtual ~SysVHashFragment();
 
   /// name - name of this stub
-  virtual const std::string name() const override;
+  virtual const std::string getName() const override;
 
   virtual size_t getSize() const override;
 
@@ -33,7 +33,7 @@ public:
 
   static bool classof(const SysVHashFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
 
 protected:

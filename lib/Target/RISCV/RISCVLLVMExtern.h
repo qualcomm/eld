@@ -57,7 +57,7 @@ uint64_t doRISCVReloc(const RelocationInfo &RelocInfo, uint64_t Instruction,
                       uint64_t Value);
 
 bool verifyRISCVRange(const RelocationInfo &RelocInfo, uint64_t Value,
-                      bool is32Bits);
+                      bool Is32Bits);
 
 bool verifyRISCVAlignment(const RelocationInfo &RelocInfo, uint64_t Value);
 
@@ -67,7 +67,7 @@ const RelocationInfo &getRISCVReloc(uint32_t Type);
 
 std::string getRISCVRelocName(uint32_t RelocType);
 
-bool overwriteLEB128(uint8_t *buf, uint64_t val);
+bool overwriteLEB128(uint8_t *Buf, uint64_t Val);
 
 inline unsigned getEncodingBitWidth(EncodingType Type) {
   switch (Type) {

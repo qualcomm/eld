@@ -26,7 +26,7 @@ public:
   virtual ~GNUHashFragment();
 
   /// name - name of this stub
-  virtual const std::string name() const override;
+  virtual const std::string getName() const override;
 
   virtual size_t getSize() const override;
 
@@ -36,13 +36,13 @@ public:
 
   static bool classof(const GNUHashFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M,
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
                                    const LinkerConfig &Config) override;
 
 private:
-  unsigned calcNBuckets(unsigned hashedSymbolCount) const;
+  unsigned calcNBuckets(unsigned HashedSymbolCount) const;
 
-  unsigned calcMaskWords(unsigned hashedSymbolCount) const;
+  unsigned calcMaskWords(unsigned HashedSymbolCount) const;
 
   void writeHeader(uint8_t *&Buf);
 

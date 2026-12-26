@@ -39,10 +39,10 @@ bool isASCII(const std::string S) {
          S.end();
 }
 
-std::string unquote(const std::string &s) {
-  if (s[0] == '"' || s[0] == '\'')
-    return s.substr(1, s.length() - 2);
-  return s;
+std::string unquote(const std::string &S) {
+  if (S[0] == '"' || S[0] == '\'')
+    return S.substr(1, S.length() - 2);
+  return S;
 }
 
 } // namespace string

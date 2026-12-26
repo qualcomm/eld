@@ -53,8 +53,8 @@ static const uint32_t ISAsToEFlag[eld::HexagonInfo::LAST_ISA] = {
     llvm::ELF::EF_HEXAGON_MACH_V93,
 };
 
-std::string HexagonInfo::flagString(uint64_t flag) const {
-  return getArchStr(flag);
+std::string HexagonInfo::flagString(uint64_t Flag) const {
+  return getArchStr(Flag);
 }
 
 llvm::StringRef HexagonInfo::getOutputMCPU() const {
@@ -101,7 +101,7 @@ bool HexagonInfo::initialize() {
 uint64_t HexagonInfo::translateFlag(uint64_t Flag) const {
   // Only bits [11:0] are used for flags.
   Flag &= 0xFFFF;
-  std::string pflagStr = getArchStr(Flag);
+  std::string PflagStr = getArchStr(Flag);
   switch (Flag) {
   /// FIXME: why do we check both, until v77 where we start only checking for
   /// the machine?
@@ -142,7 +142,7 @@ uint64_t HexagonInfo::translateFlag(uint64_t Flag) const {
   case llvm::ELF::EF_HEXAGON_MACH_V93:
     return LINK_V93;
   default:
-    llvm_unreachable(llvm::Twine("Unknown flag " + pflagStr).str().c_str());
+    llvm_unreachable(llvm::Twine("Unknown flag " + PflagStr).str().c_str());
   }
 }
 
@@ -260,21 +260,21 @@ bool HexagonInfo::checkFlags(uint64_t Flag, const InputFile *Input, bool) {
   if (CmdLineFlag != LINK_UNKNOWN)
     OutputELFFlag = CmdLineFlag;
 
-  HexagonInfo::ArchSupport archSupport = getArchSupport(Flag);
+  HexagonInfo::ArchSupport ArchSupport = getArchSupport(Flag);
 
-  if (archSupport == ArchSupport::NotSupported) {
+  if (ArchSupport == ArchSupport::NotSupported) {
     getConfig().raise(Diag::not_supported_isa)
         << getArchStr(Flag) << Input->getInput()->decoratedPath();
     return false;
   }
 
-  if (archSupport == ArchSupport::DeprecatedAndNoSupportExists) {
+  if (ArchSupport == ArchSupport::DeprecatedAndNoSupportExists) {
     getConfig().raise(Diag::deprecated_and_no_support_exists)
         << getArchStr(Flag) << Input->getInput()->decoratedPath();
     return false;
   }
 
-  if (archSupport == ArchSupport::Deprecated) {
+  if (ArchSupport == ArchSupport::Deprecated) {
     getConfig().raise(Diag::deprecated_isa)
         << getArchStr(Flag) << Input->getInput()->decoratedPath();
     // Reset Flag to the architecture that is supported by the toolchain.
@@ -347,10 +347,10 @@ uint64_t HexagonInfo::getLowestSupportedArch() const {
 uint8_t HexagonInfo::OSABI() const { return llvm::ELF::ELFOSABI_NONE; }
 
 uint64_t
-HexagonInfo::getABIPageSize(bool linkerScriptHasSectionsCommand) const {
+HexagonInfo::getABIPageSize(bool LinkerScriptHasSectionsCommand) const {
   if (targetOptions().getTriple().isOSLinux())
     return 0x10000;
-  return TargetInfo::getABIPageSize(linkerScriptHasSectionsCommand);
+  return TargetInfo::getABIPageSize(LinkerScriptHasSectionsCommand);
 }
 
 bool HexagonInfo::InitializeDefaultMappings(Module &LinkModule) {

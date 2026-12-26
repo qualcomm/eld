@@ -149,7 +149,8 @@ DiagnosticInfos::getDescription(DiagnosticEngine::DiagIDType ID,
 }
 
 DiagnosticEngine::Severity
-DiagnosticInfos::getSeverity(const Diagnostic &Diagnostic, bool Loc) const {
+DiagnosticInfos::getSeverity(const Diagnostic &Diagnostic,
+                             bool UseLocation) const {
   DiagnosticEngine::DiagIDType Id = Diagnostic.getID();
   return DiagnosticEngine::getSeverity(Id);
 }
@@ -162,7 +163,8 @@ eld::Expected<void> DiagnosticInfos::process(DiagnosticEngine &Engine) const {
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::fatal_invalid_diag_id, {std::to_string(ID)}));
   }
-  DiagnosticEngine::Severity Severity = getSeverity(Info, /*loc=*/false);
+  DiagnosticEngine::Severity Severity =
+      getSeverity(Info, /*UseLocation=*/false);
 
   if (BaseDiagId ==
           DiagnosticEngine::getBaseDiagID(Diag::multiple_definitions) &&

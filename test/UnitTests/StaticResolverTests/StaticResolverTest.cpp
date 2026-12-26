@@ -20,13 +20,13 @@ using namespace eld;
 // StaticResolverTest
 //===----------------------------------------------------------------------===//
 // Constructor can do set-up work for all test here.
-StaticResolverTest::StaticResolverTest() : m_pResolver(NULL), m_pConfig(NULL) {
+StaticResolverTest::StaticResolverTest() {
   // create testee. modify it if need
-  m_pResolver = make<StaticResolver>();
+  Resolver = make<StaticResolver>();
 
-  m_pDiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
-  m_pConfig = make<LinkerConfig>(m_pDiagEngine, "hexagon-unknown-elf");
-  LinkerScript script(*m_pConfig);
+  DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
+  Config = make<LinkerConfig>(DiagEngine, "hexagon-unknown-elf");
+  LinkerScript Script(*Config);
 }
 
 // Destructor can do clean-up work that doesn't throw exceptions here.
@@ -42,550 +42,550 @@ void StaticResolverTest::TearDown() {}
 // Testcases
 //
 TEST_F(StaticResolverTest, MDEF) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.o", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.o", DiagEngine);
   In1->setResolvedPath("a.o");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.so", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.so", DiagEngine);
   In2->setResolvedPath("b.so");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  new_sym->setDesc(ResolveInfo::Define);
-  old_sym->setDesc(ResolveInfo::Define);
-  ASSERT_TRUE(eld::ResolveInfo::Define == new_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::DefineFlag == new_sym->getSymbolInfoBits());
-  ASSERT_TRUE(eld::ResolveInfo::DefineFlag == old_sym->getSymbolInfoBits());
-  bool override = true;
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  NewSym->setDesc(ResolveInfo::Define);
+  OldSym->setDesc(ResolveInfo::Define);
+  ASSERT_TRUE(eld::ResolveInfo::Define == NewSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::DefineFlag == NewSym->getSymbolInfoBits());
+  ASSERT_TRUE(eld::ResolveInfo::DefineFlag == OldSym->getSymbolInfoBits());
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
+  ASSERT_FALSE(Override);
 }
 
 TEST_F(StaticResolverTest, MDEFD) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.o", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.o", DiagEngine);
   In1->setResolvedPath("a.o");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  old_sym->setDesc(ResolveInfo::Undefined);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  OldSym->setDesc(ResolveInfo::Undefined);
 
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In2 = make<Input>("b.so", m_pDiagEngine);
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In2 = make<Input>("b.so", DiagEngine);
   In2->setResolvedPath("b.so");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  new_sym->setDesc(ResolveInfo::Define);
-  new_sym->setSource(true);
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  NewSym->setDesc(ResolveInfo::Define);
+  NewSym->setSource(true);
 
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == old_sym->getDesc());
-  ASSERT_TRUE(old_sym->isUndef());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == OldSym->getDesc());
+  ASSERT_TRUE(OldSym->isUndef());
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == new_sym->getDesc());
-  ASSERT_TRUE(new_sym->isDefine());
-  ASSERT_TRUE(new_sym->isDyn());
+  ASSERT_TRUE(eld::ResolveInfo::Define == NewSym->getDesc());
+  ASSERT_TRUE(NewSym->isDefine());
+  ASSERT_TRUE(NewSym->isDyn());
 
-  bool override = true;
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_TRUE(old_sym->isDyn());
-  ASSERT_TRUE(old_sym->isDefine());
-  ASSERT_TRUE(override);
+  ASSERT_TRUE(OldSym->isDyn());
+  ASSERT_TRUE(OldSym->isDefine());
+  ASSERT_TRUE(Override);
 }
 
 TEST_F(StaticResolverTest, DUND) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
   ResolveInfo::Visibility oldV = ResolveInfo::Protected;
-  Input *In1 = make<Input>("a.so", m_pDiagEngine);
+  Input *In1 = make<Input>("a.so", DiagEngine);
   In1->setResolvedPath("a.so");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  old_sym->setDesc(ResolveInfo::Define);
-  old_sym->setSource(true);
-  old_sym->setVisibility(oldV);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  OldSym->setDesc(ResolveInfo::Define);
+  OldSym->setSource(true);
+  OldSym->setVisibility(oldV);
 
   ResolveInfo::Visibility newV = ResolveInfo::Default;
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
 
-  Input *In2 = make<Input>("b.o", m_pDiagEngine);
+  Input *In2 = make<Input>("b.o", DiagEngine);
   In2->setResolvedPath("b.o");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  new_sym->setDesc(ResolveInfo::Undefined);
-  new_sym->setVisibility(newV);
+  NewSym->setDesc(ResolveInfo::Undefined);
+  NewSym->setVisibility(newV);
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
-  ASSERT_TRUE(old_sym->isDefine());
-  ASSERT_TRUE(old_sym->isDyn());
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
+  ASSERT_TRUE(OldSym->isDefine());
+  ASSERT_TRUE(OldSym->isDyn());
 
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
-  ASSERT_TRUE(new_sym->isUndef());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == NewSym->getDesc());
+  ASSERT_TRUE(NewSym->isUndef());
 
-  bool override = true;
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
-  ASSERT_TRUE(old_sym->getVisibility() == newV);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
+  ASSERT_TRUE(OldSym->getVisibility() == newV);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
+  ASSERT_FALSE(Override);
 }
 
 TEST_F(StaticResolverTest, VisibilityProtected) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.o", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.o", DiagEngine);
   In1->setResolvedPath("a.o");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  old_sym->setDesc(ResolveInfo::Undefined);
-  old_sym->setVisibility(ResolveInfo::Protected);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  OldSym->setDesc(ResolveInfo::Undefined);
+  OldSym->setVisibility(ResolveInfo::Protected);
 
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In2 = make<Input>("b.so", m_pDiagEngine);
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In2 = make<Input>("b.so", DiagEngine);
   In2->setResolvedPath("b.so");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  new_sym->setDesc(ResolveInfo::Define);
-  new_sym->setSource(true);
+  NewSym->setDesc(ResolveInfo::Define);
+  NewSym->setSource(true);
 
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == old_sym->getDesc());
-  ASSERT_TRUE(old_sym->isUndef());
-  ASSERT_TRUE(old_sym->getVisibility() == ResolveInfo::Protected);
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == OldSym->getDesc());
+  ASSERT_TRUE(OldSym->isUndef());
+  ASSERT_TRUE(OldSym->getVisibility() == ResolveInfo::Protected);
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == new_sym->getDesc());
-  ASSERT_TRUE(new_sym->isDefine());
-  ASSERT_TRUE(new_sym->isDyn());
+  ASSERT_TRUE(eld::ResolveInfo::Define == NewSym->getDesc());
+  ASSERT_TRUE(NewSym->isDefine());
+  ASSERT_TRUE(NewSym->isDyn());
 
-  bool override = true;
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_TRUE(old_sym->isUndef());
-  ASSERT_FALSE(override);
+  ASSERT_TRUE(OldSym->isUndef());
+  ASSERT_FALSE(Override);
 }
 
 TEST_F(StaticResolverTest, VisibilityHidden) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.o", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.o", DiagEngine);
   In1->setResolvedPath("a.o");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  old_sym->setDesc(ResolveInfo::Undefined);
-  old_sym->setVisibility(ResolveInfo::Hidden);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  OldSym->setDesc(ResolveInfo::Undefined);
+  OldSym->setVisibility(ResolveInfo::Hidden);
 
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In2 = make<Input>("b.so", m_pDiagEngine);
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In2 = make<Input>("b.so", DiagEngine);
   In2->setResolvedPath("b.so");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  new_sym->setDesc(ResolveInfo::Define);
-  new_sym->setSource(true);
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  NewSym->setDesc(ResolveInfo::Define);
+  NewSym->setSource(true);
 
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == old_sym->getDesc());
-  ASSERT_TRUE(old_sym->isUndef());
-  ASSERT_TRUE(old_sym->getVisibility() == ResolveInfo::Hidden);
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == OldSym->getDesc());
+  ASSERT_TRUE(OldSym->isUndef());
+  ASSERT_TRUE(OldSym->getVisibility() == ResolveInfo::Hidden);
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == new_sym->getDesc());
-  ASSERT_TRUE(new_sym->isDefine());
-  ASSERT_TRUE(new_sym->isDyn());
+  ASSERT_TRUE(eld::ResolveInfo::Define == NewSym->getDesc());
+  ASSERT_TRUE(NewSym->isDefine());
+  ASSERT_TRUE(NewSym->isDyn());
 
-  bool override = true;
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_TRUE(old_sym->isUndef());
-  ASSERT_FALSE(override);
+  ASSERT_TRUE(OldSym->isUndef());
+  ASSERT_FALSE(Override);
 }
 
 TEST_F(StaticResolverTest, DynDefAfterDynUndef) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  new_sym->setBinding(ResolveInfo::Global);
-  old_sym->setBinding(ResolveInfo::Global);
-  new_sym->setDesc(ResolveInfo::Undefined);
-  old_sym->setDesc(ResolveInfo::Define);
-  new_sym->setSource(true);
-  old_sym->setSource(true);
+  NewSym->setBinding(ResolveInfo::Global);
+  OldSym->setBinding(ResolveInfo::Global);
+  NewSym->setDesc(ResolveInfo::Undefined);
+  OldSym->setDesc(ResolveInfo::Define);
+  NewSym->setSource(true);
+  OldSym->setSource(true);
 
-  new_sym->setSize(0);
+  NewSym->setSize(0);
 
-  old_sym->setSize(1);
+  OldSym->setSize(1);
 
-  ASSERT_TRUE(eld::ResolveInfo::Global == new_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Global == old_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Global == NewSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Global == OldSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == NewSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
 
-  bool override = false;
+  bool Override = false;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(1 == old_sym->getSize());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(1 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, DynDefAfterDynDef) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  new_sym->setBinding(ResolveInfo::Global);
-  old_sym->setBinding(ResolveInfo::Global);
-  new_sym->setDesc(ResolveInfo::Define);
-  old_sym->setDesc(ResolveInfo::Define);
-  new_sym->setSource(true);
-  old_sym->setSource(true);
+  NewSym->setBinding(ResolveInfo::Global);
+  OldSym->setBinding(ResolveInfo::Global);
+  NewSym->setDesc(ResolveInfo::Define);
+  OldSym->setDesc(ResolveInfo::Define);
+  NewSym->setSource(true);
+  OldSym->setSource(true);
 
-  new_sym->setSize(0);
+  NewSym->setSize(0);
 
-  old_sym->setSize(1);
+  OldSym->setSize(1);
 
-  ASSERT_TRUE(eld::ResolveInfo::Global == new_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Global == old_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Define == new_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Global == NewSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Global == OldSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Define == NewSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
 
-  bool override = false;
+  bool Override = false;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(1 == old_sym->getSize());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(1 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, DynUndefAfterDynUndef) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  new_sym->setBinding(ResolveInfo::Global);
-  old_sym->setBinding(ResolveInfo::Global);
-  new_sym->setDesc(ResolveInfo::Undefined);
-  old_sym->setDesc(ResolveInfo::Undefined);
-  new_sym->setSource(true);
-  old_sym->setSource(true);
+  NewSym->setBinding(ResolveInfo::Global);
+  OldSym->setBinding(ResolveInfo::Global);
+  NewSym->setDesc(ResolveInfo::Undefined);
+  OldSym->setDesc(ResolveInfo::Undefined);
+  NewSym->setSource(true);
+  OldSym->setSource(true);
 
-  new_sym->setSize(0);
+  NewSym->setSize(0);
 
-  old_sym->setSize(1);
+  OldSym->setSize(1);
 
-  ASSERT_TRUE(eld::ResolveInfo::Global == new_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Global == old_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == old_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Global == NewSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Global == OldSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == NewSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == OldSym->getDesc());
 
-  bool override = false;
+  bool Override = false;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(1 == old_sym->getSize());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(1 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, OverrideWeakByGlobal) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  new_sym->setBinding(ResolveInfo::Global);
-  old_sym->setBinding(ResolveInfo::Weak);
-  new_sym->setSize(0);
-  old_sym->setSize(1);
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  NewSym->setBinding(ResolveInfo::Global);
+  OldSym->setBinding(ResolveInfo::Weak);
+  NewSym->setSize(0);
+  OldSym->setSize(1);
 
-  ASSERT_TRUE(eld::ResolveInfo::Global == new_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Weak == old_sym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Global == NewSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Weak == OldSym->getBinding());
 
-  ASSERT_TRUE(eld::ResolveInfo::GlobalFlag == new_sym->getSymbolInfoBits());
-  ASSERT_TRUE(eld::ResolveInfo::WeakFlag == old_sym->getSymbolInfoBits());
-  bool override = false;
+  ASSERT_TRUE(eld::ResolveInfo::GlobalFlag == NewSym->getSymbolInfoBits());
+  ASSERT_TRUE(eld::ResolveInfo::WeakFlag == OldSym->getSymbolInfoBits());
+  bool Override = false;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_TRUE(override);
-  ASSERT_TRUE(0 == old_sym->getSize());
+  ASSERT_TRUE(Override);
+  ASSERT_TRUE(0 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, DynWeakAfterDynDef) {
 
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  old_sym->setBinding(ResolveInfo::Weak);
-  new_sym->setBinding(ResolveInfo::Global);
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  OldSym->setBinding(ResolveInfo::Weak);
+  NewSym->setBinding(ResolveInfo::Global);
 
-  new_sym->setSource(true);
-  old_sym->setSource(true);
+  NewSym->setSource(true);
+  OldSym->setSource(true);
 
-  old_sym->setDesc(ResolveInfo::Define);
-  new_sym->setDesc(ResolveInfo::Define);
+  OldSym->setDesc(ResolveInfo::Define);
+  NewSym->setDesc(ResolveInfo::Define);
 
-  new_sym->setSize(0);
+  NewSym->setSize(0);
 
-  old_sym->setSize(1);
+  OldSym->setSize(1);
 
-  ASSERT_TRUE(eld::ResolveInfo::Weak == old_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Global == new_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Define == new_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Weak == OldSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Global == NewSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == NewSym->getDesc());
 
-  bool override = false;
+  bool Override = false;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(1 == old_sym->getSize());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(1 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, MarkByBiggerCommon) {
 
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  new_sym->setDesc(ResolveInfo::Common);
-  old_sym->setDesc(ResolveInfo::Common);
-  new_sym->setSize(999);
-  old_sym->setSize(0);
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  NewSym->setDesc(ResolveInfo::Common);
+  OldSym->setDesc(ResolveInfo::Common);
+  NewSym->setSize(999);
+  OldSym->setSize(0);
 
-  ASSERT_TRUE(eld::ResolveInfo::Common == new_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Common == old_sym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Common == NewSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Common == OldSym->getDesc());
 
-  ASSERT_TRUE(eld::ResolveInfo::CommonFlag == new_sym->getSymbolInfoBits());
-  ASSERT_TRUE(eld::ResolveInfo::CommonFlag == old_sym->getSymbolInfoBits());
-  bool override = true;
+  ASSERT_TRUE(eld::ResolveInfo::CommonFlag == NewSym->getSymbolInfoBits());
+  ASSERT_TRUE(eld::ResolveInfo::CommonFlag == OldSym->getSymbolInfoBits());
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_TRUE(override);
-  ASSERT_TRUE(999 == old_sym->getSize());
+  ASSERT_TRUE(Override);
+  ASSERT_TRUE(999 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, OverrideByBiggerCommon) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  new_sym->setDesc(ResolveInfo::Common);
-  old_sym->setDesc(ResolveInfo::Common);
-  old_sym->setBinding(ResolveInfo::Weak);
-  new_sym->setSize(999);
-  old_sym->setSize(0);
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  NewSym->setDesc(ResolveInfo::Common);
+  OldSym->setDesc(ResolveInfo::Common);
+  OldSym->setBinding(ResolveInfo::Weak);
+  NewSym->setSize(999);
+  OldSym->setSize(0);
 
-  ASSERT_TRUE(ResolveInfo::Common == new_sym->getDesc());
-  ASSERT_TRUE(ResolveInfo::Common == old_sym->getDesc());
-  ASSERT_TRUE(ResolveInfo::Weak == old_sym->getBinding());
+  ASSERT_TRUE(ResolveInfo::Common == NewSym->getDesc());
+  ASSERT_TRUE(ResolveInfo::Common == OldSym->getDesc());
+  ASSERT_TRUE(ResolveInfo::Weak == OldSym->getBinding());
 
-  ASSERT_TRUE(ResolveInfo::CommonFlag == new_sym->getSymbolInfoBits());
+  ASSERT_TRUE(ResolveInfo::CommonFlag == NewSym->getSymbolInfoBits());
   ASSERT_TRUE((ResolveInfo::WeakFlag | ResolveInfo::CommonFlag) ==
-              old_sym->getSymbolInfoBits());
+              OldSym->getSymbolInfoBits());
 
-  bool override = false;
+  bool Override = false;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_TRUE(override);
-  ASSERT_TRUE(999 == old_sym->getSize());
+  ASSERT_TRUE(Override);
+  ASSERT_TRUE(999 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, OverrideCommonByDefine) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
-  old_sym->setDesc(ResolveInfo::Common);
-  old_sym->setSize(0);
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
+  OldSym->setDesc(ResolveInfo::Common);
+  OldSym->setSize(0);
 
-  new_sym->setDesc(ResolveInfo::Define);
-  new_sym->setSize(999);
+  NewSym->setDesc(ResolveInfo::Define);
+  NewSym->setSize(999);
 
-  ASSERT_TRUE(ResolveInfo::Define == new_sym->getDesc());
-  ASSERT_TRUE(ResolveInfo::Common == old_sym->getDesc());
+  ASSERT_TRUE(ResolveInfo::Define == NewSym->getDesc());
+  ASSERT_TRUE(ResolveInfo::Common == OldSym->getDesc());
 
-  ASSERT_TRUE(ResolveInfo::DefineFlag == new_sym->getSymbolInfoBits());
-  ASSERT_TRUE(ResolveInfo::CommonFlag == old_sym->getSymbolInfoBits());
+  ASSERT_TRUE(ResolveInfo::DefineFlag == NewSym->getSymbolInfoBits());
+  ASSERT_TRUE(ResolveInfo::CommonFlag == OldSym->getSymbolInfoBits());
 
-  bool override = false;
+  bool Override = false;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_TRUE(override);
-  ASSERT_TRUE(999 == old_sym->getSize());
+  ASSERT_TRUE(Override);
+  ASSERT_TRUE(999 == OldSym->getSize());
 }
 
 TEST_F(StaticResolverTest, SetUpDesc) {
-  ResolveInfo *sym = make<ResolveInfo>("abc");
-  Input *In = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *Sym = make<ResolveInfo>("abc");
+  Input *In = make<Input>("a.c", DiagEngine);
   In->setResolvedPath("a.c");
-  sym->setResolvedOrigin(make<InputFile>(In, m_pDiagEngine));
+  Sym->setResolvedOrigin(make<InputFile>(In, DiagEngine));
 
-  sym->setIsSymbol(true);
+  Sym->setIsSymbol(true);
 
   //  ASSERT_FALSE( sym->isSymbol() );
-  ASSERT_TRUE(sym->isSymbol());
-  ASSERT_TRUE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_TRUE(sym->isUndef());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(0 == sym->getDesc());
-  ASSERT_TRUE(0 == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  ASSERT_TRUE(Sym->isSymbol());
+  ASSERT_TRUE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_TRUE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(0 == Sym->getDesc());
+  ASSERT_TRUE(0 == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 
-  sym->setIsSymbol(false);
-  ASSERT_FALSE(sym->isSymbol());
+  Sym->setIsSymbol(false);
+  ASSERT_FALSE(Sym->isSymbol());
   //  ASSERT_TRUE( sym->isSymbol() );
-  ASSERT_TRUE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_TRUE(sym->isUndef());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(0 == sym->getDesc());
-  ASSERT_TRUE(0 == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  ASSERT_TRUE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_TRUE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(0 == Sym->getDesc());
+  ASSERT_TRUE(0 == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 
-  sym->setDesc(ResolveInfo::Define);
-  ASSERT_FALSE(sym->isSymbol());
+  Sym->setDesc(ResolveInfo::Define);
+  ASSERT_FALSE(Sym->isSymbol());
   //  ASSERT_TRUE( sym->isSymbol() );
-  ASSERT_TRUE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_TRUE(sym->isDefine());
-  ASSERT_FALSE(sym->isUndef());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(ResolveInfo::Define == sym->getDesc());
-  ASSERT_TRUE(0 == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  ASSERT_TRUE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_TRUE(Sym->isDefine());
+  ASSERT_FALSE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(ResolveInfo::Define == Sym->getDesc());
+  ASSERT_TRUE(0 == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 
-  sym->setDesc(ResolveInfo::Common);
-  ASSERT_FALSE(sym->isSymbol());
+  Sym->setDesc(ResolveInfo::Common);
+  ASSERT_FALSE(Sym->isSymbol());
   //  ASSERT_TRUE( sym->isSymbol() );
-  ASSERT_TRUE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_FALSE(sym->isUndef());
-  ASSERT_TRUE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(ResolveInfo::Common == sym->getDesc());
-  ASSERT_TRUE(0 == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  ASSERT_TRUE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_FALSE(Sym->isUndef());
+  ASSERT_TRUE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(ResolveInfo::Common == Sym->getDesc());
+  ASSERT_TRUE(0 == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 
-  sym->setDesc(ResolveInfo::Undefined);
-  ASSERT_FALSE(sym->isSymbol());
-  ASSERT_TRUE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_TRUE(sym->isUndef());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(0 == sym->getDesc());
-  ASSERT_TRUE(0 == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  Sym->setDesc(ResolveInfo::Undefined);
+  ASSERT_FALSE(Sym->isSymbol());
+  ASSERT_TRUE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_TRUE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(0 == Sym->getDesc());
+  ASSERT_TRUE(0 == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 }
 
 TEST_F(StaticResolverTest, SetUpBinding) {
-  ResolveInfo *sym = make<ResolveInfo>("abc");
-  Input *In = make<Input>("a.c", m_pDiagEngine);
+  ResolveInfo *Sym = make<ResolveInfo>("abc");
+  Input *In = make<Input>("a.c", DiagEngine);
   In->setResolvedPath("a.c");
-  sym->setResolvedOrigin(make<InputFile>(In, m_pDiagEngine));
-  sym->setIsSymbol(true);
+  Sym->setResolvedOrigin(make<InputFile>(In, DiagEngine));
+  Sym->setIsSymbol(true);
 
   //  ASSERT_FALSE( sym->isSymbol() );
-  ASSERT_TRUE(sym->isSymbol());
-  ASSERT_TRUE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_TRUE(sym->isUndef());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(0 == sym->getDesc());
-  ASSERT_TRUE(0 == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  ASSERT_TRUE(Sym->isSymbol());
+  ASSERT_TRUE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_TRUE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(0 == Sym->getDesc());
+  ASSERT_TRUE(0 == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 
-  sym->setBinding(ResolveInfo::Global);
-  ASSERT_TRUE(sym->isSymbol());
-  ASSERT_TRUE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_TRUE(sym->isUndef());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(0 == sym->getDesc());
-  ASSERT_TRUE(ResolveInfo::Global == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  Sym->setBinding(ResolveInfo::Global);
+  ASSERT_TRUE(Sym->isSymbol());
+  ASSERT_TRUE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_TRUE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(0 == Sym->getDesc());
+  ASSERT_TRUE(ResolveInfo::Global == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 
-  sym->setBinding(ResolveInfo::Weak);
-  ASSERT_TRUE(sym->isSymbol());
-  ASSERT_FALSE(sym->isGlobal());
-  ASSERT_TRUE(sym->isWeak());
-  ASSERT_FALSE(sym->isLocal());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_TRUE(sym->isUndef());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(0 == sym->getDesc());
-  ASSERT_TRUE(ResolveInfo::Weak == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  Sym->setBinding(ResolveInfo::Weak);
+  ASSERT_TRUE(Sym->isSymbol());
+  ASSERT_FALSE(Sym->isGlobal());
+  ASSERT_TRUE(Sym->isWeak());
+  ASSERT_FALSE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_TRUE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(0 == Sym->getDesc());
+  ASSERT_TRUE(ResolveInfo::Weak == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 
-  sym->setBinding(ResolveInfo::Local);
-  ASSERT_TRUE(sym->isSymbol());
-  ASSERT_FALSE(sym->isGlobal());
-  ASSERT_FALSE(sym->isWeak());
-  ASSERT_TRUE(sym->isLocal());
-  ASSERT_FALSE(sym->isDyn());
-  ASSERT_FALSE(sym->isDefine());
-  ASSERT_TRUE(sym->isUndef());
-  ASSERT_FALSE(sym->isCommon());
-  ASSERT_TRUE(ResolveInfo::NoType == sym->getType());
-  ASSERT_TRUE(0 == sym->getDesc());
-  ASSERT_TRUE(ResolveInfo::Local == sym->getBinding());
-  ASSERT_TRUE(0 == sym->getOther());
+  Sym->setBinding(ResolveInfo::Local);
+  ASSERT_TRUE(Sym->isSymbol());
+  ASSERT_FALSE(Sym->isGlobal());
+  ASSERT_FALSE(Sym->isWeak());
+  ASSERT_TRUE(Sym->isLocal());
+  ASSERT_FALSE(Sym->isDyn());
+  ASSERT_FALSE(Sym->isDefine());
+  ASSERT_TRUE(Sym->isUndef());
+  ASSERT_FALSE(Sym->isCommon());
+  ASSERT_TRUE(ResolveInfo::NoType == Sym->getType());
+  ASSERT_TRUE(0 == Sym->getDesc());
+  ASSERT_TRUE(ResolveInfo::Local == Sym->getBinding());
+  ASSERT_TRUE(0 == Sym->getOther());
 }

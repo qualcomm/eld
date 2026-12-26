@@ -23,33 +23,33 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // ScriptSymbol
 //===----------------------------------------------------------------------===//
-ScriptSymbol::ScriptSymbol(const std::string &PString)
-    : WildcardPattern(Saver.save(PString)) {}
+ScriptSymbol::ScriptSymbol(const std::string &String)
+    : WildcardPattern(Saver.save(String)) {}
 
 eld::Expected<void> ScriptSymbol::activate() {
-  assert(!symbolContainer);
-  symbolContainer = eld::make<SymbolContainer>(*this);
+  assert(!SymbolContainer);
+  SymbolContainer = eld::make<eld::SymbolContainer>(*this);
   return eld::Expected<void>();
 }
 
-void ScriptSymbol::addResolveInfoToContainer(const ResolveInfo *info) const {
-  assert(symbolContainer);
-  symbolContainer->addResolveInfo(info);
+void ScriptSymbol::addResolveInfoToContainer(const ResolveInfo *Info) const {
+  assert(SymbolContainer);
+  SymbolContainer->addResolveInfo(Info);
 }
 
-bool ScriptSymbol::matched(const ResolveInfo &symbol) const {
-  if (matches(symbol)) {
-    addResolveInfoToContainer(&symbol);
+bool ScriptSymbol::matched(const ResolveInfo &Symbol) const {
+  if (matches(Symbol)) {
+    addResolveInfoToContainer(&Symbol);
     return true;
   }
   return false;
 }
 
-bool ScriptSymbol::matches(const ResolveInfo &symbol) const {
+bool ScriptSymbol::matches(const ResolveInfo &Symbol) const {
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  llvm::StringRef symbolName = symbol.getNonVersionedName();
+  llvm::StringRef symbolName = Symbol.getNonVersionedName();
 #else
-  llvm::StringRef symbolName = symbol.getNameData();
+  llvm::StringRef symbolName = Symbol.getNameData();
 #endif
   uint64_t hash = llvm::hash_combine(symbolName);
   if ((hasHash() && getHashValue() == hash) ||
@@ -58,19 +58,19 @@ bool ScriptSymbol::matches(const ResolveInfo &symbol) const {
   return false;
 }
 
-bool ScriptSymbol::matched(const ResolveInfo &symbol,
-                           llvm::StringRef demangledName) const {
-  if (matches(demangledName)) {
-    addResolveInfoToContainer(&symbol);
+bool ScriptSymbol::matched(const ResolveInfo &Symbol,
+                           llvm::StringRef DemangledName) const {
+  if (matches(DemangledName)) {
+    addResolveInfoToContainer(&Symbol);
     return true;
   }
   return false;
 }
 
-bool ScriptSymbol::matches(llvm::StringRef demangledName) const {
-  uint64_t Hash = llvm::hash_combine(demangledName);
+bool ScriptSymbol::matches(llvm::StringRef DemangledName) const {
+  uint64_t Hash = llvm::hash_combine(DemangledName);
   if ((hasHash() && getHashValue() == Hash) ||
-      WildcardPattern::matched(demangledName))
+      WildcardPattern::matched(DemangledName))
     return true;
   return false;
 }

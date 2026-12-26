@@ -37,7 +37,7 @@ public:
 
   virtual ~TargetInfo() = default;
 
-  virtual void initializeAttributes(InputBuilder &builder) { return; }
+  virtual void initializeAttributes(InputBuilder &Builder) { return; }
 
   virtual bool InitializeDefaultMappings(Module &LinkModule);
 
@@ -56,8 +56,8 @@ public:
   /// ABIVersion - the value of e_ident[EI_ABIVRESION]
   virtual uint8_t ABIVersion() const { return 0x0; }
 
-  virtual uint64_t startAddr(bool linkerScriptHasSectionsCommand,
-                             bool isDynExec, bool loadPhdr) const = 0;
+  virtual uint64_t startAddr(bool LinkerScriptHasSectionsCommand,
+                             bool IsDynExec, bool LoadPhdr) const = 0;
 
   virtual bool checkFlags(uint64_t Flags, const InputFile *Input, bool);
 
@@ -80,14 +80,14 @@ public:
 
   /// getABIPageSize - the ABI page size of the target machine, set to 4K
   /// here. If target favors the different size, please override this function
-  virtual uint64_t getABIPageSize(bool linkerScriptHasSectionsCommand) const {
+  virtual uint64_t getABIPageSize(bool LinkerScriptHasSectionsCommand) const {
     return 0x1000;
   }
 
   /// needEhdr - load ELF header into memory
-  virtual bool needEhdr(Module &, bool linkerScriptHasSectionsCommand,
-                        bool isPhdr) {
-    return isPhdr & false;
+  virtual bool needEhdr(Module &, bool LinkerScriptHasSectionsCommand,
+                        bool IsPhdr) {
+    return IsPhdr & false;
   }
 
   /// processNoteGNUSTACK - target will output any GNUSTACK segment based
@@ -113,7 +113,7 @@ protected:
   std::optional<uint8_t> OSAbi;
 
 private:
-  TargetRelocationType relocType;
+  TargetRelocationType RelocType;
 };
 
 } // namespace eld

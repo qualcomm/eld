@@ -33,8 +33,8 @@ class Module;
 class ELFDynamic {
 public:
   struct DynEntry {
-    uint64_t tag = 0;
-    uint64_t value = 0;
+    uint64_t Tag = 0;
+    uint64_t Value = 0;
   };
 
   typedef std::vector<DynEntry> EntryListType;

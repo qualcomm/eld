@@ -47,18 +47,18 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // ObjectBuilder
 //===----------------------------------------------------------------------===//
-ObjectBuilder::ObjectBuilder(LinkerConfig &PConfig, Module &PTheModule)
-    : ThisConfig(PConfig), ThisModule(PTheModule) {}
+ObjectBuilder::ObjectBuilder(LinkerConfig &Config, Module &Module)
+    : LinkConfig(Config), LinkModule(Module) {}
 
-/// MergeSection - merge the pInput section to the pOutput section
+/// Merge an input section into its selected output section.
 ELFSection *ObjectBuilder::mergeSection(GNULDBackend &Backend,
-                                        ELFSection *CurInputSection) {
+                                        ELFSection &InputSection) {
 
   SectionMap::mapping Pair;
-  Pair.first = CurInputSection->getOutputSection();
-  Pair.second = CurInputSection->getMatchedLinkerScriptRule();
+  Pair.first = InputSection.getOutputSection();
+  Pair.second = InputSection.getMatchedLinkerScriptRule();
 
-  if (shouldSkipMergeSection(CurInputSection, Pair.first))
+  if (shouldSkipMergeSection(&InputSection, Pair.first))
     return nullptr;
 
   ELFSection *Target = nullptr;
@@ -66,54 +66,52 @@ ELFSection *ObjectBuilder::mergeSection(GNULDBackend &Backend,
   if (Pair.first)
     Target = Pair.first->getSection();
   else
-    Target = ThisModule.getSection(CurInputSection->getName().str());
+    Target = LinkModule.getSection(InputSection.getName().str());
 
   bool OverrideOutput = false;
-  if (shouldCreateNewSection(Target, CurInputSection)) {
+  if (shouldCreateNewSection(Target, &InputSection)) {
     OverrideOutput = true;
-    const OutputSectionEntry *OutputSection =
-        CurInputSection->getOutputSection();
+    const OutputSectionEntry *OutputSection = InputSection.getOutputSection();
     std::string OutputSectionName = OutputSection
                                         ? OutputSection->getName().str()
-                                        : CurInputSection->getName().str();
-    if (ThisModule.getPrinter()->isVerbose()) {
+                                        : InputSection.getName().str();
+    if (LinkModule.getPrinter()->isVerbose()) {
       std::string InputSectionName =
-          CurInputSection->getDecoratedName(ThisConfig.getOptions());
-      ThisConfig.raise(Diag::mapping_input_section_to_output_section)
+          InputSection.getDecoratedName(LinkConfig.getOptions());
+      LinkConfig.raise(Diag::mapping_input_section_to_output_section)
           << InputSectionName << OutputSectionName;
     }
-    Target = ThisModule.createOutputSection(
-        OutputSectionName, CurInputSection->getKind(),
-        CurInputSection->getType(), CurInputSection->getFlags(),
-        CurInputSection->getAddrAlign());
-    Target->setEntSize(CurInputSection->getEntSize());
+    Target = LinkModule.createOutputSection(
+        OutputSectionName, InputSection.getKind(), InputSection.getType(),
+        InputSection.getFlags(), InputSection.getAddrAlign());
+    Target->setEntSize(InputSection.getEntSize());
     Pair.first = Target->getOutputSection();
     Pair.second = Pair.first->getLastRule();
     if (!Pair.second)
-      Pair.second = Pair.first->createDefaultRule(ThisModule);
-    CurInputSection->setOutputSection(Pair.first);
-    CurInputSection->setMatchedLinkerScriptRule(Pair.second);
-    if (CurInputSection->getLink())
-      Target->setLink(CurInputSection->getLink());
+      Pair.second = Pair.first->createDefaultRule(LinkModule);
+    InputSection.setOutputSection(Pair.first);
+    InputSection.setMatchedLinkerScriptRule(Pair.second);
+    if (InputSection.getLink())
+      Target->setLink(InputSection.getLink());
   } else if (!Pair.first) {
     // If the output section was created previously when merging a section of a
     // similiar name, lets get the output section from in there.
     Pair.first = Target->getOutputSection();
     Pair.second = Pair.first->getLastRule();
     if (!Pair.second)
-      Pair.second = Pair.first->createDefaultRule(ThisModule);
-    CurInputSection->setOutputSection(Pair.first);
-    CurInputSection->setMatchedLinkerScriptRule(Pair.second);
+      Pair.second = Pair.first->createDefaultRule(LinkModule);
+    InputSection.setOutputSection(Pair.first);
+    InputSection.setMatchedLinkerScriptRule(Pair.second);
   }
 
   // When we dont have linker scripts, the output section needs to be set
   // appropriately for each input section depending on what output section was
   // chosen above.
-  if (!CurInputSection->getOutputSection() || OverrideOutput)
-    CurInputSection->setOutputSection(Pair.first);
+  if (!InputSection.getOutputSection() || OverrideOutput)
+    InputSection.setOutputSection(Pair.first);
 
-  if (!CurInputSection->getMatchedLinkerScriptRule())
-    CurInputSection->setMatchedLinkerScriptRule(Pair.second);
+  if (!InputSection.getMatchedLinkerScriptRule())
+    InputSection.setMatchedLinkerScriptRule(Pair.second);
 
   ELFSection *ToSection = nullptr;
 
@@ -123,22 +121,22 @@ ELFSection *ObjectBuilder::mergeSection(GNULDBackend &Backend,
     ToSection = Target;
   }
 
-  mayChangeSectionTypeOrKind(ToSection, CurInputSection);
+  mayChangeSectionTypeOrKind(ToSection, &InputSection);
 
-  if (CurInputSection->isGroupKind()) {
-    if (moveSection(CurInputSection, Target)) {
+  if (InputSection.isGroupKind()) {
+    if (moveSection(&InputSection, Target)) {
       if (!Target->getInputFile())
-        Target->setInputFile(CurInputSection->getInputFile());
+        Target->setInputFile(InputSection.getInputFile());
       // Add all the input sections that were part of the group
-      for (auto *GroupSection : CurInputSection->getGroupSections())
+      for (auto *GroupSection : InputSection.getGroupSections())
         Target->addSectionsToGroup(GroupSection);
-      Target->setSignatureSymbol(CurInputSection->getSignatureSymbol());
-      if (!CurInputSection->getOutputSection())
-        CurInputSection->setOutputSection(Target->getOutputSection());
+      Target->setSignatureSymbol(InputSection.getSignatureSymbol());
+      if (!InputSection.getOutputSection())
+        InputSection.setOutputSection(Target->getOutputSection());
       return Target;
     }
-  } else if (!Backend.DoesOverrideMerge(CurInputSection)) {
-    moveSection(CurInputSection, ToSection);
+  } else if (!Backend.DoesOverrideMerge(&InputSection)) {
+    moveSection(&InputSection, ToSection);
     return ToSection;
   }
   return nullptr;
@@ -149,13 +147,13 @@ void ObjectBuilder::traceMergeStrings(const MergeableString *From,
   ELFSection *OutputSection =
       From->Fragment->getOwningSection()->getOutputELFSection();
   std::string OutputSectionName =
-      OutputSection->getDecoratedName(ThisConfig.getOptions());
-  if (!ThisConfig.getOptions().shouldTraceMergeStrSection(OutputSection) &&
-      ThisConfig.getOptions().getMergeStrTraceType() != GeneralOptions::ALLOC)
+      OutputSection->getDecoratedName(LinkConfig.getOptions());
+  if (!LinkConfig.getOptions().shouldTraceMergeStrSection(OutputSection) &&
+      LinkConfig.getOptions().getMergeStrTraceType() != GeneralOptions::ALLOC)
     return;
   /// The output section's alloc flag has not been set yet, so we will have to
   /// use the input section's flag here
-  if (ThisConfig.getOptions().getMergeStrTraceType() == GeneralOptions::ALLOC &&
+  if (LinkConfig.getOptions().getMergeStrTraceType() == GeneralOptions::ALLOC &&
       !From->Fragment->getOwningSection()->isAlloc())
     return;
   std::string FileFrom = From->Fragment->getOwningSection()
@@ -168,10 +166,10 @@ void ObjectBuilder::traceMergeStrings(const MergeableString *From,
                            ->decoratedPath(true);
   std::string SectionFrom =
       From->Fragment->getOwningSection()->getDecoratedName(
-          ThisConfig.getOptions());
+          LinkConfig.getOptions());
   std::string SectionTo = From->Fragment->getOwningSection()->getDecoratedName(
-      ThisConfig.getOptions());
-  ThisConfig.raise(Diag::merging_fragments)
+      LinkConfig.getOptions());
+  LinkConfig.raise(Diag::merging_fragments)
       << FileFrom << SectionFrom << FileTo << SectionTo << From->String
       << OutputSectionName;
   assert(From->String == To->String);
@@ -182,7 +180,7 @@ void ObjectBuilder::traceMergeConstants(const MergeableConstant *From,
   ELFSection *OutputSection =
       From->Fragment->getOwningSection()->getOutputELFSection();
   std::string OutputSectionName =
-      OutputSection->getDecoratedName(ThisConfig.getOptions());
+      OutputSection->getDecoratedName(LinkConfig.getOptions());
   std::string FileFrom = From->Fragment->getOwningSection()
                              ->getInputFile()
                              ->getInput()
@@ -193,10 +191,10 @@ void ObjectBuilder::traceMergeConstants(const MergeableConstant *From,
                            ->decoratedPath(true);
   std::string SectionFrom =
       From->Fragment->getOwningSection()->getDecoratedName(
-          ThisConfig.getOptions());
+          LinkConfig.getOptions());
   std::string SectionTo = To->Fragment->getOwningSection()->getDecoratedName(
-      ThisConfig.getOptions());
-  ThisConfig.raise(Diag::merging_constant_fragments)
+      LinkConfig.getOptions());
+  LinkConfig.raise(Diag::merging_constant_fragments)
       << FileFrom << SectionFrom << From->InputOffset << From->getAlignment()
       << FileTo << SectionTo << To->InputOffset << To->getAlignment()
       << OutputSectionName;
@@ -297,14 +295,14 @@ void ObjectBuilder::doPluginIterateSections(eld::InputFile *Obj,
 }
 
 void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
-  if (ThisConfig.getOptions().getUseOldRuleMatching()) {
+  if (LinkConfig.getOptions().getUseOldRuleMatching()) {
     assignInputFromOutputLegacy(Obj);
     return;
   }
-  bool IsPartialLink = ThisConfig.isLinkPartial();
+  bool IsPartialLink = LinkConfig.isLinkPartial();
   bool LinkerScriptHasSectionsCommand =
-      ThisModule.getScript().getLinkerScriptHasSectionsCommand();
-  SectionMap &SectionMap = ThisModule.getScript().getSectionMap();
+      LinkModule.getScript().getLinkerScriptHasSectionsCommand();
+  SectionMap &SectionMap = LinkModule.getScript().getSectionMap();
   ObjectFile *ObjFile = llvm::dyn_cast<ObjectFile>(Obj);
   std::vector<Section *> Sections = getInputSectionsForRuleMatching(ObjFile);
   // For each input section.
@@ -327,7 +325,7 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
     }
     if (Sect->getOldInputFile())
       Input = Sect->getOldInputFile();
-    std::string const &PInputFile = Input->getInput()->getRuleMatchingPath();
+    std::string const &InputFile = Input->getInput()->getRuleMatchingPath();
     std::string const &Name = Input->getInput()->getName();
     bool IsArchive = Input->isArchive() ||
                      llvm::dyn_cast<eld::ArchiveMemberInput>(Input->getInput());
@@ -374,8 +372,8 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
           break;
         }
         // auto Start = std::chrono::system_clock::now();
-        if (SectionMap.matched(*In, Input, PInputFile, SectName, IsArchive,
-                               Name, InputSectionHash, InputFileHash, NameHash,
+        if (SectionMap.matched(*In, Input, InputFile, SectName, IsArchive, Name,
+                               InputSectionHash, InputFileHash, NameHash,
                                IsCommonSection)) {
           In->incMatchCount();
           Sect->setOutputSection(Out);
@@ -383,10 +381,10 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
           // FIXME: Shouldn't we set ELFSect to LinkerSectionKind::Discard?
           if (ELFSect && Out->isDiscard()) {
             ELFSect->setKind(LinkerSectionKind::Ignore);
-            if (ThisConfig.getOptions().isSectionTracingRequested() &&
-                ThisConfig.getOptions().traceSection(ELFSect->getName().str()))
-              ThisConfig.raise(Diag::discarded_section_info)
-                  << ELFSect->getDecoratedName(ThisConfig.getOptions())
+            if (LinkConfig.getOptions().isSectionTracingRequested() &&
+                LinkConfig.getOptions().traceSection(ELFSect->getName().str()))
+              LinkConfig.raise(Diag::discarded_section_info)
+                  << ELFSect->getDecoratedName(LinkConfig.getOptions())
                   << ObjFile->getInput()->decoratedPath();
           }
           if (IsRetrySect && !In->isSpecial())
@@ -405,10 +403,10 @@ void ObjectBuilder::assignInputFromOutput(eld::InputFile *Obj) {
 
 void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
   std::unordered_map<Section *, bool> RetrySections;
-  bool IsPartialLink = ThisConfig.isLinkPartial();
+  bool IsPartialLink = LinkConfig.isLinkPartial();
   bool LinkerScriptHasSectionsCommand =
-      ThisModule.getScript().getLinkerScriptHasSectionsCommand();
-  SectionMap &SectionMap = ThisModule.getScript().getSectionMap();
+      LinkModule.getScript().getLinkerScriptHasSectionsCommand();
+  SectionMap &SectionMap = LinkModule.getScript().getSectionMap();
   ObjectFile *ObjFile = llvm::dyn_cast<ObjectFile>(Obj);
   std::vector<Section *> Sections = getInputSectionsForRuleMatching(ObjFile);
   // For all output sections.
@@ -463,8 +461,7 @@ void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
         }
         if (Section->getOldInputFile())
           Input = Section->getOldInputFile();
-        std::string const &PInputFile =
-            Input->getInput()->getRuleMatchingPath();
+        std::string const &InputFile = Input->getInput()->getRuleMatchingPath();
         std::string const &Name = Input->getInput()->getName();
         bool IsArchive =
             Input->isArchive() ||
@@ -481,8 +478,8 @@ void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
             InputSectionHash = llvm::hash_combine(SectName);
           }
         }
-        if (SectionMap.matched(*In, Input, PInputFile, SectName, IsArchive,
-                               Name, InputSectionHash, InputFileHash, NameHash,
+        if (SectionMap.matched(*In, Input, InputFile, SectName, IsArchive, Name,
+                               InputSectionHash, InputFileHash, NameHash,
                                IsCommonSection)) {
           In->incMatchCount();
           Section->setOutputSection(Out);
@@ -490,10 +487,10 @@ void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
           // FIXME: Shouldn't we set ELFSect to LinkerSectionKind::Discard?
           if (ELFSect && Out->isDiscard()) {
             ELFSect->setKind(LinkerSectionKind::Ignore);
-            if (ThisConfig.getOptions().isSectionTracingRequested() &&
-                ThisConfig.getOptions().traceSection(ELFSect->getName().str()))
-              ThisConfig.raise(Diag::discarded_section_info)
-                  << ELFSect->getDecoratedName(ThisConfig.getOptions())
+            if (LinkConfig.getOptions().isSectionTracingRequested() &&
+                LinkConfig.getOptions().traceSection(ELFSect->getName().str()))
+              LinkConfig.raise(Diag::discarded_section_info)
+                  << ELFSect->getDecoratedName(LinkConfig.getOptions())
                   << ObjFile->getInput()->decoratedPath();
           }
           if (IsRetrySect && !In->isSpecial())
@@ -511,12 +508,12 @@ void ObjectBuilder::assignInputFromOutputLegacy(eld::InputFile *Obj) {
 bool ObjectBuilder::initializePluginsAndProcess(
     const std::vector<eld::InputFile *> &Inputs, plugin::Plugin::Type T) {
   LinkerScript::PluginVectorT PluginList =
-      ThisModule.getScript().getPluginForType(T);
+      LinkModule.getScript().getPluginForType(T);
   if (!PluginList.size())
     return true;
 
   for (auto &P : PluginList) {
-    if (!P->init(ThisModule.getOutputTarWriter()))
+    if (!P->init(LinkModule.getOutputTarWriter()))
       return false;
   }
 
@@ -537,8 +534,8 @@ bool ObjectBuilder::initializePluginsAndProcess(
   }
 
   for (auto &P : PluginList) {
-    if (!P->run(ThisModule.getScript().getPluginRunList())) {
-      ThisModule.setFailure(true);
+    if (!P->run(LinkModule.getScript().getPluginRunList())) {
+      LinkModule.setFailure(true);
       return false;
     }
   }
@@ -546,15 +543,15 @@ bool ObjectBuilder::initializePluginsAndProcess(
   if (PluginList.size()) {
     for (auto &P : PluginList) {
       if (!P->destroy()) {
-        ThisModule.setFailure(true);
+        LinkModule.setFailure(true);
         return false;
       }
     }
   }
 
-  if (!ThisConfig.getDiagEngine()->diagnose()) {
-    if (ThisModule.getPrinter()->isVerbose())
-      ThisConfig.raise(Diag::function_has_error) << __PRETTY_FUNCTION__;
+  if (!LinkConfig.getDiagEngine()->diagnose()) {
+    if (LinkModule.getPrinter()->isVerbose())
+      LinkConfig.raise(Diag::function_has_error) << __PRETTY_FUNCTION__;
     return false;
   }
   return true;
@@ -563,19 +560,19 @@ bool ObjectBuilder::initializePluginsAndProcess(
 void ObjectBuilder::assignOutputSections(std::vector<eld::InputFile *> Inputs,
                                          bool IsPostLtoPhase) {
   bool HasSectionsCommand =
-      ThisModule.getScript().getLinkerScriptHasSectionsCommand();
+      LinkModule.getScript().getLinkerScriptHasSectionsCommand();
 
-  ThisModule.setLinkState(LinkState::BeforeLayout);
+  LinkModule.setLinkState(LinkState::BeforeLayout);
 
   std::sort(Inputs.begin(), Inputs.end(), [](InputFile *A, InputFile *B) {
     return A->getNumSections() > B->getNumSections();
   });
 
   // For each input object.
-  if (ThisConfig.getOptions().getNumThreads() <= 1 ||
-      !ThisConfig.isAssignOutputSectionsMultiThreaded()) {
-    if (ThisModule.getPrinter()->traceThreads())
-      ThisConfig.raise(Diag::threads_disabled) << "AssignOutputSections";
+  if (LinkConfig.getOptions().getNumThreads() <= 1 ||
+      !LinkConfig.isAssignOutputSectionsMultiThreaded()) {
+    if (LinkModule.getPrinter()->traceThreads())
+      LinkConfig.raise(Diag::threads_disabled) << "AssignOutputSections";
     for (auto &Obj : Inputs) {
       if (IsPostLtoPhase && Obj->isBitcode())
         continue;
@@ -584,27 +581,27 @@ void ObjectBuilder::assignOutputSections(std::vector<eld::InputFile *> Inputs,
         ASSERT(0, "input is not an object file :" +
                       Obj->getInput()->decoratedPath());
       /// Internal common sections are assigned output sections later.
-      if (Obj == ThisModule.getCommonInternalInput())
+      if (Obj == LinkModule.getCommonInternalInput())
         continue;
       if (ObjFile && HasSectionsCommand && ObjFile->hasHighSectionCount())
-        ThisConfig.raise(Diag::more_sections)
+        LinkConfig.raise(Diag::more_sections)
             << Obj->getInput()->decoratedPath();
       assignInputFromOutput(Obj);
     }
   } else {
-    if (ThisModule.getPrinter()->traceThreads())
-      ThisConfig.raise(Diag::threads_enabled)
-          << "AssignOutputSections" << ThisConfig.getOptions().getNumThreads();
-    eld::plugin::ThreadPool *Pool = ThisModule.getThreadPool();
+    if (LinkModule.getPrinter()->traceThreads())
+      LinkConfig.raise(Diag::threads_enabled)
+          << "AssignOutputSections" << LinkConfig.getOptions().getNumThreads();
+    eld::plugin::ThreadPool *Pool = LinkModule.getThreadPool();
     for (InputFile *Obj : Inputs) {
       if (IsPostLtoPhase && Obj->isBitcode())
         continue;
       /// Internal common sections are assigned output sections later.
-      if (Obj == ThisModule.getCommonInternalInput())
+      if (Obj == LinkModule.getCommonInternalInput())
         continue;
       ObjectFile *ObjFile = llvm::dyn_cast<ObjectFile>(Obj);
       if (ObjFile && HasSectionsCommand && ObjFile->hasHighSectionCount())
-        ThisConfig.raise(Diag::more_sections)
+        LinkConfig.raise(Diag::more_sections)
             << Obj->getInput()->decoratedPath();
       Pool->run([this, Obj] { assignInputFromOutput(Obj); });
     }
@@ -619,21 +616,21 @@ void ObjectBuilder::assignOutputSections(std::vector<eld::InputFile *> Inputs,
 }
 
 void ObjectBuilder::printStats() {
-  if (!ThisModule.getScript().getLinkerScriptHasSectionsCommand())
+  if (!LinkModule.getScript().getLinkerScriptHasSectionsCommand())
     return;
-  auto &SectionMap = ThisModule.getScript().getSectionMap();
-  LayoutInfo *LayoutInfo = ThisModule.getLayoutInfo();
+  auto &SectionMap = LinkModule.getScript().getSectionMap();
+  LayoutInfo *LayoutInfo = LinkModule.getLayoutInfo();
   for (auto *Out : SectionMap.getOutputSections()) {
     for (auto *In : *Out) {
       if (LayoutInfo && !In->getMatchCount())
         LayoutInfo->recordNoLinkerScriptRuleMatch();
-      if (!ThisModule.getPrinter()->allStats())
+      if (!LinkModule.getPrinter()->allStats())
         continue;
       if (In->getInputDesc()) {
         std::string Str;
         llvm::raw_string_ostream Ss(Str);
         In->getInputDesc()->dumpMap(Ss, false, false);
-        ThisConfig.raise(Diag::linker_script_rule_matching_stats)
+        LinkConfig.raise(Diag::linker_script_rule_matching_stats)
             << Ss.str() << In->getMatchCount()
             << static_cast<int>(
                    std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -730,41 +727,41 @@ void ObjectBuilder::updateSectionFlags(ELFSection *Destination,
 
 /// This function figures out if a new section section needs to be created, or
 /// can be merged with an existing output section.
-bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
+bool ObjectBuilder::shouldCreateNewSection(ELFSection *Target,
                                            ELFSection *I) const {
-  if (!target || ThisConfig.getOptions().shouldEmitUniqueOutputSections())
+  if (!Target || LinkConfig.getOptions().shouldEmitUniqueOutputSections())
     return true;
 
   bool hasLinkerScriptSectionsCommand =
-      ThisModule.getScript().getLinkerScriptHasSectionsCommand();
-  if (ThisConfig.isLinkPartial()) {
+      LinkModule.getScript().getLinkerScriptHasSectionsCommand();
+  if (LinkConfig.isLinkPartial()) {
     // The linker only creates groups with partial link.
-    if (target->isGroupKind())
+    if (Target->isGroupKind())
       return true;
     if (I->isLinkOrder() && !I->isEXIDX()) {
-      if (I->getLink() == target->getLink() || target->isUninit())
+      if (I->getLink() == Target->getLink() || Target->isUninit())
         return false;
       if (!hasLinkerScriptSectionsCommand)
         return true;
-      if (ThisConfig.getOptions().getAllowIncompatibleSectionsMix()) {
-        ThisConfig.raise(Diag::note_incompatible_sections)
+      if (LinkConfig.getOptions().getAllowIncompatibleSectionsMix()) {
+        LinkConfig.raise(Diag::note_incompatible_sections)
             << I->getName() << I->getInputFile()->getInput()->decoratedPath()
-            << target->getName();
+            << Target->getName();
         return false;
       }
         std::string Str;
-        if (target->getLink())
-          Str = target->getLink()->getInputFile()->getInput()->decoratedPath();
+        if (Target->getLink())
+          Str = Target->getLink()->getInputFile()->getInput()->decoratedPath();
         else
           Str = "No Available Sections";
-        ThisConfig.raise(Diag::incompatible_sections)
+        LinkConfig.raise(Diag::incompatible_sections)
             << I->getName() << I->getInputFile()->getInput()->decoratedPath()
-            << target->getName();
-        ThisModule.setFailure(true);
+            << Target->getName();
+        LinkModule.setFailure(true);
         return false;
     }
 
-    uint64_t TargetHasGroup = target->getFlags() & llvm::ELF::SHF_GROUP;
+    uint64_t TargetHasGroup = Target->getFlags() & llvm::ELF::SHF_GROUP;
     uint64_t InputHasGroup = I->getFlags() & llvm::ELF::SHF_GROUP;
 
     // Sections that are part of a group are not merged with partial link.
@@ -774,7 +771,7 @@ bool ObjectBuilder::shouldCreateNewSection(ELFSection *target,
     // With partial link, and no linker scripts any section that contains
     // strings that can be merged is not merged, so that the final link can
     // merge the sections to save space.
-    if (!ThisModule.getScript().getLinkerScriptHasSectionsCommand() &&
+    if (!LinkModule.getScript().getLinkerScriptHasSectionsCommand() &&
         I->isMergeStr() && I->isAlloc())
       return true;
   }
@@ -789,7 +786,7 @@ bool ObjectBuilder::shouldSkipMergeSection(
   if (InputFile->getInput()->getAttribute().isJustSymbols())
     return true;
 
-  bool IsPartialLink = ThisConfig.isLinkPartial();
+  bool IsPartialLink = LinkConfig.isLinkPartial();
 
   if (Output && Output->isDiscard())
     return true;
@@ -804,17 +801,17 @@ bool ObjectBuilder::shouldSkipMergeSection(
 bool ObjectBuilder::doPluginOutputSectionsIterate(plugin::PluginBase *P) {
   if (P->getType() != plugin::Plugin::Type::OutputSectionIterator)
     return false;
-  for (auto *Out : ThisModule.getScript().getSectionMap().getOutputSections())
+  for (auto *Out : LinkModule.getScript().getSectionMap().getOutputSections())
     (llvm::dyn_cast<plugin::OutputSectionIteratorPlugin>(P))
         ->processOutputSection(plugin::OutputSection(Out));
   return true;
 }
 
 void ObjectBuilder::reAssignOutputSections(const plugin::LinkerWrapper *LW) {
-  auto &SectionMap = ThisModule.getScript().getSectionMap();
+  auto &SectionMap = LinkModule.getScript().getSectionMap();
 
   LinkerScript::OverrideSectionMatchT OverrideMatch =
-      ThisModule.getScript().getSectionOverrides(LW);
+      LinkModule.getScript().getSectionOverrides(LW);
 
   if (!OverrideMatch.size())
     return;
@@ -843,7 +840,7 @@ void ObjectBuilder::reAssignOutputSections(const plugin::LinkerWrapper *LW) {
       uint64_t NameHash = Input->getInput()->getArchiveMemberNameHash();
       uint64_t InputSectionHash = ELFSect->getSectionNameHash();
       SectionMap::mapping Pair =
-          ThisModule.getScript().getSectionMap().findOnlyIn(
+          LinkModule.getScript().getSectionMap().findOnlyIn(
               OutputSectIter, Input->getInput()->getRuleMatchingPath(),
               *ELFSect, IsArchive, Name, InputSectionHash, InputFileHash,
               NameHash);
@@ -855,33 +852,33 @@ void ObjectBuilder::reAssignOutputSections(const plugin::LinkerWrapper *LW) {
     } else {
       // FIXME: This guard can be removed!
       std::lock_guard<std::mutex> WarnGuard(Mutex);
-      ThisConfig.raise(Diag::output_section_override_not_present)
+      LinkConfig.raise(Diag::output_section_override_not_present)
           << ELFSect->getName() << Input->getInput()->decoratedPath()
           << OutputSectionOverride;
     }
   };
 
   // For each input object.
-  if (ThisConfig.getOptions().getNumThreads() <= 1 ||
-      !ThisConfig.isAssignOutputSectionsMultiThreaded()) {
-    if (ThisModule.getPrinter()->traceThreads())
-      ThisConfig.raise(Diag::threads_disabled) << "ReAssign OutputSections";
+  if (LinkConfig.getOptions().getNumThreads() <= 1 ||
+      !LinkConfig.isAssignOutputSectionsMultiThreaded()) {
+    if (LinkModule.getPrinter()->traceThreads())
+      LinkConfig.raise(Diag::threads_disabled) << "ReAssign OutputSections";
     for (uint32_t I = 0; I < OverrideMatch.size(); ++I)
       OverrideFn(I);
   } else {
-    if (ThisModule.getPrinter()->traceThreads())
-      ThisConfig.raise(Diag::threads_enabled)
+    if (LinkModule.getPrinter()->traceThreads())
+      LinkConfig.raise(Diag::threads_enabled)
           << "ReAssign OutputSections"
-          << ThisConfig.getOptions().getNumThreads();
+          << LinkConfig.getOptions().getNumThreads();
     llvm::parallelFor((size_t)0, OverrideMatch.size(), OverrideFn);
   }
   // Clear the Overrides.
-  ThisModule.getScript().clearSectionOverrides(LW);
+  LinkModule.getScript().clearSectionOverrides(LW);
 }
 
 bool ObjectBuilder::assignOutputSectionsToCommonSymbols() {
   ObjectFile *CommonSymbolsInput =
-      llvm::dyn_cast<ObjectFile>(ThisModule.getCommonInternalInput());
+      llvm::dyn_cast<ObjectFile>(LinkModule.getCommonInternalInput());
   llvm::SmallSet<InputFile *, 16> CommonOriginInputs;
   for (const auto &S : CommonSymbolsInput->getSections()) {
     if (CommonELFSection *CommonSection = llvm::dyn_cast<CommonELFSection>(S)) {
@@ -912,10 +909,10 @@ ObjectBuilder::getInputSectionsForRuleMatching(ObjectFile *ObjFile) {
       LinkerSectionKind SectionKind = ELFSect->getKind();
       if (SectionKind == LinkerSectionKind::Discard ||
           SectionKind == LinkerSectionKind::Ignore) {
-        if (ThisConfig.getOptions().isSectionTracingRequested() &&
-            ThisConfig.getOptions().traceSection(ELFSect->getName().str()))
-          ThisConfig.raise(Diag::discarded_section_info)
-              << ELFSect->getDecoratedName(ThisConfig.getOptions())
+        if (LinkConfig.getOptions().isSectionTracingRequested() &&
+            LinkConfig.getOptions().traceSection(ELFSect->getName().str()))
+          LinkConfig.raise(Diag::discarded_section_info)
+              << ELFSect->getDecoratedName(LinkConfig.getOptions())
               << ObjFile->getInput()->decoratedPath();
         continue;
       }

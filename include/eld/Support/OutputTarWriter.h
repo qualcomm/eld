@@ -116,7 +116,7 @@ private:
   llvm::StringRef VersionContents;
   llvm::StringRef ResponseContents;
   std::string TemporaryCacheFile;
-  std::string tarFileName;
+  std::string TarFileName;
   std::string OutputPath;
   std::string TarFilePath;
   bool Compress = false;

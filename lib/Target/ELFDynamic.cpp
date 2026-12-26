@@ -243,20 +243,20 @@ void ELFDynamic::reserveEntries(GNULDBackend &Backend, DynStrFragment *DynStr,
 
   // Reserve versioning dynamic tags only when symbol versioning is enabled.
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
-  if (auto verSym = Backend.getGNUVerSymSection()) {
-    if (verSym->getSize())
+  if (auto VerSym = Backend.getGNUVerSymSection()) {
+    if (VerSym->getSize())
       reserveOne(llvm::ELF::DT_VERSYM);
   }
 
-  if (auto verDef = Backend.getGNUVerDefSection()) {
-    if (verDef->getSize()) {
+  if (auto VerDef = Backend.getGNUVerDefSection()) {
+    if (VerDef->getSize()) {
       reserveOne(llvm::ELF::DT_VERDEF);
       reserveOne(llvm::ELF::DT_VERDEFNUM);
     }
   }
 
-  if (auto verNeed = Backend.getGNUVerNeedSection()) {
-    if (verNeed->getSize()) {
+  if (auto VerNeed = Backend.getGNUVerNeedSection()) {
+    if (VerNeed->getSize()) {
       reserveOne(llvm::ELF::DT_VERNEED);
       reserveOne(llvm::ELF::DT_VERNEEDNUM);
     }
@@ -499,26 +499,26 @@ void ELFDynamic::emit(const ELFSection &Section, MemoryRegion &Region) const {
 
   uint8_t *address = Region.begin();
 
-  auto writeEntry = [&](const DynEntry &E) {
+  auto WriteEntry = [&](const DynEntry &E) {
     if (is32Bits()) {
       llvm::ELF::Elf32_Dyn D;
-      D.d_tag = static_cast<llvm::ELF::Elf32_Sword>(E.tag);
-      D.d_un.d_val = static_cast<llvm::ELF::Elf32_Word>(E.value);
+      D.d_tag = static_cast<llvm::ELF::Elf32_Sword>(E.Tag);
+      D.d_un.d_val = static_cast<llvm::ELF::Elf32_Word>(E.Value);
       memcpy(address, &D, sizeof(D));
       address += sizeof(D);
     } else {
       llvm::ELF::Elf64_Dyn D;
-      D.d_tag = static_cast<llvm::ELF::Elf64_Sxword>(E.tag);
-      D.d_un.d_val = static_cast<llvm::ELF::Elf64_Xword>(E.value);
+      D.d_tag = static_cast<llvm::ELF::Elf64_Sxword>(E.Tag);
+      D.d_un.d_val = static_cast<llvm::ELF::Elf64_Xword>(E.Value);
       memcpy(address, &D, sizeof(D));
       address += sizeof(D);
     }
   };
 
   for (const DynEntry &E : NeededEntries)
-    writeEntry(E);
+    WriteEntry(E);
   for (const DynEntry &E : DynamicEntries)
-    writeEntry(E);
+    WriteEntry(E);
 }
 
 void ELFDynamic::applySoname(uint64_t StringTableIndex) {

@@ -63,7 +63,7 @@ public:
   GnuLdDriver(eld::LinkerConfig &C, DriverFlavor F = DriverFlavor::Invalid);
 
   static GnuLdDriver *Create(eld::LinkerConfig &C, uint8_t Machine,
-                             bool is64bit);
+                             bool Is64bit);
 
   virtual ~GnuLdDriver();
 
@@ -102,8 +102,8 @@ protected:
   // process options for --reproduce response
   template <class T>
   bool processReproduceOption(llvm::opt::InputArgList &Args,
-                              eld::OutputTarWriter *outputTar,
-                              std::vector<eld::InputAction *> &actions);
+                              eld::OutputTarWriter *OutputTar,
+                              std::vector<eld::InputAction *> &Actions);
 
   // Parse LTO options and update the LTO config object.
   template <typename OptTable>
@@ -115,24 +115,24 @@ public:
   static void writeReproduceTar(void *ModulePtr);
 
   // Default signal handler for linker issues
-  static void defaultSignalHandler(void *cookie);
+  static void defaultSignalHandler(void *Cookie);
 
   // if the users presses ctrl+c or ctrl+t
   static void ReproduceInterruptHandler();
 
   template <class T>
   bool createInputActions(llvm::opt::InputArgList &Args,
-                          std::vector<eld::InputAction *> &actions);
+                          std::vector<eld::InputAction *> &Actions);
 
   // Do the real link.
   template <class T>
   bool doLink(llvm::opt::InputArgList &Args,
-              std::vector<eld::InputAction *> &action);
+              std::vector<eld::InputAction *> &Action);
 
   // Handle reproduce option
   template <class T>
   bool handleReproduce(llvm::opt::InputArgList &Args,
-                       std::vector<eld::InputAction *> &action, bool);
+                       std::vector<eld::InputAction *> &Action, bool);
 
   // Emit stats
   bool emitStats(eld::Module &M) const;
@@ -143,7 +143,7 @@ public:
   }
 
   std::vector<const char *>
-  getAllArgs(const std::vector<const char *> &allArgs,
+  getAllArgs(const std::vector<const char *> &AllArgs,
              const std::vector<llvm::StringRef> &ELDFlagsArgs) const;
 
   bool isRunLTOOnly() const { return RunLTOOnly; }
@@ -161,7 +161,7 @@ protected:
 
   int getInteger(llvm::opt::InputArgList &Args, unsigned Key,
                  int Default) const;
-  uint32_t getUnsignedInteger(llvm::opt::Arg *arg, uint32_t Default) const;
+  uint32_t getUnsignedInteger(llvm::opt::Arg *Arg, uint32_t Default) const;
 
   bool hasZOption(llvm::opt::InputArgList &Args, llvm::StringRef Key) const;
   const char *getLtoStatus() const;
@@ -201,7 +201,7 @@ protected:
   eld::Module *ThisModule = nullptr;
   static GnuLdDriver *SignalDriver;
   llvm::opt::OptTable *Table;
-  std::once_flag once_flag;
+  std::once_flag OnceFlag;
   DriverFlavor SelectedFlavor;
   std::vector<std::string> SupportedTargets;
   std::string LinkerProgramName;

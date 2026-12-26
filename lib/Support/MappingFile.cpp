@@ -10,8 +10,8 @@
 
 using namespace eld;
 
-std::string MappingFile::getMappingCategoryForInputFile(const InputFile *F) {
-  switch (F->getMappingFileKind()) {
+std::string MappingFile::getMappingCategoryForInputFile(const InputFile &File) {
+  switch (File.getMappingFileKind()) {
   case Kind::Archive:
     return "Archive Files";
   case Kind::Bitcode:
@@ -76,7 +76,7 @@ std::string MappingFile::getDirectoryNameForMappingKind(MappingFile::Kind K) {
   }
 }
 
-std::string MappingFile::getPathWithDirectory(std::string FileName,
+std::string MappingFile::getPathWithDirectory(const std::string &FileName,
                                               MappingFile::Kind K) {
   return getDirectoryNameForMappingKind(K) + '/' + FileName;
 }

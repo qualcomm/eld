@@ -61,15 +61,15 @@ typedef Relocator::Result (*ApplyFunctionType)(
 
 struct RelocationDescription {
   // The application function for the relocation.
-  const ApplyFunctionType func;
+  const ApplyFunctionType Func;
   // The Relocation type, this is just kept for convenience when writing new
   // handlers for relocations.
-  const unsigned int type;
+  const unsigned int Type;
   // If the user specified, the relocation to be force verified, the relocation
   // is verified for alignment, truncation errors(only for relocations that take
   // in non signed values, signed values are bound to exceed the number of
   // bits).
-  bool forceVerify;
+  bool ForceVerify;
 };
 
 struct RelocationDescription RelocDesc[] = {

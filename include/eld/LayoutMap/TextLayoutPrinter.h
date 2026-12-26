@@ -31,7 +31,7 @@ public:
 
   eld::Expected<void> init();
 
-  llvm::raw_ostream &outputStream() const;
+  llvm::raw_ostream &getOutputStream() const;
 
   void printInputActions(bool UseColor = false);
 
@@ -79,9 +79,9 @@ public:
   void clearInputRecords();
 
   void addLayoutMessage(std::string Msg) {
-    outputStream() << "\n\n=======================================\n";
-    outputStream() << Msg << "\n";
-    outputStream() << "=======================================\n";
+    getOutputStream() << "\n\n=======================================\n";
+    getOutputStream() << Msg << "\n";
+    getOutputStream() << "=======================================\n";
   }
 
   /// Prints rule-matching info in the map file. This function must only be
@@ -125,7 +125,7 @@ public:
                               int64_t FillValue, bool IsAlign,
                               bool UseColor = false) const;
 
-  void printStats(LayoutInfo::Stats &L, const Module &Module);
+  void printStats(const LayoutInfo::Stats &L, const Module &Module);
 
   void printStat(llvm::StringRef S, uint64_t Stats);
 
@@ -156,9 +156,9 @@ public:
 
   void printScriptCommands(const LinkerScript &Script);
 
-  void printPhdrsCommand(const PhdrsCmd *Cmd);
+  void printPhdrsCommand(const PhdrsCmd &Command);
 
-  void printMemoryCommand(const MemoryCmd *Cmd);
+  void printMemoryCommand(const MemoryCmd &Command);
 
   void printTotalSymbolStats(const Module &Module);
 
@@ -179,8 +179,8 @@ private:
   std::string Storage;
   std::unique_ptr<llvm::raw_string_ostream> Buffer = nullptr;
   std::unique_ptr<llvm::raw_fd_ostream> LayoutFile = nullptr;
-  LinkerConfig &ThisConfig;
-  LayoutInfo *ThisLayoutInfo = nullptr;
+  LinkerConfig &LinkConfig;
+  LayoutInfo *LayoutInfo = nullptr;
 };
 
 } // namespace eld

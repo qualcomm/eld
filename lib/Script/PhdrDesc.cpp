@@ -53,6 +53,6 @@ eld::Expected<void> PhdrDesc::activate(Module &CurModule, LinkerConfig &) {
     Spec.getAtAddress()->setContext(getContext());
   CurModule.getScript().insertPhdrSpec(Spec);
   if (Spec.getType() == llvm::ELF::PT_PHDR)
-    CurModule.getScript().sethasPTPHDR();
+    CurModule.getScript().setHasPTPHDR();
   return eld::Expected<void>();
 }

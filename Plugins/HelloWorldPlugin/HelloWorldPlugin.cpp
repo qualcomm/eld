@@ -14,7 +14,7 @@ class DLL_A_EXPORT HelloWorldPlugin : public eld::plugin::LinkerPlugin {
 public:
   HelloWorldPlugin() : eld::plugin::LinkerPlugin("HelloWorldPlugin") {}
 
-  void Init(const std::string &options) override {}
+  void Init(const std::string &Options) override {}
 
   void VisitSections(eld::plugin::InputFile IF) override {}
 

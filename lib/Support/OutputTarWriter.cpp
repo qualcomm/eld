@@ -93,7 +93,7 @@ bool OutputTarWriter::createMappingFile() {
     std::string Path = Pair.first().str();
     if (Verbose)
       Config.raise(Diag::adding_ini_hash_entry) << Path << Hash;
-    std::string Category = MappingFile::getMappingCategoryForInputFile(F);
+    std::string Category = MappingFile::getMappingCategoryForInputFile(*F);
     (*INIFileWriter)[Category][Path] = Hash;
   }
 

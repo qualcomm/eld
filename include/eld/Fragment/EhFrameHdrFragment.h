@@ -36,7 +36,7 @@ public:
   ~EhFrameHdrFragment() override;
 
   /// name - name of this stub
-  const std::string name() const;
+  const std::string getName() const;
 
   virtual size_t getSize() const override;
 
