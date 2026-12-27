@@ -632,7 +632,11 @@ public:
   virtual std::optional<uint64_t>
   lookupTombstoneOverride(const Relocation *R) const;
 
-  uint64_t getTombstoneValue(const Relocation *R) const;
+  /// True if the symbol of the relocation is in a section that is not in the
+  /// output, so that a tombstone is written in place of its address.
+  bool isTargetDiscarded(const Relocation &R) const;
+
+  virtual uint64_t getTombstoneValue(const Relocation *R) const;
 
   virtual uint64_t getDefaultTombstoneValue(const Relocation *R) const;
 

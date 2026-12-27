@@ -2657,11 +2657,7 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
                                                           ->isDiscard()))
           return false;
 
-        ELFSection *TargetSect = Relocation->targetSection();
-        if (Info->getOutputSymbol()->shouldIgnore() ||
-            (Info->getOutputSymbol()->getFragRef() &&
-             Info->getOutputSymbol()->getFragRef()->isDiscard()) ||
-            (TargetSect && TargetSect->isIgnore())) {
+        if (getTargetBackend().isTargetDiscarded(*Relocation)) {
           if (ThisModule->getPrinter()->isVerbose())
             ThisConfig.raise(Diag::applying_endof_image_address)
                 << Info->getNameData()

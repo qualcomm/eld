@@ -228,6 +228,10 @@ Used in debug sections and compact unwind tables to encode label differences.
 | `R_RISCV_SET_ULEB128` | 62 | `EncTy_LEB128` | `*(loc) = S + A` (ULEB128) | variable | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
 | `R_RISCV_SUB_ULEB128` | 63 | `EncTy_LEB128` | `*(loc) -= S + A` (ULEB128) | variable | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | <ul><li><code>S: -</code></li><li><code>D: -</code></li><li><code>P: -</code></li><li><code>H: -</code></li></ul> | No |
 
+`R_RISCV_SET_ULEB128` decides if a SET/SUB pair gets a tombstone. If its symbol is
+discarded, the tombstone of SET is the value of the pair. If only the symbol of
+`R_RISCV_SUB_ULEB128` is discarded, that symbol counts as 0.
+
 ### Relaxation Hint Relocations
 
 These carry no data; they mark sites eligible for relaxation.

@@ -930,6 +930,13 @@ RISCVRelocator::Result applyAdditive(Relocation &RelocToProcess,
   Relocation::DWord TargetData =
       GroupReloc ? GroupReloc->getTarget() : RelocToProcess.getTarget();
 
+  // SET_ULEB128 decides for the pair: when it got a tombstone, keep it.
+  if (RelocToProcess.getType() == llvm::ELF::R_RISCV_SUB_ULEB128 &&
+      GroupReloc && Backend.isTargetDiscarded(*GroupReloc)) {
+    RelocToProcess.getTarget() = TargetData;
+    return RISCVRelocator::OK;
+  }
+
   if (RelocToProcess.getType() >= llvm::ELF::R_RISCV_ADD8 &&
       RelocToProcess.getType() <= llvm::ELF::R_RISCV_ADD64)
     Result = TargetData + S + A;
