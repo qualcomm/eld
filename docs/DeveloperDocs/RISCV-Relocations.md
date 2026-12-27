@@ -183,6 +183,11 @@ LO12 relocation on the instruction that uses the result.
 | `R_RISCV_LO12_I` | 23 | `EncTy_I` | `S + A` low 12 bits | 32-bit | none | <ul><li><code>S: J[g&amp;i]</code></li><li><code>D: J[p&amp;f]</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: R[g&amp;i]</code></li><li><code>D: L[p&amp;f]</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | No |
 | `R_RISCV_LO12_S` | 24 | `EncTy_S` | `S + A` low 12 bits (stores) | 32-bit | none | <ul><li><code>S: J[g&amp;i]</code></li><li><code>D: J[p&amp;f]</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | <ul><li><code>S: R[g&amp;i]</code></li><li><code>D: L[p&amp;f]</code></li><li><code>P: X</code></li><li><code>H: X</code></li></ul> | No |
 
+`R_RISCV_HI20` and `R_RISCV_TPREL_HI20` go with a sign-extended 12-bit low part,
+so the high part is rounded by `0x800`. On RV64 the value must be in
+`[-2^31 - 0x800, 2^31 - 0x800)`, anything else is reported as an overflow. On
+RV32 every value fits.
+
 ### TLS Relocations
 
 | Relocation | Type | Encoding | Operation | Inst size | GOT allocation | PLT allocation | Trampoline / range |

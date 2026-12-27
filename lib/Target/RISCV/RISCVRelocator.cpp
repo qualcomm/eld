@@ -892,6 +892,19 @@ RISCVRelocator::Result applyNone(Relocation &RelocToProcess, RISCVLDBackend &,
   return RISCVRelocator::OK;
 }
 
+// The low 12 bits that go with a HI20 are sign-extended, so the HI20 is rounded
+// by 0x800 and the range it can reach is lower by the same amount.
+Relocator::Result checkHI20Range(Relocation &RelocToProcess,
+                                 RISCVRelocator &Parent, uint64_t Value,
+                                 bool Is32Bits) {
+  if (llvm::isInt<32>(llvm::SignExtend64(Value + 0x800, Is32Bits ? 32 : 64)))
+    return Relocator::OK;
+  RelocToProcess.issueSignedOverflow(Parent, Parent.getConfig(), Value,
+                                     llvm::minIntN(32) - 0x800,
+                                     llvm::maxIntN(32) - 0x800);
+  return Relocator::Overflow;
+}
+
 RISCVRelocator::Result applyAbs(Relocation &RelocToProcess,
                                 RISCVLDBackend &Backend, RISCVRelocator &Parent,
                                 RelocationDescription &RelocDesc) {
@@ -909,6 +922,14 @@ RISCVRelocator::Result applyAbs(Relocation &RelocToProcess,
     if (!llvm::isInt<20>(Result))
       return checkSignedRange(RelocToProcess, Parent, Result, 20);
     break;
+  case llvm::ELF::R_RISCV_HI20:
+  case llvm::ELF::R_RISCV_TPREL_HI20: {
+    bool Is32Bits = Backend.getConfig().getTargetOptions().is32Bits();
+    if (checkHI20Range(RelocToProcess, Parent, Result, Is32Bits) !=
+        Relocator::OK)
+      return Relocator::Overflow;
+    break;
+  }
   }
 
   return ApplyReloc(RelocToProcess, Result, RelocDesc, Backend.getConfig(),
