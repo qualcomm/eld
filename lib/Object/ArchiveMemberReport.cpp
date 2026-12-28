@@ -85,7 +85,7 @@ static bool emitArchiveMemberReportImpl(const ObjectLinker &ObjLinker,
     if (!Referrer || !Symbol)
       continue;
     std::string ReferrerPath = Referrer->getInput()->decoratedPath(false);
-    std::string SymbolName = Symbol->name();
+    std::string SymbolName = Symbol->getNameData();
     if (ReferrerPath.empty() || SymbolName.empty())
       continue;
     MemberToReferencedSymbols[ReferrerPath].insert(std::move(SymbolName));
@@ -120,7 +120,7 @@ static bool emitArchiveMemberReportImpl(const ObjectLinker &ObjLinker,
       }
     }
     if (Symbol)
-      Entry["Symbol"] = Symbol->name();
+      Entry["Symbol"] = Symbol->getNameData();
     const bool IsWholeArchive = (Referrer == nullptr && Symbol == nullptr);
     if (IsWholeArchive) {
       Entry["Reason"] = ObjLinker.getWholeArchiveStringForReport();
@@ -149,15 +149,15 @@ static bool emitArchiveMemberReportImpl(const ObjectLinker &ObjLinker,
         for (auto *Sym : Obj->getSymbols()) {
           if (!Sym)
             continue;
-          const ResolveInfo *RI = Sym->resolveInfo();
+          const ResolveInfo *RI = Sym->getResolveInfo();
           if (!RI)
             continue;
           if (RI->isFile() || RI->isSection())
             continue;
-          std::string Name = Sym->name();
+          std::string Name = Sym->getNameData();
           if (Name.empty())
             continue;
-          if (Sym->sectionIndex() == llvm::ELF::SHN_UNDEF)
+          if (Sym->getSectionIndex() == llvm::ELF::SHN_UNDEF)
             ReferencedSymbolsSet.insert(Name);
           if ((RI->isDefine() || RI->isCommon()) && Seen.insert(Name).second)
             Symbols.push_back(Name);

@@ -41,7 +41,8 @@ namespace eld {
  */
 class MsgHandler {
 public:
-  MsgHandler(DiagnosticEngine &PEngine, std::unique_lock<std::timed_mutex> Lock);
+  MsgHandler(DiagnosticEngine &Engine,
+             std::unique_lock<std::timed_mutex> AcquiredLock);
   ~MsgHandler();
 
   bool emit();
@@ -49,36 +50,36 @@ public:
   /// Attach a source location to this diagnostic.
   const MsgHandler &setLocation(DiagnosticLocation Location) const;
 
-  void addString(llvm::StringRef PStr) const;
+  void addString(llvm::StringRef Text) const;
 
-  void addString(const std::string &PStr) const;
+  void addString(const std::string &Text) const;
 
-  void addTaggedVal(int64_t PValue, DiagnosticEngine::ArgumentKind PKind) const;
+  void addTaggedVal(int64_t Value, DiagnosticEngine::ArgumentKind Kind) const;
 
 private:
-  void flushCounts() { DiagEngine.state().NumArgs = NumArgs; }
+  void flushCounts() { DiagEngine.getState().NumArgs = NumArgs; }
 
 private:
   DiagnosticEngine &DiagEngine;
-  mutable unsigned int NumArgs;
+  mutable unsigned int NumArgs = 0;
   std::unique_lock<std::timed_mutex> Lock;
 };
 
-inline const MsgHandler &operator<<(const MsgHandler &PHandler,
-                                    llvm::StringRef PStr) {
-  PHandler.addString(PStr);
-  return PHandler;
+inline const MsgHandler &operator<<(const MsgHandler &Handler,
+                                    llvm::StringRef Text) {
+  Handler.addString(Text);
+  return Handler;
 }
 
-inline const MsgHandler &operator<<(const MsgHandler &PHandler,
-                                    const std::string &PStr) {
-  PHandler.addString(PStr);
-  return PHandler;
+inline const MsgHandler &operator<<(const MsgHandler &Handler,
+                                    const std::string &Text) {
+  Handler.addString(Text);
+  return Handler;
 }
 
 inline const MsgHandler &operator<<(const MsgHandler &Handler,
                                     const sys::fs::Path &Path) {
-  Handler.addString(Path.native());
+  Handler.addString(Path.getNativePath());
   return Handler;
 }
 
@@ -89,9 +90,9 @@ inline const MsgHandler &operator<<(const MsgHandler &Handler,
   return Handler;
 }
 
-inline const MsgHandler &operator<<(const MsgHandler &PHandler, int PValue) {
-  PHandler.addTaggedVal(PValue, DiagnosticEngine::ak_sint);
-  return PHandler;
+inline const MsgHandler &operator<<(const MsgHandler &Handler, int Value) {
+  Handler.addTaggedVal(Value, DiagnosticEngine::ak_sint);
+  return Handler;
 }
 
 inline const MsgHandler &operator<<(const MsgHandler &Handler,

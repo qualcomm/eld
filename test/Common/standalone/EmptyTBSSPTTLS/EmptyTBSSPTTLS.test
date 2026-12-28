@@ -1,0 +1,15 @@
+#---EmptyTBSSPTTLS.test--------------------------- Executable,LS ------------------#
+#BEGIN_COMMENT
+# An empty .tbss in the same PT_TLS segment as a non-empty .tdata must not
+# change the segment. PT_TLS has to begin at .tdata and only cover .tdata,
+# whether the empty .tbss comes before or after it.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/empty-tbss.s -o %t.o
+RUN: %link %linkopts %t.o -T %p/Inputs/tbss-before.t -o %t.before.out
+RUN: %readelf -l -W %t.before.out | %filecheck %s --check-prefix=BEFORE
+RUN: %link %linkopts %t.o -T %p/Inputs/tbss-after.t -o %t.after.out
+RUN: %readelf -l -W %t.after.out | %filecheck %s --check-prefix=AFTER
+#BEFORE: TLS {{.*}} 0x{{0*}}20000 0x{{0*}}20000 0x{{0*}}4 0x{{0*}}4
+#AFTER: TLS {{.*}} 0x{{0*}}10000 0x{{0*}}10000 0x{{0*}}4 0x{{0*}}4
+#END_TEST

@@ -12,14 +12,15 @@
 #include "llvm/BinaryFormat/ELF.h"
 
 namespace eld {
-X86_32LDBackend::X86_32LDBackend(Module &pModule, X86_32Info *pInfo)
-    : GNULDBackend(pModule, pInfo) {}
+X86_32LDBackend::X86_32LDBackend(LinkerConfig &Config, Module &LinkModule,
+                                 X86_32Info *Info)
+    : GNULDBackend(Config, LinkModule, Info) {}
 
 X86_32LDBackend::~X86_32LDBackend() = default;
 
 Relocator *X86_32LDBackend::getRelocator() const {
-  assert(m_pRelocator != nullptr);
-  return m_pRelocator;
+  assert(TargetRelocator != nullptr);
+  return TargetRelocator;
 }
 
 Relocation::Type X86_32LDBackend::getCopyRelType() const {
@@ -27,35 +28,34 @@ Relocation::Type X86_32LDBackend::getCopyRelType() const {
 }
 
 bool X86_32LDBackend::initRelocator() {
-  if (m_pRelocator == nullptr)
-    m_pRelocator = make<X86_32Relocator>(*this, config(), m_Module);
+  if (TargetRelocator == nullptr)
+    TargetRelocator = make<X86_32Relocator>(*this, getConfig(), getModule());
   return true;
 }
 
 void X86_32LDBackend::initTargetSections(ObjectBuilder &) {}
 
-void X86_32LDBackend::initDynamicSections(InputFile &pInputFile) {
+void X86_32LDBackend::initDynamicSections(InputFile &Input) {
   // i386 dynamic relocations use 8-byte Elf32_Rel records with two 4-byte
   // fields.
-  GNULDBackend::initDynamicSections(pInputFile,
-                                    {llvm::ELF::SHT_REL, 4, 4, 4, 4});
+  GNULDBackend::initDynamicSections(Input, {llvm::ELF::SHT_REL, 4, 4, 4, 4});
 }
 
 void X86_32LDBackend::ensureGOTPLT0() {
-  if (m_pGOTPLT0)
+  if (getGOTPLT0Entry())
     return;
 
   if (!getGOTPLT()->hasFragments())
-    m_pGOTPLT0 = X86_32GOTPLT0::Create(getGOTPLT(), &m_Module);
+    setGOTPLT0Entry(X86_32GOTPLT0::Create(getGOTPLT(), &getModule()));
 }
 
 void X86_32LDBackend::ensureGOTBaseRelocations() {
-  m_HasGOTBaseRelocations = true;
+  HasGOTBaseRelocations = true;
   ensureGOTPLT0();
   // R_386_GOTPC refers to this linker-defined symbol directly. Define it
   // while scanning, before scanRelocation checks for undefined symbols.
-  if (!m_pGOTSymbol && !defineGOTSymbol())
-    m_Module.setFailure(true);
+  if (!getGOTSymbol() && !defineGOTSymbol())
+    getModule().setFailure(true);
 }
 
 void X86_32LDBackend::initTargetSymbols() {
@@ -65,26 +65,30 @@ void X86_32LDBackend::initTargetSymbols() {
 }
 
 bool X86_32LDBackend::defineGOTSymbol() {
-  if (m_pGOTSymbol)
+  if (getGOTSymbol())
     return true;
-  if (!m_pGOTPLT0)
+  X86_32GOTPLT0 *Entry = getGOTPLT0Entry();
+  if (!Entry)
     return false;
 
   constexpr const char *GOTSymbolName = "_GLOBAL_OFFSET_TABLE_";
-  InputFile *GOTInput = m_pGOTPLT0->getOwningSection()->getInputFile();
-  FragmentRef *GOTRef = make<FragmentRef>(*m_pGOTPLT0, 0);
-  m_pGOTSymbol =
-      m_Module.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          GOTInput, GOTSymbolName, ResolveInfo::Object, ResolveInfo::Define,
-          ResolveInfo::Local, 0, 0, GOTRef, ResolveInfo::Hidden);
+  InputFile *GOTInput = Entry->getOwningSection()->getInputFile();
+  FragmentRef *GOTRef = make<FragmentRef>(*Entry, 0);
+  LDSymbol *NewSymbol =
+      getModule()
+          .getIRBuilder()
+          ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+              GOTInput, GOTSymbolName, ResolveInfo::Object, ResolveInfo::Define,
+              ResolveInfo::Local, 0, 0, GOTRef, ResolveInfo::Hidden);
 
-  if (!m_pGOTSymbol)
+  GOTSymbol = NewSymbol;
+  if (!NewSymbol)
     return false;
 
-  m_pGOTSymbol->setShouldIgnore(false);
-  if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-      m_Module.getConfig().options().traceSymbol(GOTSymbolName))
-    config().raise(Diag::target_specific_symbol) << GOTSymbolName;
+  NewSymbol->setShouldIgnore(false);
+  if (getConfig().getOptions().isSymbolTracingRequested() &&
+      getConfig().getOptions().traceSymbol(GOTSymbolName))
+    getConfig().raise(Diag::target_specific_symbol) << GOTSymbolName;
   return true;
 }
 
@@ -93,23 +97,25 @@ bool X86_32LDBackend::defineGOTSymbol() {
 // GOTPLT0 fragment as the GOT base for R_386_GOTOFF/R_386_GOTPC in both static
 // and shared final links.
 bool X86_32LDBackend::finalizeTargetSymbols() {
-  if (config().isLinkPartial() || !m_HasGOTBaseRelocations)
+  if (getConfig().isLinkPartial() || !hasGOTBaseRelocations())
     return true;
 
-  if (!m_pGOTSymbol || !m_pGOTPLT0)
+  LDSymbol *GOTSymbol = getGOTSymbol();
+  X86_32GOTPLT0 *Entry = getGOTPLT0Entry();
+  if (!GOTSymbol || !Entry)
     return false;
 
-  m_pGOTSymbol->setValue(m_pGOTPLT0->getAddr(config().getDiagEngine()));
+  GOTSymbol->setValue(Entry->getAddr(getConfig().getDiagEngine()));
   return true;
 }
 
 void X86_32LDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
-GNULDBackend *createX86_32LDBackend(Module &pModule) {
-  return make<X86_32LDBackend>(pModule,
-                               make<X86_32StandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createX86_32LDBackend(LinkerConfig &Config, Module &LinkModule) {
+  return make<X86_32LDBackend>(Config, LinkModule,
+                               make<X86_32StandaloneInfo>(Config));
 }
 
 } // namespace eld

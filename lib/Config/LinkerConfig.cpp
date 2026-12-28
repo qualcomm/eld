@@ -32,23 +32,23 @@ using namespace eld;
 // LinkerConfig
 //===----------------------------------------------------------------------===//
 LinkerConfig::LinkerConfig(DiagnosticEngine *DiagEngine)
-    : GenOptions(DiagEngine), Targets(), CodeGen(Unknown), CodePos(Unset),
-      DiagEngine(DiagEngine), searchDirs(DiagEngine) {}
+    : GenOptions(DiagEngine), Targets(), DiagEngine(DiagEngine),
+      SearchDirectories(DiagEngine) {}
 
 LinkerConfig::LinkerConfig(DiagnosticEngine *DiagEngine,
-                           const std::string &PTripleString)
-    : GenOptions(DiagEngine), Targets(PTripleString), CodeGen(Unknown),
-      CodePos(Unset), DiagEngine(DiagEngine), searchDirs(DiagEngine) {}
+                           const std::string &TripleName)
+    : GenOptions(DiagEngine), Targets(TripleName), DiagEngine(DiagEngine),
+      SearchDirectories(DiagEngine) {}
 
 LinkerConfig::~LinkerConfig() {}
 
 void LinkerConfig::setChroot(llvm::StringRef C) {
-  options().setChroot(C);
+  getOptions().setChroot(C);
   raise(Diag::verbose_setting_chroot) << C;
 }
 
 std::string LinkerConfig::applyChroot(llvm::StringRef Path) const {
-  llvm::StringRef Root = options().getChroot();
+  llvm::StringRef Root = getOptions().getChroot();
   if (!Root.empty() && !Path.empty() &&
       llvm::sys::path::is_separator(Path.front())) {
     while (Root.size() > 1 && llvm::sys::path::is_separator(Root.back()))
@@ -72,7 +72,7 @@ LinkerConfig::findPluginConfigFile(llvm::StringRef Type,
   // A missing rooted absolute config must not fall back to host search paths.
   if (ResolvedName != Name && !llvm::sys::fs::exists(ResolvedName))
     return nullptr;
-  return directories().findFile(Type, ResolvedName, PluginName);
+  return getSearchDirs().findFile(Type, ResolvedName, PluginName);
 }
 
 void LinkerConfig::addCommandLine(llvm::StringRef Option, bool Flag) {
@@ -104,13 +104,13 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
   Outs << "# CPU Architecture Version: ";
   if (UseColor) {
     Outs.changeColor(llvm::raw_ostream::YELLOW)
-        << targets().getTargetCPU() << "\n";
+        << getTargetOptions().getTargetCPU() << "\n";
     Outs.resetColor();
   } else {
-    Outs << targets().getTargetCPU() << "\n";
+    Outs << getTargetOptions().getTargetCPU() << "\n";
   }
   Outs << "# Target triple environment for the link: ";
-  auto TheTriple = targets().triple();
+  auto TheTriple = getTargetOptions().getTriple();
   if (UseColor) {
     Outs.changeColor(llvm::raw_ostream::YELLOW)
         << TheTriple.getEnvironmentTypeName(TheTriple.getEnvironment()) << "\n";
@@ -123,17 +123,17 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
   Outs << "# Maximum GP size: ";
   if (UseColor) {
     Outs.changeColor(llvm::raw_ostream::YELLOW)
-        << options().getGPSize() << "\n";
+        << getOptions().getGPSize() << "\n";
     Outs.resetColor();
   } else {
-    Outs << options().getGPSize() << "\n";
+    Outs << getOptions().getGPSize() << "\n";
   }
   Outs << "# Link type: ";
   if (UseColor)
     Outs.changeColor(llvm::raw_ostream::YELLOW);
-  if (isCodeDynamic()) {
+  if (isDynamicLink()) {
     Outs << "Dynamic";
-    if (options().bsymbolic())
+    if (getOptions().getBsymbolic())
       Outs << " and Bsymbolic set\n";
     else
       Outs << " and Bsymbolic not set\n";
@@ -141,7 +141,7 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
     Outs << "Static\n";
   }
   // Print LTO flag status and parameters
-  if (M.needLTOToBeInvoked() || options().hasLTO()) {
+  if (M.getNeedLTOToBeInvoked() || getOptions().hasLTO()) {
     std::vector<llvm::StringRef> LtoOptions;
     if (UseColor)
       Outs.resetColor();
@@ -149,7 +149,7 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
     if (UseColor)
       Outs.changeColor(llvm::raw_ostream::YELLOW);
     Outs << "Enabled\n";
-    LtoOptions = options().getLTOOptionsAsString();
+    LtoOptions = getOptions().getLTOOptionsAsString();
     if (!LtoOptions.empty()) {
       if (UseColor)
         Outs.resetColor();
@@ -177,7 +177,7 @@ void LinkerConfig::printOptions(llvm::raw_ostream &Outs, Module const &M,
   if (UseColor)
     Outs.changeColor(llvm::raw_ostream::YELLOW);
   Outs << "0x";
-  Outs.write_hex(M.getBackend().abiPageSize());
+  Outs.write_hex(M.getBackend().getABIPageSize());
   Outs << "\n";
   if (UseColor)
     Outs.resetColor();
@@ -206,8 +206,8 @@ LinkerConfig::getMappedThinArchiveMember(const std::string &ArchiveName,
       ArchiveName + MappingFile::getThinArchiveMemSeparator() + MemberName);
 }
 
-MsgHandler LinkerConfig::raise(unsigned int PId) const {
-  return DiagEngine->raise(PId);
+MsgHandler LinkerConfig::raise(unsigned int DiagnosticID) const {
+  return DiagEngine->raise(DiagnosticID);
 }
 
 void LinkerConfig::raiseDiagEntry(
@@ -234,11 +234,11 @@ bool LinkerConfig::setWarningOption(llvm::StringRef WarnOption) {
     return true;
   }
   if (WarnOpt == "error") {
-    options().setWarningsAsErrors(true);
+    getOptions().setWarningsAsErrors(true);
     return true;
   }
   if (WarnOpt == "no-error") {
-    options().setWarningsAsErrors(false);
+    getOptions().setWarningsAsErrors(false);
     return true;
   }
   if (WarnOpt == "zero-sized-sections") {
@@ -305,7 +305,7 @@ bool LinkerConfig::setWarningOption(llvm::StringRef WarnOption) {
 }
 
 bool LinkerConfig::shouldCreateReproduceTar() const {
-  return options().getRecordInputFiles() || options().isReproduceOnFail();
+  return getOptions().getRecordInputFiles() || getOptions().isReproduceOnFail();
 }
 
 void LinkerConfig::setSymDefStyle(llvm::StringRef Style) {
@@ -328,11 +328,11 @@ bool LinkerConfig::isSymDefStyleValid() const {
 }
 
 std::string LinkerConfig::getSymDefString() const {
-  return GenOptions.symDefFileStyle().upper();
+  return GenOptions.getSymDefFileStyle().upper();
 }
 
 #ifdef ELD_ENABLE_SYMBOL_VERSIONING
 bool LinkerConfig::shouldBuildDynamicArtifact() const {
-  return isCodeDynamic() || options().forceDynamic();
+  return isDynamicLink() || getOptions().getForceDynamic();
 }
 #endif

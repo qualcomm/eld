@@ -39,7 +39,7 @@ ARMPLT0 *ARMPLT0::Create(eld::IRBuilder &I, ARMGOT *G, ELFSection *O,
   Relocation *r1 = nullptr;
   r1 = Relocation::Create(llvm::ELF::R_ARM_REL32, 32,
                           make<FragmentRef>(*P, 0x10), 0x0);
-  r1->setSymInfo(symbol->resolveInfo());
+  r1->setSymInfo(symbol->getResolveInfo());
   O->addRelocation(r1);
   return P;
 }
@@ -49,7 +49,7 @@ ARMPLTN *ARMPLTN::Create(eld::IRBuilder &I, ARMGOT *G, ELFSection *O,
                          ResolveInfo *R) {
   ARMPLTN *P = make<ARMPLTN>(G, I, O, R, 4, sizeof(arm_plt1));
 
-  std::string name = "__gotpltn_for_" + std::string(R->name());
+  std::string name = "__gotpltn_for_" + std::string(R->getNameData());
   // create LDSymbol for the stub
   LDSymbol *symbol = I.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
       O->getInputFile(), name, ResolveInfo::NoType, ResolveInfo::Define,
@@ -65,12 +65,12 @@ ARMPLTN *ARMPLTN::Create(eld::IRBuilder &I, ARMGOT *G, ELFSection *O,
   Relocation *r3 = nullptr;
   r1 =
       Relocation::Create(R_ARM_ADD_PREL_20_8, 32, make<FragmentRef>(*P, 0), -8);
-  r1->setSymInfo(symbol->resolveInfo());
+  r1->setSymInfo(symbol->getResolveInfo());
   r2 =
       Relocation::Create(R_ARM_ADD_PREL_12_8, 32, make<FragmentRef>(*P, 4), -4);
-  r2->setSymInfo(symbol->resolveInfo());
+  r2->setSymInfo(symbol->getResolveInfo());
   r3 = Relocation::Create(R_ARM_LDR_PREL_12, 32, make<FragmentRef>(*P, 8), 0);
-  r3->setSymInfo(symbol->resolveInfo());
+  r3->setSymInfo(symbol->getResolveInfo());
   O->addRelocation(r1);
   O->addRelocation(r2);
   O->addRelocation(r3);

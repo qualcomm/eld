@@ -23,7 +23,8 @@ class ExitScopeCmd : public ScriptCommand {
 public:
   ExitScopeCmd();
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   static bool classof(const ScriptCommand *LinkerScriptCommand) {
     return LinkerScriptCommand->getKind() == ScriptCommand::EXIT_SCOPE;

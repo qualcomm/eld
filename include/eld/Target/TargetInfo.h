@@ -33,13 +33,13 @@ public:
     Relocation::Type CopyRelocType;
   };
 
-  TargetInfo(LinkerConfig &m_Config);
+  TargetInfo(LinkerConfig &Config);
 
-  virtual ~TargetInfo() {}
+  virtual ~TargetInfo() = default;
 
-  virtual void initializeAttributes(InputBuilder &builder) { return; }
+  virtual void initializeAttributes(InputBuilder &Builder) { return; }
 
-  virtual bool InitializeDefaultMappings(Module &pModule);
+  virtual bool InitializeDefaultMappings(Module &LinkModule);
 
   /// ELFVersion - the value of e_ident[EI_VERSION]
   virtual uint8_t ELFVersion() const { return llvm::ELF::EV_CURRENT; }
@@ -56,15 +56,15 @@ public:
   /// ABIVersion - the value of e_ident[EI_ABIVRESION]
   virtual uint8_t ABIVersion() const { return 0x0; }
 
-  virtual uint64_t startAddr(bool linkerScriptHasSectionsCommand,
-                             bool isDynExec, bool loadPhdr) const = 0;
+  virtual uint64_t startAddr(bool LinkerScriptHasSectionsCommand,
+                             bool IsDynExec, bool LoadPhdr) const = 0;
 
-  virtual bool checkFlags(uint64_t flags, const InputFile *pInput, bool);
+  virtual bool checkFlags(uint64_t Flags, const InputFile *Input, bool);
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  virtual uint64_t flags() const = 0;
+  virtual uint64_t getELFFlags() const = 0;
 
-  virtual std::string flagString(uint64_t pFlag) const;
+  virtual std::string flagString(uint64_t Flags) const;
 
   /// entry - the symbol name of the entry point
   virtual const char *entry() const { return "_start"; }
@@ -72,28 +72,28 @@ public:
   /// dyld - the name of the default dynamic linker
   /// target may override this function if needed.
   /// @ref gnu ld, bfd/elf32-i386.c:521
-  virtual const char *dyld() const { return "/usr/lib/libc.so.1"; }
+  virtual const char *getDyld() const { return "/usr/lib/libc.so.1"; }
 
-  /// commonPageSize - the common page size of the target machine, and we set it
-  /// to 4K here. If target favors the different size, please override this
-  virtual uint64_t commonPageSize() const { return 0x1000; }
+  /// getCommonPageSize - the common page size of the target machine, and we set
+  /// it to 4K here. If target favors the different size, please override this
+  virtual uint64_t getCommonPageSize() const { return 0x1000; }
 
-  /// abiPageSize - the abi page size of the target machine, and we set it to 4K
+  /// getABIPageSize - the ABI page size of the target machine, set to 4K
   /// here. If target favors the different size, please override this function
-  virtual uint64_t abiPageSize(bool linkerScriptHasSectionsCommand) const {
+  virtual uint64_t getABIPageSize(bool LinkerScriptHasSectionsCommand) const {
     return 0x1000;
   }
 
   /// needEhdr - load ELF header into memory
-  virtual bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCommand,
-                        bool isPhdr) {
-    return isPhdr & false;
+  virtual bool needEhdr(Module &, bool LinkerScriptHasSectionsCommand,
+                        bool IsPhdr) {
+    return IsPhdr & false;
   }
 
   /// processNoteGNUSTACK - target will output any GNUSTACK segment based
   /// on .note.GNU-stack or not
   virtual bool processNoteGNUSTACK() {
-    return !m_Config.options().noGnuStack();
+    return !getConfig().getOptions().getNoGnuStack();
   }
 
   virtual llvm::StringRef getOutputMCPU() const;
@@ -107,11 +107,13 @@ public:
   TargetRelocationType getTargetRelocationType() const;
 
 protected:
-  LinkerConfig &m_Config;
+  LinkerConfig &getConfig() const { return LinkConfig; }
+
+  LinkerConfig &LinkConfig;
   std::optional<uint8_t> OSAbi;
 
 private:
-  TargetRelocationType relocType;
+  TargetRelocationType RelocType;
 };
 
 } // namespace eld

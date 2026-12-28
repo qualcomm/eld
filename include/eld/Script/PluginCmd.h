@@ -26,9 +26,10 @@ public:
   explicit PluginCmd(plugin::Plugin::Type T, const std::string &Name,
                      const std::string &R, const std::string &O);
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
-  Plugin *getPlugin() const { return plugin; }
+  Plugin *getPlugin() const { return Plugin; }
 
   plugin::Plugin::Type getPluginType() const { return T; }
 
@@ -52,7 +53,7 @@ private:
   std::string Name;
   std::string R;
   std::string Options;
-  eld::Plugin *plugin = nullptr;
+  eld::Plugin *Plugin = nullptr;
   bool PluginHasOutputSection = false;
 };
 

@@ -25,33 +25,33 @@ namespace eld {
  */
 class ARMRelocator : public Relocator {
 public:
-  ARMRelocator(ARMGNULDBackend &pParent, LinkerConfig &pConfig,
-               Module &pModule);
+  ARMRelocator(ARMGNULDBackend &Parent, LinkerConfig &Config,
+               Module &LinkModule);
 
-  Result applyRelocation(Relocation &pRelocation) override;
+  Result applyRelocation(Relocation &RelocationToProcess) override;
 
-  ARMGNULDBackend &getTarget() override { return m_Target; }
+  ARMGNULDBackend &getTarget() override { return TargetBackend; }
 
-  const ARMGNULDBackend &getTarget() const override { return m_Target; }
+  const ARMGNULDBackend &getTarget() const override { return TargetBackend; }
 
-  const char *getName(Relocation::Type pType) const override;
+  const char *getName(Relocation::Type RelocType) const override;
 
-  Size getSize(Relocation::Type pType) const override;
+  Size getSize(Relocation::Type RelocType) const override;
 
   uint32_t getAddend(const Relocation *R) const override {
-    if (R->symInfo()->isSection())
-      return R->target();
+    if (R->getSymInfo()->isSection())
+      return R->getTarget();
     return 0;
   }
 
   void adjustAddend(Relocation *R) const override {
-    if (R->symInfo()->isSection())
+    if (R->getSymInfo()->isSection())
       R->setTargetData(0);
   }
 
-  ELFSegment *getSBRELSegment() const { return m_Target.getSBRELSegment(); }
+  ELFSegment *getSBRELSegment() const { return getTarget().getSBRELSegment(); }
 
-  void setSBRELSegment(ELFSegment *S) { m_Target.setSBRELSegment(S); }
+  void setSBRELSegment(ELFSegment *S) { getTarget().setSBRELSegment(S); }
 
   uint32_t getNumRelocs() const override;
 
@@ -89,13 +89,13 @@ private:
 
   RelocationScanKind getRelocationScanKind(Relocation::Type Type) const;
 
-  bool isPICRelocTypeSupported(const Relocation &reloc) const override;
-  void scanLocalReloc(InputFile &pInput, Relocation::Type, Relocation &pReloc,
-                      const ELFSection &pSection);
+  bool isPICRelocTypeSupported(const Relocation &Reloc) const override;
+  void scanLocalReloc(InputFile &LinkInput, Relocation::Type,
+                      Relocation &RelocToApply, const ELFSection &RelocSection);
 
-  void scanGlobalReloc(InputFile &pInput, Relocation::Type, Relocation &pReloc,
-                       eld::IRBuilder &pBuilder, ELFSection &pSection,
-                       CopyRelocs &);
+  void scanGlobalReloc(InputFile &LinkInput, Relocation::Type,
+                       Relocation &RelocToApply, eld::IRBuilder &Builder,
+                       ELFSection &RelocSection, CopyRelocs &);
 
   /// Handle a relocation that references a non-preemptible STT_GNU_IFUNC
   /// symbol in a static link. Classifies the relocation, records whether
@@ -105,35 +105,35 @@ private:
 
   /// Returns true if the relocation is a control-flow (call/branch)
   /// relocation.
-  bool isControlFlowRelocation(Relocation::Type relocType) const;
+  bool isControlFlowRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is an absolute relocation designed for
   /// the data section of the program.
-  bool isAbsDataRelocation(Relocation::Type relocType) const;
+  bool isAbsDataRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is used for computing an absolute or a
   /// PC-relative address using one or more instructions (e.g. a MOVW/MOVT
   /// pair, or a REL32 / PREL31 word).
-  bool isAbsOrPCRELAddressInstrRelocation(Relocation::Type relocType) const;
+  bool isAbsOrPCRELAddressInstrRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is a non-TLS instruction relocation
   /// whose computation uses the GOT entry of the symbol.
-  bool isRegularGOTInstrRelocation(Relocation::Type relocType) const;
+  bool isRegularGOTInstrRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation would be valid against an STT_GNU_IFUNC
   /// symbol in principle but cannot hold a PLT stub address, so eld does not
   /// support it for an ifunc target. Used by
   /// handleScanForNonPreemptibleIFunc to emit a diagnostic.
-  bool isUnsupportedIFuncRelocation(Relocation::Type relocType) const;
+  bool isUnsupportedIFuncRelocation(Relocation::Type RelocType) const;
 
-  bool isDynamicRelocSupported(const Relocation &reloc) const override;
+  bool isDynamicRelocSupported(const Relocation &Reloc) const override;
 
-  uint32_t relocType() const override { return llvm::ELF::SHT_REL; }
+  uint32_t getRelocSectionType() const override { return llvm::ELF::SHT_REL; }
 
-  ARMGOT *getTLSModuleID(ResolveInfo *R, bool isStatic = false);
+  ARMGOT *getTLSModuleID(ResolveInfo *R, bool IsStatic = false);
 
 private:
-  ARMGNULDBackend &m_Target;
+  ARMGNULDBackend &TargetBackend;
 
   /// The static TLS block contains an optional gap at the beginning,
   /// that is followed by an optional alignment padding. The TLS variables

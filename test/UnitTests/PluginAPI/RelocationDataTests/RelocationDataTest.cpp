@@ -24,11 +24,11 @@ class RelocationDataTest : public ::testing::Test {
 protected:
   eld::DiagnosticEngine Diag{false};
   eld::LinkerConfig Config{&Diag};
-  eld::LinkerScript Script{&Diag};
+  eld::LinkerScript Script{Config};
   eld::LayoutInfo Info{Config};
   eld::Module Module{Script, Config, &Info};
-  eld::plugin::LinkerWrapper Writer{nullptr, Module};
-  eld::plugin::LinkerWrapper OtherWriter{nullptr, Module};
+  eld::plugin::LinkerWrapper Writer{nullptr, Module, Config};
+  eld::plugin::LinkerWrapper OtherWriter{nullptr, Module, Config};
   eld::FillFragment Fragment{Module, 0, 4096 * sizeof(uint64_t)};
 };
 

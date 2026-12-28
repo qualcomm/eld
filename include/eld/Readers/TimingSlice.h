@@ -22,37 +22,36 @@ public:
   explicit TimingSlice(llvm::StringRef Slice, llvm::StringRef InputFileName,
                        DiagnosticEngine *DiagEngine);
 
-  explicit TimingSlice(uint64_t beginningOfTime, uint64_t duration,
-                       llvm::StringRef name);
+  explicit TimingSlice(uint64_t StartTime, uint64_t Elapsed,
+                       llvm::StringRef Name);
 
-  bool ReadSlice(llvm::StringRef Slice, llvm::StringRef InputFileName,
+  bool readSlice(llvm::StringRef Slice, llvm::StringRef InputFileName,
                  DiagnosticEngine *DiagEngine);
 
-  void setData(uint64_t beginningOfTime, uint64_t duration);
+  void setData(uint64_t StartTime, uint64_t Elapsed);
 
   std::string getDate() const;
 
   int64_t getDurationSeconds() const;
 
-  // duration in mircoseconds
-  uint64_t getDuration() const { return m_Duration; }
+  // duration in microseconds
+  uint64_t getDuration() const { return Duration; }
 
   // start time unix epoch microseconds
-  uint64_t getBeginningOfTime() const { return m_BeginningOfTime; }
+  uint64_t getBeginningOfTime() const { return BeginningOfTime; }
 
   // name of input file to which this timing data belongs
-  llvm::StringRef getModuleName() const { return m_ModuleName; }
+  llvm::StringRef getModuleName() const { return ModuleName; }
 
   // return name of the timing section
   llvm::StringRef getTimingSectionName() const { return ".note.qc.timing"; }
 
 private:
-  int64_t microsToSeconds(uint64_t micros) const;
+  int64_t microsToSeconds(uint64_t Micros) const;
 
-private:
-  uint64_t m_BeginningOfTime;
-  uint64_t m_Duration;
-  llvm::StringRef m_ModuleName;
+  uint64_t BeginningOfTime = 0;
+  uint64_t Duration = 0;
+  llvm::StringRef ModuleName;
 };
 
 } // namespace eld

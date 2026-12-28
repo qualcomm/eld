@@ -154,8 +154,6 @@ public:
 
   LinkerScript &getScript() const { return UserLinkerScript; }
 
-  LinkerConfig &getConfig() const { return ThisConfig; }
-
   const LinkerScript &getLinkerScript() const { return UserLinkerScript; }
 
   LinkerScript &getLinkerScript() { return UserLinkerScript; }
@@ -192,12 +190,12 @@ public:
   }
 
   void addOutputSectionToTable(ELFSection *S) {
-    OutputSectionTableMap[S->name()] = S;
+    OutputSectionTableMap[S->getName()] = S;
   }
 
   void addOutputSection(ELFSection *S) {
     OutputSectionTable.push_back(S);
-    OutputSectionTableMap[S->name()] = S;
+    OutputSectionTableMap[S->getName()] = S;
   }
 
   iterator begin() { return OutputSectionTable.begin(); }
@@ -221,7 +219,7 @@ public:
   NamePool &getNamePool() { return SymbolNamePool; }
 
   // ------ Dynamic List symbols ----//
-  ScriptSymbolList &dynListSyms() { return DynamicListSymbols; }
+  ScriptSymbolList &getDynamicListSymbols() { return DynamicListSymbols; }
 
   VersionScriptNodes &getVersionScriptNodes() {
     return LinkerVersionScriptNodes;
@@ -276,11 +274,11 @@ public:
 
   void setFailure(bool Fails = false);
 
-  bool linkFail() const { return Failure; }
+  bool getLinkFail() const { return Failure; }
 
   Linker *getLinker() const { return L; }
 
-  void setLinker(Linker *linker) { L = linker; }
+  void setLinker(Linker *Linker) { L = Linker; }
 
   bool createInternalInputs();
 
@@ -301,12 +299,12 @@ public:
   }
 
   ELFSection *createOutputSection(const std::string &Name,
-                                  LinkerSectionKind PKind, uint32_t Type,
-                                  uint32_t PFlag, uint32_t PAlign);
+                                  LinkerSectionKind Kind, uint32_t Type,
+                                  uint32_t Flags, uint32_t Alignment);
 
   ELFSection *createInternalSection(InputFile &I, LinkerSectionKind K,
                                     std::string Name, uint32_t Type,
-                                    uint32_t PFlag, uint32_t PAlign,
+                                    uint32_t Flags, uint32_t Alignment,
                                     uint32_t EntSize = 0);
 
   ELFSection *createInternalSection(InternalInputType Type, LinkerSectionKind K,
@@ -319,7 +317,8 @@ public:
 
   EhFrameHdrSection *createEhFrameHdrSection(InternalInputType IType,
                                              std::string Name, uint32_t Type,
-                                             uint32_t PFlag, uint32_t PAlign);
+                                             uint32_t Flags,
+                                             uint32_t Alignment);
 
   LayoutInfo *getLayoutInfo() { return ThisLayoutInfo; }
 
@@ -342,7 +341,7 @@ public:
                                  ResolveInfo::Binding Binding,
                                  ResolveInfo::SizeType Size,
                                  ResolveInfo::Visibility Visibility,
-                                 unsigned int PIdx);
+                                 unsigned int Index);
 
   const std::vector<ResolveInfo *> &getSymbols() const { return Symbols; }
 
@@ -357,7 +356,7 @@ public:
 
   bool sortSymbols();
 
-  GroupSignatureMap &signatureMap() { return SectionGroupSignatureMap; }
+  GroupSignatureMap &getSignatureMap() { return SectionGroupSignatureMap; }
 
   // ------------------Plugin Support-----------------------------------
   bool readPluginConfig();
@@ -410,7 +409,7 @@ public:
   /// ------------- LTO-related functions ------------------
 
   /// A flag that is used to check if LTO is really needed.
-  bool needLTOToBeInvoked() const { return UsesLto; }
+  bool getNeedLTOToBeInvoked() const { return UsesLto; }
 
   void setLTONeeded() { UsesLto = true; }
 
@@ -654,7 +653,8 @@ public:
   bool isBackendInitialized() const;
 
   void createPluginActivityLog() {
-    PluginActLog.emplace(ThisConfig.options(), UserLinkerScript.getPlugins());
+    PluginActLog.emplace(ThisConfig.getOptions(),
+                         UserLinkerScript.getPlugins());
   }
 
   std::optional<PluginActivityLog> &getPluginActivityLog() {
@@ -715,7 +715,7 @@ private:
   // ------------------Plugin Fragment -----------------------------------
   std::vector<Fragment *> PluginFragments;
   // -------------- StringSaver Support -----------------------------
-  llvm::BumpPtrAllocator BAlloc;
+  llvm::BumpPtrAllocator StringAllocator;
   llvm::StringSaver Saver;
   // -----------------Multiple Map file generation support --------------
   TextLayoutPrinter *TextMapPrinter = nullptr;

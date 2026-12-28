@@ -23,10 +23,10 @@ using namespace eld;
 namespace {
 
 struct NameMap {
-  const char *from; ///< the prefix of the input string. (match FROM*)
-  const char *to;   ///< the output string.
-  InputSectDesc::Policy policy; /// mark whether the input is kept in GC
-  WildcardPattern::SortPolicy sortPolicy = WildcardPattern::SORT_NONE;
+  const char *From; ///< the prefix of the input string. (match FROM*)
+  const char *To;   ///< the output string.
+  InputSectDesc::Policy Policy; /// mark whether the input is kept in GC
+  WildcardPattern::SortPolicy SortPolicy = WildcardPattern::SORT_NONE;
 };
 
 const NameMap map[] = {
@@ -91,14 +91,11 @@ const NameMap map[] = {
 //===----------------------------------------------------------------------===//
 // TargetInfo
 //===----------------------------------------------------------------------===//
-TargetInfo::TargetInfo(LinkerConfig &pConfig) : m_Config(pConfig) {}
+TargetInfo::TargetInfo(LinkerConfig &Config) : LinkConfig(Config) {}
 
-bool TargetInfo::checkFlags(uint64_t flag, const InputFile *pInputFile,
-                            bool) {
-  return true;
-}
+bool TargetInfo::checkFlags(uint64_t, const InputFile *, bool) { return true; }
 
-std::string TargetInfo::flagString(uint64_t pFlag) const { return ""; }
+std::string TargetInfo::flagString(uint64_t) const { return ""; }
 
 uint8_t TargetInfo::OSABI() const {
   if (OSAbi)
@@ -106,42 +103,45 @@ uint8_t TargetInfo::OSABI() const {
   return llvm::ELF::ELFOSABI_NONE;
 }
 
-bool TargetInfo::InitializeDefaultMappings(Module &pModule) {
-  LinkerScript &pScript = pModule.getScript();
+bool TargetInfo::InitializeDefaultMappings(Module &LinkModule) {
+  LinkerScript &Script = LinkModule.getScript();
   // set up section map
-  if (!pScript.linkerScriptHasSectionsCommand() && !m_Config.isLinkPartial()) {
+  if (!Script.getLinkerScriptHasSectionsCommand() &&
+      !getConfig().isLinkPartial()) {
     for (auto &elem : map) {
-      std::pair<SectionMap::mapping, bool> res = pScript.sectionMap().insert(
-          elem.from, elem.to, elem.policy, elem.sortPolicy);
+      std::pair<SectionMap::mapping, bool> res = Script.getSectionMap().insert(
+          elem.From, elem.To, elem.Policy, elem.SortPolicy);
       if (!res.second)
         return false;
     }
-    m_Config.targets().addEntrySection(pScript, ".text*personality*");
-    m_Config.targets().addEntrySection(pScript, ".data*personality*");
+    getConfig().getTargetOptions().addEntrySection(Script,
+                                                   ".text*personality*");
+    getConfig().getTargetOptions().addEntrySection(Script,
+                                                   ".data*personality*");
   }
 
-  if (!m_Config.isLinkPartial()) {
-    pScript.sectionMap().insert(".got", ".got");
-    pScript.sectionMap().insert(".got.plt", ".got.plt");
+  if (!getConfig().isLinkPartial()) {
+    Script.getSectionMap().insert(".got", ".got");
+    Script.getSectionMap().insert(".got.plt", ".got.plt");
   }
 
   return true;
 }
 
 llvm::StringRef TargetInfo::getOutputMCPU() const {
-  return m_Config.targets().getTargetCPU();
+  return getConfig().getTargetOptions().getTargetCPU();
 }
 
 uint8_t TargetInfo::ELFClass() const {
-  if (m_Config.targets().is32Bits())
+  if (getConfig().getTargetOptions().is32Bits())
     return llvm::ELF::ELFCLASS32;
-  if (m_Config.targets().is64Bits())
+  if (getConfig().getTargetOptions().is64Bits())
     return llvm::ELF::ELFCLASS64;
   llvm_unreachable("Invalid target architecture!");
 }
 
 TargetInfo::TargetRelocationType TargetInfo::getTargetRelocationType() const {
-  return relocType;
+  return RelocType;
 }
 
 void TargetInfo::setOSABI(const InputFile &In, const uint8_t ABI) {
@@ -149,13 +149,13 @@ void TargetInfo::setOSABI(const InputFile &In, const uint8_t ABI) {
     OSAbi = ABI;
     return;
   }
-  if ((OSAbi != ABI) && m_Config.showOSABIWarnings()) {
-    m_Config.raise(Diag::warning_abi_differences)
+  if ((OSAbi != ABI) && getConfig().showOSABIWarnings()) {
+    getConfig().raise(Diag::warning_abi_differences)
         << In.getInput()->decoratedPath()
         << std::string(llvm::ELF::convertOSABIToName(ABI))
         << std::string(llvm::ELF::convertOSABIToName(*OSAbi));
   }
-  auto isOSABINone = [](uint8_t T) { return T == llvm::ELF::ELFOSABI_NONE; };
-  if (isOSABINone(*OSAbi) && !isOSABINone(ABI))
+  auto IsOSABINone = [](uint8_t T) { return T == llvm::ELF::ELFOSABI_NONE; };
+  if (IsOSABINone(*OSAbi) && !IsOSABINone(ABI))
     OSAbi = ABI;
 }

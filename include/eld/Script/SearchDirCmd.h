@@ -29,19 +29,19 @@ class Module;
 
 class SearchDirCmd : public ScriptCommand {
 public:
-  SearchDirCmd(const std::string &PPath);
-
+  SearchDirCmd(const std::string &Directory);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   static bool classof(const ScriptCommand *LinkerScriptCommand) {
     return LinkerScriptCommand->getKind() == ScriptCommand::SEARCH_DIR;
   }
 
 private:
-  std::string MPath;
+  std::string Directory;
 };
 
 } // namespace eld

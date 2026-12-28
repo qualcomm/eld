@@ -24,12 +24,10 @@ using namespace eld;
 #define OPTTABLE_CODE
 #include "eld/Driver/ARMLinkerOptions.inc"
 
-std::optional<Triple>
-ARMLinkDriver::ParseEmulation(std::string pEmulation,
-                              DiagnosticEngine *DiagEngine) {
+static std::optional<Triple> parseEmulation(llvm::StringRef Emulation) {
   // armelf_linux_androideabi -- used for android emulation.
   std::optional<Triple> result =
-      StringSwitch<std::optional<Triple>>(pEmulation)
+      StringSwitch<std::optional<Triple>>(Emulation)
           .Case("aarch64linux", Triple("aarch64", "", "linux", "gnu"))
           .Case("aarch64linux_androideabi",
                 Triple("aarch64", "", "linux", "androideabi"))
@@ -51,19 +49,19 @@ ARMLinkDriver *ARMLinkDriver::Create(eld::LinkerConfig &C,
 
 ARMLinkDriver::ARMLinkDriver(eld::LinkerConfig &C, std::string InferredArch)
     : GnuLdDriver(C, DriverFlavor::ARM_AArch64) {
-  Config.targets().setArch(InferredArch);
+  Config.getTargetOptions().setArch(InferredArch);
 }
 
-ARMLinkDriver *ARMLinkDriver::Create(eld::LinkerConfig &C, bool is64bit) {
-  return eld::make<ARMLinkDriver>(C, is64bit);
+ARMLinkDriver *ARMLinkDriver::Create(eld::LinkerConfig &C, bool Is64bit) {
+  return eld::make<ARMLinkDriver>(C, Is64bit);
 }
 
-ARMLinkDriver::ARMLinkDriver(eld::LinkerConfig &C, bool is64bit)
+ARMLinkDriver::ARMLinkDriver(eld::LinkerConfig &C, bool Is64bit)
     : GnuLdDriver(C, DriverFlavor::ARM_AArch64) {
-  if (!is64bit)
-    Config.targets().setArch("arm");
+  if (!Is64bit)
+    Config.getTargetOptions().setArch("arm");
   else
-    Config.targets().setArch("aarch64");
+    Config.getTargetOptions().setArch("aarch64");
 }
 
 std::optional<int>
@@ -91,43 +89,43 @@ ARMLinkDriver::parseOptions(ArrayRef<const char *> Args,
   }
   // --disable-bss-mixing
   if (ArgList.hasArg(OPT_ARMLinkOptTable::enable_bss_mixing))
-    Config.options().setAllowBSSMixing(true);
+    Config.getOptions().setAllowBSSMixing(true);
   else
-    Config.options().setAllowBSSMixing(false);
+    Config.getOptions().setAllowBSSMixing(false);
 
   // --disable-bss-convesion
   if (ArgList.hasArg(OPT_ARMLinkOptTable::disable_bss_conversion))
-    Config.options().setAllowBSSConversion(false);
+    Config.getOptions().setAllowBSSConversion(false);
   else
-    Config.options().setAllowBSSConversion(true);
+    Config.getOptions().setAllowBSSConversion(true);
 
   // --fix-cortex-a53-843419
   if (ArgList.hasArg(OPT_ARMLinkOptTable::fix_cortex_a53_843419))
-    Config.options().setFixCortexA53Errata843419();
+    Config.getOptions().setFixCortexA53Errata843419();
 
   // --use-mov-veneer
   if (ArgList.hasArg(OPT_ARMLinkOptTable::use_mov_veneer))
-    Config.options().setUseMovVeneer(true);
+    Config.getOptions().setUseMovVeneer(true);
 
   // --pic-veneer
   if (ArgList.hasArg(OPT_ARMLinkOptTable::pic_veneer))
-    Config.options().setPicVeneer(true);
+    Config.getOptions().setPicVeneer(true);
 
-  Config.options().setMergeEXIDXEntries(
+  Config.getOptions().setMergeEXIDXEntries(
       ArgList.hasFlag(OPT_ARMLinkOptTable::merge_exidx_entries,
                       OPT_ARMLinkOptTable::no_merge_exidx_entries, true));
 
   // -frwpi
   if (ArgList.hasArg(OPT_ARMLinkOptTable::frwpi))
-    Config.options().setRWPI();
+    Config.getOptions().setRWPI();
 
   // -fropi
   if (ArgList.hasArg(OPT_ARMLinkOptTable::fropi))
-    Config.options().setROPI();
+    Config.getOptions().setROPI();
 
   if (ArgList.hasArg(OPT_ARMLinkOptTable::execute_only)) {
-    Config.options().setExecuteOnlySegments();
-    Config.options().setROSegment(true);
+    Config.getOptions().setExecuteOnlySegments();
+    Config.getOptions().setROSegment(true);
   }
 
   // -target2
@@ -140,12 +138,12 @@ ARMLinkDriver::parseOptions(ArrayRef<const char *> Args,
                 .Case("abs", GeneralOptions::Target2Policy::Abs)
                 .Case("got-rel", GeneralOptions::Target2Policy::GotRel)
                 .Default(std::nullopt)) {
-      Config.options().setTarget2Policy(*ValueOpt);
+      Config.getOptions().setTarget2Policy(*ValueOpt);
     } else
       Config.raise(eld::Diag::error_invalid_target2) << Value;
   }
 
-  Config.options().setUnknownOptions(
+  Config.getOptions().setUnknownOptions(
       ArgList.getAllArgValues(OPT_ARMLinkOptTable::UNKNOWN));
 
   return {};
@@ -163,7 +161,7 @@ int ARMLinkDriver::link(llvm::ArrayRef<const char *> Args,
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags_without_output_name)
         << llvm::join(ELDFlagsArgs, " ");
-  Config.options().setArgs(allArgs);
+  Config.getOptions().setArgs(allArgs);
 
   //===--------------------------------------------------------------------===//
   // Special functions.
@@ -173,7 +171,7 @@ int ARMLinkDriver::link(llvm::ArrayRef<const char *> Args,
       llvm::sys::fs::getMainExecutable(allArgs[0], &StaticSymbol);
   SmallString<128> lpath(lfile);
   llvm::sys::path::remove_filename(lpath);
-  Config.options().setLinkerPath(std::string(lpath));
+  Config.getOptions().setLinkerPath(std::string(lpath));
 
   //===--------------------------------------------------------------------===//
   // Begin Link preprocessing
@@ -184,7 +182,7 @@ int ARMLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   // Save parsed options so they can be accessed later as needed. Right now it's
   // only used for LTO options, but can be expanded to track unused aguments.
-  auto &ArgList = Config.options().setParsedArgs(std::move(ArgListLocal));
+  auto &ArgList = Config.getOptions().setParsedArgs(std::move(ArgListLocal));
   if (!processTargetOptions<OPT_ARMLinkOptTable>(ArgList))
     return LINK_FAIL;
   if (!processOptions<OPT_ARMLinkOptTable>(ArgList))
@@ -194,7 +192,8 @@ int ARMLinkDriver::link(llvm::ArrayRef<const char *> Args,
 
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags)
-        << Config.options().outputFileName() << llvm::join(ELDFlagsArgs, " ");
+        << Config.getOptions().outputFileName()
+        << llvm::join(ELDFlagsArgs, " ");
 
   if (!overrideOptions<OPT_ARMLinkOptTable>(ArgList))
     return LINK_FAIL;
@@ -228,13 +227,12 @@ template <class T>
 bool ARMLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   bool result = GnuLdDriver::processTargetOptions<T>(Args);
 
-  std::string emulation = Config.options().getEmulation().str();
-  std::string arch = Config.targets().getArch();
+  std::string emulation = Config.getOptions().getEmulation().str();
+  std::string arch = Config.getTargetOptions().getArch();
   // If a specific emulation was requested, apply it now.
   if (!emulation.empty()) {
-    llvm::Triple TheTriple = Config.targets().triple();
-    std::optional<Triple> OptEmulationTriple =
-        ParseEmulation(emulation, Config.getDiagEngine());
+    llvm::Triple TheTriple = Config.getTargetOptions().getTriple();
+    std::optional<Triple> OptEmulationTriple = parseEmulation(emulation);
     // Report invalid emulation error for unknown emulation.
     if (!OptEmulationTriple) {
       DiagEngine->raise(Diag::err_invalid_emulation) << emulation << "\n";
@@ -247,7 +245,7 @@ bool ARMLinkDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
       TheTriple.setOS(EmulationTriple.getOS());
     if (EmulationTriple.getEnvironment() != Triple::UnknownEnvironment)
       TheTriple.setEnvironment(EmulationTriple.getEnvironment());
-    Config.targets().setTriple(TheTriple);
+    Config.getTargetOptions().setTriple(TheTriple);
   }
   return result;
 }

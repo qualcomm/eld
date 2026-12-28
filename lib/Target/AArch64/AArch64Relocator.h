@@ -45,26 +45,26 @@ enum {
  */
 class AArch64Relocator : public Relocator {
 public:
-  AArch64Relocator(AArch64LDBackend &pParent, LinkerConfig &pConfig,
-                   Module &pModule);
+  AArch64Relocator(AArch64LDBackend &Parent, LinkerConfig &Config,
+                   Module &Module);
 
-  Result applyRelocation(Relocation &pRelocation) override;
+  Result applyRelocation(Relocation &Relocation) override;
 
-  AArch64LDBackend &getTarget() override { return m_Target; }
+  AArch64LDBackend &getTarget() override { return TargetBackend; }
 
-  const AArch64LDBackend &getTarget() const override { return m_Target; }
+  const AArch64LDBackend &getTarget() const override { return TargetBackend; }
 
-  const char *getName(Relocation::Type pType) const override;
+  const char *getName(Relocation::Type Type) const override;
 
   uint32_t getNumRelocs() const override;
 
-  Size getSize(Relocation::Type pType) const override;
+  Size getSize(Relocation::Type Type) const override;
 
-  bool isTLSDescStatic(Relocation &pReloc) const;
+  bool isTLSDescStatic(Relocation &Reloc) const;
 
   // Handle partial linking
-  void partialScanRelocation(Relocation &pReloc,
-                             const ELFSection &pSection) override;
+  void partialScanRelocation(Relocation &Reloc,
+                             const ELFSection &SourceSection) override;
 
 protected:
   bool isRelocSupported(const Relocation &Reloc) const override;
@@ -93,30 +93,30 @@ private:
 
   RelocationScanKind getRelocationScanKind(Relocation::Type Type) const;
 
-  bool isPICRelocTypeSupported(const Relocation &reloc) const override;
-  bool relocNeedsDynRel(Relocation &pReloc) const;
+  bool isPICRelocTypeSupported(const Relocation &Reloc) const override;
+  bool relocNeedsDynRel(Relocation &Reloc) const;
 
-  void scanLocalReloc(InputFile &pInput, Relocation &pReloc,
-                      const ELFSection &pSection);
+  void scanLocalReloc(InputFile &SourceInput, Relocation &Reloc,
+                      const ELFSection &SourceSection);
 
-  void scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
-                       eld::IRBuilder &pBuilder, ELFSection &pSection,
+  void scanGlobalReloc(InputFile &SourceInput, Relocation &Reloc,
+                       eld::IRBuilder &Builder, ELFSection &SourceSection,
                        CopyRelocs &);
 
   void handleScanForNonPreemptibleIFunc(Relocation &R, ELFObjectFile *Obj);
 
-  bool isGOTBasedInstrRelocation(Relocation::Type relocType) const;
+  bool isGOTBasedInstrRelocation(Relocation::Type RelocType) const;
 
-  bool isAbsDataRelocation(Relocation::Type relocType) const;
+  bool isAbsDataRelocation(Relocation::Type RelocType) const;
 
-  bool isPRelAdrRelocation(Relocation::Type relocType) const;
+  bool isPRelAdrRelocation(Relocation::Type RelocType) const;
 
-  bool isUnsupportedIFuncRelocation(Relocation::Type relocType) const;
+  bool isUnsupportedIFuncRelocation(Relocation::Type RelocType) const;
 
-  bool isControlFlowRelocation(Relocation::Type relocType) const;
+  bool isControlFlowRelocation(Relocation::Type RelocType) const;
 
 private:
-  AArch64LDBackend &m_Target;
+  AArch64LDBackend &TargetBackend;
 };
 
 } // namespace eld

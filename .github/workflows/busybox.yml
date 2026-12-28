@@ -175,7 +175,7 @@ jobs:
           persist-credentials: false
 
       - name: Record pre-build entry
-        if: github.event_name == 'schedule' && matrix.enabled == 1
+        if: matrix.enabled == 1 && (github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule'))
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
@@ -467,7 +467,7 @@ jobs:
           artifact-names: busybox-eld-${{ env.NIGHTLY_BRANCH_SLUG }}-${{ matrix.arch }}${{ matrix.libc == 'gnu' && '-gnu' || '' }}
 
       - name: Update build entry
-        if: success() && github.event_name == 'schedule' && matrix.enabled == 1
+        if: success() && matrix.enabled == 1 && (github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule'))
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true

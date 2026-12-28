@@ -12,7 +12,7 @@
 
 namespace eld {
 namespace utility {
-const std::string toHex(uint64_t number);
+const std::string toHex(uint64_t Number);
 
 bool isNullDevice(const std::string &Path);
 

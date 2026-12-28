@@ -14,45 +14,50 @@
 
 using namespace eld;
 
-ScriptMemoryRegion::ScriptMemoryRegion(MemoryDesc *Desc) : MMemoryDesc(Desc) {}
+ScriptMemoryRegion::ScriptMemoryRegion(MemoryDesc *RegionDesc)
+    : RegionDesc(RegionDesc) {}
 
-void ScriptMemoryRegion::addOutputSectionVMA(const OutputSectionEntry *O) {
-  CurrentCursor = O->getSection()->addr();
-  addOutputSection(O);
+void ScriptMemoryRegion::addOutputSectionVMA(
+    const OutputSectionEntry *OutputSection) {
+  Cursor = OutputSection->getSection()->getAddr();
+  addOutputSection(OutputSection);
 }
 
-void ScriptMemoryRegion::addOutputSectionLMA(const OutputSectionEntry *O) {
-  CurrentCursor = O->getSection()->pAddr();
-  addOutputSection(O);
+void ScriptMemoryRegion::addOutputSectionLMA(
+    const OutputSectionEntry *OutputSection) {
+  Cursor = OutputSection->getSection()->getPAddr();
+  addOutputSection(OutputSection);
 }
 
-void ScriptMemoryRegion::addOutputSection(const OutputSectionEntry *O) {
-  const ELFSection *S = O->getSection();
-  if (!S->isTBSS())
-    CurrentCursor = CurrentCursor.value() + S->size();
-  MOutputSections.push_back(O);
+void ScriptMemoryRegion::addOutputSection(
+    const OutputSectionEntry *OutputSection) {
+  const ELFSection *Section = OutputSection->getSection();
+  if (!Section->isTBSS())
+    Cursor = Cursor.value() + Section->getSize();
+  OutputSections.push_back(OutputSection);
   // Do not add duplicates when called for VMA and PMA when the memory region
   // is the same
-  if (getSize() > getLength().value() && FirstOutputSectionExceededLimit != O) {
-    DiagOverflows.push_back(
+  if (getSize() > getLength().value() &&
+      FirstOverflowingSection != OutputSection) {
+    OverflowDiagnostics.push_back(
         std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
             Diag::error_memory_region_exceeded_limit,
-            {std::string(getName()), std::string(O->name()),
+            {std::string(getName()), std::string(OutputSection->getName()),
              utility::toHex(getSize() - getLength().value())})));
-    FirstOutputSectionExceededLimit = O;
+    FirstOverflowingSection = OutputSection;
   }
 }
 
 void ScriptMemoryRegion::verifyMemoryUsage(LinkerConfig &Config) {
-  auto ExpLen = getLength();
-  if (ExpLen && !ExpLen.value() && Config.showLinkerScriptWarnings()) {
-    MemorySpec *Spec = MMemoryDesc->getMemorySpec();
-    Expression *Length = Spec->getLength();
+  auto ExpectedLength = getLength();
+  if (ExpectedLength && !ExpectedLength.value() &&
+      Config.showLinkerScriptWarnings()) {
+    Expression *Length = getMemoryDesc()->getMemorySpec().getLength();
     Config.raise(Diag::warn_memory_region_has_zero_size)
         << Length->getContext() << getName();
   }
-  if (FirstOutputSectionExceededLimit) {
-    for (auto &Overflow : DiagOverflows)
+  if (FirstOverflowingSection) {
+    for (auto &Overflow : OverflowDiagnostics)
       Config.raiseDiagEntry(std::move(Overflow));
     return;
   }
@@ -62,61 +67,59 @@ void ScriptMemoryRegion::verifyMemoryUsage(LinkerConfig &Config) {
 }
 
 eld::Expected<uint64_t> ScriptMemoryRegion::getOrigin() const {
-  MemorySpec *Spec = MMemoryDesc->getMemorySpec();
-  Expression *Origin = Spec->getOrigin();
+  Expression *Origin = getMemoryDesc()->getMemorySpec().getOrigin();
   return Origin->evaluateAndReturnError();
 }
 
 eld::Expected<uint64_t> ScriptMemoryRegion::getLength() const {
-  MemorySpec *Spec = MMemoryDesc->getMemorySpec();
-  Expression *Length = Spec->getLength();
+  Expression *Length = getMemoryDesc()->getMemorySpec().getLength();
   return Length->evaluateAndReturnError();
 }
 
 size_t ScriptMemoryRegion::getSize() const {
-  size_t Sz = 0;
-  if (!MOutputSections.size())
-    return Sz;
-  Sz = CurrentCursor.value() - getOrigin().value();
-  return Sz;
+  if (OutputSections.empty())
+    return 0;
+  return Cursor.value() - getOrigin().value();
 }
 
-uint64_t ScriptMemoryRegion::getVirtualAddr(OutputSectionEntry *Out) {
-  if (!CurrentCursor)
-    CurrentCursor = getOrigin().value();
-  return CurrentCursor.value();
+uint64_t ScriptMemoryRegion::getVirtualAddr() {
+  if (!Cursor)
+    Cursor = getOrigin().value();
+  return Cursor.value();
 }
 
-uint64_t ScriptMemoryRegion::getPhysicalAddr(OutputSectionEntry *O) {
-  if (!CurrentCursor) {
-    CurrentCursor = getOrigin().value();
+uint64_t
+ScriptMemoryRegion::getPhysicalAddr(OutputSectionEntry *OutputSection) {
+  if (!Cursor) {
+    Cursor = getOrigin().value();
     // Happens only for the first output section in the memory region
-    if (O->prolog().hasAlignWithInput())
-      CurrentCursor =
-          CurrentCursor.value() +
-          (O->getSection()->addr() - O->epilog().region().getOrigin().value());
+    if (OutputSection->getProlog().hasAlignWithInput())
+      Cursor = Cursor.value() +
+               (OutputSection->getSection()->getAddr() -
+                OutputSection->getEpilog().getRegion().getOrigin().value());
   }
-  const OutputSectionEntry *Prev = getPrevOutputSection();
+  const OutputSectionEntry *Previous = getPreviousOutputSection();
   // If the physical address requested for the output section lives in the same
   // memory region
-  if (O->prolog().hasAlignWithInput() && Prev) {
-    bool sameVMARegion =
-        Prev->epilog().getVMARegionName() == O->epilog().getVMARegionName();
-    bool sameLMARegion =
-        Prev->epilog().getLMARegionName() == O->epilog().getLMARegionName();
-    if (sameVMARegion && sameLMARegion)
-      CurrentCursor = Prev->getSection()->pAddr() +
-                      (O->getSection()->addr() - Prev->getSection()->addr());
+  if (OutputSection->getProlog().hasAlignWithInput() && Previous) {
+    bool SameVMARegion = Previous->getEpilog().getVMARegionName() ==
+                         OutputSection->getEpilog().getVMARegionName();
+    bool SameLMARegion = Previous->getEpilog().getLMARegionName() ==
+                         OutputSection->getEpilog().getLMARegionName();
+    if (SameVMARegion && SameLMARegion)
+      Cursor = Previous->getSection()->getPAddr() +
+               (OutputSection->getSection()->getAddr() -
+                Previous->getSection()->getAddr());
   }
-  return CurrentCursor.value();
+  return Cursor.value();
 }
 
 // This function parses the attributes used to match against section
 // flags when placing output sections in a memory region. These flags
 // are only used when an explicit memory region name is not used.
 eld::Expected<void> ScriptMemoryRegion::parseMemoryAttributes() {
-  MemorySpec *Spec = MMemoryDesc->getMemorySpec();
-  std::string Attributes = Spec->getMemoryAttributes();
+  std::string Attributes =
+      getMemoryDesc()->getMemorySpec().getMemoryAttributes();
   // Nothing to do
   if (Attributes.empty())
     return eld::Expected<void>();
@@ -170,35 +173,37 @@ eld::Expected<void> ScriptMemoryRegion::parseMemoryAttributes() {
   return eld::Expected<void>();
 }
 
-bool ScriptMemoryRegion::isCompatible(const ELFSection *S) const {
-  uint32_t MatchFlag = 0;
-  if (S->isAlloc())
-    MatchFlag |= ScriptMemoryRegion::MemoryAttributes::Alloc;
-  if (S->isWritable())
-    MatchFlag |= ScriptMemoryRegion::MemoryAttributes::Write;
-  if (S->isCode())
-    MatchFlag |= ScriptMemoryRegion::MemoryAttributes::Execute;
-  if (S->isProgBits())
-    MatchFlag |= ScriptMemoryRegion::MemoryAttributes::Progbits;
-  if ((MatchFlag & AttrNegFlags) || (~MatchFlag & AttrInvertedNegFlags))
+bool ScriptMemoryRegion::isCompatible(const ELFSection *Section) const {
+  uint32_t SectionFlags = 0;
+  if (Section->isAlloc())
+    SectionFlags |= ScriptMemoryRegion::MemoryAttributes::Alloc;
+  if (Section->isWritable())
+    SectionFlags |= ScriptMemoryRegion::MemoryAttributes::Write;
+  if (Section->isCode())
+    SectionFlags |= ScriptMemoryRegion::MemoryAttributes::Execute;
+  if (Section->isProgBits())
+    SectionFlags |= ScriptMemoryRegion::MemoryAttributes::Progbits;
+  if ((SectionFlags & AttrNegFlags) || (~SectionFlags & AttrInvertedNegFlags))
     return false;
-  return (MatchFlag & AttrFlags) || (~MatchFlag & AttrInvertedFlags);
+  return (SectionFlags & AttrFlags) || (~SectionFlags & AttrInvertedFlags);
 }
 
 bool ScriptMemoryRegion::checkCompatibilityAndAssignMemorySpecToOutputSection(
-    OutputSectionEntry *O) {
+    OutputSectionEntry *OutputSection) {
   // No need to override the region if the region is alrady there
-  if (O->epilog().hasRegion())
+  if (OutputSection->getEpilog().hasRegion())
     return true;
-  ELFSection *S = O->getSection();
-  if (!S->isAlloc())
+  ELFSection *Section = OutputSection->getSection();
+  if (!Section->isAlloc())
     return true;
-  if (!isCompatible(S))
+  if (!isCompatible(Section))
     return false;
-  MemorySpec *Spec = MMemoryDesc->getMemorySpec();
-  O->epilog().setRegion(this, Spec->getMemoryDescriptorToken());
-  if (!O->epilog().hasLMARegion() && !O->prolog().hasLMA())
-    O->epilog().setLMARegion(this, Spec->getMemoryDescriptorToken());
+  const StrToken *RegionToken =
+      getMemoryDesc()->getMemorySpec().getMemoryDescriptorToken();
+  OutputSection->getEpilog().setRegion(this, RegionToken);
+  if (!OutputSection->getEpilog().hasLMARegion() &&
+      !OutputSection->getProlog().hasLMA())
+    OutputSection->getEpilog().setLMARegion(this, RegionToken);
   return true;
 }
 
@@ -235,11 +240,11 @@ void ScriptMemoryRegion::printHeaderForMemoryUsage(llvm::raw_ostream &Os) {
 }
 
 std::string ScriptMemoryRegion::getName() const {
-  return getMemoryDesc()->getMemorySpec()->getMemoryDescriptor();
+  return getMemoryDesc()->getMemorySpec().getMemoryDescriptor();
 }
 
 std::string ScriptMemoryRegion::getDecoratedName() const {
-  return getMemoryDesc()->getMemorySpec()->getDecoratedMemoryDescriptor();
+  return getMemoryDesc()->getMemorySpec().getDecoratedMemoryDescriptor();
 }
 
 bool ScriptMemoryRegion::containsVMA(uint64_t Addr) const {

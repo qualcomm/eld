@@ -19,28 +19,29 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // FillFragment
 //===----------------------------------------------------------------------===//
-FillFragment::FillFragment(Module &M, uint64_t PValue, size_t PSize,
-                           ELFSection *O, size_t PAlignment)
-    : Fragment(Fragment::Fillment, O, PAlignment), ThisSize(PSize) {
-  M.setFragmentPaddingValue(this, PValue);
+FillFragment::FillFragment(Module &LinkModule, uint64_t FillValue,
+                           size_t ByteCount, ELFSection *Section, size_t Align)
+    : Fragment(Fragment::Fillment, Section, Align), FillByteCount(ByteCount) {
+  LinkModule.setFragmentPaddingValue(this, FillValue);
 }
 
-size_t FillFragment::size() const { return ThisSize; }
+size_t FillFragment::getSize() const { return FillByteCount; }
 
-eld::Expected<void> FillFragment::emit(MemoryRegion &Mr, Module &M) {
-  uint8_t *Out = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
-  uint64_t PaddingValue = *M.getFragmentPaddingValue(this);
+eld::Expected<void> FillFragment::emit(MemoryRegion &Region, Module &LinkModule,
+                                       const LinkerConfig &Config) {
+  uint8_t *Out = Region.begin() + getOffset(Config.getDiagEngine());
+  uint64_t PaddingValue = *LinkModule.getFragmentPaddingValue(this);
   uint32_t ValueSize = Fragment::getPaddingValueSize(PaddingValue);
   if (!ValueSize)
     return {};
   if (ValueSize == 1) {
-    memset(Out, PaddingValue, size());
+    memset(Out, PaddingValue, getSize());
     return {};
   }
 
   // pattern fillment
-  size_t NumTiles = size() / ValueSize;
-  size_t Remainder = size() % ValueSize;
+  size_t NumTiles = getSize() / ValueSize;
+  size_t Remainder = getSize() % ValueSize;
   for (size_t I = 0; I != NumTiles; ++I)
     memcpy(Out + I * ValueSize, &PaddingValue, ValueSize);
 

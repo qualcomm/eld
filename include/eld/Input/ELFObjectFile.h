@@ -41,15 +41,15 @@ public:
 
   ELFSection *getLLVMBCSection() const { return LLVMBCSection; }
 
-  TimingSection *getTimingSection() const { return timingSection; }
+  TimingSection *getTimingSection() const { return TimingSection; }
 
-  void setTimingSection(TimingSection *T) { timingSection = T; }
+  void setTimingSection(TimingSection *T) { TimingSection = T; }
 
-  ~ELFObjectFile() {}
+  ~ELFObjectFile() override = default;
 
   // --- DWARF Support
 
-  void createDWARFContext(bool Is32);
+  void createDWARFContext(bool Is32Bit);
 
   llvm::DWARFContext *getDWARFContext() { return DWARFContext.get(); }
 
@@ -98,12 +98,13 @@ public:
       OldInputFileBySection.erase(&S);
   }
 
-  void addSectionAnnotation(const ELFSection &S, const std::string &Annotation);
+  void addSectionAnnotation(const ELFSection &Section,
+                            const std::string &Annotation);
 
-  bool hasSectionAnnotations(const ELFSection &S) const;
+  bool hasSectionAnnotations(const ELFSection &Section) const;
 
   llvm::ArrayRef<std::string>
-  getSectionAnnotations(const ELFSection &S) const;
+  getSectionAnnotations(const ELFSection &Section) const;
 
   void setSectionSignatureSymbol(const ELFSection &S, LDSymbol *Sym) {
     if (Sym)
@@ -121,7 +122,7 @@ public:
 
 private:
   eld::ELFSection *LLVMBCSection = nullptr;
-  eld::TimingSection *timingSection = nullptr;
+  eld::TimingSection *TimingSection = nullptr;
   bool IsResultFromLTO = false;
   std::unique_ptr<llvm::DWARFContext> DWARFContext;
   std::vector<std::unique_ptr<llvm::MemoryBuffer>> DebugSections;

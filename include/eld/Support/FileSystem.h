@@ -17,7 +17,7 @@ class ReproduceTarReader;
 namespace sys {
 namespace fs {
 
-std::error_code loadFileContents(llvm::StringRef filePath,
+std::error_code loadFileContents(llvm::StringRef FilePath,
                                  std::vector<std::string> &Lines,
                                  const ReproduceTarReader *TarReader = nullptr);
 

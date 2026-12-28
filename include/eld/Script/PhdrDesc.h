@@ -20,19 +20,19 @@ namespace eld {
 
 struct PhdrSpec {
 
-  const std::string name() const { return Name->name(); }
+  const std::string getName() const { return Name->getName(); }
 
-  uint32_t type() const { return ThisType; }
+  uint32_t getType() const { return ThisType; }
 
   bool hasFileHdr() const { return ScriptHasFileHdr; }
 
   bool hasPhdr() const { return ScriptHasPhdr; }
 
-  Expression *atAddress() const { return FixedAddress; }
+  Expression *getAtAddress() const { return FixedAddress; }
 
-  bool lmaSet() const { return FixedAddress != nullptr; }
+  bool hasFixedAddress() const { return FixedAddress != nullptr; }
 
-  Expression *flags() const { return SectionFlags; }
+  Expression *getFlags() const { return SectionFlags; }
 
   const StrToken *Name = nullptr;
   uint32_t ThisType = 0;
@@ -48,24 +48,21 @@ struct PhdrSpec {
 
 class PhdrDesc : public ScriptCommand {
 public:
-  PhdrDesc(const PhdrSpec &PSpec);
-
-
+  PhdrDesc(const PhdrSpec &Spec);
 
   static bool classof(const ScriptCommand *LinkerScriptCommand) {
     return LinkerScriptCommand->getKind() == ScriptCommand::PHDR_DESC;
   }
 
-  const PhdrSpec &spec() const { return InputSpec; }
-
-  const PhdrSpec *getPhdrSpec() const { return &InputSpec; }
+  const PhdrSpec &getPhdrSpec() const { return HeaderSpec; }
 
   void dump(llvm::raw_ostream &Outs) const override;
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
-  PhdrSpec InputSpec;
+  PhdrSpec HeaderSpec;
 };
 
 } // namespace eld

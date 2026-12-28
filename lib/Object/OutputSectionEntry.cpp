@@ -16,47 +16,42 @@ namespace {
 uint64_t Index = 0;
 } // namespace
 
-OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName)
-    : Name(PName), OutputELFSection(nullptr), LoadSegment(nullptr),
-      Order(UINT_MAX), FirstNonEmptyRule(nullptr), LastRule(nullptr) {
-  OutputSectionDesc = eld::make<OutputSectDesc>(PName);
+OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string Name)
+    : Name(Name) {
+  OutputSectionDesc = eld::make<OutputSectDesc>(Name);
   OutputELFSection =
-      Parent->createELFSection(PName, LinkerSectionKind::Regular,
+      Parent->createELFSection(Name, LinkerSectionKind::Regular,
                                /*Type=*/0, /*Flags=*/0, /*EntSize=*/0);
   // Set a default index. This index will be overwritten later by postLayout.
   OutputELFSection->setIndex(Index++);
   OutputELFSection->setOutputSection(this);
-  IsDiscard = PName.compare("/DISCARD/") == 0;
+  IsDiscard = Name.compare("/DISCARD/") == 0;
 }
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, ELFSection *S)
-    : Name(S->name()), OutputELFSection(S), LoadSegment(nullptr),
-      Order(UINT_MAX), FirstNonEmptyRule(nullptr), LastRule(nullptr) {
+    : Name(S->getName()), OutputELFSection(S) {
   OutputSectionDesc = eld::make<OutputSectDesc>(Name);
   S->setOutputSection(this);
   IsDiscard = Name.compare("/DISCARD/") == 0;
 }
 
-OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string PName,
-                                       LinkerSectionKind PKind, uint32_t PType,
-                                       uint32_t PFlag, uint32_t PAlign)
-    : Name(PName), LoadSegment(nullptr), Order(UINT_MAX),
-      FirstNonEmptyRule(nullptr), LastRule(nullptr) {
-  OutputSectionDesc = eld::make<OutputSectDesc>(PName);
+OutputSectionEntry::OutputSectionEntry(SectionMap *Parent, std::string Name,
+                                       LinkerSectionKind Kind, uint32_t Type,
+                                       uint32_t Flags, uint32_t Alignment)
+    : Name(Name) {
+  OutputSectionDesc = eld::make<OutputSectDesc>(Name);
   OutputELFSection =
-      Parent->createELFSection(PName, PKind, PType, PFlag, /*EntSize*/ 0);
-  OutputELFSection->setAddrAlign(PAlign);
+      Parent->createELFSection(Name, Kind, Type, Flags, /*EntSize*/ 0);
+  OutputELFSection->setAddrAlign(Alignment);
   OutputELFSection->setOutputSection(this);
   // Set a default index. This index will be overwritten later by postLayout.
   OutputELFSection->setIndex(Index++);
-  IsDiscard = PName.compare("/DISCARD/") == 0;
+  IsDiscard = Name.compare("/DISCARD/") == 0;
 }
 
 OutputSectionEntry::OutputSectionEntry(SectionMap *Parent,
-                                       OutputSectDesc &POutputDesc)
-    : Name(POutputDesc.name()), OutputSectionDesc(&POutputDesc),
-      OutputELFSection(nullptr), LoadSegment(nullptr), Order(UINT_MAX),
-      FirstNonEmptyRule(nullptr), LastRule(nullptr) {
+                                       OutputSectDesc &OutputDesc)
+    : Name(OutputDesc.getName()), OutputSectionDesc(&OutputDesc) {
   OutputELFSection =
       Parent->createELFSection(Name, LinkerSectionKind::Regular,
                                /*Type*/ 0, /*Flags*/ 0, /*EntSize*/ 0);
@@ -68,13 +63,13 @@ OutputSectionEntry::OutputSectionEntry(SectionMap *Parent,
 
 bool OutputSectionEntry::hasContent() const {
   return OutputELFSection != nullptr &&
-         (OutputELFSection->isWanted() || (OutputELFSection->size() != 0));
+         (OutputELFSection->isWanted() || (OutputELFSection->getSize() != 0));
 }
 void OutputSectionEntry::computeHash() {
   std::string Res;
   llvm::raw_string_ostream OSS(Res);
   dump(OSS);
-  Hash = llvm::hash_combine(name(), OutputELFSection->getIndex(), Res);
+  Hash = llvm::hash_combine(getName(), OutputELFSection->getIndex(), Res);
 }
 
 uint64_t
@@ -118,7 +113,7 @@ RuleContainer *OutputSectionEntry::createDefaultRule(eld::Module &M) {
   Input->setInputFileInContext(
       M.getInternalInput(Module::InternalInputType::Script));
 
-  auto *RC = make<RuleContainer>(&M.getScript().sectionMap(), *Input);
+  auto *RC = make<RuleContainer>(&M.getScript().getSectionMap(), *Input);
   RC->getSection()->setOutputSection(this);
 
   if (this->getLastRule())
@@ -155,7 +150,8 @@ RuleContainer *OutputSectionEntry::createRule(eld::Module &M,
                           InputSectDesc::SpecialNoKeep, Spec, *O);
   Input->setInputFileInContext(I);
 
-  RuleContainer *R = make<RuleContainer>(&M.getScript().sectionMap(), *Input);
+  RuleContainer *R =
+      make<RuleContainer>(&M.getScript().getSectionMap(), *Input);
   R->getSection()->setOutputSection(this);
   return R;
 }

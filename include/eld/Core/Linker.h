@@ -79,7 +79,7 @@ public:
   GNULDBackend *getBackend() const { return Backend; }
 
   ObjectLinker *getObjectLinker() const {
-    ASSERT(ObjLinker, "m_pObjLinker must not be null!");
+    ASSERT(ObjLinker, "ObjLinker must not be null!");
     return ObjLinker;
   }
 
@@ -97,14 +97,14 @@ public:
 
   GnuLdDriver *getLinkerDriver() const { return Driver; }
 
-  bool initializeTarget(uint16_t machine, bool is64bit);
+  bool initializeTarget(uint16_t Machine, bool Is64bit);
 
-  bool initBackend(const eld::Target *PTarget);
+  bool initBackend(const eld::Target &Target);
 
   bool initializeInputTree(std::vector<InputAction *> &Actions);
 
 private:
-  bool initEmulator(LinkerScript &CurScript, const eld::Target *PTarget);
+  bool initEmulator(LinkerScript &Script, const eld::Target &Target);
 
   bool activateInputs(std::vector<InputAction *> &Actions);
 

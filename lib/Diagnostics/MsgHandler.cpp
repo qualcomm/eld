@@ -15,9 +15,9 @@
 
 using namespace eld;
 
-MsgHandler::MsgHandler(DiagnosticEngine &PEngine,
-                       std::unique_lock<std::timed_mutex> PLock)
-    : DiagEngine(PEngine), NumArgs(0), Lock(std::move(PLock)) {}
+MsgHandler::MsgHandler(DiagnosticEngine &Engine,
+                       std::unique_lock<std::timed_mutex> AcquiredLock)
+    : DiagEngine(Engine), Lock(std::move(AcquiredLock)) {}
 
 MsgHandler::~MsgHandler() { emit(); }
 
@@ -28,28 +28,30 @@ bool MsgHandler::emit() {
 
 const MsgHandler &MsgHandler::setLocation(DiagnosticLocation Location) const {
   ASSERT(Location.isValid(), "Cannot attach an invalid diagnostic location");
-  DiagEngine.state().Location = std::move(Location);
+  DiagEngine.getState().Location = std::move(Location);
   return *this;
 }
 
-void MsgHandler::addString(llvm::StringRef PStr) const {
+void MsgHandler::addString(llvm::StringRef Text) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
-  DiagEngine.state().ArgumentKinds[NumArgs] = DiagnosticEngine::ak_std_string;
-  DiagEngine.state().ArgumentStrs[NumArgs++] = PStr.str();
+  DiagEngine.getState().ArgumentKinds[NumArgs] =
+      DiagnosticEngine::ak_std_string;
+  DiagEngine.getState().ArgumentStrs[NumArgs++] = Text.str();
 }
 
-void MsgHandler::addString(const std::string &PStr) const {
+void MsgHandler::addString(const std::string &Text) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
-  DiagEngine.state().ArgumentKinds[NumArgs] = DiagnosticEngine::ak_std_string;
-  DiagEngine.state().ArgumentStrs[NumArgs++] = PStr;
+  DiagEngine.getState().ArgumentKinds[NumArgs] =
+      DiagnosticEngine::ak_std_string;
+  DiagEngine.getState().ArgumentStrs[NumArgs++] = Text;
 }
 
-void MsgHandler::addTaggedVal(int64_t PValue,
-                              DiagnosticEngine::ArgumentKind PKind) const {
+void MsgHandler::addTaggedVal(int64_t Value,
+                              DiagnosticEngine::ArgumentKind Kind) const {
   assert(NumArgs < DiagnosticEngine::MaxArguments &&
          "Too many arguments to diagnostic!");
-  DiagEngine.state().ArgumentKinds[NumArgs] = PKind;
-  DiagEngine.state().ArgumentVals[NumArgs++] = PValue;
+  DiagEngine.getState().ArgumentKinds[NumArgs] = Kind;
+  DiagEngine.getState().ArgumentVals[NumArgs++] = Value;
 }

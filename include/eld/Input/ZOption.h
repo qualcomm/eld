@@ -57,25 +57,26 @@ public:
   };
 
 public:
-  ZOption(ZOptionKind k, uint64_t zVal) : Kind(k), PageSize(zVal) {}
+  ZOption(ZOptionKind Kind, uint64_t PageSize)
+      : Kind(Kind), PageSize(PageSize) {}
 
-  ZOption(ZOptionKind k, std::string file) : Kind(k), File(file) {}
+  ZOption(ZOptionKind Kind, std::string File) : Kind(Kind), File(File) {}
 
-  ZOptionKind kind() const { return Kind; }
+  ZOptionKind getKind() const { return Kind; }
 
-  void setKind(ZOptionKind pKind) { Kind = pKind; }
+  void setKind(ZOptionKind NewKind) { Kind = NewKind; }
 
-  uint64_t pageSize() const { return PageSize; }
+  uint64_t getPageSize() const { return PageSize; }
 
-  void setPageSize(uint64_t pPageSize) { PageSize = pPageSize; }
+  void setPageSize(uint64_t NewPageSize) { PageSize = NewPageSize; }
 
-  void setFile(std::string file) { File = file; }
+  void setFile(std::string NewFile) { File = NewFile; }
 
-  std::string file() const { return File; }
+  std::string getFile() const { return File; }
 
 private:
   ZOptionKind Kind;
-  uint64_t PageSize;
+  uint64_t PageSize = 0;
   std::string File;
 };
 

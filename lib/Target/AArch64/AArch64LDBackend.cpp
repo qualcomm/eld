@@ -53,29 +53,29 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // AArch64LDBackend
 //===----------------------------------------------------------------------===//
-AArch64LDBackend::AArch64LDBackend(eld::Module &pModule, TargetInfo *pInfo)
-    : GNULDBackend(pModule, pInfo), m_pErrata843419Factory(nullptr),
-      m_pAArch64ErrataIslandFactory(nullptr), m_pRelocator(nullptr),
-      m_ptdata(nullptr), m_ptbss(nullptr) {}
+AArch64LDBackend::AArch64LDBackend(LinkerConfig &Config,
+                                   eld::Module &LinkModule, TargetInfo *Info)
+    : GNULDBackend(Config, LinkModule, Info) {}
 
-AArch64LDBackend::~AArch64LDBackend() {}
+AArch64LDBackend::~AArch64LDBackend() = default;
 
 bool AArch64LDBackend::initBRIslandFactory() {
-  if (nullptr == m_pBRIslandFactory) {
-    m_pBRIslandFactory = make<BranchIslandFactory>(false, config());
+  if (!getBRIslandFactory()) {
+    IslandFactory = make<BranchIslandFactory>(false, getConfig());
   }
-  if (nullptr == m_pAArch64ErrataIslandFactory)
-    m_pAArch64ErrataIslandFactory = make<AArch64ErrataIslandFactory>();
+  if (nullptr == Erratum843419IslandFactory)
+    Erratum843419IslandFactory = make<AArch64ErrataIslandFactory>(getConfig());
 
   return true;
 }
 
 bool AArch64LDBackend::initStubFactory() {
-  if (nullptr == m_pStubFactory)
-    m_pStubFactory = make<StubFactory>(make<AArch64FarcallStub>(
-        config().options().isPIE() || config().options().getPicVeneer()));
-  if (nullptr == m_pErrata843419Factory)
-    m_pErrata843419Factory =
+  if (!getStubFactory())
+    StubFactoryInstance = make<StubFactory>(
+        *make<AArch64FarcallStub>(getConfig().getOptions().isPIE() ||
+                                  getConfig().getOptions().getPicVeneer()));
+  if (nullptr == Erratum843419StubFactory)
+    Erratum843419StubFactory =
         make<AArch64ErrataFactory>(make<AArch64Errata843419Stub>());
   return true;
 }
@@ -85,7 +85,7 @@ void AArch64LDBackend::initDynamicSections(InputFile &InputFile) {
                                     {llvm::ELF::SHT_RELA, 8, 8, 8, 16});
 }
 
-void AArch64LDBackend::initTargetSections(ObjectBuilder &pBuilder) {
+void AArch64LDBackend::initTargetSections(ObjectBuilder &) {
 
   createGNUPropertySection(false);
 }
@@ -94,34 +94,35 @@ void AArch64LDBackend::initTargetSymbols() {
   // Define the symbol _GLOBAL_OFFSET_TABLE_ if there is a symbol with the
   // same name in input
   auto SymbolName = "_GLOBAL_OFFSET_TABLE_";
-  if (!config().isLinkPartial()) {
-    m_pGOTSymbol =
-        m_Module.getIRBuilder()
+  if (!getConfig().isLinkPartial()) {
+    GOTSymbol =
+        getModule()
+            .getIRBuilder()
             ->addSymbol<IRBuilder::AsReferred, IRBuilder::Resolve>(
-                m_Module.getInternalInput(Module::Script), SymbolName,
+                getModule().getInternalInput(Module::Script), SymbolName,
                 ResolveInfo::Object, ResolveInfo::Define, ResolveInfo::Local,
                 0x0, // size
                 0x0, // value
                 FragmentRef::null(), ResolveInfo::Hidden);
-    if (m_Module.getConfig().options().isSymbolTracingRequested() &&
-        m_Module.getConfig().options().traceSymbol(SymbolName))
-      config().raise(Diag::target_specific_symbol) << SymbolName;
-    if (m_pGOTSymbol)
-      m_pGOTSymbol->setShouldIgnore(false);
+    if (getConfig().getOptions().isSymbolTracingRequested() &&
+        getConfig().getOptions().traceSymbol(SymbolName))
+      getConfig().raise(Diag::target_specific_symbol) << SymbolName;
+    if (LDSymbol *GOTSymbol = getGOTSymbol())
+      GOTSymbol->setShouldIgnore(false);
   }
 }
 
 bool AArch64LDBackend::initRelocator() {
-  if (nullptr == m_pRelocator) {
-    m_pRelocator = make<AArch64Relocator>(*this, config(), m_Module);
+  if (nullptr == TargetRelocator) {
+    TargetRelocator = make<AArch64Relocator>(*this, getConfig(), getModule());
   }
   return true;
 }
 
 bool AArch64LDBackend::processInputFiles(
     std::vector<InputFile *> &Inputs) {
-  if (!m_pGPF)
-    return config().getDiagEngine()->diagnose();
+  if (!GNUPropertyFragment)
+    return getConfig().getDiagEngine()->diagnose();
   for (auto &I : Inputs) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(I);
     if (!ObjFile)
@@ -130,54 +131,56 @@ bool AArch64LDBackend::processInputFiles(
       continue;
     processInputFile(I);
   }
-  return config().getDiagEngine()->diagnose();
+  return getConfig().getDiagEngine()->diagnose();
 }
 
 bool AArch64LDBackend::processInputFile(InputFile *In) {
   // Create features
   uint32_t features = 0;
-  bool hasWarning = false;
-  auto Iter = NoteGNUPropertyMap.find(In);
-  if (Iter != NoteGNUPropertyMap.end())
+  bool HasWarning = false;
+  auto Iter = GNUPropertyFeaturesByInput.find(In);
+  if (Iter != GNUPropertyFeaturesByInput.end())
     features = Iter->second;
-  if (config().options().hasForceBTI() &&
+  if (getConfig().getOptions().hasForceBTI() &&
       !(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI)) {
     features |= llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI;
-    m_pGPF->updateInfo(features);
-    NoteGNUPropertyMap[In] = features;
-    config().raise(Diag::no_feature_found_in_file)
+    GNUPropertyFragment->updateInfo(features);
+    GNUPropertyFeaturesByInput[In] = features;
+    getConfig().raise(Diag::no_feature_found_in_file)
         << "BTI features recorded" << In->getInput()->decoratedPath();
-    hasWarning = true;
+    HasWarning = true;
   }
-  if (config().options().hasForcePACPLT() &&
+  if (getConfig().getOptions().hasForcePACPLT() &&
       !(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC)) {
     features |= llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC;
-    m_pGPF->updateInfo(features);
-    NoteGNUPropertyMap[In] = features;
-    config().raise(Diag::no_feature_found_in_file)
+    GNUPropertyFragment->updateInfo(features);
+    GNUPropertyFeaturesByInput[In] = features;
+    getConfig().raise(Diag::no_feature_found_in_file)
         << "PAC features recorded" << In->getInput()->decoratedPath();
-    hasWarning = true;
+    HasWarning = true;
   }
-  static bool hasBTIFlag = true;
-  static bool hasPACFlag = true;
+  static bool HasBTIFlag = true;
+  static bool HasPACFlag = true;
   // reset BTI feature if BTI flag is not seen
   if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI)) ||
-      (!hasBTIFlag)) {
-    hasBTIFlag = false;
-    m_pGPF->resetFlag(llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI);
+      (!HasBTIFlag)) {
+    HasBTIFlag = false;
+    GNUPropertyFragment->resetFlag(
+        llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI);
   }
   // reset PAC feature if PAC flag is not seen
   if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC)) ||
-      (!hasPACFlag)) {
-    hasPACFlag = false;
-    m_pGPF->resetFlag(llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC);
+      (!HasPACFlag)) {
+    HasPACFlag = false;
+    GNUPropertyFragment->resetFlag(
+        llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC);
   }
-  return !hasWarning;
+  return !HasWarning;
 }
 
 Relocator *AArch64LDBackend::getRelocator() const {
-  assert(nullptr != m_pRelocator);
-  return m_pRelocator;
+  assert(nullptr != TargetRelocator);
+  return TargetRelocator;
 }
 
 Relocation::Type AArch64LDBackend::getCopyRelType() const {
@@ -185,42 +188,41 @@ Relocation::Type AArch64LDBackend::getCopyRelType() const {
 }
 
 void AArch64LDBackend::doPreLayout() {
-  if (!config().isLinkPartial()) {
+  if (!getConfig().isLinkPartial()) {
     getRelaPLT()->setSize(getRelaPLT()->getRelocationCount() *
                           getRelaEntrySize());
     getRelaDyn()->setSize(getRelaDyn()->getRelocationCount() *
                           getRelaEntrySize());
-    m_Module.addOutputSection(getRelaPLT());
-    m_Module.addOutputSection(getRelaDyn());
+    getModule().addOutputSection(getRelaPLT());
+    getModule().addOutputSection(getRelaDyn());
   }
-  m_ptdata = m_Module.getScript().sectionMap().find(".tdata");
-  m_ptbss = m_Module.getScript().sectionMap().find(".tbss");
+  TLSDataSection = getModule().getScript().getSectionMap().find(".tdata");
+  TLSBSSSection = getModule().getScript().getSectionMap().find(".tbss");
 }
 
-void AArch64LDBackend::initSegmentFromLinkerScript(
-    ELFSegment *pSegment) {
-  auto sect = pSegment->begin(), sectEnd = pSegment->end();
-  bool isPrevBSS = false;
-  bool hasMixedBSS = false;
-  ELFSection *lastMixedNonBSSSection = nullptr;
+void AArch64LDBackend::initSegmentFromLinkerScript(ELFSegment *Segment) {
+  auto sect = Segment->begin(), SectEnd = Segment->end();
+  bool IsPrevBSS = false;
+  bool HasMixedBSS = false;
+  ELFSection *LastMixedNonBSSSection = nullptr;
 
-  for (sect = pSegment->begin(); sect != sectEnd; ++sect) {
+  for (sect = Segment->begin(); sect != SectEnd; ++sect) {
     ELFSection *cur = (*sect)->getSection();
-    if (isPrevBSS && !cur->isNoBits()) {
-      hasMixedBSS = true;
-      lastMixedNonBSSSection = cur;
+    if (IsPrevBSS && !cur->isNoBits()) {
+      HasMixedBSS = true;
+      LastMixedNonBSSSection = cur;
     }
-    isPrevBSS = cur->isNoBits();
+    IsPrevBSS = cur->isNoBits();
   }
 
-  if (lastMixedNonBSSSection)
-    hasMixedBSS = true;
+  if (LastMixedNonBSSSection)
+    HasMixedBSS = true;
 
-  if (hasMixedBSS) {
-    for (sect = pSegment->begin(); sect != sectEnd; ++sect) {
+  if (HasMixedBSS) {
+    for (sect = Segment->begin(); sect != SectEnd; ++sect) {
       ELFSection *cur = (*sect)->getSection();
 
-      if (cur == lastMixedNonBSSSection)
+      if (cur == LastMixedNonBSSSection)
         break;
 
       if (cur->isNoBits())
@@ -229,62 +231,62 @@ void AArch64LDBackend::initSegmentFromLinkerScript(
       // Convert to PROBIT
       cur->setType(llvm::ELF::SHT_PROGBITS);
       cur->setKind(LinkerSectionKind::Regular);
-      config().raise(Diag::warn_mix_bss_section)
-          << lastMixedNonBSSSection->name() << cur->name();
+      getConfig().raise(Diag::warn_mix_bss_section)
+          << LastMixedNonBSSSection->getName() << cur->getName();
     }
   }
 }
 
 void AArch64LDBackend::reserveTargetDynamicEntries() {
-  m_pDynamic->reserveOne(llvm::ELF::DT_RELACOUNT);
+  getDynamicTable()->reserveOne(llvm::ELF::DT_RELACOUNT);
 }
 
 void AArch64LDBackend::applyTargetDynamicEntries() {
-  uint32_t relaCount = 0;
+  uint32_t RelaCount = 0;
   for (auto &R : getRelaDyn()->getRelocations()) {
-    if (R->type() == llvm::ELF::R_AARCH64_RELATIVE)
-      relaCount++;
+    if (R->getType() == llvm::ELF::R_AARCH64_RELATIVE)
+      RelaCount++;
   }
-  m_pDynamic->applyOne(llvm::ELF::DT_RELACOUNT, relaCount);
+  getDynamicTable()->applyOne(llvm::ELF::DT_RELACOUNT, RelaCount);
 }
 
-unsigned int AArch64LDBackend::getTargetSectionOrder(
-    const ELFSection &pSectHdr) const {
-  if (pSectHdr.name() == ".got") {
-    if (config().options().hasNow())
+unsigned int
+AArch64LDBackend::getTargetSectionOrder(const ELFSection &Section) const {
+  if (Section.getName() == ".got") {
+    if (getConfig().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
 
-  if (pSectHdr.name() == ".got.plt") {
-    if (config().options().hasNow())
+  if (Section.getName() == ".got.plt") {
+    if (getConfig().getOptions().hasNow())
       return SHO_RELRO;
     return SHO_NON_RELRO_FIRST;
   }
 
-  if (pSectHdr.name() == ".plt")
+  if (Section.getName() == ".plt")
     return SHO_PLT;
 
   return SHO_UNDEFINED;
 }
 
-void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
-  if (config().options().noTrampolines()) {
-    pFinished = true;
+void AArch64LDBackend::mayBeRelax(int Pass, bool &Finished) {
+  if (getConfig().getOptions().getNoTrampolines()) {
+    Finished = true;
     return;
   }
 
   assert(nullptr != getStubFactory() && nullptr != getBRIslandFactory());
-  pFinished = true;
+  Finished = true;
 
-  if (config().options().fixCortexA53Erratum843419() && pass == 0) {
+  if (getConfig().getOptions().getFixCortexA53Erratum843419() && Pass == 0) {
     if (scanErrata843419())
-      pFinished = false;
+      Finished = false;
   }
 
   // check branch relocs and create the related stubs if needed
-  Module::obj_iterator input, inEnd = m_Module.objEnd();
-  for (input = m_Module.objBegin(); input != inEnd; ++input) {
+  Module::obj_iterator input, InEnd = getModule().objEnd();
+  for (input = getModule().objBegin(); input != InEnd; ++input) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(*input);
     if (!ObjFile)
       continue;
@@ -294,21 +296,22 @@ void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
       if (rs->isDiscard())
         continue;
       for (auto &reloc : rs->getLink()->getRelocations()) {
-        switch (reloc->type()) {
+        switch (reloc->getType()) {
         case llvm::ELF::R_AARCH64_CALL26:
         case llvm::ELF::R_AARCH64_JUMP26: {
           Relocation *relocation = llvm::cast<Relocation>(reloc);
-          if (!relocation->symInfo())
+          if (!relocation->getSymInfo())
             break;
-          if (relocation->symInfo()->isUndef() &&
+          if (relocation->getSymInfo()->isUndef() &&
               !relocation->shouldUsePLTAddr())
             continue;
-          std::pair<BranchIsland *, bool> branchIsland =
+          std::pair<BranchIsland *, bool> BranchIsland =
               getStubFactory()->create(*relocation, // relocation
-                                       *m_Module.getIRBuilder(),
-                                       *getBRIslandFactory(), *this);
-          if (branchIsland.first && !branchIsland.second) {
-            switch (config().options().getStripSymbolMode()) {
+                                       *getModule().getIRBuilder(),
+                                       *getBRIslandFactory(), *this,
+                                       getConfig());
+          if (BranchIsland.first && !BranchIsland.second) {
+            switch (getConfig().getOptions().getStripSymbolMode()) {
             case GeneralOptions::StripAllSymbols:
             case GeneralOptions::StripLocals:
               break;
@@ -318,13 +321,14 @@ void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
               ELFSection &strtab = *getStrTab();
 
               // increase the size of .symtab and .strtab if needed
-              symtab.setSize(symtab.size() + sizeof(llvm::ELF::Elf64_Sym));
+              symtab.setSize(symtab.getSize() + sizeof(llvm::ELF::Elf64_Sym));
               symtab.setInfo(symtab.getInfo() + 1);
-              strtab.setSize(strtab.size() +
-                             branchIsland.first->symInfo()->nameSize() + 1);
+              strtab.setSize(strtab.getSize() +
+                             BranchIsland.first->getSymInfo()->getNameSize() +
+                             1);
             }
             } // end of switch
-            pFinished = false;
+            Finished = false;
           }
         } break;
 
@@ -337,40 +341,39 @@ void AArch64LDBackend::mayBeRelax(int pass, bool &pFinished) {
 }
 
 // Return whether this is a 3-insn erratum sequence.
-bool AArch64LDBackend::isErratum843419Sequence(uint32_t insn1,
-                                                      uint32_t insn2,
-                                                      uint32_t insn3) {
+bool AArch64LDBackend::isErratum843419Sequence(uint32_t Insn1, uint32_t Insn2,
+                                               uint32_t Insn3) {
   unsigned rt1, rt2;
   bool load, pair;
 
   // The 2nd insn is a single register load or store; or register pair
   // store.
-  if (AArch64InsnHelpers::mem_op_p(insn2, &rt1, &rt2, &pair, &load) &&
+  if (AArch64InsnHelpers::mem_op_p(Insn2, &rt1, &rt2, &pair, &load) &&
       (!pair || (pair && !load))) {
     // The 3rd insn is a load or store instruction from the "Load/store
     // register (unsigned immediate)" encoding class, using Rn as the
     // base address register.
-    if (AArch64InsnHelpers::ldst_uimm(insn3) &&
-        (AArch64InsnHelpers::rn(insn3) == AArch64InsnHelpers::rd(insn1)))
+    if (AArch64InsnHelpers::ldst_uimm(Insn3) &&
+        (AArch64InsnHelpers::rn(Insn3) == AArch64InsnHelpers::rd(Insn1)))
       return true;
   }
   return false;
 }
 
 bool AArch64LDBackend::scanErrata843419() {
-  LinkerScript &script = m_Module.getScript();
+  LinkerScript &script = getModule().getScript();
   SectionMap::OutputSectionEntryDescList::iterator out,
-      outBegin = script.sectionMap().outputSections().begin(),
-      outEnd = script.sectionMap().outputSections().end();
-  out = outBegin;
+      OutBegin = script.getSectionMap().getOutputSections().begin(),
+      OutEnd = script.getSectionMap().getOutputSections().end();
+  out = OutBegin;
   bool updated = false;
-  for (; out != outEnd; ++out) {
-    OutputSectionEntry::iterator in, inBegin, inEnd;
-    inBegin = (*out)->begin();
-    inEnd = (*out)->end();
-    for (in = inBegin; in != inEnd; ++in) {
+  for (; out != OutEnd; ++out) {
+    OutputSectionEntry::iterator in, InBegin, InEnd;
+    InBegin = (*out)->begin();
+    InEnd = (*out)->end();
+    for (in = InBegin; in != InEnd; ++in) {
       ELFSection *section = (*in)->getSection();
-      if (section->size()) {
+      if (section->getSize()) {
         llvm::SmallVectorImpl<Fragment *>::iterator
             it = section->getFragmentList().begin(),
             ie = section->getFragmentList().end();
@@ -384,15 +387,16 @@ bool AArch64LDBackend::scanErrata843419() {
             ++it;
             continue;
           }
-          if ((frag->getOffset(config().getDiagEngine()) +
-               AArch64InsnHelpers::InsnSize * 3) > frag->size()) {
+          if ((frag->getOffset(getConfig().getDiagEngine()) +
+               AArch64InsnHelpers::InsnSize * 3) > frag->getSize()) {
             ++it;
             continue;
           }
-          uint64_t vma = frag->getOutputELFSection()->addr() +
-                         frag->getOffset(config().getDiagEngine());
+          uint64_t vma = frag->getOutputELFSection()->getAddr() +
+                         frag->getOffset(getConfig().getDiagEngine());
           uint32_t offset = 0;
-          while ((offset + 3 * AArch64InsnHelpers::InsnSize) <= frag->size()) {
+          while ((offset + 3 * AArch64InsnHelpers::InsnSize) <=
+                 frag->getSize()) {
             unsigned page_offset = ((vma + offset) & 0xFFF);
             if ((page_offset != 0xFF8) && (page_offset != 0xFFC)) {
               offset += AArch64InsnHelpers::InsnSize;
@@ -411,7 +415,7 @@ bool AArch64LDBackend::scanErrata843419() {
                 do_report = true;
                 insn_offset = offset + (2 * AArch64InsnHelpers::InsnSize);
               } else if ((offset + 4 * AArch64InsnHelpers::InsnSize) <=
-                         frag->size()) {
+                         frag->getSize()) {
                 // Optionally we can have an insn between ins2 and ins3
                 // And insn_opt must not be a branch.
                 if (!AArch64InsnHelpers::b(insns[2]) &&
@@ -452,26 +456,26 @@ bool AArch64LDBackend::scanErrata843419() {
   return updated;
 }
 
-void AArch64LDBackend::createErratum843419Stub(Fragment *frag,
-                                                      uint32_t offset) {
-  BranchIsland *branchIsland = m_pErrata843419Factory->create(
-      frag, offset, *m_Module.getIRBuilder(), *m_pAArch64ErrataIslandFactory);
-  switch (config().options().getStripSymbolMode()) {
+void AArch64LDBackend::createErratum843419Stub(Fragment *Frag,
+                                               uint32_t Offset) {
+  BranchIsland *BranchIsland = Erratum843419StubFactory->create(
+      Frag, Offset, *getModule().getIRBuilder(), *Erratum843419IslandFactory);
+  switch (getConfig().getOptions().getStripSymbolMode()) {
   case GeneralOptions::StripAllSymbols:
   case GeneralOptions::StripLocals:
     break;
   default: {
     ELFSection &symtab = *(getSymTab());
     ELFSection &strtab = *(getStrTab());
-    symtab.setSize(symtab.size() + (sizeof(llvm::ELF::Elf64_Sym) * 2));
+    symtab.setSize(symtab.getSize() + (sizeof(llvm::ELF::Elf64_Sym) * 2));
     symtab.setInfo(symtab.getInfo() + 2);
-    strtab.setSize(strtab.size() + (branchIsland->symInfo()->nameSize() * 2) +
-                   2);
+    strtab.setSize(strtab.getSize() +
+                   (BranchIsland->getSymInfo()->getNameSize() * 2) + 2);
   } break;
   }
 
   // Adjust any relocation pointing to that location to the copied location
-  InputFile *input = frag->getOwningSection()->getInputFile();
+  InputFile *input = Frag->getOwningSection()->getInputFile();
   ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(input);
   if (!ObjFile)
     return;
@@ -481,29 +485,29 @@ void AArch64LDBackend::createErratum843419Stub(Fragment *frag,
     if (rs->isDiscard())
       continue;
 
-    if (rs->getLink() != frag->getOwningSection())
+    if (rs->getLink() != Frag->getOwningSection())
       continue;
 
     for (auto &relocation : rs->getLink()->getRelocations()) {
       // bypass the reloc if the symbol is in the discarded input section
-      ResolveInfo *info = relocation->symInfo();
+      ResolveInfo *info = relocation->getSymInfo();
 
-      if (!info->outSymbol()->hasFragRef() &&
-          ResolveInfo::Section == info->type() &&
-          ResolveInfo::Undefined == info->desc())
+      if (!info->getOutputSymbol()->hasFragRef() &&
+          ResolveInfo::Section == info->getType() &&
+          ResolveInfo::Undefined == info->getDesc())
         continue;
 
       ELFSection *target_sect =
-          relocation->targetRef()->frag()->getOwningSection();
+          relocation->getTargetRef()->getFragment()->getOwningSection();
       // bypass the reloc if the section where it sits will be discarded.
       if (target_sect->isDiscard() || target_sect->isIgnore())
         continue;
 
       // one location only has one relocation
-      if (relocation->targetRef()->frag() == frag &&
-          relocation->targetRef()->offset() == offset) {
-        relocation->targetRef()->setFragment(branchIsland->stub());
-        relocation->targetRef()->setOffset(0);
+      if (relocation->getTargetRef()->getFragment() == Frag &&
+          relocation->getTargetRef()->getOffset() == Offset) {
+        relocation->getTargetRef()->setFragment(BranchIsland->getStub());
+        relocation->getTargetRef()->setOffset(0);
         break;
       }
 
@@ -512,14 +516,14 @@ void AArch64LDBackend::createErratum843419Stub(Fragment *frag,
 }
 
 bool AArch64LDBackend::finalizeTargetSymbols() {
-  if (m_pGOTSymbol) {
-    m_pGOTSymbol->setValue(getGOT()->getOutputSection()->getSection()->addr());
+  if (LDSymbol *GOTSymbol = getGOTSymbol()) {
+    GOTSymbol->setValue(getGOT()->getOutputSection()->getSection()->getAddr());
   }
   return true;
 }
 
 bool AArch64LDBackend::finalizeScanRelocations() {
-  if (!config().isStaticLink())
+  if (!getConfig().isStaticLink())
     return true;
 
   if (!getPLT())
@@ -529,12 +533,12 @@ bool AArch64LDBackend::finalizeScanRelocations() {
     auto *plt = llvm::dyn_cast<AArch64PLT>(F);
     if (!plt)
       continue;
-    ResolveInfo *symInfo = plt->symInfo();
-    if (!symInfo || !symInfo->isIFunc() || !symInfo->hasIFuncDirectRef() ||
-        !symInfo->hasIFuncNeedsGOT())
+    ResolveInfo *SymInfo = plt->getSymInfo();
+    if (!SymInfo || !SymInfo->isIFunc() || !SymInfo->hasIFuncDirectRef() ||
+        !SymInfo->hasIFuncNeedsGOT())
       continue;
 
-    AArch64GOT *G = AArch64GOT::Create(getGOT(), symInfo);
+    AArch64GOT *G = AArch64GOT::Create(getGOT(), SymInfo);
 
     FragmentRef *PLTFragRef = make<FragmentRef>(*plt, 0);
     Relocation *r = Relocation::Create(llvm::ELF::R_AARCH64_ABS64, 64,
@@ -542,14 +546,14 @@ bool AArch64LDBackend::finalizeScanRelocations() {
     getGOT()->addRelocation(r);
     r->modifyRelocationFragmentRef(PLTFragRef);
 
-    recordGOT(symInfo, G);
-    symInfo->setReserved(symInfo->reserved() | Relocator::ReserveGOT);
+    recordGOT(SymInfo, G);
+    SymInfo->setReserved(SymInfo->reserved() | Relocator::ReserveGOT);
   }
   return true;
 }
 
 void AArch64LDBackend::setupStaticTCBForTLSSupport() {
-  if (!config().isStaticLink())
+  if (!getConfig().isStaticLink())
     return;
   const uint32_t WordSize = 0x8;
   auto OptFirstTLSSegVirtualAddr =
@@ -571,108 +575,109 @@ void AArch64LDBackend::doPostLayout() {
 }
 
 void AArch64LDBackend::setOptions() {
-  bool linkerScriptHasSectionsCommand =
-      m_Module.getScript().linkerScriptHasSectionsCommand();
+  bool LinkerScriptHasSectionsCommand =
+      getModule().getScript().getLinkerScriptHasSectionsCommand();
   // If we are not using linker scripts, lets start by setting that
   // we need ehframe header.
-  if (!linkerScriptHasSectionsCommand) {
-    config().options().setEhFrameHdr(true);
+  if (!LinkerScriptHasSectionsCommand) {
+    getConfig().getOptions().setEhFrameHdr(true);
     return;
   }
   // If size of headers is specified in the linker script, and since we load the
   // program headers lets set ehframehdr may be needed.
-  if (m_Module.getScript().hasSizeOfHeader())
-    config().options().setEhFrameHdr(true);
+  if (getModule().getScript().hasSizeOfHeader())
+    getConfig().getOptions().setEhFrameHdr(true);
   return;
 }
 
 bool AArch64LDBackend::ltoCallExternalAssembler(
     const std::string &Input, std::string RelocModel,
     const std::string &Output) {
-  bool traceLTO = config().options().traceLTO();
+  bool TraceLTO = getConfig().getOptions().traceLTO();
 
   // Invoke assembler.
   std::string assembler = "clang";
-  std::vector<StringRef> assemblerArgs;
+  std::vector<StringRef> AssemblerArgs;
 
-  llvm::ErrorOr<std::string> assemblerPath =
+  llvm::ErrorOr<std::string> AssemblerPath =
       llvm::sys::findProgramByName(assembler);
-  if (!assemblerPath) {
+  if (!AssemblerPath) {
     // Look for the assembler within the folder where the linker is
-    std::string apath = config().options().linkerPath();
+    std::string apath = getConfig().getOptions().getLinkerPath();
     apath += "/" + assembler;
     if (!llvm::sys::fs::exists(apath))
       return false;
     else
-      assemblerPath = apath;
+      AssemblerPath = apath;
   }
-  std::string cpu = "-mcpu=" + config().targets().getTargetCPU();
-  assemblerArgs.push_back(assemblerPath->c_str());
-  assemblerArgs.push_back("-cc1as");
-  assemblerArgs.push_back("-triple");
-  assemblerArgs.push_back("aarch64--linux-gnu");
-  assemblerArgs.push_back("-filetype");
-  assemblerArgs.push_back("obj");
-  assemblerArgs.push_back("-target-cpu");
-  assemblerArgs.push_back("generic");
-  assemblerArgs.push_back("-mrelax-all");
+  std::string cpu = "-mcpu=" + getConfig().getTargetOptions().getTargetCPU();
+  AssemblerArgs.push_back(AssemblerPath->c_str());
+  AssemblerArgs.push_back("-cc1as");
+  AssemblerArgs.push_back("-triple");
+  AssemblerArgs.push_back("aarch64--linux-gnu");
+  AssemblerArgs.push_back("-filetype");
+  AssemblerArgs.push_back("obj");
+  AssemblerArgs.push_back("-target-cpu");
+  AssemblerArgs.push_back("generic");
+  AssemblerArgs.push_back("-mrelax-all");
 
   if (!RelocModel.empty()) {
-    assemblerArgs.push_back("-mrelocation-model");
-    assemblerArgs.push_back(RelocModel.c_str());
+    AssemblerArgs.push_back("-mrelocation-model");
+    AssemblerArgs.push_back(RelocModel.c_str());
   }
 
   // Do target feature
-  std::vector<llvm::StringRef> featureStrings;
-  if (config().options().codegenOpts()) {
-    for (auto ai : config().options().codeGenOpts()) {
+  std::vector<llvm::StringRef> FeatureStrings;
+  if (getConfig().getOptions().codegenOpts()) {
+    for (auto ai : getConfig().getOptions().getCodeGenOptionRange()) {
       if (ai.compare(0, 7, "-mattr=") != 0)
         continue;
 
       llvm::StringRef feature = Saver.save(ai.substr(7));
-      featureStrings.push_back(feature);
-      assemblerArgs.push_back("-target-feature");
-      assemblerArgs.push_back(feature.data());
+      FeatureStrings.push_back(feature);
+      AssemblerArgs.push_back("-target-feature");
+      AssemblerArgs.push_back(feature.data());
     }
   }
 
-  assemblerArgs.push_back(Input.c_str());
-  assemblerArgs.push_back("-o");
-  assemblerArgs.push_back(Output.c_str());
+  AssemblerArgs.push_back(Input.c_str());
+  AssemblerArgs.push_back("-o");
+  AssemblerArgs.push_back(Output.c_str());
 
-  if (traceLTO) {
+  if (TraceLTO) {
     std::stringstream ss;
-    for (auto s : assemblerArgs) {
+    for (auto s : AssemblerArgs) {
       if (s.data())
         ss << s.data() << " ";
     }
-    config().raise(Diag::process_launch) << ss.str();
+    getConfig().raise(Diag::process_launch) << ss.str();
   }
 
-  return !llvm::sys::ExecuteAndWait(assemblerPath->c_str(), assemblerArgs);
+  return !llvm::sys::ExecuteAndWait(AssemblerPath->c_str(), AssemblerArgs);
 }
 
 // Create GOT entry.
-AArch64GOT *AArch64LDBackend::createGOT(GOT::GOTType T, ResolveInfo *R,
+AArch64GOT *AArch64LDBackend::createGOT(GOT::GOTType Type, ResolveInfo *Symbol,
                                         bool SkipPLTRef) {
 
-  traceGOTCreation(T, R);
+  traceGOTCreation(Type, Symbol);
   // If we are creating a GOT, always create a .got.plt.
   if (!getGOTPLT()->hasFragments()) {
     // TODO: This should be GOT0, not GOTPLT0.
-    LDSymbol *Dynamic = m_Module.getNamePool().findSymbol("_DYNAMIC");
+    LDSymbol *Dynamic = getModule().getNamePool().findSymbol("_DYNAMIC");
     AArch64GOTPLT0::Create(getGOTPLT(),
-                           Dynamic ? Dynamic->resolveInfo() : nullptr);
+                           Dynamic ? Dynamic->getResolveInfo() : nullptr);
   }
 
-  AArch64GOT *G = nullptr;
+  AArch64GOT *GOTEntry = nullptr;
   bool GOT = true;
-  switch (T) {
+  switch (Type) {
   case GOT::Regular:
-    G = AArch64GOT::Create(getGOT(), R);
+    GOTEntry = AArch64GOT::Create(getGOT(), Symbol);
     break;
   case GOT::GOTPLT0:
-    G = llvm::dyn_cast<AArch64GOT>(*getGOTPLT()->getFragmentList().begin());
+    GOTEntry =
+        llvm::dyn_cast<AArch64GOT>(*getGOTPLT()->getFragmentList().begin());
     GOT = false;
     break;
   case GOT::GOTPLTN: {
@@ -681,173 +686,171 @@ AArch64GOT *AArch64LDBackend::createGOT(GOT::GOTType T, ResolveInfo *R,
     // TODO: PLT0 seems to get created even with -znow.
     Fragment *PLT0 =
         SkipPLTRef ? nullptr : *getPLT()->getFragmentList().begin();
-    G = AArch64GOTPLTN::Create(getGOTPLT(), R, PLT0);
+    GOTEntry = AArch64GOTPLTN::Create(getGOTPLT(), Symbol, PLT0);
     GOT = false;
     break;
   }
   // It seems, there are no global TLS GOT slots on aarch64.
   case GOT::TLS_DESC:
-    G = AArch64TLSDESCGOT::Create(getGOTPLT(), R);
+    GOTEntry = AArch64TLSDESCGOT::Create(getGOTPLT(), Symbol);
     break;
   case GOT::TLS_IE:
-    G = AArch64IEGOT::Create(getGOT(), R);
+    GOTEntry = AArch64IEGOT::Create(getGOT(), Symbol);
     break;
   default:
     assert(0);
     break;
   }
-  if (R) {
+  if (Symbol) {
     if (GOT) {
-      reportErrorIfGOTIsDiscarded(R);
-      recordGOT(R, G);
+      reportErrorIfGOTIsDiscarded(Symbol);
+      recordGOT(Symbol, GOTEntry);
     } else {
-      reportErrorIfGOTPLTIsDiscarded(R);
-      recordGOTPLT(R, G);
+      reportErrorIfGOTPLTIsDiscarded(Symbol);
+      recordGOTPLT(Symbol, GOTEntry);
     }
   }
-  return G;
+  return GOTEntry;
 }
 
 // Record GOT entry.
-void AArch64LDBackend::recordGOT(ResolveInfo *I, AArch64GOT *G) {
-  m_GOTMap[I] = G;
+void AArch64LDBackend::recordGOT(ResolveInfo *Symbol, AArch64GOT *GOTEntry) {
+  GOTEntries[Symbol] = GOTEntry;
 }
 
 // Record GOTPLT entry.
-void AArch64LDBackend::recordGOTPLT(ResolveInfo *I, AArch64GOT *G) {
-  m_GOTPLTMap[I] = G;
+void AArch64LDBackend::recordGOTPLT(ResolveInfo *Symbol, AArch64GOT *GOTEntry) {
+  GOTPLTEntries[Symbol] = GOTEntry;
 }
 
 // Find an entry in the GOT.
-AArch64GOT *AArch64LDBackend::findEntryInGOT(ResolveInfo *I) const {
-  auto Entry = m_GOTMap.find(I);
-  if (Entry == m_GOTMap.end())
+AArch64GOT *AArch64LDBackend::findEntryInGOT(ResolveInfo *Symbol) const {
+  auto Entry = GOTEntries.find(Symbol);
+  if (Entry == GOTEntries.end())
     return nullptr;
   return Entry->second;
 }
 
 // Create PLT entry.
-AArch64PLT *AArch64LDBackend::createPLT(ResolveInfo *R, bool isIRelative) {
+AArch64PLT *AArch64LDBackend::createPLT(ResolveInfo *Symbol, bool IsIRelative) {
   // If there is no entries GOTPLT and PLT, we dont have a PLT0.
-  tracePLTCreation(R);
+  tracePLTCreation(Symbol);
 
-  reportErrorIfPLTIsDiscarded(R);
+  reportErrorIfPLTIsDiscarded(Symbol);
 
   if (!getPLT()->hasFragments()) {
-    AArch64PLT0::Create(*m_Module.getIRBuilder(),
+    AArch64PLT0::Create(*getModule().getIRBuilder(),
                         createGOT(GOT::GOTPLT0, nullptr), getPLT(), nullptr);
   }
-  AArch64PLT *P =
-      AArch64PLTN::Create(*m_Module.getIRBuilder(),
-                          createGOT(GOT::GOTPLTN, R, isIRelative), getPLT(), R);
+  AArch64PLT *PLTEntry = AArch64PLTN::Create(
+      *getModule().getIRBuilder(), createGOT(GOT::GOTPLTN, Symbol, IsIRelative),
+      getPLT(), Symbol);
   // init the corresponding rel entry in .rela.plt
-  Relocation &rela_entry = *getRelaPLT()->createOneReloc();
-  rela_entry.setType(isIRelative ? llvm::ELF::R_AARCH64_IRELATIVE
-                                 : llvm::ELF::R_AARCH64_JUMP_SLOT);
-  rela_entry.setTargetRef(make<FragmentRef>(*P->getGOT(), 0));
-  if (isIRelative)
-    P->getGOT()->setValueType(GOT::SymbolValue);
-  rela_entry.setSymInfo(R);
-  if (R)
-    recordPLT(R, P);
-  return P;
+  Relocation &PLTRelocation = *getRelaPLT()->createOneReloc();
+  PLTRelocation.setType(IsIRelative ? llvm::ELF::R_AARCH64_IRELATIVE
+                                    : llvm::ELF::R_AARCH64_JUMP_SLOT);
+  PLTRelocation.setTargetRef(make<FragmentRef>(*PLTEntry->getGOT(), 0));
+  if (IsIRelative)
+    PLTEntry->getGOT()->setValueType(GOT::SymbolValue);
+  PLTRelocation.setSymInfo(Symbol);
+  if (Symbol)
+    recordPLT(Symbol, PLTEntry);
+  return PLTEntry;
 }
 
 // Record GOT entry.
-void AArch64LDBackend::recordPLT(ResolveInfo *I, AArch64PLT *P) {
-  m_PLTMap[I] = P;
+void AArch64LDBackend::recordPLT(ResolveInfo *Symbol, AArch64PLT *PLTEntry) {
+  PLTEntries[Symbol] = PLTEntry;
 }
 
-Relocation *AArch64LDBackend::findRelativeReloc(const Relocation *pReloc) const {
-  return m_RelativeRelocMap.lookup(pReloc);
+Relocation *AArch64LDBackend::findRelativeReloc(const Relocation *Reloc) const {
+  return RelativeRelocMap.lookup(Reloc);
 }
 
-Stub *AArch64LDBackend::getBranchIslandStub(Relocation *pReloc,
-                                            int64_t targetValue) const {
-  (void)pReloc;
-  (void)targetValue;
+Stub *AArch64LDBackend::getBranchIslandStub(Relocation *, int64_t) const {
   return *getStubFactory()->getAllStubs().cbegin();
 }
 
-int64_t AArch64LDBackend::getPLTAddr(ResolveInfo *info) const {
-  AArch64PLT *entry = findEntryInPLT(info);
+int64_t AArch64LDBackend::getPLTAddr(ResolveInfo *Info) const {
+  AArch64PLT *entry = findEntryInPLT(Info);
   assert(entry && "Requested PLT address for an unreserved slot");
-  return entry->getAddr(config().getDiagEngine());
+  return entry->getAddr(getConfig().getDiagEngine());
 }
 
 // Find an entry in the GOT.
-AArch64PLT *AArch64LDBackend::findEntryInPLT(ResolveInfo *I) const {
-  auto Entry = m_PLTMap.find(I);
-  if (Entry == m_PLTMap.end())
+AArch64PLT *AArch64LDBackend::findEntryInPLT(ResolveInfo *Symbol) const {
+  auto Entry = PLTEntries.find(Symbol);
+  if (Entry == PLTEntries.end())
     return nullptr;
   return Entry->second;
 }
 
-void AArch64LDBackend::createGNUPropertySection(bool force) {
-  if (!config().options().hasForceBTI() &&
-      !config().options().hasForcePACPLT() && !force)
+void AArch64LDBackend::createGNUPropertySection(bool Force) {
+  if (!getConfig().getOptions().hasForceBTI() &&
+      !getConfig().getOptions().hasForcePACPLT() && !Force)
     return;
-  if (m_pNoteGNUProperty)
+  if (getGNUPropertySection())
     return;
-  m_pNoteGNUProperty = m_Module.createInternalSection(
+  ELFSection *Section = getModule().createInternalSection(
       Module::InternalInputType::Sections, LinkerSectionKind::Internal,
       ".note.gnu.property", llvm::ELF::SHT_NOTE, llvm::ELF::SHF_ALLOC, 1);
-  m_pGPF = eld::make<AArch64NoteGNUPropertyFragment>(m_pNoteGNUProperty);
-  m_pNoteGNUProperty->addFragmentAndUpdateSize(m_pGPF);
-  m_pNoteGNUProperty->setWanted(true);
+  setGNUPropertySection(Section);
+  GNUPropertyFragment = eld::make<AArch64NoteGNUPropertyFragment>(Section);
+  Section->addFragmentAndUpdateSize(GNUPropertyFragment);
+  Section->setWanted(true);
 }
 
-bool AArch64LDBackend::readSection(InputFile &pInput, ELFSection *S) {
+bool AArch64LDBackend::readSection(InputFile &Input, ELFSection *S) {
   // We need break them down to individual entry
   if (S->getKind() == LinkerSectionKind::GNUProperty) {
     // Force create GNU property section
     createGNUPropertySection(true);
     S->setWanted(true);
-    uint32_t featureSet = 0;
-    if (!readGNUProperty<llvm::object::ELF64LE>(pInput, S, featureSet))
+    uint32_t Features = 0;
+    if (!readGNUProperty<llvm::object::ELF64LE>(Input, S, Features))
       return false;
-    NoteGNUPropertyMap[&pInput] = featureSet;
-    if (!m_pGPF->updateInfo(featureSet))
+    GNUPropertyFeaturesByInput[&Input] = Features;
+    if (!GNUPropertyFragment->updateInfo(Features))
       return false;
     return true;
   }
-  return GNULDBackend::readSection(pInput, S);
+  return GNULDBackend::readSection(Input, S);
 }
 
-bool AArch64LDBackend::DoesOverrideMerge(ELFSection *pSection) const {
-  if (pSection->getKind() == LinkerSectionKind::Internal)
+bool AArch64LDBackend::DoesOverrideMerge(ELFSection *Section) const {
+  if (Section->getKind() == LinkerSectionKind::Internal)
     return false;
-  if (pSection->name() == ".note.gnu.property")
+  if (Section->getName() == ".note.gnu.property")
     return true;
   return false;
 }
 
 ELFSection *AArch64LDBackend::mergeSection(ELFSection *S) {
-  if (S->name() == ".note.gnu.property")
-    return m_pNoteGNUProperty;
+  if (S->getName() == ".note.gnu.property")
+    return getGNUPropertySection();
   return nullptr;
 }
 
 // Read .note.gnu.property and extract features for pointer authentication.
 template <class ELFT>
-bool AArch64LDBackend::readGNUProperty(InputFile &pInput, ELFSection *S,
-                                              uint32_t &featureSet) {
+bool AArch64LDBackend::readGNUProperty(InputFile &Input, ELFSection *S,
+                                       uint32_t &Features) {
   using Elf_Nhdr = typename ELFT::Nhdr;
   using Elf_Note = typename ELFT::Note;
 
-  llvm::StringRef Contents = pInput.getSlice(S->offset(), S->size());
+  llvm::StringRef Contents = Input.getSlice(S->getOffset(), S->getSize());
   llvm::ArrayRef<uint8_t> data =
       llvm::ArrayRef((const uint8_t *)Contents.data(), Contents.size());
-  auto reportFatal = [&](const char *msg) {
-    config().raise(Diag::gnu_property_read_error)
-        << pInput.getInput()->decoratedPath() << msg;
+  auto ReportFatal = [&](const char *Msg) {
+    getConfig().raise(Diag::gnu_property_read_error)
+        << Input.getInput()->decoratedPath() << Msg;
   };
   while (!data.empty()) {
     // Read one NOTE record.
     auto *nhdr = reinterpret_cast<const Elf_Nhdr *>(data.data());
     if (data.size() < sizeof(Elf_Nhdr) ||
         data.size() < nhdr->getSize(S->getAddrAlign())) {
-      reportFatal("data is too short");
+      ReportFatal("data is too short");
       return false;
     }
 
@@ -858,13 +861,13 @@ bool AArch64LDBackend::readGNUProperty(InputFile &pInput, ELFSection *S,
       continue;
     }
 
-    uint32_t featureAndType = llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_AND;
+    uint32_t FeatureAndType = llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_AND;
 
     // Read a body of a NOTE record, which consists of type-length-value fields.
     ArrayRef<uint8_t> desc = note.getDesc(S->getAddrAlign());
     while (!desc.empty()) {
       if (desc.size() < 8) {
-        reportFatal("program property is too short");
+        ReportFatal("program property is too short");
         return false;
       }
       uint32_t type =
@@ -873,19 +876,19 @@ bool AArch64LDBackend::readGNUProperty(InputFile &pInput, ELFSection *S,
           llvm::support::endian::read32<ELFT::Endianness>(desc.data() + 4);
       desc = desc.slice(8);
       if (desc.size() < size) {
-        reportFatal("program property is too short");
+        ReportFatal("program property is too short");
         return false;
       }
 
-      if (type == featureAndType) {
+      if (type == FeatureAndType) {
         // We found a FEATURE_1_AND field. There may be more than one of these
         // in a .note.gnu.property section, for a relocatable object we
         // accumulate the bits set.
         if (size < 4) {
-          reportFatal("FEATURE_1_AND entry is too short");
+          ReportFatal("FEATURE_1_AND entry is too short");
           return false;
         }
-        featureSet |=
+        Features |=
             llvm::support::endian::read32<ELFT::Endianness>(desc.data());
       }
 
@@ -899,7 +902,7 @@ bool AArch64LDBackend::readGNUProperty(InputFile &pInput, ELFSection *S,
 }
 
 void AArch64LDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
 namespace eld {
@@ -908,12 +911,11 @@ namespace eld {
 //  createAArch64LDBackend - the help function to create corresponding
 //  AArch64LDBackend
 //===----------------------------------------------------------------------===//
-GNULDBackend *createAArch64LDBackend(Module &pModule) {
-  if (pModule.getConfig().targets().triple().isOSLinux())
-    return make<AArch64LDBackend>(
-        pModule, make<AArch64LinuxInfo>(pModule.getConfig()));
-  return make<AArch64LDBackend>(pModule,
-                                       make<AArch64Info>(pModule.getConfig()));
+GNULDBackend *createAArch64LDBackend(LinkerConfig &Config, Module &LinkModule) {
+  if (Config.getTargetOptions().getTriple().isOSLinux())
+    return make<AArch64LDBackend>(Config, LinkModule,
+                                  make<AArch64LinuxInfo>(Config));
+  return make<AArch64LDBackend>(Config, LinkModule, make<AArch64Info>(Config));
 }
 
 uint64_t AArch64LDBackend::StaticTCBSize = 0x10;
@@ -931,5 +933,5 @@ extern "C" void ELDInitializeAArch64LDBackend() {
 
 namespace eld {
 template bool AArch64LDBackend::readGNUProperty<llvm::object::ELF64LE>(
-    InputFile &pInput, ELFSection *S, uint32_t &featureSet);
+    InputFile &Input, ELFSection *S, uint32_t &Features);
 }

@@ -17,7 +17,8 @@ SFrameFragment::SFrameFragment(llvm::ArrayRef<uint8_t> Data,
 
 SFrameFragment::~SFrameFragment() {}
 
-eld::Expected<void> SFrameFragment::emit(MemoryRegion &Mr, Module &M) {
+eld::Expected<void> SFrameFragment::emit(MemoryRegion &Mr, Module &M,
+                                         const LinkerConfig &Config) {
   uint32_t OutOffset = getOffset();
   if (SectionData.empty())
     return {};
@@ -27,5 +28,5 @@ eld::Expected<void> SFrameFragment::emit(MemoryRegion &Mr, Module &M) {
 }
 
 void SFrameFragment::dump(llvm::raw_ostream &OS) {
-  OS << "SFrameFragment: size=" << size();
+  OS << "SFrameFragment: size=" << getSize();
 }

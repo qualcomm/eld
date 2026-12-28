@@ -25,39 +25,40 @@ public:
     return llvm::ArrayRef<uint8_t>();
   }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override = 0;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override = 0;
 
-  virtual ~RISCVPLT() {}
+  ~RISCVPLT() override = default;
 
   static RISCVPLT *CreatePLT0(RISCVLDBackend &Backend, RISCVGOT *G,
-                              ELFSection *O, bool is32bit);
+                              ELFSection *O, bool Is32bit);
   static RISCVPLT *CreatePLTN(RISCVGOT *G, ELFSection *O, ResolveInfo *R,
-                              bool is32bit);
+                              bool Is32bit);
 };
 
 template <typename T, uint32_t Align, uint32_t Size>
 class RISCVTPLT : public RISCVPLT {
 public:
   // Going to be used by GOTPLT0
-  RISCVTPLT(PLT::PLTType pltType, RISCVGOT *G, ELFSection *O, ResolveInfo *R)
-      : RISCVPLT(pltType, G, O, R, Align, Size) {}
+  RISCVTPLT(PLT::PLTType PltType, RISCVGOT *G, ELFSection *O, ResolveInfo *R)
+      : RISCVPLT(PltType, G, O, R, Align, Size) {}
 
-  virtual ~RISCVTPLT() {}
+  ~RISCVTPLT() override = default;
 };
 
 template <typename T, uint32_t Align, uint32_t Size>
 class RISCVPLT0 : public RISCVTPLT<T, Align, Size> {
 public:
   RISCVPLT0(RISCVGOT *G, RISCVLDBackend &Backend, ELFSection *P)
-      : RISCVTPLT<T, Align, Size>(PLT::PLT0, G, P, nullptr),
-        m_Backend(Backend) {}
+      : RISCVTPLT<T, Align, Size>(PLT::PLT0, G, P, nullptr), Backend(Backend) {}
 
-  virtual ~RISCVPLT0() {}
+  ~RISCVPLT0() override = default;
 
-  eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 
 private:
-  RISCVLDBackend &m_Backend;
+  RISCVLDBackend &Backend;
 };
 
 template <typename T, uint32_t Align, uint32_t Size>
@@ -66,9 +67,10 @@ public:
   RISCVPLTN(RISCVGOT *G, ELFSection *P, ResolveInfo *R)
       : RISCVTPLT<T, Align, Size>(PLT::PLTN, G, P, R) {}
 
-  virtual ~RISCVPLTN() {}
+  ~RISCVPLTN() override = default;
 
-  eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                           const LinkerConfig &Config) override;
 };
 
 } // namespace eld

@@ -27,11 +27,11 @@ public:
     Execute = 0x4,
     Progbits = 0x8
   };
-  explicit ScriptMemoryRegion(MemoryDesc *MemoryDesc);
+  explicit ScriptMemoryRegion(MemoryDesc *RegionDesc);
 
-  void addOutputSectionVMA(const OutputSectionEntry *O);
+  void addOutputSectionVMA(const OutputSectionEntry *OutputSection);
 
-  void addOutputSectionLMA(const OutputSectionEntry *O);
+  void addOutputSectionLMA(const OutputSectionEntry *OutputSection);
 
   void verifyMemoryUsage(LinkerConfig &Config);
 
@@ -43,35 +43,35 @@ public:
   // the physical address is computed based on the physical address
   // of the previous section, and adding the virtual address offset
   // of the current section
-  const OutputSectionEntry *getPrevOutputSection() const {
-    if (!MOutputSections.size())
+  const OutputSectionEntry *getPreviousOutputSection() const {
+    if (OutputSections.empty())
       return nullptr;
-    return MOutputSections.back();
+    return OutputSections.back();
   }
 
   // We used to have only one function called getAddr and there
   // was no way to differentiate between a call to virtual address
   // or physical address. Now we need this separate to support
   // ALIGN_WITH_INPUT
-  uint64_t getVirtualAddr(OutputSectionEntry *O);
+  uint64_t getVirtualAddr();
 
-  uint64_t getPhysicalAddr(OutputSectionEntry *O);
+  uint64_t getPhysicalAddr(OutputSectionEntry *OutputSection);
 
-  void dumpMap(llvm::raw_ostream &O);
+  void dumpMap(llvm::raw_ostream &OS);
 
-  void dumpMemoryUsage(llvm::raw_ostream &O);
+  void dumpMemoryUsage(llvm::raw_ostream &OS);
 
-  const MemoryDesc *getMemoryDesc() const { return MMemoryDesc; }
+  const MemoryDesc *getMemoryDesc() const { return RegionDesc; }
 
   void clearMemoryRegion() {
-    MOutputSections.clear();
-    CurrentCursor.reset();
-    DiagOverflows.clear();
-    FirstOutputSectionExceededLimit = nullptr;
+    OutputSections.clear();
+    Cursor.reset();
+    OverflowDiagnostics.clear();
+    FirstOverflowingSection = nullptr;
   }
 
-  bool
-  checkCompatibilityAndAssignMemorySpecToOutputSection(OutputSectionEntry *O);
+  bool checkCompatibilityAndAssignMemorySpecToOutputSection(
+      OutputSectionEntry *OutputSection);
 
   eld::Expected<void> parseMemoryAttributes();
 
@@ -97,20 +97,20 @@ public:
 private:
   size_t getSize() const;
 
-  bool isCompatible(const ELFSection *S) const;
+  bool isCompatible(const ELFSection *Section) const;
 
-  void addOutputSection(const OutputSectionEntry *O);
+  void addOutputSection(const OutputSectionEntry *OutputSection);
 
 private:
-  MemoryDesc *MMemoryDesc = nullptr;
-  llvm::SmallVector<const OutputSectionEntry *, 4> MOutputSections;
+  MemoryDesc *RegionDesc;
+  llvm::SmallVector<const OutputSectionEntry *, 4> OutputSections;
   uint32_t AttrFlags = 0;
   uint32_t AttrNegFlags = 0;
   uint32_t AttrInvertedFlags = 0;
   uint32_t AttrInvertedNegFlags = 0;
-  std::optional<uint64_t> CurrentCursor;
-  const OutputSectionEntry *FirstOutputSectionExceededLimit = nullptr;
-  std::vector<std::unique_ptr<plugin::DiagnosticEntry>> DiagOverflows;
+  std::optional<uint64_t> Cursor;
+  const OutputSectionEntry *FirstOverflowingSection = nullptr;
+  std::vector<std::unique_ptr<plugin::DiagnosticEntry>> OverflowDiagnostics;
 };
 
 } // end namespace eld

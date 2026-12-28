@@ -160,7 +160,7 @@ struct DLL_A_EXPORT ScriptCommand {
   ScriptCommand(CommandKind K) : m_Kind(K) {}
 
   /// Constructor
-  ScriptCommand() : m_Kind(CommandKind::UnSupported) {}
+  ScriptCommand() = default;
 
   /// \returns the internal ScriptCommand object.
   virtual eld::ScriptCommand *getCommand() const { return nullptr; }
@@ -337,7 +337,7 @@ struct DLL_A_EXPORT ScriptCommand {
   std::string getOrigin() const;
 
 private:
-  CommandKind m_Kind;
+  CommandKind m_Kind = CommandKind::UnSupported;
 };
 
 /// \class PHDRDescriptor

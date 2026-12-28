@@ -27,24 +27,24 @@ class ResolveInfo;
 
 class ScriptSymbol : public WildcardPattern {
 public:
-  explicit ScriptSymbol(const std::string &PString);
+  explicit ScriptSymbol(const std::string &String);
 
   eld::Expected<void> activate();
 
-  SymbolContainer *getSymbolContainer() const { return ThisSymbolContainer; }
+  SymbolContainer *getSymbolContainer() const { return SymbolContainer; }
 
-  bool matched(const ResolveInfo &Sym) const;
+  bool matched(const ResolveInfo &Symbol) const;
 
-  bool matched(const ResolveInfo &Sym, llvm::StringRef demangledName) const;
+  bool matched(const ResolveInfo &Symbol, llvm::StringRef DemangledName) const;
 
-  bool matches(const ResolveInfo &Sym) const;
+  bool matches(const ResolveInfo &Symbol) const;
 
-  bool matches(llvm::StringRef demangledName) const;
+  bool matches(llvm::StringRef DemangledName) const;
 
   void addResolveInfoToContainer(const ResolveInfo *Info) const;
 
 private:
-  SymbolContainer *ThisSymbolContainer = nullptr;
+  SymbolContainer *SymbolContainer = nullptr;
 };
 
 } // namespace eld

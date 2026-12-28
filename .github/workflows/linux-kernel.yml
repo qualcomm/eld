@@ -179,7 +179,7 @@ jobs:
           sparse-checkout: .github/workflows
 
       - name: Record pre-build entry
-        if: github.event_name == 'schedule' && matrix.enabled == 1
+        if: matrix.enabled == 1 && (github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule'))
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
@@ -490,7 +490,7 @@ jobs:
           FileCheck --input-file=/tmp/kernel-boot-output.txt "${TEST_FAILURES}"
 
       - name: Update build entry
-        if: matrix.enabled == 1 && success() && github.event_name == 'schedule'
+        if: matrix.enabled == 1 && success() && (github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule'))
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true

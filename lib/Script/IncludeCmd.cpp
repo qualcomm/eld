@@ -12,7 +12,7 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // IncludeCmd
 //===----------------------------------------------------------------------===//
-IncludeCmd::IncludeCmd(const std::string FileName, bool IsOptional)
+IncludeCmd::IncludeCmd(const std::string &FileName, bool IsOptional)
     : ScriptCommand(ScriptCommand::INCLUDE), FileName(FileName),
       IsOptional(IsOptional) {}
 
@@ -35,6 +35,7 @@ void IncludeCmd::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << FileName;
 }
 
-eld::Expected<void> IncludeCmd::activate(Module &CurModule) {
+eld::Expected<void> IncludeCmd::activate(Module &CurModule,
+                                         LinkerConfig &Config) {
   return eld::Expected<void>();
 }

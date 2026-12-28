@@ -20,9 +20,7 @@ class Module;
 
 class OutputCmd : public ScriptCommand {
 public:
-  OutputCmd(const std::string &POutputFile);
-
-
+  OutputCmd(const std::string &OutputFileName);
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -30,7 +28,8 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::OUTPUT;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
 private:
   std::string OutputFileName;

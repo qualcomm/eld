@@ -44,7 +44,7 @@ std::string Chunk::getName() const {
   ELFSection *O = m_Fragment->getOwningSection();
   if (!O)
     return "";
-  return O->name().str();
+  return O->getName().str();
 }
 
 plugin::InputFile Chunk::getInputFile() const {
@@ -68,19 +68,19 @@ plugin::Section Chunk::getSection() const {
 uint32_t Chunk::getSize() const {
   if (!m_Fragment)
     return 0;
-  return m_Fragment->size();
+  return m_Fragment->getSize();
 }
 
 uint32_t Chunk::getAlignment() const {
   if (!m_Fragment)
     return 0;
-  return m_Fragment->alignment();
+  return m_Fragment->getAlignment();
 }
 
 size_t Chunk::getAddress() const {
   if (!m_Fragment)
     return (size_t)-1;
-  return m_Fragment->getOutputELFSection()->addr() + m_Fragment->getOffset();
+  return m_Fragment->getOutputELFSection()->getAddr() + m_Fragment->getOffset();
 }
 
 bool Chunk::Compare::operator()(const Chunk &A, const Chunk &B) const {
@@ -116,7 +116,7 @@ std::vector<plugin::Symbol> Chunk::getSymbols() const {
 
   // Iterate through Local symbols.
   for (auto &L : ObjFile->getLocalSymbols()) {
-    eld::ResolveInfo *R = L->resolveInfo();
+    eld::ResolveInfo *R = L->getResolveInfo();
     // Skip symbols that dont have resolution information and file
     // descriptors.
     if (!R)
@@ -126,7 +126,7 @@ std::vector<plugin::Symbol> Chunk::getSymbols() const {
     if (R->isFile() || R->isAbsolute())
       continue;
 
-    eld::Fragment *SymFrag = R->outSymbol()->fragRef()->frag();
+    eld::Fragment *SymFrag = R->getOutputSymbol()->getFragRef()->getFragment();
 
     if (m_Fragment != SymFrag)
       continue;
@@ -136,7 +136,7 @@ std::vector<plugin::Symbol> Chunk::getSymbols() const {
 
   // Iterate through Global symbols.
   for (auto &S : ObjFile->getSymbols()) {
-    eld::ResolveInfo *R = S->resolveInfo();
+    eld::ResolveInfo *R = S->getResolveInfo();
     // Skip symbols that dont have resolution information and file
     // descriptors.
     if (!R)
@@ -148,7 +148,7 @@ std::vector<plugin::Symbol> Chunk::getSymbols() const {
       continue;
 
     // Skip Symbols that are not resolved from this input file.
-    if (R->resolvedOrigin() != I)
+    if (R->getResolvedOrigin() != I)
       continue;
 
     // Undefined symbols dont belong to any section.
@@ -156,10 +156,10 @@ std::vector<plugin::Symbol> Chunk::getSymbols() const {
       continue;
 
     // Skip symbols that dont have a FragRef
-    if (!R->outSymbol()->hasFragRef())
+    if (!R->getOutputSymbol()->hasFragRef())
       continue;
 
-    eld::Fragment *ThisFrag = R->outSymbol()->fragRef()->frag();
+    eld::Fragment *ThisFrag = R->getOutputSymbol()->getFragRef()->getFragment();
 
     if (!ThisFrag)
       continue;
@@ -251,7 +251,7 @@ const char *plugin::MergeableString::getString() const {
   return String->String.data();
 }
 
-uint32_t plugin::MergeableString::getSize() const { return String->size(); }
+uint32_t plugin::MergeableString::getSize() const { return String->getSize(); }
 
 uint32_t plugin::MergeableString::getInputOffset() const {
   return String->InputOffset;
@@ -283,11 +283,11 @@ plugin::INIFile::INIFile(const std::string FileName) {
     m_LastError = ErrorCode::Success;
 }
 
-plugin::INIFile::INIFile(const std::string &FileName, eld::Expected<bool> &de)
-    : m_Reader(nullptr), m_LastError(ErrorCode::Success) {
+plugin::INIFile::INIFile(const std::string &FileName, eld::Expected<bool> &De)
+    : m_LastError(ErrorCode::Success) {
   if (!llvm::sys::fs::exists(FileName)) {
     m_LastError = ErrorCode::FileDoesNotExist;
-    de = std::make_unique<DiagnosticEntry>(ErrorDiagnosticEntry(
+    De = std::make_unique<DiagnosticEntry>(ErrorDiagnosticEntry(
         Diagnostic::error_file_does_not_exist(), {FileName}));
     return;
   }
@@ -297,7 +297,7 @@ plugin::INIFile::INIFile(const std::string &FileName, eld::Expected<bool> &de)
   if (r && r.value())
     m_LastError = ErrorCode::Success;
   if (!r)
-    de = std::move(r);
+    De = std::move(r);
 }
 
 plugin::INIFile::INIFile() {
@@ -309,16 +309,15 @@ plugin::INIFile::INIFile() {
 // We cannot use compiler-generated move operations here because
 // compiler-generated move-operations copy 'm_Reader' member value
 // as there are no built-in move operations for pointers.
-INIFile::INIFile(INIFile &&other) noexcept
-    : m_Reader(nullptr), m_LastError(ErrorCode::Success) {
-  *this = std::move(other);
+INIFile::INIFile(INIFile &&Other) noexcept : m_LastError(ErrorCode::Success) {
+  *this = std::move(Other);
 }
 
-INIFile &INIFile::operator=(INIFile &&other) noexcept {
-  if (this == &other)
+INIFile &INIFile::operator=(INIFile &&Other) noexcept {
+  if (this == &Other)
     return *this;
-  std::swap(m_Reader, other.m_Reader);
-  std::swap(m_LastError, other.m_LastError);
+  std::swap(m_Reader, Other.m_Reader);
+  std::swap(m_LastError, Other.m_LastError);
   return *this;
 }
 
@@ -344,23 +343,23 @@ std::vector<std::string> plugin::INIFile::getSections() const {
   return m_Reader->getSections();
 }
 
-void plugin::INIFile::addSection(const std::string &section) {
-  if (!m_Reader->containsSection(section))
-    (*m_Reader)[section];
+void plugin::INIFile::addSection(const std::string &Section) {
+  if (!m_Reader->containsSection(Section))
+    (*m_Reader)[Section];
 }
 
-void plugin::INIFile::insert(const std::string &section, const std::string &K,
+void plugin::INIFile::insert(const std::string &Section, const std::string &K,
                              const std::string &V) {
-  (*m_Reader)[section][K] = V;
+  (*m_Reader)[Section][K] = V;
 }
 
-bool plugin::INIFile::containsSection(const std::string &sectionName) const {
-  return m_Reader->containsSection(sectionName);
+bool plugin::INIFile::containsSection(const std::string &SectionName) const {
+  return m_Reader->containsSection(SectionName);
 }
 
-bool plugin::INIFile::containsItem(const std::string &sectionName,
-                                   const std::string &key) const {
-  return m_Reader->containsItem(sectionName, key);
+bool plugin::INIFile::containsItem(const std::string &SectionName,
+                                   const std::string &Key) const {
+  return m_Reader->containsItem(SectionName, Key);
 }
 
 plugin::INIFile::operator bool() const { return !m_Reader->empty(); }
@@ -383,9 +382,9 @@ std::string plugin::INIFile::getLastErrorAsString() {
   llvm_unreachable("Unexpected ErrorCode!");
 }
 
-eld::Expected<INIFile> INIFile::Create(const std::string &filename) {
+eld::Expected<INIFile> INIFile::Create(const std::string &Filename) {
   eld::Expected<bool> r;
-  INIFile I(filename, r);
+  INIFile I(Filename, r);
   if (!r)
     return std::move(r.error());
   return std::move(I);
@@ -397,59 +396,59 @@ eld::Expected<INIFile> INIFile::Create(const std::string &filename) {
 std::string Use::getName() const {
   if (!m_Relocation)
     return "";
-  return m_Relocation->symInfo()->name();
+  return m_Relocation->getSymInfo()->getNameData();
 }
 
 plugin::Symbol Use::getSymbol() const {
   if (!m_Relocation)
     return plugin::Symbol(nullptr);
-  return plugin::Symbol(m_Relocation->symInfo());
+  return plugin::Symbol(m_Relocation->getSymInfo());
 }
 
 Chunk Use::getChunk() const {
   if (!m_Relocation)
     return Chunk(nullptr);
-  ResolveInfo *R = m_Relocation->symInfo();
-  if (!R->outSymbol())
+  ResolveInfo *R = m_Relocation->getSymInfo();
+  if (!R->getOutputSymbol())
     return Chunk(nullptr);
-  LDSymbol *S = R->outSymbol();
+  LDSymbol *S = R->getOutputSymbol();
   if (S->hasFragRef())
-    return Chunk(S->fragRef()->frag());
+    return Chunk(S->getFragRef()->getFragment());
   return Chunk(nullptr);
 }
 
 Chunk Use::getSourceChunk() const {
   if (!m_Relocation)
     return Chunk(nullptr);
-  eld::FragmentRef *Ref = m_Relocation->targetRef();
+  eld::FragmentRef *Ref = m_Relocation->getTargetRef();
   if (!Ref)
     return Chunk(nullptr);
-  if (Ref->frag())
-    return Chunk(Ref->frag());
+  if (Ref->getFragment())
+    return Chunk(Ref->getFragment());
   return Chunk(nullptr);
 }
 
 size_t Use::getSourceAddress() const {
   if (!m_Relocation)
     return UINT64_MAX;
-  eld::FragmentRef *Ref = m_Relocation->targetRef();
+  eld::FragmentRef *Ref = m_Relocation->getTargetRef();
   if (!Ref)
     return UINT64_MAX;
-  if (Ref->frag())
-    return Chunk(Ref->frag()).getAddress() + Ref->offset();
+  if (Ref->getFragment())
+    return Chunk(Ref->getFragment()).getAddress() + Ref->getOffset();
   return UINT64_MAX;
 }
 
 uint32_t Use::getType() const {
   if (!m_Relocation)
     return UINT32_MAX;
-  return m_Relocation->type();
+  return m_Relocation->getType();
 }
 
 Use::Status Use::resetSymbol(plugin::Symbol S) {
   if (!m_Relocation)
     return Use::Status::Error;
-  if (!S.getSymbol() || !S.getSymbol()->outSymbol())
+  if (!S.getSymbol() || !S.getSymbol()->getOutputSymbol())
     return Use::Status::SymbolDoesNotExist;
   m_Relocation->setSymInfo(S.getSymbol());
   return Use::Status::Ok;
@@ -458,10 +457,10 @@ Use::Status Use::resetSymbol(plugin::Symbol S) {
 off_t Use::getOffsetInChunk() const {
   if (!m_Relocation)
     return -1;
-  eld::FragmentRef *Ref = m_Relocation->targetRef();
+  eld::FragmentRef *Ref = m_Relocation->getTargetRef();
   if (!Ref)
     return -1;
-  return Ref->offset();
+  return Ref->getOffset();
 }
 
 plugin::Chunk Use::getTargetChunk() const {
@@ -477,7 +476,7 @@ plugin::Chunk Use::getTargetChunk() const {
 off_t Use::getTargetChunkOffset() const {
   if (!m_Relocation)
     return -1;
-  return m_Relocation->addend();
+  return m_Relocation->getAddend();
 }
 
 //
@@ -486,7 +485,7 @@ off_t Use::getTargetChunkOffset() const {
 std::string plugin::Section::getName() const {
   if (!m_Section)
     return "";
-  return m_Section->name().str();
+  return m_Section->getName().str();
 }
 
 plugin::InputFile plugin::Section::getInputFile() const {
@@ -498,7 +497,7 @@ plugin::InputFile plugin::Section::getInputFile() const {
 uint32_t plugin::Section::getSize() const {
   if (!m_Section)
     return 0;
-  return m_Section->size();
+  return m_Section->getSize();
 }
 
 uint32_t plugin::Section::getIndex() const {
@@ -614,7 +613,7 @@ std::vector<plugin::Symbol> plugin::Section::getSymbols() const {
 
   // Iterate through Local symbols.
   for (auto &L : ObjFile->getLocalSymbols()) {
-    eld::ResolveInfo *R = L->resolveInfo();
+    eld::ResolveInfo *R = L->getResolveInfo();
     // Skip symbols that dont have resolution information and file
     // descriptors.
     if (!R)
@@ -634,7 +633,7 @@ std::vector<plugin::Symbol> plugin::Section::getSymbols() const {
 
   // Iterate through Global symbols.
   for (auto &S : ObjFile->getSymbols()) {
-    eld::ResolveInfo *R = S->resolveInfo();
+    eld::ResolveInfo *R = S->getResolveInfo();
     // Skip symbols that dont have resolution information and file
     // descriptors.
     if (!R)
@@ -646,7 +645,7 @@ std::vector<plugin::Symbol> plugin::Section::getSymbols() const {
       continue;
 
     // Skip Symbols that are not resolved from this input file.
-    if (R->resolvedOrigin() != I)
+    if (R->getResolvedOrigin() != I)
       continue;
 
     // Undefined symbols dont belong to any section.
@@ -660,7 +659,7 @@ std::vector<plugin::Symbol> plugin::Section::getSymbols() const {
       continue;
 
     // Skip symbols that dont have a FragRef
-    if (!R->outSymbol()->hasFragRefSection())
+    if (!R->getOutputSymbol()->hasFragRefSection())
       continue;
 
     eld::ELFSection *ES = R->getOwningSection();
@@ -711,11 +710,11 @@ plugin::InputFile plugin::Section::getRuleMatchingInput() const {
   if (!m_Section)
     return plugin::InputFile(nullptr);
   if (m_Section->hasOldInputFile())
-    return plugin::InputFile(m_Section->originalInput());
+    return plugin::InputFile(m_Section->getOriginalInput());
   if (CommonELFSection *commonSect =
           llvm::dyn_cast<CommonELFSection>(m_Section))
     return plugin::InputFile(commonSect->getOrigin());
-  return plugin::InputFile(m_Section->originalInput());
+  return plugin::InputFile(m_Section->getOriginalInput());
 }
 
 bool plugin::Section::isELFSection() const {
@@ -807,7 +806,7 @@ plugin::OutputSection plugin::Section::getOutputSection() const {
 
 std::optional<uint64_t> plugin::Section::getOffset() const {
   if (ELFSection *S = llvm::dyn_cast_or_null<ELFSection>(m_Section))
-    return S->offset();
+    return S->getOffset();
   return std::nullopt;
 }
 
@@ -832,23 +831,23 @@ const size_t plugin::Section::SHT_NOBITS = llvm::ELF::SHT_NOBITS;
 //
 //------------------------------------Segment-----------------------------------
 //
-std::string Segment::getName() const { return S->name(); }
+std::string Segment::getName() const { return S->getName(); }
 
-uint32_t Segment::getType() const { return S->type(); }
+uint32_t Segment::getType() const { return S->getType(); }
 
-uint64_t Segment::getOffset() const { return S->offset(); }
+uint64_t Segment::getOffset() const { return S->getOffset(); }
 
-uint64_t Segment::getPhysicalAddress() const { return S->paddr(); }
+uint64_t Segment::getPhysicalAddress() const { return S->getPaddr(); }
 
-uint64_t Segment::getVirtualAddress() const { return S->vaddr(); }
+uint64_t Segment::getVirtualAddress() const { return S->getVaddr(); }
 
-uint64_t Segment::getFileSize() const { return S->filesz(); }
+uint64_t Segment::getFileSize() const { return S->getFilesz(); }
 
-uint64_t Segment::getMemorySize() const { return S->memsz(); }
+uint64_t Segment::getMemorySize() const { return S->getMemsz(); }
 
-uint32_t Segment::getSegmentFlags() const { return S->flag(); }
+uint32_t Segment::getSegmentFlags() const { return S->getFlag(); }
 
-uint64_t Segment::getPageAlignment() const { return S->align(); }
+uint64_t Segment::getPageAlignment() const { return S->getAlign(); }
 
 bool Segment::isLoadSegment() const { return S->isLoadSegment(); }
 
@@ -872,7 +871,7 @@ eld::Expected<std::vector<OutputSection>>
 plugin::Segment::getOutputSections(const LinkerWrapper &LW) const {
   CHECK_LINK_STATE(LW, "CreatingSections", "CreatingSegments", "AfterLayout");
   std::vector<OutputSection> Sections;
-  for (eld::OutputSectionEntry *O : S->sections())
+  for (eld::OutputSectionEntry *O : S->getSections())
     Sections.push_back(OutputSection(O));
   return Sections;
 }
@@ -890,9 +889,9 @@ std::string plugin::MemoryRegion::getAttributes() const {
   if (!m_MemoryRegion)
     return "";
   const auto *Desc = m_MemoryRegion->getMemoryDesc();
-  if (!Desc || !Desc->getMemorySpec())
+  if (!Desc)
     return "";
-  return Desc->getMemorySpec()->getMemoryAttributes();
+  return Desc->getMemorySpec().getMemoryAttributes();
 }
 
 eld::Expected<uint64_t> plugin::MemoryRegion::getOrigin() const {
@@ -910,13 +909,15 @@ eld::Expected<uint64_t> plugin::MemoryRegion::getLength() const {
 plugin::MemoryRegion OutputSection::getVMAMemoryRegion() const {
   if (!m_OutputSection)
     return plugin::MemoryRegion();
-  return plugin::MemoryRegion(m_OutputSection->epilog().ScriptVMAMemoryRegion);
+  return plugin::MemoryRegion(
+      m_OutputSection->getEpilog().ScriptVMAMemoryRegion);
 }
 
 plugin::MemoryRegion OutputSection::getLMAMemoryRegion() const {
-  if (!m_OutputSection || m_OutputSection->prolog().hasLMA())
+  if (!m_OutputSection || m_OutputSection->getProlog().hasLMA())
     return plugin::MemoryRegion();
-  return plugin::MemoryRegion(m_OutputSection->epilog().ScriptLMAMemoryRegion);
+  return plugin::MemoryRegion(
+      m_OutputSection->getEpilog().ScriptLMAMemoryRegion);
 }
 
 //
@@ -925,7 +926,7 @@ plugin::MemoryRegion OutputSection::getLMAMemoryRegion() const {
 std::string OutputSection::getName() const {
   if (!m_OutputSection)
     return "";
-  return m_OutputSection->getSection()->name().str();
+  return m_OutputSection->getSection()->getName().str();
 }
 
 uint64_t OutputSection::getAlignment() const {
@@ -978,7 +979,7 @@ std::vector<plugin::LinkerScriptRule> OutputSection::getLinkerScriptRules() {
 uint64_t OutputSection::getSize() const {
   if (!m_OutputSection)
     return 0;
-  return m_OutputSection->getSection()->size();
+  return m_OutputSection->getSection()->getSize();
 }
 
 eld::Expected<uint64_t>
@@ -986,7 +987,7 @@ OutputSection::getVirtualAddress(const LinkerWrapper &LW) const {
   CHECK_LINK_STATE(LW, "CreatingSegments", "AfterLayout");
   if (!m_OutputSection)
     return 0;
-  return m_OutputSection->getSection()->addr();
+  return m_OutputSection->getSection()->getAddr();
 }
 
 eld::Expected<uint64_t>
@@ -994,7 +995,7 @@ OutputSection::getPhysicalAddress(const LinkerWrapper &LW) const {
   CHECK_LINK_STATE(LW, "AfterLayout");
   if (!m_OutputSection)
     return 0;
-  return m_OutputSection->getSection()->pAddr();
+  return m_OutputSection->getSection()->getPAddr();
 }
 
 eld::Expected<std::vector<Segment>>
@@ -1019,7 +1020,7 @@ eld::Expected<uint64_t> OutputSection::getOffset() const {
     return std::make_unique<DiagnosticEntry>(
         Diag::error_offset_not_assigned_for_output_section,
         std::vector<std::string>{getName()});
-  return getOutputSection()->getSection()->offset();
+  return getOutputSection()->getSection()->getOffset();
 }
 
 eld::Expected<void> OutputSection::setOffset(uint64_t Offset,
@@ -1049,7 +1050,7 @@ std::vector<plugin::Stub> OutputSection::getStubs() const {
   if (!m_OutputSection)
     return {};
   std::vector<plugin::Stub> trampolines;
-  for (auto *Island : m_OutputSection->branchIslands()) {
+  for (auto *Island : m_OutputSection->getBranchIslands()) {
     trampolines.emplace_back(Island);
   }
   return trampolines;
@@ -1058,7 +1059,7 @@ std::vector<plugin::Stub> OutputSection::getStubs() const {
 Expected<void> OutputSection::setPluginOverride(Plugin *P,
                                                 const LinkerWrapper &LW) {
   CHECK_LINK_STATE(LW, "CreatingSegments");
-  getOutputSection()->prolog().setPlugin(
+  getOutputSection()->getProlog().setPlugin(
       make<PluginCmd>(P->getType(), P->GetName(), "", ""));
   return {};
 }
@@ -1069,18 +1070,18 @@ Expected<void> OutputSection::setPluginOverride(Plugin *P,
 std::string plugin::Symbol::getName() const {
   if (!m_Symbol)
     return "";
-  return m_Symbol->name();
+  return m_Symbol->getNameData();
 }
 
 Chunk plugin::Symbol::getChunk() const {
   if (!m_Symbol)
     return Chunk(nullptr);
-  eld::LDSymbol *Sym = m_Symbol->outSymbol();
+  eld::LDSymbol *Sym = m_Symbol->getOutputSymbol();
   if (!Sym)
     return Chunk(nullptr);
   if (!Sym->hasFragRefSection())
     return Chunk(nullptr);
-  return Chunk(Sym->fragRef()->frag());
+  return Chunk(Sym->getFragRef()->getFragment());
 }
 
 bool plugin::Symbol::isLocal() const {
@@ -1128,15 +1129,15 @@ bool plugin::Symbol::isNoType() const {
 bool plugin::Symbol::isGarbageCollected() const {
   if (!m_Symbol)
     return false;
-  if (!m_Symbol->outSymbol())
+  if (!m_Symbol->getOutputSymbol())
     return false;
   // Common symbols ignore property is set to true if
   // they are garbage collected.
-  if (isCommon() && m_Symbol->outSymbol()->shouldIgnore())
+  if (isCommon() && m_Symbol->getOutputSymbol()->shouldIgnore())
     return true;
   // If they dont have a section, it could be an undefined
   // symbol.
-  if (!m_Symbol->outSymbol()->hasFragRefSection())
+  if (!m_Symbol->getOutputSymbol()->hasFragRefSection())
     return false;
   eld::ELFSection *ES = m_Symbol->getOwningSection();
   if (ES && (ES->isIgnore() || ES->isDiscard()))
@@ -1165,57 +1166,58 @@ bool plugin::Symbol::isSection() const {
 std::string plugin::Symbol::getResolvedPath() const {
   if (!m_Symbol)
     return "";
-  return (m_Symbol->resolvedOrigin()->getInput()->decoratedPath());
+  return (m_Symbol->getResolvedOrigin()->getInput()->decoratedPath());
 }
 
 uint32_t plugin::Symbol::getSize() const {
   if (!m_Symbol)
     return 0;
-  return m_Symbol->size();
+  return m_Symbol->getSize();
 }
 
 size_t plugin::Symbol::getValue() const {
   if (!m_Symbol)
     return (size_t)-1;
-  if (!m_Symbol->outSymbol())
+  if (!m_Symbol->getOutputSymbol())
     return -1;
-  return m_Symbol->outSymbol()->value();
+  return m_Symbol->getOutputSymbol()->getValue();
 }
 
 size_t plugin::Symbol::getAddress() const {
   if (!m_Symbol)
     return UINT64_MAX;
-  eld::LDSymbol *Sym = m_Symbol->outSymbol();
+  eld::LDSymbol *Sym = m_Symbol->getOutputSymbol();
   if (!Sym)
     return UINT64_MAX;
-  if (Sym->resolveInfo() && Sym->resolveInfo()->isAbsolute())
-    return Sym->value();
+  if (Sym->getResolveInfo() && Sym->getResolveInfo()->isAbsolute())
+    return Sym->getValue();
   if (!Sym->hasFragRefSection())
     return UINT64_MAX;
-  return Chunk(Sym->fragRef()->frag()).getAddress() + Sym->fragRef()->offset();
+  return Chunk(Sym->getFragRef()->getFragment()).getAddress() +
+         Sym->getFragRef()->getOffset();
 }
 
 off_t plugin::Symbol::getOffsetInChunk() const {
   if (!m_Symbol)
     return -1;
-  eld::LDSymbol *Sym = m_Symbol->outSymbol();
+  eld::LDSymbol *Sym = m_Symbol->getOutputSymbol();
   if (!Sym)
     return -1;
   if (!Sym->hasFragRefSection())
     return -1;
-  return Sym->fragRef()->offset();
+  return Sym->getFragRef()->getOffset();
 }
 
 uint64_t plugin::Symbol::getSymbolIndex() const {
-  if (!m_Symbol || !m_Symbol->outSymbol())
+  if (!m_Symbol || !m_Symbol->getOutputSymbol())
     return 0;
-  return m_Symbol->outSymbol()->getSymbolIndex();
+  return m_Symbol->getOutputSymbol()->getSymbolIndex();
 }
 
 plugin::InputFile plugin::Symbol::getInputFile() {
   if (!m_Symbol)
     return InputFile(nullptr);
-  return InputFile(m_Symbol->resolvedOrigin());
+  return InputFile(m_Symbol->getResolvedOrigin());
 }
 
 //
@@ -1224,7 +1226,7 @@ plugin::InputFile plugin::Symbol::getInputFile() {
 
 plugin::Script::InputSectionSpec LinkerScriptRule::getInputSectionSpec() const {
   return plugin::Script::InputSectionSpec(
-      const_cast<InputSectDesc *>(m_RuleContainer->desc()));
+      const_cast<InputSectDesc *>(m_RuleContainer->getInputDesc()));
 }
 
 plugin::OutputSection LinkerScriptRule::getOutputSection() const {
@@ -1260,7 +1262,7 @@ bool LinkerScriptRule::isKeep() const {
 bool LinkerScriptRule::hasExpressions() const {
   if (!m_RuleContainer)
     return false;
-  return m_RuleContainer->symAssignments().size();
+  return m_RuleContainer->getSymbolAssignments().size();
 }
 
 std::vector<plugin::Section> LinkerScriptRule::getSections() {
@@ -1290,7 +1292,7 @@ std::string LinkerScriptRule::asString() const {
 bool LinkerScriptRule::doesExpressionModifyDot() const {
   if (!hasExpressions())
     return false;
-  for (auto &A : m_RuleContainer->symAssignments()) {
+  for (auto &A : m_RuleContainer->getSymbolAssignments()) {
     if (A->isDot())
       return true;
   }
@@ -1321,7 +1323,7 @@ std::vector<plugin::Chunk> LinkerScriptRule::getChunks(plugin::Section S) {
 std::string plugin::InputFile::getFileName() const {
   if (!m_InputFile)
     return "";
-  return m_InputFile->getInput()->getResolvedPath().native();
+  return m_InputFile->getInput()->getResolvedPath().getNativePath();
 }
 
 bool plugin::InputFile::hasInputFile() const {
@@ -1394,7 +1396,7 @@ std::vector<plugin::Symbol> plugin::InputFile::getSymbols() const {
     return Symbols;
   // Iterate through Local symbols.
   for (auto &L : ObjFile->getLocalSymbols()) {
-    eld::ResolveInfo *R = (*L).resolveInfo();
+    eld::ResolveInfo *R = (*L).getResolveInfo();
     // Skip symbols that dont have resolution information and file
     // descriptors.
     if (!R)
@@ -1402,13 +1404,13 @@ std::vector<plugin::Symbol> plugin::InputFile::getSymbols() const {
     Symbols.push_back(plugin::Symbol(R));
   }
   for (auto &S : ObjFile->getSymbols()) {
-    eld::ResolveInfo *R = S->resolveInfo();
+    eld::ResolveInfo *R = S->getResolveInfo();
 
-    if (!R || !R->resolvedOrigin())
+    if (!R || !R->getResolvedOrigin())
       continue;
 
     // Skip Symbols that are not resolved from this input file.
-    if (R->resolvedOrigin() != m_InputFile)
+    if (R->getResolvedOrigin() != m_InputFile)
       continue;
 
     if (R->isUndef()) {
@@ -1422,7 +1424,7 @@ std::vector<plugin::Symbol> plugin::InputFile::getSymbols() const {
     }
 
     // Skip symbols that dont have a FragRef
-    if (!R->outSymbol()->hasFragRefSection())
+    if (!R->getOutputSymbol()->hasFragRefSection())
       continue;
 
     Symbols.push_back(plugin::Symbol(R));
@@ -1442,15 +1444,15 @@ std::vector<plugin::Section> plugin::InputFile::getSections() const {
   return Sections;
 }
 
-std::optional<plugin::Section> plugin::InputFile::getSection(uint64_t i) const {
+std::optional<plugin::Section> plugin::InputFile::getSection(uint64_t I) const {
   if (!m_InputFile)
     return std::nullopt;
   eld::ObjectFile *ObjFile = llvm::dyn_cast<eld::ObjectFile>(m_InputFile);
   if (!ObjFile)
     return std::nullopt;
-  if (i >= ObjFile->getNumSections())
+  if (I >= ObjFile->getNumSections())
     return std::nullopt;
-  return plugin::Section(ObjFile->getSection(i));
+  return plugin::Section(ObjFile->getSection(I));
 }
 
 uint64_t plugin::InputFile::getResolvedPathHash() const {
@@ -1467,11 +1469,11 @@ const char *plugin::InputFile::getMemoryBuffer() const {
   return m_InputFile->getContents().data();
 }
 
-std::string_view plugin::InputFile::slice(uint32_t offset,
-                                          uint32_t size) const {
+std::string_view plugin::InputFile::slice(uint32_t Offset,
+                                          uint32_t Size) const {
   if (!m_InputFile)
     return {};
-  llvm::StringRef contents = m_InputFile->getSlice(offset, size);
+  llvm::StringRef contents = m_InputFile->getSlice(Offset, Size);
   return std::string_view{contents.data(), contents.size()};
 }
 
@@ -1536,8 +1538,8 @@ llvm::lto::InputFile &plugin::BitcodeFile::getInputFile() const {
   return getBitcodeFile().getInputFile();
 }
 
-bool plugin::BitcodeFile::findIfKeptComdat(unsigned index) const {
-  return getBitcodeFile().findIfKeptComdat(index);
+bool plugin::BitcodeFile::findIfKeptComdat(unsigned Index) const {
+  return getBitcodeFile().findIfKeptComdat(Index);
 }
 
 eld::Expected<void>
@@ -1632,29 +1634,29 @@ plugin::MemoryBuffer::MemoryBuffer(std::unique_ptr<eld::MemoryArea> Buf) {
   m_Buffer = std::move(Buf);
 }
 
-plugin::MemoryBuffer::MemoryBuffer(plugin::MemoryBuffer &&other) noexcept
+plugin::MemoryBuffer::MemoryBuffer(plugin::MemoryBuffer &&Other) noexcept
     : m_Buffer(nullptr) {
-  *this = std::move(other);
+  *this = std::move(Other);
 }
 
 plugin::MemoryBuffer &
-plugin::MemoryBuffer::operator=(plugin::MemoryBuffer &&other) noexcept {
-  if (this == &other)
+plugin::MemoryBuffer::operator=(plugin::MemoryBuffer &&Other) noexcept {
+  if (this == &Other)
     return *this;
-  std::swap(m_Buffer, other.m_Buffer);
+  std::swap(m_Buffer, Other.m_Buffer);
   return *this;
 }
 
 eld::Expected<MemoryBuffer>
 plugin::MemoryBuffer::getBuffer(const std::string &Name, const uint8_t *Data,
-                                size_t Length, bool isNullTerminated) {
+                                size_t Length, bool IsNullTerminated) {
   if (Length == 0) {
     eld::Expected<bool> mb = std::make_unique<DiagnosticEntry>(
         ErrorDiagnosticEntry(eld::Diag::error_empty_data, {Name}));
     return std::move(mb.error());
   }
   std::unique_ptr<eld::MemoryArea> MA =
-      eld::MemoryArea::CreateUniqueRef(Name, Data, Length, isNullTerminated);
+      eld::MemoryArea::CreateUniqueRef(Name, Data, Length, IsNullTerminated);
   return MemoryBuffer(std::move(MA));
 }
 
@@ -1674,20 +1676,20 @@ std::unique_ptr<eld::MemoryArea> plugin::MemoryBuffer::getBuffer() {
 
 plugin::MemoryBuffer::~MemoryBuffer() {}
 
-InputSymbol::InputSymbol() : Sym(nullptr), SymInfo(nullptr) {}
+InputSymbol::InputSymbol() = default;
 
-InputSymbol::InputSymbol(eld::LDSymbol *sym, std::string_view symName,
-                         std::unique_ptr<eld::SymbolInfo> symInfo)
-    : Sym(sym), SymName(symName), SymInfo(std::move(symInfo)) {}
+InputSymbol::InputSymbol(eld::LDSymbol *Sym, std::string_view SymName,
+                         std::unique_ptr<eld::SymbolInfo> SymInfo)
+    : Sym(Sym), SymName(SymName), SymInfo(std::move(SymInfo)) {}
 
-InputSymbol::InputSymbol(const InputSymbol &rhs) { *this = rhs; }
+InputSymbol::InputSymbol(const InputSymbol &Rhs) { *this = Rhs; }
 
-InputSymbol &InputSymbol::operator=(const InputSymbol &rhs) {
-  if (this == &rhs)
+InputSymbol &InputSymbol::operator=(const InputSymbol &Rhs) {
+  if (this == &Rhs)
     return *this;
-  Sym = rhs.Sym;
-  SymName = rhs.SymName;
-  SymInfo = (rhs.SymInfo ? std::make_unique<SymbolInfo>(*rhs.SymInfo)
+  Sym = Rhs.Sym;
+  SymName = Rhs.SymName;
+  SymInfo = (Rhs.SymInfo ? std::make_unique<SymbolInfo>(*Rhs.SymInfo)
                          : std::unique_ptr<SymbolInfo>(nullptr));
   return *this;
 }
@@ -1706,42 +1708,42 @@ plugin::LinkerConfig::LinkerConfig(const eld::LinkerConfig &Config)
     : Config(Config) {}
 
 std::string plugin::LinkerConfig::getTargetCPU() const {
-  return Config.targets().getTargetCPU();
+  return Config.getTargetOptions().getTargetCPU();
 }
 
 std::string plugin::LinkerConfig::getArchName() const {
-  return Config.targets().triple().getArchName().str();
+  return Config.getTargetOptions().getTriple().getArchName().str();
 }
 
 std::string plugin::LinkerConfig::getTargetVendorName() const {
-  return Config.targets().triple().getVendorName().str();
+  return Config.getTargetOptions().getTriple().getVendorName().str();
 }
 
 std::string plugin::LinkerConfig::getOSName() const {
-  return Config.targets().triple().getOSName().str();
+  return Config.getTargetOptions().getTriple().getOSName().str();
 }
 
 std::string plugin::LinkerConfig::getTargetTriple() const {
-  const llvm::Triple &TheTriple = Config.targets().triple();
+  const llvm::Triple &TheTriple = Config.getTargetOptions().getTriple();
   return TheTriple.str();
 }
 
 uint32_t plugin::LinkerConfig::getMaxGPSize() const {
-  return Config.options().getGPSize();
+  return Config.getOptions().getGPSize();
 }
 
 bool plugin::LinkerConfig::isAddressSize32Bits() const {
-  return Config.targets().is32Bits();
+  return Config.getTargetOptions().is32Bits();
 }
 
 bool plugin::LinkerConfig::isAddressSize64Bits() const {
-  return Config.targets().is64Bits();
+  return Config.getTargetOptions().is64Bits();
 }
 
 std::string plugin::LinkerConfig::getLinkerCommandline() const {
   std::string CommandLine;
   std::string Separator = "";
-  for (auto arg : Config.options().args()) {
+  for (auto arg : Config.getOptions().getArgs()) {
     CommandLine.append(Separator);
     Separator = " ";
     if (arg)
@@ -1751,50 +1753,50 @@ std::string plugin::LinkerConfig::getLinkerCommandline() const {
 }
 
 std::string plugin::LinkerConfig::getLinkLaunchDirectory() const {
-  return Config.options().getLinkLaunchDirectory();
+  return Config.getOptions().getLinkLaunchDirectory();
 }
 
 bool plugin::LinkerConfig::isDynamicLink() const {
-  return Config.isCodeDynamic();
+  return Config.isDynamicLink();
 }
 
 bool plugin::LinkerConfig::hasBSymbolic() const {
-  return Config.options().bsymbolic();
+  return Config.getOptions().getBsymbolic();
 }
 
 bool plugin::LinkerConfig::hasGCSections() const {
-  return Config.options().gcSections();
+  return Config.getOptions().getGcSections();
 }
 
 bool plugin::LinkerConfig::hasUniqueOutputSections() const {
-  return Config.options().shouldEmitUniqueOutputSections();
+  return Config.getOptions().shouldEmitUniqueOutputSections();
 }
 
 bool plugin::LinkerConfig::isLTORequested() const {
-  return Config.options().hasLTO();
+  return Config.getOptions().hasLTO();
 }
 
 const std::vector<std::string> &plugin::LinkerConfig::getLTOOptions() const {
-  return Config.options().getUnparsedLTOOptions();
+  return Config.getOptions().getUnparsedLTOOptions();
 }
 
 std::vector<std::string> plugin::LinkerConfig::getLTOCodeGenOptions() const {
   std::vector<std::string> v;
-  for (const auto &i : Config.options().codeGenOpts())
+  for (const auto &i : Config.getOptions().getCodeGenOptionRange())
     v.emplace_back(i);
   return v;
 }
 
 bool plugin::LinkerConfig::isLTOCacheEnabled() const {
-  return Config.options().isLTOCacheEnabled();
+  return Config.getOptions().isLTOCacheEnabled();
 }
 
 bool plugin::LinkerConfig::shouldTraceLTO() const {
-  return Config.options().traceLTO();
+  return Config.getOptions().traceLTO();
 }
 
 std::string plugin::LinkerConfig::getMapFileName() const {
-  return Config.options().layoutFile();
+  return Config.getOptions().getMapFile();
 }
 
 plugin::InputFile plugin::InputSymbol::getInputFile() const {
@@ -1828,21 +1830,21 @@ bool InputSymbol::isCommon() const {
 eld::ResolveInfo *InputSymbol::getResolveInfo() {
   if (!Sym)
     return nullptr;
-  return Sym->resolveInfo();
+  return Sym->getResolveInfo();
 }
 
 plugin::Symbol plugin::Stub::getTargetSymbol() const {
   if (!BI)
     return plugin::Symbol(nullptr);
-  auto stub = BI->stub();
+  auto stub = BI->getStub();
   ASSERT(stub, "stub must never be null!");
-  return plugin::Symbol(stub->savedSymInfo());
+  return plugin::Symbol(stub->getSavedSymInfo());
 }
 
 plugin::Symbol plugin::Stub::getStubSymbol() const {
   if (!BI)
     return plugin::Symbol(nullptr);
-  auto stub = BI->stub();
+  auto stub = BI->getStub();
   ASSERT(stub, "stub must never be null!");
-  return plugin::Symbol(stub->symInfo());
+  return plugin::Symbol(stub->getSymInfo());
 }

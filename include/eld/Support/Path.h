@@ -42,25 +42,25 @@ const char dot = '.';
 class Path {
 public:
   Path();
-  Path(const std::string &s);
-  Path(const Path &pCopy);
+  Path(const std::string &PathName);
+  Path(const Path &);
   virtual ~Path();
 
   // -----  assignments  ----- //
-  Path &assign(const std::string &s);
+  Path &assign(const std::string &PathName);
 
   //  -----  appends  ----- //
-  Path &append(const Path &pPath);
+  Path &append(const Path &Suffix);
 
   //  -----  observers  ----- //
   bool empty() const;
 
-  const std::string &native() const { return m_PathName; }
-  std::string &native() { return m_PathName; }
+  const std::string &getNativePath() const { return PathName; }
+  std::string &getNativePath() { return PathName; }
 
-  static std::string getFullPath(const std::string &path);
+  static std::string getFullPath(const std::string &PathName);
 
-  std::string getFullPath() const { return getFullPath(m_PathName); }
+  std::string getFullPath() const { return getFullPath(getNativePath()); }
 
   // -----  decomposition  ----- //
   Path filename() const;
@@ -68,7 +68,7 @@ public:
   Path extension() const;
 
 protected:
-  std::string m_PathName;
+  std::string PathName;
 };
 } // namespace fs
 } // namespace sys

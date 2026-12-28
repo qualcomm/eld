@@ -49,19 +49,19 @@ public:
   Assignment(Level AssignmentLevel, Type AssignmentType, std::string Symbol,
              Expression *ScriptExpression);
 
-  Level level() const { return AssignmentLevel; }
+  Level getLevel() const { return AssignmentLevel; }
 
   void setLevel(enum Level AssignmentLevel) {
     this->AssignmentLevel = AssignmentLevel;
   }
 
-  Type type() const { return ThisType; }
+  Type getType() const { return ThisType; }
 
   Expression *getExpression() const { return ExpressionToEvaluate; }
 
-  llvm::StringRef name() const { return Name; }
+  llvm::StringRef getName() const { return Name; }
 
-  uint64_t value() const { return ExpressionValue; }
+  uint64_t getValue() const { return ExpressionValue; }
 
   void dump(llvm::raw_ostream &Outs) const override;
 
@@ -82,12 +82,14 @@ public:
     return LinkerScriptCommand->getKind() == ScriptCommand::ASSIGNMENT;
   }
 
-  eld::Expected<void> activate(Module &CurModule) override;
+  eld::Expected<void> activate(Module &CurModule,
+                               LinkerConfig &Config) override;
 
   /// assign - evaluate the rhs and assign the result to lhs.
-  bool assign(Module &CurModule, const ELFSection *Section);
+  bool assign(Module &CurModule, const LinkerConfig &Config,
+              const ELFSection *Section);
 
-  LDSymbol *symbol() const { return ThisSymbol; }
+  LDSymbol *getSymbol() const { return ThisSymbol; }
 
   void getSymbols(std::vector<ResolveInfo *> &Symbols) const;
 
@@ -129,15 +131,15 @@ public:
   bool isUsed() const { return IsUsed; }
 
 private:
-  bool checkLinkerScript(Module &CurModule);
+  bool checkLinkerScript(Module &CurModule, const LinkerConfig &Config);
 
 private:
   Level AssignmentLevel;
   Type ThisType;
-  uint64_t ExpressionValue;
+  uint64_t ExpressionValue = 0;
   std::string Name;
   Expression *ExpressionToEvaluate;
-  LDSymbol *ThisSymbol;
+  LDSymbol *ThisSymbol = nullptr;
   /* Signifies if the assignment expression is evaluated */
   bool IsUsed = false;
 };

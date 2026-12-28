@@ -17,12 +17,13 @@ class LinkerConfig;
 /// added later.
 class ICF {
 public:
-  ICF(Module &Module) : ThisModule(Module), ThisConfig(Module.getConfig()) {}
+  ICF(Module &Module, LinkerConfig &Config)
+      : LinkModule(Module), LinkConfig(Config) {}
   void run();
 
 private:
-  Module &ThisModule;
-  LinkerConfig &ThisConfig;
+  Module &LinkModule;
+  LinkerConfig &LinkConfig;
 };
 } // namespace eld
 

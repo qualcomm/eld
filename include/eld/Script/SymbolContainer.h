@@ -28,14 +28,14 @@ public:
   /// input.
   std::string getDecoratedWildcardPattern() const;
 
-  bool isEmpty() { return MMatchedSymbols.empty(); }
+  bool isEmpty() { return MatchedSymbols.empty(); }
 
   void dump(llvm::raw_ostream &Ostream,
             std::function<std::string(const Input *)> GetDecoratedPath) const;
 
 private:
-  const StrToken &MStrToken;
-  llvm::SmallVector<const ResolveInfo *> MMatchedSymbols;
+  const StrToken &PatternToken;
+  llvm::SmallVector<const ResolveInfo *> MatchedSymbols;
 };
 
 } // end namespace eld

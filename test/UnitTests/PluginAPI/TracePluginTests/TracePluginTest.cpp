@@ -21,7 +21,7 @@ protected:
   void SetUp() override {
     DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
     Config = make<LinkerConfig>(DiagEngine);
-    Script = make<LinkerScript>(DiagEngine);
+    Script = make<LinkerScript>(*Config);
     Mod = make<Module>(*Script, *Config, /*layoutInfo=*/nullptr);
   }
 
@@ -36,8 +36,8 @@ protected:
     auto *P = make<eld::Plugin>(plugin::PluginBase::Type::OutputSectionIterator,
                                 /*Name=*/PluginName, /*R=*/PluginName,
                                 /*O=*/"", /*Stats=*/false,
-                                /*DefaultPlugin=*/false, *Mod);
-    auto *LW = make<plugin::LinkerWrapper>(P, *Mod);
+                                /*DefaultPlugin=*/false, *Mod, *Config);
+    auto *LW = make<plugin::LinkerWrapper>(P, *Mod, *Config);
     if (LWOut)
       *LWOut = LW;
     return P;
@@ -57,7 +57,7 @@ TEST_F(TracePluginTest, NotTracedByDefault) {
 }
 
 TEST_F(TracePluginTest, UnscopedTraceTracesEveryPlugin) {
-  ASSERT_TRUE((bool)Config->options().setTrace("plugin"));
+  ASSERT_TRUE((bool)Config->getOptions().setTrace("plugin"));
 
   plugin::LinkerWrapper *LW1 = nullptr, *LW2 = nullptr;
   eld::Plugin *P1 = makePlugin("PluginOne", &LW1);
@@ -69,7 +69,7 @@ TEST_F(TracePluginTest, UnscopedTraceTracesEveryPlugin) {
 }
 
 TEST_F(TracePluginTest, ScopedTraceOnlyMatchesNamedPlugin) {
-  ASSERT_TRUE((bool)Config->options().setTrace("plugin=MyPlugin"));
+  ASSERT_TRUE((bool)Config->getOptions().setTrace("plugin=MyPlugin"));
 
   plugin::LinkerWrapper *MatchingLW = nullptr, *NonMatchingLW = nullptr;
   eld::Plugin *Matching = makePlugin("MyPlugin", &MatchingLW);
@@ -81,7 +81,7 @@ TEST_F(TracePluginTest, ScopedTraceOnlyMatchesNamedPlugin) {
 }
 
 TEST_F(TracePluginTest, ScopedTraceNameIsARegex) {
-  ASSERT_TRUE((bool)Config->options().setTrace("plugin=My.*"));
+  ASSERT_TRUE((bool)Config->getOptions().setTrace("plugin=My.*"));
 
   eld::Plugin *Matching = makePlugin("MyPlugin");
   eld::Plugin *NonMatching = makePlugin("OtherPlugin");
@@ -90,8 +90,8 @@ TEST_F(TracePluginTest, ScopedTraceNameIsARegex) {
 }
 
 TEST_F(TracePluginTest, MultipleScopedTracesAreCumulative) {
-  ASSERT_TRUE((bool)Config->options().setTrace("plugin=PluginOne"));
-  ASSERT_TRUE((bool)Config->options().setTrace("plugin=PluginTwo"));
+  ASSERT_TRUE((bool)Config->getOptions().setTrace("plugin=PluginOne"));
+  ASSERT_TRUE((bool)Config->getOptions().setTrace("plugin=PluginTwo"));
 
   eld::Plugin *P1 = makePlugin("PluginOne");
   eld::Plugin *P2 = makePlugin("PluginTwo");

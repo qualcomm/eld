@@ -218,13 +218,12 @@ void eld::LDYAML::OutputSection::mapping(IO &IO) {
   MappingTraits<eld::LDYAML::OutputSection>::mapping(IO, *this);
 }
 
-void ScalarEnumerationTraits<eld::LDYAML::CodeGenType>::enumeration(
-    IO &IO, eld::LDYAML::CodeGenType &CodeGenType) {
-  IO.enumCase(CodeGenType, "Executable", eld::LinkerConfig::CodeGenType::Exec);
-  IO.enumCase(CodeGenType, "Dynamic Library",
-              eld::LinkerConfig::CodeGenType::DynObj);
-  IO.enumCase(CodeGenType, "ObjectFile",
-              eld::LinkerConfig::CodeGenType::Object);
+void ScalarEnumerationTraits<eld::LinkerConfig::OutputKind>::enumeration(
+    IO &IO, eld::LinkerConfig::OutputKind &Kind) {
+  using OutputKind = eld::LinkerConfig::OutputKind;
+  IO.enumCase(Kind, "Executable", OutputKind::Executable);
+  IO.enumCase(Kind, "Dynamic Library", OutputKind::SharedLibrary);
+  IO.enumCase(Kind, "ObjectFile", OutputKind::Relocatable);
 }
 
 void MappingTraits<CommandLineDefault>::mapping(

@@ -79,7 +79,7 @@ public:
     LDSymbol *Symbol = nullptr;
   };
 
-  ObjectLinker(LinkerConfig &PConfig, Module &PModule);
+  ObjectLinker(LinkerConfig &Config, Module &Module);
 
   bool initialize();
 
@@ -230,31 +230,31 @@ public:
   void finalizeSymbolValue(ResolveInfo *I) const;
 
   /// emitOutput - emit the output file.
-  bool emitOutput(llvm::FileOutputBuffer &POutput);
+  bool emitOutput(llvm::FileOutputBuffer &Output);
 
   /// postProcessing - do modificatiion after all processes
-  eld::Expected<void> postProcessing(llvm::FileOutputBuffer &POutput);
+  eld::Expected<void> postProcessing(llvm::FileOutputBuffer &Output);
 
   // -----  readers and writers  ----- //
   ELFRelocObjParser *getRelocObjParser() const { return RelocObjParser; }
 
-  ELFExecObjParser *getELFExecObjParser() const { return execObjParser; }
+  ELFExecObjParser *getELFExecObjParser() const { return ExecObjParser; }
 
-  BinaryFileParser *getBinaryFileParser() const { return binaryFileParser; }
+  BinaryFileParser *getBinaryFileParser() const { return BinaryFileParser; }
 
   ELFDynObjParser *getNewDynObjReader() const { return DynObjReader; }
 
-  ArchiveParser *getArchiveParser() const { return archiveParser; }
+  ArchiveParser *getArchiveParser() const { return ArchiveParser; }
 
-  GroupReader *getGroupReader() const { return groupReader; }
+  GroupReader *getGroupReader() const { return GroupReader; }
 
-  LibReader *getLibReader() const { return libReader; }
+  LibReader *getLibReader() const { return LibReader; }
 
-  ScriptReader *getScriptReader() const { return scriptReader; }
+  ScriptReader *getScriptReader() const { return ScriptReader; }
 
   BitcodeReader *getBitcodeReader() const { return MPBitcodeReader; }
 
-  ObjectReader *getSymDefReader() const { return symDefReader; }
+  ObjectReader *getSymDefReader() const { return SymDefReader; }
 
   ELFObjectWriter *getWriter() const { return ObjWriter; }
 
@@ -344,7 +344,7 @@ public:
   }
 
   void sortAllInputSections(
-      std::function<bool(const Section *, const Section *)> cmp);
+      std::function<bool(const Section *, const Section *)> Cmp);
 
   void addInputSection(Section *InputSection) {
     AllInputSections.push_back(InputSection);
@@ -358,7 +358,7 @@ public:
                                       uint32_t Alignment);
 
   // --------------------Export LTO Phase --------------------------
-  bool isPostLTOPhase() const { return MPostLtoPhase; }
+  bool isPostLTOPhase() const { return PostLTOPhase; }
 
   struct SymbolStats {
     uint64_t Global = 0;
@@ -379,15 +379,15 @@ public:
 
   const ArchiveFile *
   getArchiveFileFromMemoryAreaToAFMap(const MemoryArea *MemArea) const {
-    auto Iter = MMemoryAreaToArchiveFileMap.find(MemArea);
-    if (Iter == MMemoryAreaToArchiveFileMap.end())
+    auto Iter = ArchivesByMemoryArea.find(MemArea);
+    if (Iter == ArchivesByMemoryArea.end())
       return nullptr;
     return Iter->second;
   }
 
   void addToMemoryAreaToAFMap(const ArchiveFile &AF) {
     const MemoryArea *MemArea = AF.getInput()->getMemArea();
-    MMemoryAreaToArchiveFileMap[MemArea] = &AF;
+    ArchivesByMemoryArea[MemArea] = &AF;
   }
 
   void recordArchiveMemberForReport(Input *Origin, InputFile *Referrer,
@@ -429,15 +429,15 @@ private:
 
   /// writeRelocationResult - helper function of syncRelocationResult, write
   /// relocation target data to output
-  void writeRelocationResult(Relocation &PReloc, uint8_t *POutput);
+  void writeRelocationResult(Relocation &Reloc, uint8_t *Output);
 
   /// writeRelocationData - another helper to write relocation data into the
   /// output
-  void writeRelocationData(Relocation &PReloc, uint64_t Data, uint8_t *POutput);
+  void writeRelocationData(Relocation &Reloc, uint64_t Data, uint8_t *Output);
 
   /// addSymbolToOutput - add a symbol to output symbol table if it's not a
   /// section symbol and not defined in the discarded section
-  bool addSymbolToOutput(const ResolveInfo &PInfo) const;
+  bool addSymbolToOutput(const ResolveInfo &Info) const;
 
   bool insertPostLTOELF();
 
@@ -555,31 +555,31 @@ private:
   // -----  readers and writers  ----- //
   ELFRelocObjParser *RelocObjParser = nullptr;
   ELFDynObjParser *DynObjReader = nullptr;
-  ArchiveParser *archiveParser = nullptr;
-  ELFExecObjParser *execObjParser = nullptr;
-  BinaryFileParser *binaryFileParser = nullptr;
-  GroupReader *groupReader = nullptr;
-  LibReader *libReader = nullptr;
-  ScriptReader *scriptReader = nullptr;
+  ArchiveParser *ArchiveParser = nullptr;
+  ELFExecObjParser *ExecObjParser = nullptr;
+  BinaryFileParser *BinaryFileParser = nullptr;
+  GroupReader *GroupReader = nullptr;
+  LibReader *LibReader = nullptr;
+  ScriptReader *ScriptReader = nullptr;
   ELFObjectWriter *ObjWriter = nullptr;
   BitcodeReader *MPBitcodeReader = nullptr;
-  ObjectReader *symDefReader = nullptr;
-  llvm::StringSet<> MDynlistExports;
+  ObjectReader *SymDefReader = nullptr;
+  llvm::StringSet<> DynamicListExports;
   // Maps each output section to its emit-relocs output relocation section.
   llvm::DenseMap<ELFSection *, ELFSection *> EmitRelocSectionMap;
 
   // Is this the second phase of normalize for LTO
-  bool MPostLtoPhase = false;
+  bool PostLTOPhase = false;
 
   // Set to true once any GC pass has run. Used to know if shouldIgnore() on
   // a symbol is meaningful.
-  bool MGcHasRun = false;
+  bool GCHasRun = false;
 
-  bool MSaveTemps = false;
+  bool SaveTemps = false;
 
-  bool MTraceLTO = false;
+  bool TraceLTO = false;
 
-  std::optional<std::string> MLtoTempPrefix;
+  std::optional<std::string> LTOTempPrefix;
 
   // Paths of all generated LTO objects
   std::vector<std::string> LtoObjects;
@@ -597,14 +597,14 @@ private:
 
   std::mutex Mutex;
 
-  SymbolStats MTotalSymStats;
+  SymbolStats TotalSymbolStats;
 
-  SymbolStats MDiscardedSymStats;
+  SymbolStats DiscardedSymbolStats;
 
   /// It is used to reuse ArchiveFileInfo when an archive is read multiple
   /// times. ArchiveFileInfo is obtained as 'archiveFile->getArchiveFileInfo()'.
   std::unordered_map<const MemoryArea *, const ArchiveFile *>
-      MMemoryAreaToArchiveFileMap;
+      ArchivesByMemoryArea;
 
   std::vector<ArchiveMemberReportRecord> ArchiveRecordsForReport;
 };

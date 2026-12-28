@@ -28,44 +28,42 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // WildcardPattern
 //===----------------------------------------------------------------------===//
-WildcardPattern::WildcardPattern(StrToken *PPattern, SortPolicy PPolicy,
-                                 ExcludeFiles *PExcludeFileList)
-    : StrToken(PPattern->name(), StrToken::Wildcard), MSortPolicy(PPolicy),
-      MExcudeFiles(PExcludeFileList), MBhasHash(false),
-      MBPatternIsPrefix(false), MBPatternIsSuffix(false), CurID(0) {
-  if (PPattern->isQuoted())
+WildcardPattern::WildcardPattern(StrToken *Token, SortPolicy Policy,
+                                 ExcludeFiles *Exclusions)
+    : StrToken(Token->getName(), StrToken::Wildcard), PatternSortPolicy(Policy),
+      ExcludedFiles(Exclusions) {
+  if (Token->isQuoted())
     setQuoted();
-  if (PPattern->isLeftQuoted())
+  if (Token->isLeftQuoted())
     setLeftQuoted();
-  if (PPattern->isRightQuoted())
+  if (Token->isRightQuoted())
     setRightQuoted();
-  createGlobPattern(llvm::StringRef(PPattern->name()));
+  createGlobPattern(llvm::StringRef(Token->getName()));
 }
 
-WildcardPattern::WildcardPattern(llvm::StringRef Pattern, SortPolicy PPolicy,
-                                 ExcludeFiles *PExcludeFileList)
-    : StrToken(std::string(Pattern), StrToken::Wildcard), MSortPolicy(PPolicy),
-      MExcudeFiles(PExcludeFileList), MBhasHash(false),
-      MBPatternIsPrefix(false), MBPatternIsSuffix(false), CurID(0) {
+WildcardPattern::WildcardPattern(llvm::StringRef Pattern, SortPolicy Policy,
+                                 ExcludeFiles *Exclusions)
+    : StrToken(std::string(Pattern), StrToken::Wildcard),
+      PatternSortPolicy(Policy), ExcludedFiles(Exclusions) {
   createGlobPattern(Pattern);
 }
 
 WildcardPattern::~WildcardPattern() {}
 
 bool WildcardPattern::hasGlob() const {
-  if (name().find_first_of("*?[]\\") == std::string::npos)
+  if (getName().find_first_of("*?[]\\") == std::string::npos)
     return false;
   return true;
 }
 
-bool WildcardPattern::matched(llvm::StringRef PName, uint64_t Hash) const {
-  if (MBhasHash)
-    return HashValue == Hash;
-  return matched(PName);
+bool WildcardPattern::matched(llvm::StringRef Candidate, uint64_t Hash) const {
+  if (hasHash())
+    return getHashValue() == Hash;
+  return matched(Candidate);
 }
 
-bool WildcardPattern::matched(llvm::StringRef PName) const {
-  if (PName.empty())
+bool WildcardPattern::matched(llvm::StringRef Candidate) const {
+  if (Candidate.empty())
     return false;
 
   if (Name == "*")
@@ -78,7 +76,7 @@ bool WildcardPattern::matched(llvm::StringRef PName) const {
   if (Name == "\\")
     return false;
 
-  return !name().empty() && (MPattern.match(PName));
+  return !getName().empty() && (CompiledPattern.match(Candidate));
 }
 
 void WildcardPattern::createGlobPattern(llvm::StringRef Pattern) {
@@ -89,21 +87,21 @@ void WildcardPattern::createGlobPattern(llvm::StringRef Pattern) {
   auto E = llvm::GlobPattern::create(Pattern);
   if (!E)
     ASSERT(0, "Pattern cannot be created for " + Pattern.str());
-  MPattern = std::move(*E);
+  CompiledPattern = std::move(*E);
   if (!hasGlob())
     setHash(llvm::hash_combine(Pattern));
 }
 
-WildcardPattern *WildcardPattern::create(StrToken *S, SortPolicy PPolicy,
-                                         ExcludeFiles *PExcludeFileList) {
+WildcardPattern *WildcardPattern::create(StrToken *Token, SortPolicy Policy,
+                                         ExcludeFiles *Exclusions) {
   // A single backslash is an invalid glob pattern. It is supported for
   // GNU-compatibility.
-  if (S->name() != "\\") {
-    auto E = llvm::GlobPattern::create(llvm::StringRef(S->name()));
+  if (Token->getName() != "\\") {
+    auto E = llvm::GlobPattern::create(llvm::StringRef(Token->getName()));
     if (!E) {
       DiagnosticEngine::ignoreLLVMError(E.takeError());
       return nullptr;
     }
   }
-  return make<WildcardPattern>(S, PPolicy, PExcludeFileList);
+  return make<WildcardPattern>(Token, Policy, Exclusions);
 }

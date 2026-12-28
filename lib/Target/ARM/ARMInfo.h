@@ -21,7 +21,7 @@ namespace eld {
 
 class ARMInfo : public TargetInfo {
 public:
-  ARMInfo(LinkerConfig &pConfig) : TargetInfo(pConfig) {}
+  ARMInfo(LinkerConfig &Config) : TargetInfo(Config) {}
 
   uint32_t machine() const override { return llvm::ELF::EM_ARM; }
 
@@ -31,28 +31,28 @@ public:
 
   // ARM's max page size is 64KB
   // GCC uses 0x4 as segment alignment when linker script is used.
-  uint64_t abiPageSize(bool linkerScriptHasSectionsCommand) const override {
-    return !linkerScriptHasSectionsCommand
-               ? TargetInfo::abiPageSize(linkerScriptHasSectionsCommand)
+  uint64_t getABIPageSize(bool LinkerScriptHasSectionsCommand) const override {
+    return !LinkerScriptHasSectionsCommand
+               ? TargetInfo::getABIPageSize(LinkerScriptHasSectionsCommand)
                : 0x4;
   }
 
-  uint64_t flags() const override;
+  uint64_t getELFFlags() const override;
 
   /// Records the float ABI derived from Tag_ABI_VFP_args. These
   /// e_flags bits are an output property and are not inherited
   /// from input files.
   void setFloatABIFlag(uint64_t Flag) { FloatABIFlag = Flag; }
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCommand, bool IsDynExec,
+                     bool LoadPhdr) const override {
     // When linker script presents, the start address is 0x0
-    if (linkerScriptHasSectionsCommand)
+    if (LinkerScriptHasSectionsCommand)
       return 0;
 
     // Handle non-shared library executables & Linux.
-    if (m_Config.codeGenType() == LinkerConfig::Exec &&
-        m_Config.targets().triple().isOSLinux())
+    if (getConfig().isNonPIEExecutable() &&
+        getConfig().getTargetOptions().getTriple().isOSLinux())
       return 0x08048000;
 
     // Everything that loads the program headers, returns 0 as the initial
@@ -60,25 +60,27 @@ public:
     return 0x0;
   }
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
-                bool isPhdr) override {
-    if (m_Config.targets().triple().isOSLinux()) {
-      if (linkerScriptHasSectionsCmd)
+  bool needEhdr(Module &LinkModule, bool LinkerScriptHasSectionsCmd,
+                bool IsPhdr) override {
+    if (getConfig().getTargetOptions().getTriple().isOSLinux()) {
+      if (LinkerScriptHasSectionsCmd)
         return false;
       return true;
     }
     ELFSection *eh_frame_sect =
-        pModule.getScript().sectionMap().find(".eh_frame");
-    if (eh_frame_sect && eh_frame_sect->size())
+        LinkModule.getScript().getSectionMap().find(".eh_frame");
+    if (eh_frame_sect && eh_frame_sect->getSize())
       return true;
     return false;
   }
 
-  bool InitializeDefaultMappings(Module &pModule) override;
+  bool InitializeDefaultMappings(Module &LinkModule) override;
 
-  bool isAndroid() const { return (m_Config.targets().triple().isAndroid()); }
+  bool isAndroid() const {
+    return (getConfig().getTargetOptions().getTriple().isAndroid());
+  }
 
-  std::string flagString(uint64_t flag) const override;
+  std::string flagString(uint64_t Flag) const override;
 
   bool checkFlags(uint64_t Flag, const InputFile *I, bool) override;
 

@@ -38,9 +38,9 @@ public:
   HexagonLinkDriver(eld::LinkerConfig &C,
                     std::string InferredArchFromProgramName);
 
-  static HexagonLinkDriver *Create(eld::LinkerConfig &C, bool is64bit);
+  static HexagonLinkDriver *Create(eld::LinkerConfig &C, bool Is64bit);
 
-  HexagonLinkDriver(eld::LinkerConfig &C, bool is64bit);
+  HexagonLinkDriver(eld::LinkerConfig &C, bool Is64bit);
 
   virtual ~HexagonLinkDriver() {}
 
@@ -69,14 +69,14 @@ public:
 
   template <class T = OPT_HexagonLinkOptTable>
   bool createInputActions(llvm::opt::InputArgList &Args,
-                          std::vector<eld::InputAction *> &actions);
+                          std::vector<eld::InputAction *> &Actions);
 
   static bool isValidEmulation(llvm::StringRef Emulation);
 
   static std::string getInferredArch(llvm::StringRef Emulation) {
     return "hexagon";
   }
-  static bool isMyArch(llvm::StringRef MArch) { return MArch == "hexagon"; }
+  static bool isMyArch(llvm::StringRef Arch) { return Arch == "hexagon"; }
 };
 
 #endif

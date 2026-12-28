@@ -16,31 +16,26 @@
 #include "eld/Core/Module.h"
 
 namespace eld {
-class Archive;
-class ArchiveReader;
 class LinkerConfig;
-class ObjectReader;
-class BitcodeReader;
-class Node;
+class ObjectLinker;
 
 /** \class GroupReader
  *  \brief GroupReader handles the Group Node in InputTree
  *
- *  Group Node is the root of sub-tree in InputTree which includes the iputs in
- *  the command line options --start-group and --end-group options
+ *  A group contains the inputs between --start-group and --end-group.
  */
 class GroupReader {
 public:
-  GroupReader(Module &PModule, ObjectLinker *ObjLinker);
+  GroupReader(Module &LinkModule, ObjectLinker *ObjLinker);
 
   ~GroupReader();
 
-  bool readGroup(InputBuilder::InputIteratorT &Node, InputBuilder &PBuilder,
-                 LinkerConfig &PConfig, bool IsPostLtoPhase = false);
+  bool readGroup(InputBuilder::InputIteratorT &CurrentNode,
+                 LinkerConfig &Config, bool IsPostLTOPhase = false);
 
 private:
-  Module &MModule;
-  ObjectLinker *MObjLinker;
+  Module &LinkModule;
+  ObjectLinker *ObjLinker;
 };
 
 } // namespace eld

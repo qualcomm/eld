@@ -20,21 +20,22 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // Target
 //===----------------------------------------------------------------------===//
-Target::Target() {}
+Target::Target() = default;
 
 /// emulate - given MCLinker default values for the other aspects of the
 /// target system.
 bool Target::emulate(LinkerScript &Script, LinkerConfig &Config) const {
   if (nullptr == EmulationFn)
     return false;
-  if (!Config.targets().hasArch())
-    Config.targets().setArch(std::string(Name));
+  if (!Config.getTargetOptions().hasArch())
+    Config.getTargetOptions().setArch(std::string(Name));
   return EmulationFn(Script, Config);
 }
 
 /// createLDBackend - create target-specific LDBackend
-GNULDBackend *Target::createLDBackend(Module &Module) const {
+GNULDBackend *Target::createLDBackend(LinkerConfig &Config,
+                                      Module &Module) const {
   if (nullptr == GNULDBackendCtorFn)
     return nullptr;
-  return GNULDBackendCtorFn(Module);
+  return GNULDBackendCtorFn(Config, Module);
 }

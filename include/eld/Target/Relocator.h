@@ -76,13 +76,13 @@ public:
   using CopyRelocs = llvm::SetVector<ResolveInfo *>;
 
 public:
-  Relocator(LinkerConfig &pConfig, Module &pModule)
-      : m_Config(pConfig), m_Module(pModule) {}
+  Relocator(LinkerConfig &Config, Module &LinkModule)
+      : LinkConfig(Config), LinkModule(LinkModule) {}
 
   virtual ~Relocator() = default;
 
   /// apply - general apply function
-  virtual Result applyRelocation(Relocation &pRelocation) = 0;
+  virtual Result applyRelocation(Relocation &Reloc) = 0;
 
   /// Parallel relocation scanning runs in two phases:
   ///
@@ -111,21 +111,23 @@ public:
   void scanDeferredRelocations(CopyRelocs &CopyRelocSet);
 
   // Issue an undefined reference error if the symbol is a magic section symbol.
-  void issueUndefRefForMagicSymbol(const Relocation &pReloc);
+  void issueUndefRefForMagicSymbol(const Relocation &Reloc);
 
-  virtual void issueUndefRef(const Relocation &pReloc, InputFile &pInput,
-                             ELFSection *pSection = nullptr);
+  virtual void issueUndefRef(const Relocation &Reloc, InputFile &Input,
+                             ELFSection *Section = nullptr);
 
-  virtual void issueInvisibleRef(Relocation &pReloc, InputFile &pInput);
+  virtual void issueInvisibleRef(Relocation &Reloc, InputFile &Input);
 
-  virtual void partialScanRelocation(Relocation &pReloc,
-                                     const ELFSection &pSection);
+  virtual void partialScanRelocation(Relocation &Reloc,
+                                     const ELFSection &Section);
 
   /// Merge string relocations are modified to point directly to the string so
   /// an addend is not required.
   virtual void adjustAddend(Relocation *R) const { R->setAddend(0); }
 
-  virtual uint32_t getAddend(const Relocation *R) const { return R->addend(); }
+  virtual uint32_t getAddend(const Relocation *R) const {
+    return R->getAddend();
+  }
 
   virtual void traceMergeStrings(const ELFSection *RelocationSection,
                                  const Relocation *R,
@@ -150,27 +152,27 @@ public:
   virtual const GNULDBackend &getTarget() const = 0;
 
   /// getName - get the name of a relocation
-  virtual const char *getName(Type pType) const = 0;
+  virtual const char *getName(Type RelocType) const = 0;
 
   /// getSize - get the size of a relocation in bits
-  virtual Size getSize(Type pType) const = 0;
+  virtual Size getSize(Type RelocType) const = 0;
 
-  virtual uint32_t relocType() const { return llvm::ELF::SHT_RELA; }
+  virtual uint32_t getRelocSectionType() const { return llvm::ELF::SHT_RELA; }
 
-  virtual void checkCrossReferences(Relocation &pReloc, InputFile &pInput,
-                                    ELFSection &pReferredSect);
+  virtual void checkCrossReferences(Relocation &Reloc, InputFile &Input,
+                                    ELFSection &ReferredSection);
 
-  LinkerConfig &config() const { return m_Config; }
-  Module &module() const { return m_Module; }
+  LinkerConfig &getConfig() const { return LinkConfig; }
+  Module &getModule() const { return LinkModule; }
 
   virtual uint32_t getNumRelocs() const = 0;
 
   uint32_t getRelocType(std::string Name);
 
-  bool checkPICRelocSupported(const Relocation &reloc) const;
+  bool checkPICRelocSupported(const Relocation &Reloc) const;
 
-  bool checkDynamicRelocAllowed(const Relocation &reloc,
-                                const ELFSection &section, bool isAbs) const;
+  bool checkDynamicRelocAllowed(const Relocation &Reloc,
+                                const ELFSection &Section, bool IsAbs) const;
 
   /// Get Symbol Name
   std::string getSymbolName(const ResolveInfo *R) const;
@@ -194,11 +196,11 @@ public:
 
 private:
   enum ErrType { Undef, Invisible };
-  LinkerConfig &m_Config;
+  LinkerConfig &LinkConfig;
   llvm::DenseMap<uint64_t, bool> UndefHits;
 
 protected:
-  virtual bool reportNonPICRelocation(const Relocation &reloc) const;
+  virtual bool reportNonPICRelocation(const Relocation &Reloc) const;
 
   virtual bool isRelocSupported(const Relocation &Reloc) const { return true; }
 
@@ -224,16 +226,16 @@ protected:
                                       ELFSection &Section,
                                       CopyRelocs &CopyRelocSet) = 0;
 
-  virtual bool isPICRelocTypeSupported(const Relocation &reloc) const {
+  virtual bool isPICRelocTypeSupported(const Relocation &Reloc) const {
     return true;
   }
 
-  virtual bool isDynamicRelocSupported(const Relocation &reloc) const {
+  virtual bool isDynamicRelocSupported(const Relocation &Reloc) const {
     return true;
   }
 
-  Module &m_Module;
-  std::mutex m_RelocMutex;
+  Module &LinkModule;
+  std::mutex RelocationMutex;
   std::unordered_map<std::string, uint32_t> RelocNameMap;
 
 private:

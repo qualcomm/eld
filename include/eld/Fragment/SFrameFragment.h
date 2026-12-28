@@ -40,13 +40,14 @@ public:
 
   virtual ~SFrameFragment();
 
-  virtual size_t size() const override { return SectionData.size(); }
+  virtual size_t getSize() const override { return SectionData.size(); }
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Type::SFrame;
   }
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   virtual void dump(llvm::raw_ostream &OS) override;
 

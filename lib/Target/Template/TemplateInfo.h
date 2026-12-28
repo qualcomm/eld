@@ -15,7 +15,7 @@ namespace eld {
 
 class TemplateInfo : public TargetInfo {
 public:
-  TemplateInfo(LinkerConfig &m_Config);
+  TemplateInfo(LinkerConfig &Config);
 
   uint32_t machine() const override {
     // return the llvm::ELF target triplet here
@@ -25,14 +25,14 @@ public:
   std::string getMachineStr() const override { return ""; }
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  uint64_t flags() const override;
+  uint64_t getELFFlags() const override;
 
-  bool checkFlags(uint64_t flags, const InputFile *pInput, bool) override;
+  bool checkFlags(uint64_t Flags, const InputFile *, bool) override;
 
-  std::string flagString(uint64_t pFlag) const override { return "template"; }
+  std::string flagString(uint64_t) const override { return "template"; }
 
 private:
-  std::optional<uint64_t> m_OutputFlag;
+  std::optional<uint64_t> OutputFlag;
 };
 
 } // namespace eld

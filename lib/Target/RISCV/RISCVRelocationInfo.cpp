@@ -824,20 +824,20 @@ RISCVRelocationMap RISCVRelocs = {
 
 } // namespace
 
-const RelocationInfo &getRISCVReloc(uint32_t pType) {
-  const auto It = RISCVRelocs.find(pType);
+const RelocationInfo &getRISCVReloc(uint32_t Type) {
+  const auto It = RISCVRelocs.find(Type);
   if (It != RISCVRelocs.end())
     return It->second;
 
   return RISCVUnknownReloc;
 }
 
-std::string getRISCVRelocName(uint32_t pType) {
-  const auto It = RISCVRelocs.find(pType);
+std::string getRISCVRelocName(uint32_t Type) {
+  const auto It = RISCVRelocs.find(Type);
   if (It != RISCVRelocs.end())
     return It->second.Name;
 
-  return "INVALID_RELOC_" + std::to_string(pType);
+  return "INVALID_RELOC_" + std::to_string(Type);
 }
 
 } // namespace eld

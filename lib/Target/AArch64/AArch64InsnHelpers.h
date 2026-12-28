@@ -26,57 +26,57 @@ public:
   // Zero register encoding - 31.
   static constexpr unsigned int AARCH64_ZR = 31;
 
-  static unsigned int bit(InsnType insn, int pos) {
-    return ((1 << pos) & insn) >> pos;
+  static unsigned int bit(InsnType Insn, int Pos) {
+    return ((1 << Pos) & Insn) >> Pos;
   }
 
-  static unsigned int bits(InsnType insn, int pos, int l) {
-    return (insn >> pos) & ((1 << l) - 1);
+  static unsigned int bits(InsnType Insn, int Pos, int L) {
+    return (Insn >> Pos) & ((1 << L) - 1);
   }
 
   // Get the encoding field "op31" of 3-source data processing insns. "op31" is
   // the name defined in armv8 insn manual C3.5.9.
-  static unsigned int op31(InsnType insn) { return bits(insn, 21, 3); }
+  static unsigned int op31(InsnType Insn) { return bits(Insn, 21, 3); }
 
   // Get the encoding field "ra" of 3-source data processing insns. "ra" is the
   // third source register. See armv8 insn manual C3.5.9.
-  static unsigned int ra(InsnType insn) { return bits(insn, 10, 5); }
+  static unsigned int ra(InsnType Insn) { return bits(Insn, 10, 5); }
 
-  static bool is_adr(const InsnType insn) {
-    return (insn & 0x9F000000) == 0x10000000;
+  static bool is_adr(const InsnType Insn) {
+    return (Insn & 0x9F000000) == 0x10000000;
   }
 
-  static bool is_adrp(const InsnType insn) {
-    return (insn & 0x9F000000) == 0x90000000;
+  static bool is_adrp(const InsnType Insn) {
+    return (Insn & 0x9F000000) == 0x90000000;
   }
 
-  static unsigned int rm(const InsnType insn) { return bits(insn, 16, 5); }
+  static unsigned int rm(const InsnType Insn) { return bits(Insn, 16, 5); }
 
-  static unsigned int rn(const InsnType insn) { return bits(insn, 5, 5); }
+  static unsigned int rn(const InsnType Insn) { return bits(Insn, 5, 5); }
 
-  static unsigned int rd(const InsnType insn) { return bits(insn, 0, 5); }
+  static unsigned int rd(const InsnType Insn) { return bits(Insn, 0, 5); }
 
-  static unsigned int rt(const InsnType insn) { return bits(insn, 0, 5); }
+  static unsigned int rt(const InsnType Insn) { return bits(Insn, 0, 5); }
 
-  static unsigned int rt2(const InsnType insn) { return bits(insn, 10, 5); }
+  static unsigned int rt2(const InsnType Insn) { return bits(Insn, 10, 5); }
 
   // Encode imm21 into adr. Signed imm21 is in the range of [-1M, 1M).
-  static InsnType adr_encode_imm(InsnType adr, int imm21) {
+  static InsnType adr_encode_imm(InsnType Adr, int Imm21) {
     const int mask19 = (1 << 19) - 1;
     const int mask2 = 3;
-    adr &= ~((mask19 << 5) | (mask2 << 29));
-    adr |= ((imm21 & mask2) << 29) | (((imm21 >> 2) & mask19) << 5);
-    return adr;
+    Adr &= ~((mask19 << 5) | (mask2 << 29));
+    Adr |= ((Imm21 & mask2) << 29) | (((Imm21 >> 2) & mask19) << 5);
+    return Adr;
   }
 
   // Retrieve encoded adrp 33-bit signed imm value. This value is obtained by
   // 21-bit signed imm encoded in the insn multiplied by 4k (page size) and
   // 64-bit sign-extended, resulting in [-4G, 4G) with 12-lsb being 0.
-  static int64_t adrp_decode_imm(const InsnType adrp) {
+  static int64_t adrp_decode_imm(const InsnType Adrp) {
     const int mask19 = (1 << 19) - 1;
     const int mask2 = 3;
     // 21-bit imm encoded in adrp.
-    uint64_t imm = ((adrp >> 29) & mask2) | (((adrp >> 5) & mask19) << 2);
+    uint64_t imm = ((Adrp >> 29) & mask2) | (((Adrp >> 5) & mask19) << 2);
     // Retrieve msb of 21-bit-signed imm for sign extension.
     uint64_t msbt = (imm >> 20) & 1;
     // Real value is imm multiplied by 4k. Value now has 33-bit information.
@@ -86,90 +86,90 @@ public:
     return ((((uint64_t)(1) << 32) - msbt) << 33) | value;
   }
 
-  static bool b(const InsnType insn) {
-    return (insn & 0xFC000000) == 0x14000000;
+  static bool b(const InsnType Insn) {
+    return (Insn & 0xFC000000) == 0x14000000;
   }
 
-  static bool bl(const InsnType insn) {
-    return (insn & 0xFC000000) == 0x94000000;
+  static bool bl(const InsnType Insn) {
+    return (Insn & 0xFC000000) == 0x94000000;
   }
 
-  static bool blr(const InsnType insn) {
-    return (insn & 0xFFFFFC1F) == 0xD63F0000;
+  static bool blr(const InsnType Insn) {
+    return (Insn & 0xFFFFFC1F) == 0xD63F0000;
   }
 
-  static bool br(const InsnType insn) {
-    return (insn & 0xFFFFFC1F) == 0xD61F0000;
+  static bool br(const InsnType Insn) {
+    return (Insn & 0xFFFFFC1F) == 0xD61F0000;
   }
 
   // All ld/st ops.  See C4-182 of the ARM ARM.  The encoding space for
   // LD_PCREL, LDST_RO, LDST_UI and LDST_UIMM cover prefetch ops.
-  static bool ld(InsnType insn) { return bit(insn, 22) == 1; }
+  static bool ld(InsnType Insn) { return bit(Insn, 22) == 1; }
 
-  static bool ldst(InsnType insn) { return (insn & 0x0a000000) == 0x08000000; }
+  static bool ldst(InsnType Insn) { return (Insn & 0x0a000000) == 0x08000000; }
 
-  static bool ldst_ex(InsnType insn) {
-    return (insn & 0x3f000000) == 0x08000000;
+  static bool ldst_ex(InsnType Insn) {
+    return (Insn & 0x3f000000) == 0x08000000;
   }
 
-  static bool ldst_pcrel(InsnType insn) {
-    return (insn & 0x3b000000) == 0x18000000;
+  static bool ldst_pcrel(InsnType Insn) {
+    return (Insn & 0x3b000000) == 0x18000000;
   }
 
-  static bool ldst_nap(InsnType insn) {
-    return (insn & 0x3b800000) == 0x28000000;
+  static bool ldst_nap(InsnType Insn) {
+    return (Insn & 0x3b800000) == 0x28000000;
   }
 
-  static bool ldstp_pi(InsnType insn) {
-    return (insn & 0x3b800000) == 0x28800000;
+  static bool ldstp_pi(InsnType Insn) {
+    return (Insn & 0x3b800000) == 0x28800000;
   }
 
-  static bool ldstp_o(InsnType insn) {
-    return (insn & 0x3b800000) == 0x29000000;
+  static bool ldstp_o(InsnType Insn) {
+    return (Insn & 0x3b800000) == 0x29000000;
   }
 
-  static bool ldstp_pre(InsnType insn) {
-    return (insn & 0x3b800000) == 0x29800000;
+  static bool ldstp_pre(InsnType Insn) {
+    return (Insn & 0x3b800000) == 0x29800000;
   }
 
-  static bool ldst_ui(InsnType insn) {
-    return (insn & 0x3b200c00) == 0x38000000;
+  static bool ldst_ui(InsnType Insn) {
+    return (Insn & 0x3b200c00) == 0x38000000;
   }
 
-  static bool ldst_piimm(InsnType insn) {
-    return (insn & 0x3b200c00) == 0x38000400;
+  static bool ldst_piimm(InsnType Insn) {
+    return (Insn & 0x3b200c00) == 0x38000400;
   }
 
-  static bool ldst_u(InsnType insn) {
-    return (insn & 0x3b200c00) == 0x38000800;
+  static bool ldst_u(InsnType Insn) {
+    return (Insn & 0x3b200c00) == 0x38000800;
   }
 
-  static bool ldst_preimm(InsnType insn) {
-    return (insn & 0x3b200c00) == 0x38000c00;
+  static bool ldst_preimm(InsnType Insn) {
+    return (Insn & 0x3b200c00) == 0x38000c00;
   }
 
-  static bool ldst_ro(InsnType insn) {
-    return (insn & 0x3b200c00) == 0x38200800;
+  static bool ldst_ro(InsnType Insn) {
+    return (Insn & 0x3b200c00) == 0x38200800;
   }
 
-  static bool ldst_uimm(InsnType insn) {
-    return (insn & 0x3b000000) == 0x39000000;
+  static bool ldst_uimm(InsnType Insn) {
+    return (Insn & 0x3b000000) == 0x39000000;
   }
 
-  static bool ldst_simd_m(InsnType insn) {
-    return (insn & 0xbfbf0000) == 0x0c000000;
+  static bool ldst_simd_m(InsnType Insn) {
+    return (Insn & 0xbfbf0000) == 0x0c000000;
   }
 
-  static bool ldst_simd_m_pi(InsnType insn) {
-    return (insn & 0xbfa00000) == 0x0c800000;
+  static bool ldst_simd_m_pi(InsnType Insn) {
+    return (Insn & 0xbfa00000) == 0x0c800000;
   }
 
-  static bool ldst_simd_s(InsnType insn) {
-    return (insn & 0xbf9f0000) == 0x0d000000;
+  static bool ldst_simd_s(InsnType Insn) {
+    return (Insn & 0xbf9f0000) == 0x0d000000;
   }
 
-  static bool ldst_simd_s_pi(InsnType insn) {
-    return (insn & 0xbf800000) == 0x0d800000;
+  static bool ldst_simd_s_pi(InsnType Insn) {
+    return (Insn & 0xbf800000) == 0x0d800000;
   }
 
   static uint32_t buildBranchInsn() { return 0x14000000; }
@@ -178,8 +178,8 @@ public:
   // LD/ST instruction otherwise return false. For scalar LD/ST instructions
   // PAIR is FALSE, RT is returned and RT2 is set equal to RT. For LD/ST pair
   // instructions PAIR is TRUE, RT and RT2 are returned.
-  static bool mem_op_p(InsnType insn, unsigned int *Rt, unsigned int *Rt2,
-                       bool *pair, bool *load) {
+  static bool mem_op_p(InsnType Insn, unsigned int *Rt, unsigned int *Rt2,
+                       bool *Pair, bool *Load) {
     uint32_t opcode;
     unsigned int r;
     uint32_t opc = 0;
@@ -188,44 +188,44 @@ public:
 
     /* Bail out quickly if INSN doesn't fall into the the load-store
        encoding space.  */
-    if (!ldst(insn))
+    if (!ldst(Insn))
       return false;
 
-    *pair = false;
-    *load = false;
-    if (ldst_ex(insn)) {
-      *Rt = rt(insn);
+    *Pair = false;
+    *Load = false;
+    if (ldst_ex(Insn)) {
+      *Rt = rt(Insn);
       *Rt2 = *Rt;
-      if (bit(insn, 21) == 1) {
-        *pair = true;
-        *Rt2 = rt2(insn);
+      if (bit(Insn, 21) == 1) {
+        *Pair = true;
+        *Rt2 = rt2(Insn);
       }
-      *load = ld(insn);
+      *Load = ld(Insn);
       return true;
-    } else if (ldst_nap(insn) || ldstp_pi(insn) || ldstp_o(insn) ||
-               ldstp_pre(insn)) {
-      *pair = true;
-      *Rt = rt(insn);
-      *Rt2 = rt2(insn);
-      *load = ld(insn);
+    } else if (ldst_nap(Insn) || ldstp_pi(Insn) || ldstp_o(Insn) ||
+               ldstp_pre(Insn)) {
+      *Pair = true;
+      *Rt = rt(Insn);
+      *Rt2 = rt2(Insn);
+      *Load = ld(Insn);
       return true;
-    } else if (ldst_pcrel(insn) || ldst_ui(insn) || ldst_piimm(insn) ||
-               ldst_u(insn) || ldst_preimm(insn) || ldst_ro(insn) ||
-               ldst_uimm(insn)) {
-      *Rt = rt(insn);
+    } else if (ldst_pcrel(Insn) || ldst_ui(Insn) || ldst_piimm(Insn) ||
+               ldst_u(Insn) || ldst_preimm(Insn) || ldst_ro(Insn) ||
+               ldst_uimm(Insn)) {
+      *Rt = rt(Insn);
       *Rt2 = *Rt;
-      if (ldst_pcrel(insn))
-        *load = true;
-      opc = bits(insn, 22, 2);
-      v = bit(insn, 26);
+      if (ldst_pcrel(Insn))
+        *Load = true;
+      opc = bits(Insn, 22, 2);
+      v = bit(Insn, 26);
       opc_v = opc | (v << 2);
-      *load =
+      *Load =
           (opc_v == 1 || opc_v == 2 || opc_v == 3 || opc_v == 5 || opc_v == 7);
       return true;
-    } else if (ldst_simd_m(insn) || ldst_simd_m_pi(insn)) {
-      *Rt = rt(insn);
-      *load = bit(insn, 22);
-      opcode = (insn >> 12) & 0xf;
+    } else if (ldst_simd_m(Insn) || ldst_simd_m_pi(Insn)) {
+      *Rt = rt(Insn);
+      *Load = bit(Insn, 22);
+      opcode = (Insn >> 12) & 0xf;
       switch (opcode) {
       case 0:
       case 2:
@@ -250,11 +250,11 @@ public:
         return false;
       }
       return true;
-    } else if (ldst_simd_s(insn) || ldst_simd_s_pi(insn)) {
-      *Rt = rt(insn);
-      r = (insn >> 21) & 1;
-      *load = bit(insn, 22);
-      opcode = (insn >> 13) & 0x7;
+    } else if (ldst_simd_s(Insn) || ldst_simd_s_pi(Insn)) {
+      *Rt = rt(Insn);
+      r = (Insn >> 21) & 1;
+      *Load = bit(Insn, 22);
+      opcode = (Insn >> 13) & 0x7;
       switch (opcode) {
       case 0:
       case 2:
@@ -285,17 +285,17 @@ public:
   } // End of "mem_op_p".
 
   // Return true if INSN is mac insn.
-  static bool mac(InsnType insn) { return (insn & 0xff000000) == 0x9b000000; }
+  static bool mac(InsnType Insn) { return (Insn & 0xff000000) == 0x9b000000; }
 
   // Return true if INSN is multiply-accumulate.
   // (This is similar to implementation in elfnn-aarch64.c.)
-  static bool mlxl(InsnType insn) {
-    uint32_t Op31 = op31(insn);
-    if (mac(insn) &&
+  static bool mlxl(InsnType Insn) {
+    uint32_t Op31 = op31(Insn);
+    if (mac(Insn) &&
         (Op31 == 0 || Op31 == 1 || Op31 == 5)
         /* Exclude MUL instructions which are encoded as a multiple-accumulate
            with RA = XZR.  */
-        && ra(insn) != AARCH64_ZR) {
+        && ra(Insn) != AARCH64_ZR) {
       return true;
     }
     return false;

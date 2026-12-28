@@ -13,14 +13,14 @@ using namespace eld;
 // JustSymbolsAction
 //===----------------------------------------------------------------------===//
 JustSymbolsAction::JustSymbolsAction(const std::string &FileName,
-                                     const LinkerConfig &Config,
-                                     DiagnosticPrinter *DiagPrinter)
-    : InputFileAction(FileName, InputAction::JustSymbols, DiagPrinter),
-      Config(Config) {}
+                                     DiagnosticPrinter *Printer)
+    : InputFileAction(FileName, InputAction::JustSymbols, Printer) {}
 
-bool JustSymbolsAction::activate(InputBuilder &PBuilder) {
-  InputFileAction::activate(PBuilder);
-  I->getAttribute().setJustSymbols();
-  Config.raise(Diag::verbose_using_just_symbols) << I->getFileName();
+bool JustSymbolsAction::activate(InputBuilder &Builder,
+                                 const LinkerConfig &Config) {
+  InputFileAction::activate(Builder, Config);
+  Input *SymbolsInput = getInput();
+  SymbolsInput->getAttribute().setJustSymbols();
+  Config.raise(Diag::verbose_using_just_symbols) << SymbolsInput->getFileName();
   return true;
 }

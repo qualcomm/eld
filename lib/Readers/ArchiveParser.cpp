@@ -42,27 +42,29 @@
 using namespace eld;
 
 inline eld::Expected<bool>
-ArchiveParser::readSymbolTypesIfNeeded(ArchiveFile *archive,
-                                       const ArchiveFile::Symbol &symbol,
-                                       const ResolveInfo *info) const {
-  if (!info || !info->isCommon() ||
-      symbol.Type != ArchiveFile::Symbol::Uninitialized)
+ArchiveParser::readSymbolTypesIfNeeded(ArchiveFile *Archive,
+                                       const ArchiveFile::Symbol &Symbol,
+                                       const ResolveInfo *Info) const {
+  if (!Info || !Info->isCommon() ||
+      Symbol.Type != ArchiveFile::Symbol::Uninitialized)
     return true;
-  Input *member = archive->getLazyLoadMember(symbol.FileOffset);
+  Input *member = Archive->getLazyLoadMember(Symbol.FileOffset);
   ASSERT(member, "Lazy load member must never be null!");
-  return readSymbolTypesForMember(archive, member);
+  return readSymbolTypesForMember(Archive, member);
 }
 
-eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
-  ArchiveFile *archiveFile = llvm::cast<ArchiveFile>(&inputFile);
+eld::Expected<uint32_t>
+ArchiveParser::parseFile(InputFile &ArchiveInput) const {
+  ArchiveFile *archiveFile = llvm::cast<ArchiveFile>(&ArchiveInput);
   bool hasAFI = (archiveFile->getArchiveFileInfo() != nullptr);
-  llvm::MemoryBufferRef memRef = inputFile.getInput()->getMemoryBufferRef();
+  llvm::MemoryBufferRef memRef = ArchiveInput.getInput()->getMemoryBufferRef();
   llvm::Expected<std::unique_ptr<llvm::object::Archive>> expArchiveReader =
       llvm::object::Archive::create(memRef);
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expArchiveReader);
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(),
+                                    expArchiveReader);
   std::unique_ptr<llvm::object::Archive> archiveReader =
       std::move(*expArchiveReader);
-  LinkerConfig &config = m_Module.getConfig();
+  LinkerConfig &config = getConfig();
   if (archiveReader->isEmpty()) {
     config.raise(Diag::note_empty_archive)
         << archiveFile->getInput()->decoratedPath();
@@ -86,20 +88,20 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
   }
 
   // Add members to the archive if they have not been added yet.
-  auto initArchiveFile = [&](ArchiveFile *archiveFile) -> eld::Expected<bool> {
+  auto initArchiveFile = [&](ArchiveFile *ArchiveFile) -> eld::Expected<bool> {
     if (hasAFI)
       return true;
-    archiveFile->initArchiveFileInfo();
-    if (m_Module.getPrinter()->isVerbose())
+    ArchiveFile->initArchiveFileInfo();
+    if (getModule().getPrinter()->isVerbose())
       config.raise(Diag::loading_all_members)
-          << archiveFile->getInput()->decoratedPath();
-    eld::Expected<bool> expAddMembers = addMembers(*archiveReader, archiveFile);
+          << ArchiveFile->getInput()->decoratedPath();
+    eld::Expected<bool> expAddMembers = addMembers(*archiveReader, ArchiveFile);
     if (!expAddMembers) {
-      m_Module.setFailure(true);
+      getModule().setFailure(true);
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expAddMembers);
     }
     if (config.showArchiveFileWarnings())
-      warnRepeatedMembers(*archiveFile);
+      warnRepeatedMembers(*ArchiveFile);
     return true;
   };
 
@@ -131,10 +133,10 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
   // include the needed members in the archive and build up the input tree
   bool willSymResolved = false;
   InputFile *referredSite = nullptr;
-  ObjectLinker &objLinker = *m_Module.getLinker()->getObjectLinker();
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  ObjectLinker &objLinker = *getModule().getLinker()->getObjectLinker();
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   config.raise(Diag::verbose_performing_archive_symbol_resolution)
-      << inputFile.getInput()->decoratedPath();
+      << ArchiveInput.getInput()->decoratedPath();
   do {
     willSymResolved = false;
 
@@ -147,7 +149,7 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
       ArchiveFile::Symbol &symbol = archiveFile->getSymbolTable()[idx];
       llvm::StringRef symbolName = archiveFile->getSymbolName(symbol);
       const ResolveInfo *info =
-          m_Module.getNamePool().findInfo(symbolName.str());
+          getModule().getNamePool().findInfo(symbolName.str());
       eld::Expected<bool> expReadTypes =
           readSymbolTypesIfNeeded(archiveFile, symbol, info);
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expReadTypes);
@@ -182,40 +184,40 @@ eld::Expected<uint32_t> ArchiveParser::parseFile(InputFile &inputFile) const {
 }
 
 eld::Expected<bool>
-ArchiveParser::readSymbolTable(const llvm::object::Archive &archiveReader,
-                               ArchiveFile *archive) const {
-  if (!archiveReader.hasSymbolTable()) {
-    m_Module.setFailure(true);
+ArchiveParser::readSymbolTable(const llvm::object::Archive &ArchiveReader,
+                               ArchiveFile *Archive) const {
+  if (!ArchiveReader.hasSymbolTable()) {
+    getModule().setFailure(true);
     // An archive whose members are themselves archives has no symbols to
     // index, so suggesting ranlib is misleading. Report the nested member.
-    for (Input *member : archive->getAllMembers()) {
+    for (Input *member : Archive->getAllMembers()) {
       if (!member->getInputFile()->isArchive())
         continue;
       return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry{
           Diag::error_nested_archive_member,
-          {archive->getInput()->decoratedPath(),
+          {Archive->getInput()->decoratedPath(),
            llvm::cast<ArchiveMemberInput>(member)->getMemberName().str()}});
     }
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry{
-        Diag::err_no_ar_symtab, {archive->getInput()->decoratedPath()}});
+        Diag::err_no_ar_symtab, {Archive->getInput()->decoratedPath()}});
   }
 
-  for (const llvm::object::Archive::Symbol &sym : archiveReader.symbols()) {
+  for (const llvm::object::Archive::Symbol &sym : ArchiveReader.symbols()) {
     llvm::Expected<llvm::object::Archive::Child> expMember = sym.getMember();
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMember);
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(), expMember);
     const llvm::object::Archive::Child &member = expMember.get();
-    archive->addSymbol(sym.getName(), member.getChildOffset(),
+    Archive->addSymbol(sym.getName(), member.getChildOffset(),
                        ArchiveFile::Symbol::Uninitialized);
   }
   return true;
 }
 
 eld::Expected<bool>
-ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
+ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *Archive) const {
   // Target sniffing and member warnings must not depend on COMMON resolution.
-  LinkerConfig &config = m_Module.getConfig();
-  for (Input *input : archive->getAllMembers()) {
-    if (m_Module.isBackendInitialized()) {
+  LinkerConfig &config = getConfig();
+  for (Input *input : Archive->getAllMembers()) {
+    if (getModule().isBackendInitialized()) {
       if (!config.showArchiveFileWarnings())
         break;
       if (input->getInputFile()->isObjectFile() ||
@@ -229,10 +231,10 @@ ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
     if (!binaryObj) {
       if (config.showArchiveFileWarnings())
         config.raise(Diag::warn_unsupported_archive_member)
-            << member->getMemberName() << archive->getInput()->decoratedPath();
+            << member->getMemberName() << Archive->getInput()->decoratedPath();
       continue;
     }
-    if (m_Module.isBackendInitialized())
+    if (getModule().isBackendInitialized())
       continue;
 
     uint16_t machine;
@@ -242,7 +244,7 @@ ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
       if (!ELFObj->isLittleEndian())
         return std::make_unique<plugin::DiagnosticEntry>(
             plugin::DiagnosticEntry(Diag::fatal_big_endian_target,
-                                    {archive->getInput()->decoratedPath()}));
+                                    {Archive->getInput()->decoratedPath()}));
       machine = ELFObj->getEMachine();
       is64Bit = ELFObj->is64Bit();
     } else if (auto *IRObj = llvm::dyn_cast<llvm::object::IRObjectFile>(
@@ -251,28 +253,28 @@ ArchiveParser::sniffTargetAndWarnMembers(ArchiveFile *archive) const {
       if (!triple.isLittleEndian())
         return std::make_unique<plugin::DiagnosticEntry>(
             plugin::DiagnosticEntry(Diag::fatal_big_endian_target,
-                                    {archive->getInput()->decoratedPath()}));
+                                    {Archive->getInput()->decoratedPath()}));
       machine = llvm::ELF::convertTripleArchTypeToEMachine(triple.getArch());
       is64Bit = triple.isArch64Bit();
     } else {
       continue;
     }
-    if (!m_Module.getLinker()->initializeTarget(machine, is64Bit))
+    if (!getModule().getLinker()->initializeTarget(machine, is64Bit))
       return false;
   }
   return true;
 }
 
 eld::Expected<bool>
-ArchiveParser::readSymbolTypesForMember(ArchiveFile *archive,
-                                        Input *memberInput) const {
-  ArchiveMemberInput *member = llvm::cast<ArchiveMemberInput>(memberInput);
+ArchiveParser::readSymbolTypesForMember(ArchiveFile *Archive,
+                                        Input *MemberInput) const {
+  ArchiveMemberInput *member = llvm::cast<ArchiveMemberInput>(MemberInput);
   uint64_t memberOffset = member->getChildOffset();
   ArchiveSymbolInfoTable symbolInfoTable;
 
-  for (const ArchiveFile::Symbol &symbol : archive->getSymbolTable()) {
+  for (const ArchiveFile::Symbol &symbol : Archive->getSymbolTable()) {
     if (symbol.FileOffset == memberOffset)
-      symbolInfoTable[{memberOffset, archive->getSymbolName(symbol)}] =
+      symbolInfoTable[{memberOffset, Archive->getSymbolName(symbol)}] =
           ArchiveFile::Symbol::NoType;
   }
 
@@ -281,11 +283,11 @@ ArchiveParser::readSymbolTypesForMember(ArchiveFile *archive,
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expComputeResult);
 
   // TODO: Perhaps it can be parallellized/improved.
-  for (ArchiveFile::Symbol &symbol : archive->getSymbolTable()) {
+  for (ArchiveFile::Symbol &symbol : Archive->getSymbolTable()) {
     if (symbol.FileOffset != memberOffset)
       continue;
     auto symIt =
-        symbolInfoTable.find({memberOffset, archive->getSymbolName(symbol)});
+        symbolInfoTable.find({memberOffset, Archive->getSymbolName(symbol)});
     ASSERT(symIt != symbolInfoTable.end(),
            "Missing required symbol information!");
     symbol.Type = symIt->second;
@@ -294,11 +296,11 @@ ArchiveParser::readSymbolTypesForMember(ArchiveFile *archive,
 }
 
 eld::Expected<bool> ArchiveParser::computeSymInfoTableForMember(
-    const ArchiveMemberInput &member,
-    ArchiveSymbolInfoTable &symbolInfoTable) const {
+    const ArchiveMemberInput &Member,
+    ArchiveSymbolInfoTable &SymbolInfoTable) const {
 
   eld::Expected<std::unique_ptr<llvm::object::Binary>> expBinaryObj =
-      createMemberReader(member);
+      createMemberReader(Member);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expBinaryObj);
 
   std::unique_ptr<llvm::object::Binary> binaryObj =
@@ -317,13 +319,13 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForMember(
             llvm::dyn_cast<llvm::object::ELFObjectFile<llvm::object::ELF32LE>>(
                 binaryObj.get())) {
       eld::Expected<bool> expComputeResult = computeSymInfoTableForELFMember(
-          *ELFObjFile, member.getChildOffset(), symbolInfoTable);
+          *ELFObjFile, Member.getChildOffset(), SymbolInfoTable);
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expComputeResult);
     } else if (auto ELFObjFile = llvm::dyn_cast<
                    llvm::object::ELFObjectFile<llvm::object::ELF64LE>>(
                    binaryObj.get())) {
       eld::Expected<bool> expComputeResult = computeSymInfoTableForELFMember(
-          *ELFObjFile, member.getChildOffset(), symbolInfoTable);
+          *ELFObjFile, Member.getChildOffset(), SymbolInfoTable);
       ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expComputeResult);
     } else {
       std::string message =
@@ -333,7 +335,7 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForMember(
   } else if (auto IRObj =
                  llvm::dyn_cast<llvm::object::IRObjectFile>(binaryObj.get())) {
     eld::Expected<bool> expComputeResult = computeSymInfoTableForIRMember(
-        *IRObj, member.getChildOffset(), symbolInfoTable);
+        *IRObj, Member.getChildOffset(), SymbolInfoTable);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expComputeResult);
   } else {
     std::string message =
@@ -354,23 +356,24 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForELFMember(
   for (const llvm::object::ELFSymbolRef &sym : ELFObjFile.symbols()) {
     llvm::Expected<const Elf_Sym *> expRawSym =
         ELFObjFile.getSymbol(sym.getRawDataRefImpl());
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expRawSym);
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(), expRawSym);
     const Elf_Sym *rawSym = expRawSym.get();
     if (rawSym->getBinding() != llvm::ELF::STB_LOCAL &&
         rawSym->st_shndx != llvm::ELF::SHN_UNDEF) {
       llvm::Expected<llvm::StringRef> expName = sym.getName();
-      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expName);
+      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(), expName);
       llvm::StringRef name = expName.get();
 
       llvm::Expected<llvm::object::SymbolRef::Type> expRefType = sym.getType();
-      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expRefType);
+      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(),
+                                        expRefType);
       llvm::object::SymbolRef::Type reftype = expRefType.get();
 
       auto iter = symbolInfoTable.find({memberOffset, name});
       if (iter == symbolInfoTable.end())
         continue;
 
-      GNULDBackend &backend = m_Module.getBackend();
+      GNULDBackend &backend = getModule().getBackend();
       ArchiveFile::Symbol::SymbolType &type = iter->second;
       type = ArchiveFile::Symbol::NoType;
       if (rawSym->getBinding() == llvm::ELF::STB_WEAK) {
@@ -390,9 +393,9 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForELFMember(
 }
 
 eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
-    const llvm::object::IRObjectFile &IRObj, uint64_t memberOffset,
-    ArchiveSymbolInfoTable &symbolInfoTable) const {
-  LinkerConfig &config = m_Module.getConfig();
+    const llvm::object::IRObjectFile &IRObj, uint64_t MemberOffset,
+    ArchiveSymbolInfoTable &SymbolInfoTable) const {
+  LinkerConfig &config = getConfig();
 
   for (const llvm::object::BasicSymbolRef &sym : IRObj.symbols()) {
     // FIXME: Should we use auto for LLVM APIs?
@@ -400,7 +403,7 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
     // llvm::Expected<uint32_t> to llvm::Expected<uint64_t> then
     // the code may become incorrect without us knowing.
     llvm::Expected<uint32_t> expFlags = sym.getFlags();
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expFlags);
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(), expFlags);
     uint32_t flags = expFlags.get();
 
     std::string name;
@@ -411,8 +414,8 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
           config.getDiagEngine()->convertToDiagEntry(std::move(err)));
     nameOS.flush();
 
-    auto it = symbolInfoTable.find({memberOffset, name});
-    if (it == symbolInfoTable.end())
+    auto it = SymbolInfoTable.find({MemberOffset, name});
+    if (it == SymbolInfoTable.end())
       continue;
     ArchiveFile::Symbol::SymbolType &type = it->second;
     if (flags & llvm::object::SymbolRef::SF_Common) {
@@ -430,18 +433,18 @@ eld::Expected<bool> ArchiveParser::computeSymInfoTableForIRMember(
 }
 
 eld::Expected<bool>
-ArchiveParser::addMembers(llvm::object::Archive &archiveReader,
-                          ArchiveFile *archive) const {
-  LinkerConfig &config = m_Module.getConfig();
+ArchiveParser::addMembers(llvm::object::Archive &ArchiveReader,
+                          ArchiveFile *Archive) const {
+  LinkerConfig &config = getConfig();
   llvm::Error err = llvm::Error::success();
   for (const llvm::object::Archive::Child &member :
-       archiveReader.children(err, /*SkipInternal=*/true)) {
+       ArchiveReader.children(err, /*SkipInternal=*/true)) {
     eld::Expected<Input *> expInput =
-        createMemberInput(archiveReader, member, archive);
+        createMemberInput(ArchiveReader, member, Archive);
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expInput);
     Input *I = expInput.value();
-    archive->addLazyLoadMember(member.getChildOffset(), I);
-    archive->addMember(I);
+    Archive->addLazyLoadMember(member.getChildOffset(), I);
+    Archive->addMember(I);
     config.raise(Diag::loading_member) << I->decoratedPath();
   }
   if (err)
@@ -451,23 +454,23 @@ ArchiveParser::addMembers(llvm::object::Archive &archiveReader,
 }
 
 eld::Expected<Input *>
-ArchiveParser::createMemberInput(llvm::object::Archive &archiveReader,
-                                 const llvm::object::Archive::Child &member,
-                                 ArchiveFile *archive) const {
-  llvm::Expected<llvm::StringRef> expMemName = member.getName();
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemName);
+ArchiveParser::createMemberInput(llvm::object::Archive &ArchiveReader,
+                                 const llvm::object::Archive::Child &Member,
+                                 ArchiveFile *Archive) const {
+  llvm::Expected<llvm::StringRef> expMemName = Member.getName();
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(), expMemName);
   llvm::StringRef memName = expMemName.get();
 
   eld::Expected<MemoryArea *> expMemberData =
-      getMemberData(*archive, archiveReader, member);
+      getMemberData(*Archive, ArchiveReader, Member);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(expMemberData);
   MemoryArea *memberData = expMemberData.value();
 
   Input *memberInput =
-      archive->createMemberInput(memName, memberData, member.getChildOffset());
+      Archive->createMemberInput(memName, memberData, Member.getChildOffset());
 
   if (!memberInput) {
-    std::string archiveName = archive->getInput()->decoratedPath();
+    std::string archiveName = Archive->getInput()->decoratedPath();
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry{
         Diag::error_create_archive_member_input, {memName.str(), archiveName}});
   }
@@ -476,11 +479,11 @@ ArchiveParser::createMemberInput(llvm::object::Archive &archiveReader,
 }
 
 eld::Expected<uint32_t>
-ArchiveParser::includeAllMembers(ArchiveFile *archive) const {
-  ObjectLinker &objLinker = *m_Module.getLinker()->getObjectLinker();
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+ArchiveParser::includeAllMembers(ArchiveFile *Archive) const {
+  ObjectLinker &objLinker = *getModule().getLinker()->getObjectLinker();
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
   uint32_t IncludeMemberCount = 0;
-  for (Input *member : archive->getAllMembers()) {
+  for (Input *member : Archive->getAllMembers()) {
     objLinker.recordWholeArchiveMemberForReport(member);
     if (layoutInfo)
       layoutInfo->recordWholeArchiveMember(member);
@@ -490,34 +493,34 @@ ArchiveParser::includeAllMembers(ArchiveFile *archive) const {
   return IncludeMemberCount;
 }
 
-eld::Expected<bool> ArchiveParser::includeMember(Input *member) const {
-  bool isPostLTOPhase = m_Module.isPostLTOPhase();
-  ObjectLinker &objLinker = *m_Module.getLinker()->getObjectLinker();
-  if (member->getInputFile()->getKind() == InputFile::BitcodeFileKind &&
+eld::Expected<bool> ArchiveParser::includeMember(Input *Member) const {
+  bool isPostLTOPhase = getModule().isPostLTOPhase();
+  ObjectLinker &objLinker = *getModule().getLinker()->getObjectLinker();
+  if (Member->getInputFile()->getKind() == InputFile::BitcodeFileKind &&
       isPostLTOPhase)
     return false;
-  if (!objLinker.readAndProcessInput(member, isPostLTOPhase))
+  if (!objLinker.readAndProcessInput(Member, isPostLTOPhase))
     return false;
-  static_cast<ArchiveMemberInput *>(member)
+  static_cast<ArchiveMemberInput *>(Member)
       ->getArchiveFile()
       ->incrementLoadedMemberCount();
   return true;
 }
 
 ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
-    llvm::StringRef SymName, const ResolveInfo *info,
+    llvm::StringRef SymName, const ResolveInfo *Info,
     const ArchiveFile::Symbol &S, InputFile **F) const {
-  bool isPostLTOPhase = m_Module.isPostLTOPhase();
+  bool isPostLTOPhase = getModule().isPostLTOPhase();
   // TODO: handle symbol version issue and user defined symbols
-  LayoutInfo *layoutInfo = m_Module.getLayoutInfo();
+  LayoutInfo *layoutInfo = getModule().getLayoutInfo();
 
-  if (!info)
+  if (!Info)
     return ArchiveFile::Symbol::Unknown;
 
-  if (!info->isUndef()) {
-    if (info->isCommon() && definedSameType(info, S.Type)) {
+  if (!Info->isUndef()) {
+    if (Info->isCommon() && definedSameType(Info, S.Type)) {
       if (layoutInfo) {
-        InputFile *oldInput = info->resolvedOrigin();
+        InputFile *oldInput = Info->getResolvedOrigin();
         if (oldInput) {
           *F = oldInput;
         }
@@ -527,10 +530,10 @@ ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
     return ArchiveFile::Symbol::Exclude;
   }
 
-  if (info->isWeak())
+  if (Info->isWeak())
     return ArchiveFile::Symbol::Unknown;
   if (layoutInfo) {
-    InputFile *oldInput = info->resolvedOrigin();
+    InputFile *oldInput = Info->getResolvedOrigin();
     if (oldInput) {
       *F = oldInput;
     }
@@ -539,26 +542,26 @@ ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
   // Dont use a vector to lookup, as the lookup may prove costly.
   // The number of symbols in the extern list is very less, so adding a map
   // doesnot hurt performance.
-  if (m_Module.hasSymbolInNeededSet(SymName))
+  if (getModule().hasSymbolInNeededSet(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If a Bitcode file has a reference to the wrap symbol, then lets use the
   // behavior below, since postLTOPhase may start pulling the symbol from
   // Archive libraries.
-  if (isPostLTOPhase && !m_Module.hasWrapReference(SymName))
+  if (isPostLTOPhase && !getModule().hasWrapReference(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If there is no wrap option specified we default to the behavior (or
   // If there is no wrap option set for this symbol, lets use the default
   // behavior
-  if (m_Module.getConfig().options().renameMap().empty() ||
-      !m_Module.getConfig().options().renameMap().count(SymName))
+  if (getConfig().getOptions().getRenameMap().empty() ||
+      !getConfig().getOptions().getRenameMap().count(SymName))
     return ArchiveFile::Symbol::Include;
 
   // If there is a wrap option specified for that symbol, we only pull from
   // an archive, if the real symbol is still undefined.
   std::string realSymbol = ("__real_" + SymName).str();
-  ResolveInfo *RealSymbol = m_Module.getNamePool().findInfo(realSymbol);
+  ResolveInfo *RealSymbol = getModule().getNamePool().findInfo(realSymbol);
   if (RealSymbol && RealSymbol->isUndef())
     return ArchiveFile::Symbol::Include;
 
@@ -566,22 +569,22 @@ ArchiveFile::Symbol::SymbolStatus ArchiveParser::shouldIncludeSymbol(
 }
 
 bool ArchiveParser::definedSameType(
-    const ResolveInfo *info, ArchiveFile::Symbol::SymbolType type) const {
-  if (type == ArchiveFile::Symbol::DefineData &&
-      info->type() == ResolveInfo::Object)
+    const ResolveInfo *Info, ArchiveFile::Symbol::SymbolType Type) const {
+  if (Type == ArchiveFile::Symbol::DefineData &&
+      Info->getType() == ResolveInfo::Object)
     return true;
-  if (type == ArchiveFile::Symbol::DefineFunction &&
-      info->type() == ResolveInfo::Function)
+  if (Type == ArchiveFile::Symbol::DefineFunction &&
+      Info->getType() == ResolveInfo::Function)
     return true;
   return false;
 }
 
 eld::Expected<std::unique_ptr<llvm::object::Binary>>
-ArchiveParser::createMemberReader(const ArchiveMemberInput &member) const {
+ArchiveParser::createMemberReader(const ArchiveMemberInput &Member) const {
   llvm::LLVMContext &context = *llvm::unwrap(llvm::getGlobalContextForCAPI());
   llvm::Expected<std::unique_ptr<llvm::object::Binary>> expBinaryObj =
-      llvm::object::createBinary(member.getMemoryBufferRef(), &context);
-  DiagnosticEngine &diagEngine = *m_Module.getConfig().getDiagEngine();
+      llvm::object::createBinary(Member.getMemoryBufferRef(), &context);
+  DiagnosticEngine &diagEngine = *getConfig().getDiagEngine();
 
   if (expBinaryObj)
     return std::move(expBinaryObj.get());
@@ -603,23 +606,24 @@ ArchiveParser::createMemberReader(const ArchiveMemberInput &member) const {
 }
 
 eld::Expected<MemoryArea *>
-ArchiveParser::getMemberData(const ArchiveFile &archiveFile,
-                             llvm::object::Archive &archiveReader,
-                             const llvm::object::Archive::Child &member) const {
-  LinkerConfig &config = m_Module.getConfig();
-  llvm::Expected<llvm::StringRef> expMemName = member.getName();
-  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemName);
+ArchiveParser::getMemberData(const ArchiveFile &ArchiveFile,
+                             llvm::object::Archive &ArchiveReader,
+                             const llvm::object::Archive::Child &Member) const {
+  LinkerConfig &config = getConfig();
+  llvm::Expected<llvm::StringRef> expMemName = Member.getName();
+  LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(), expMemName);
   llvm::StringRef memName = expMemName.get();
   MemoryArea *memberData = nullptr;
-  if (!archiveFile.isThin() || !config.options().hasMappingFile()) {
+  if (!ArchiveFile.isThin() || !config.getOptions().hasMappingFile()) {
     llvm::Expected<llvm::MemoryBufferRef> expMemberDataRef =
-        member.getMemoryBufferRef();
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expMemberDataRef);
+        Member.getMemoryBufferRef();
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*getConfig().getDiagEngine(),
+                                      expMemberDataRef);
     llvm::MemoryBufferRef memberDataRef = expMemberDataRef.get();
 
     // Take ownership of thin archive buffers.
     // Thin member buffers are deleted when archiveReader is destroyed.
-    if (archiveReader.isThin()) {
+    if (ArchiveReader.isThin()) {
       // Currently, the flow of thin buffers allocation/deallocation is weird in
       // llvm archive. A new buffer is created each time
       // llvm::object::Archive::Child::getBuffer is called for a thin archive
@@ -627,36 +631,36 @@ ArchiveParser::getMemberData(const ArchiveFile &archiveFile,
       // and thus they can safely be (automatically) deleted once the if-scope
       // ends.
       std::vector<std::unique_ptr<llvm::MemoryBuffer>> thinBuffers =
-          archiveReader.takeThinBuffers();
+          ArchiveReader.takeThinBuffers();
       memberData = eld::make<MemoryArea>(std::move(thinBuffers.back()));
     } else {
       memberData = eld::make<MemoryArea>(memberDataRef);
     }
   } else {
     std::string memberPath = config.getMappedThinArchiveMember(
-        archiveFile.getInput()->decoratedPath(/*showAbsolute=*/false),
+        ArchiveFile.getInput()->decoratedPath(/*showAbsolute=*/false),
         memName.str());
     memberData = make<MemoryArea>(memberPath);
     if (!memberData->Init(config.getDiagEngine())) {
       return std::make_unique<plugin::DiagnosticEntry>(
           Diag::error_failed_to_read_thin_archive_mem,
-          std::vector<std::string>{archiveFile.getInput()->decoratedPath(),
+          std::vector<std::string>{ArchiveFile.getInput()->decoratedPath(),
                                    memName.str(), memberPath});
     }
   }
   return memberData;
 }
 
-void ArchiveParser::warnRepeatedMembers(const ArchiveFile &archiveFile) const {
-  LinkerConfig &config = m_Module.getConfig();
+void ArchiveParser::warnRepeatedMembers(const ArchiveFile &ArchiveFile) const {
+  LinkerConfig &config = getConfig();
   std::unordered_map<uint64_t, size_t> memDataHashToMemIdxMap;
-  const std::vector<Input *> &archiveMembers = archiveFile.getAllMembers();
+  const std::vector<Input *> &archiveMembers = ArchiveFile.getAllMembers();
   std::vector<uint64_t> archiveMemberHashes(archiveMembers.size(), 0);
   size_t useThreads = config.useThreads();
-  eld::plugin::ThreadPool *Pool = m_Module.getThreadPool();
-  auto computeAndSetHash = [&](size_t i) {
-    archiveMemberHashes[i] =
-        llvm::hash_value(archiveMembers[i]->getFileContents());
+  eld::plugin::ThreadPool *Pool = getModule().getThreadPool();
+  auto computeAndSetHash = [&](size_t I) {
+    archiveMemberHashes[I] =
+        llvm::hash_value(archiveMembers[I]->getFileContents());
   };
   for (size_t i = 0; i < archiveMembers.size(); ++i) {
     if (useThreads)
@@ -677,7 +681,7 @@ void ArchiveParser::warnRepeatedMembers(const ArchiveFile &archiveFile) const {
       const ArchiveMemberInput *prevMember =
           llvm::cast<ArchiveMemberInput>(archiveMembers[prevMemIdx]);
       config.raise(Diag::warn_archive_mem_repeated_content)
-          << archiveFile.getInput()->decoratedPath() << member->getMemberName()
+          << ArchiveFile.getInput()->decoratedPath() << member->getMemberName()
           << i << prevMember->getMemberName() << prevMemIdx;
     } else {
       memDataHashToMemIdxMap[hash] = i;

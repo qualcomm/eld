@@ -25,7 +25,7 @@ public:
 
   Node(Kind K) : NodeKind(K) {}
 
-  Kind kind() const { return NodeKind; }
+  Kind getKind() const { return NodeKind; }
 
 private:
   Kind NodeKind;
@@ -66,7 +66,7 @@ public:
 
   bool isJustSymbols() const { return JustSymbols; }
 
-  void setIsBinary(bool pIsBinary = true) { IsBinary = true; }
+  void setIsBinary(bool = true) { IsBinary = true; }
 
   bool isBinary() const { return IsBinary; }
 
@@ -74,38 +74,36 @@ public:
 
   Attribute(const Attribute &) = default;
 
-  Attribute()
-      : WholeArchive(false), AsNeeded(false), AddNeeded(false), Static(false),
-        JustSymbols(false), IsBinary(false) {}
+  Attribute() = default;
 
 private:
   // FIXME: Convert to std::optional<bool>
-  bool WholeArchive;
-  bool AsNeeded;
-  bool AddNeeded;
-  bool Static;
-  bool JustSymbols;
-  bool IsBinary;
+  bool WholeArchive = false;
+  bool AsNeeded = false;
+  bool AddNeeded = false;
+  bool Static = false;
+  bool JustSymbols = false;
+  bool IsBinary = false;
 };
 
 // -----  comparisons  ----- //
-inline bool operator==(const Attribute &PLhs, const Attribute &PRhs) {
-  return ((PLhs.isWholeArchive() == PRhs.isWholeArchive()) &&
-          (PLhs.isAsNeeded() == PRhs.isAsNeeded()) &&
-          (PLhs.isAddNeeded() == PRhs.isAddNeeded()) &&
-          (PLhs.isStatic() == PRhs.isStatic()) &&
-          (PLhs.isJustSymbols() == PRhs.isJustSymbols()));
+inline bool operator==(const Attribute &Lhs, const Attribute &Rhs) {
+  return ((Lhs.isWholeArchive() == Rhs.isWholeArchive()) &&
+          (Lhs.isAsNeeded() == Rhs.isAsNeeded()) &&
+          (Lhs.isAddNeeded() == Rhs.isAddNeeded()) &&
+          (Lhs.isStatic() == Rhs.isStatic()) &&
+          (Lhs.isJustSymbols() == Rhs.isJustSymbols()));
 }
 
-inline bool operator!=(const Attribute &PLhs, const Attribute &PRhs) {
-  return !(PLhs == PRhs);
+inline bool operator!=(const Attribute &Lhs, const Attribute &Rhs) {
+  return !(Lhs == Rhs);
 }
 
 class FileNode : public Node {
 public:
   FileNode(Input *I) : Node(Node::File), In(I) {}
 
-  static bool classof(const Node *N) { return (N->kind() == Node::File); }
+  static bool classof(const Node *N) { return (N->getKind() == Node::File); }
 
   Input *getInput() const { return In; }
 
@@ -117,14 +115,18 @@ class GroupStart : public Node {
 public:
   GroupStart() : Node(Node::GroupStart) {}
 
-  static bool classof(const Node *N) { return (N->kind() == Node::GroupStart); }
+  static bool classof(const Node *N) {
+    return (N->getKind() == Node::GroupStart);
+  }
 };
 
 class GroupEnd : public Node {
 public:
   GroupEnd() : Node(Node::GroupEnd) {}
 
-  static bool classof(const Node *N) { return (N->kind() == Node::GroupEnd); }
+  static bool classof(const Node *N) {
+    return (N->getKind() == Node::GroupEnd);
+  }
 };
 
 class LibStart : public Node {
@@ -138,7 +140,9 @@ public:
 
   uint64_t getId() const { return Id; }
 
-  static bool classof(const Node *N) { return (N->kind() == Node::LibStart); }
+  static bool classof(const Node *N) {
+    return (N->getKind() == Node::LibStart);
+  }
 
 private:
   Attribute Attr;
@@ -150,7 +154,7 @@ class LibEnd : public Node {
 public:
   LibEnd() : Node(Node::LibEnd) {}
 
-  static bool classof(const Node *N) { return (N->kind() == Node::LibEnd); }
+  static bool classof(const Node *N) { return (N->getKind() == Node::LibEnd); }
 };
 } // namespace eld
 

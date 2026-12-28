@@ -12,7 +12,8 @@ using namespace eld;
 
 ExitScopeCmd::ExitScopeCmd() : ScriptCommand(ScriptCommand::EXIT_SCOPE) {}
 
-eld::Expected<void> ExitScopeCmd::activate(Module &CurModule) {
+eld::Expected<void> ExitScopeCmd::activate(Module &CurModule,
+                                           LinkerConfig &Config) {
   return eld::Expected<void>();
 }
 

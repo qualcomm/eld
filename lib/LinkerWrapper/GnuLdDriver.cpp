@@ -64,26 +64,29 @@ using namespace eld;
 OPT_GnuLdOptTable::OPT_GnuLdOptTable() : OptTable(optionTables()) {}
 
 GnuLdDriver::GnuLdDriver(LinkerConfig &C, DriverFlavor F)
-    : Config(C), DiagEngine(C.getDiagEngine()), m_Script(DiagEngine),
-      m_DriverFlavor(F) {}
+    : Config(C), DiagEngine(C.getDiagEngine()), DriverScript(Config),
+      SelectedFlavor(F) {}
 
-GnuLdDriver::~GnuLdDriver() {}
+GnuLdDriver::~GnuLdDriver() {
+  if (SignalDriver == this)
+    SignalDriver = nullptr;
+}
 
 GnuLdDriver *GnuLdDriver::Create(LinkerConfig &C, uint8_t Machine,
-                                 bool is64bit) {
+                                 bool Is64bit) {
   switch (Machine) {
 #ifdef ELD_ENABLE_TARGET_HEXAGON
   case llvm::ELF::EM_HEXAGON:
-    return HexagonLinkDriver::Create(C, is64bit);
+    return HexagonLinkDriver::Create(C, Is64bit);
 #endif
 #if defined(ELD_ENABLE_TARGET_ARM) || defined(ELD_ENABLE_TARGET_AARCH64)
   case llvm::ELF::EM_ARM:
   case llvm::ELF::EM_AARCH64:
-    return ARMLinkDriver::Create(C, is64bit);
+    return ARMLinkDriver::Create(C, Is64bit);
 #endif
 #ifdef ELD_ENABLE_TARGET_RISCV
   case llvm::ELF::EM_RISCV:
-    return RISCVLinkDriver::Create(C, is64bit);
+    return RISCVLinkDriver::Create(C, Is64bit);
 #endif
 #ifdef ELD_ENABLE_TARGET_TEMPLATE
     // case llvm::ELF::EM_TEMPLATE:
@@ -91,9 +94,9 @@ GnuLdDriver *GnuLdDriver::Create(LinkerConfig &C, uint8_t Machine,
 #endif
 #ifdef ELD_ENABLE_TARGET_X86
   case llvm::ELF::EM_X86_64:
-    return x86_64LinkDriver::Create(C, is64bit);
+    return x86_64LinkDriver::Create(C, Is64bit);
   case llvm::ELF::EM_386:
-    return x86_32LinkDriver::Create(C, is64bit);
+    return x86_32LinkDriver::Create(C, Is64bit);
 #endif
   default:
     break;
@@ -133,7 +136,7 @@ GnuLdDriver *GnuLdDriver::Create(LinkerConfig &C, DriverFlavor F,
 }
 
 bool GnuLdDriver::emitStats(eld::Module &M) const {
-  std::string File = Config.options().timingStatsFile();
+  std::string File = Config.getOptions().getTimingStatsFile();
   std::error_code error;
   llvm::raw_fd_ostream *StatsFile = nullptr;
   if (!File.empty()) {
@@ -164,7 +167,7 @@ const char *GnuLdDriver::getLtoStatus() const { return "Enabled"; }
 
 void GnuLdDriver::printAboutInfo() const {
   outs() << "Supported Targets: ";
-  for (const auto &x : m_SupportedTargets)
+  for (const auto &x : SupportedTargets)
     outs() << x << " ";
   outs() << "\n";
   if (!eld::getVendorName().empty()) {
@@ -188,7 +191,7 @@ void GnuLdDriver::printVersionInfo() const {
   // without this, such scripts reject eld as an "unknown linker".
   outs() << "GNU ld compatible linker - eld " << eld::getELDVersion() << "\n";
   outs() << "Supported Targets: ";
-  for (const auto &x : m_SupportedTargets)
+  for (const auto &x : SupportedTargets)
     outs() << x << " ";
   outs() << "\n";
 }
@@ -220,18 +223,18 @@ int GnuLdDriver::getInteger(llvm::opt::InputArgList &Args, unsigned Key,
   return V;
 }
 
-uint32_t GnuLdDriver::getUnsignedInteger(llvm::opt::Arg *arg,
+uint32_t GnuLdDriver::getUnsignedInteger(llvm::opt::Arg *Arg,
                                          uint32_t Default) const {
   uint32_t V = Default;
-  if (!arg || !arg->getNumValues())
+  if (!Arg || !Arg->getNumValues())
     return V;
-  StringRef S = arg->getValue();
+  StringRef S = Arg->getValue();
   // getAsInteger returns true to signify the error
   // The string is considered erroneous if empty or if it overflows the type
   // of V.
   if (S.getAsInteger(10, V)) {
     Config.raise(Diag::invalid_value_for_option)
-        << arg->getOption().getPrefixedName() << S;
+        << Arg->getOption().getPrefixedName() << S;
     V = Default;
   }
   return V;
@@ -244,7 +247,7 @@ void GnuLdDriver::processSearchDirectories(llvm::opt::InputArgList &Args) {
 
   std::vector<std::string> SearchDirs;
   for (const auto *Arg : Args.filtered(T::L)) {
-    if (!Config.directories().insert(Arg->getValue()))
+    if (!Config.getSearchDirs().insert(Arg->getValue()))
       Config.raise(Diag::cannot_open_search_dir) << Arg->getValue();
     SearchDirs.push_back(Arg->getValue());
   }
@@ -252,15 +255,15 @@ void GnuLdDriver::processSearchDirectories(llvm::opt::InputArgList &Args) {
 
   llvm::SmallString<128> CurrentPath;
   llvm::sys::fs::current_path(CurrentPath);
-  Config.directories().insert(std::string(CurrentPath));
+  Config.getSearchDirs().insert(std::string(CurrentPath));
 }
 
 template <class T>
 void GnuLdDriver::processPluginOptions(llvm::opt::InputArgList &Args) {
   for (const auto *Arg : Args.filtered(T::plugin_config))
-    Config.options().addPluginConfig(Arg->getValue());
+    Config.getOptions().addPluginConfig(Arg->getValue());
   if (Args.hasArg(T::noDefaultPlugins))
-    Config.options().setNoDefaultPlugins();
+    Config.getOptions().setNoDefaultPlugins();
 }
 
 template <class T>
@@ -275,7 +278,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
               .Case("auto", res)
               .Default(false);
   }
-  Config.options().setColor(res);
+  Config.getOptions().setColor(res);
   Config.getPrinter()->setUseColor(res);
 
   // --error-limit
@@ -292,29 +295,29 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
 
   // -t
   if (Args.hasArg(T::dash_t))
-    Config.options().setTrace(true);
+    Config.getOptions().setTrace(true);
 
   // --trace
   for (auto *arg : Args.filtered(T::trace))
-    checkAndRaiseTraceDiagEntry(Config.options().setTrace(arg->getValue()));
+    checkAndRaiseTraceDiagEntry(Config.getOptions().setTrace(arg->getValue()));
 
   // --trace-symbol, -y
   for (llvm::opt::Arg *arg : Args.filtered(T::trace_symbol)) {
     std::string symbolName = std::string(arg->getValue());
     std::string trace = "symbol=" + symbolName;
-    checkAndRaiseTraceDiagEntry(Config.options().setTrace(trace.c_str()));
+    checkAndRaiseTraceDiagEntry(Config.getOptions().setTrace(trace.c_str()));
   }
 
   // --trace-reloc
   for (llvm::opt::Arg *arg : Args.filtered(T::trace_reloc)) {
     std::string symbolName = std::string(arg->getValue());
     std::string trace = "reloc=" + symbolName;
-    checkAndRaiseTraceDiagEntry(Config.options().setTrace(trace.c_str()));
+    checkAndRaiseTraceDiagEntry(Config.getOptions().setTrace(trace.c_str()));
   }
 
   // --trace-lto
   if (Args.hasArg(T::trace_lto)) {
-    checkAndRaiseTraceDiagEntry(Config.options().setTrace("lto"));
+    checkAndRaiseTraceDiagEntry(Config.getOptions().setTrace("lto"));
     Config.addCommandLine(Table->getOptionName(T::trace_lto), true);
   }
 
@@ -322,34 +325,34 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   for (llvm::opt::Arg *Arg : Args.filtered(T::trace_merge_strings)) {
     std::string Args = Arg->getValue();
     std::string Trace = "merge-strings=" + Args;
-    checkAndRaiseTraceDiagEntry(Config.options().setTrace(Trace.c_str()));
+    checkAndRaiseTraceDiagEntry(Config.getOptions().setTrace(Trace.c_str()));
   }
 
   // --trace-section
   for (llvm::opt::Arg *arg : Args.filtered(T::trace_section)) {
     auto sectionName = std::string(arg->getValue());
     auto trace = "section=" + sectionName;
-    checkAndRaiseTraceDiagEntry(Config.options().setTrace(trace.c_str()));
+    checkAndRaiseTraceDiagEntry(Config.getOptions().setTrace(trace.c_str()));
   }
 
   // --relocation-options
   for (auto *arg : Args.filtered(T::verify_options))
-    Config.options().setVerify(arg->getValue());
+    Config.getOptions().setVerify(arg->getValue());
 
   // -soname
   if (llvm::opt::Arg *arg = Args.getLastArg(T::soname)) {
-    Config.options().setSOName(arg->getValue());
+    Config.getOptions().setSOName(arg->getValue());
     Config.addCommandLine(Table->getOptionName(T::soname), arg->getValue());
   }
 
   // -rpath
   for (auto *arg : Args.filtered(T::rpath))
-    Config.options().getRpathList().push_back(arg->getValue());
+    Config.getOptions().getRpathList().push_back(arg->getValue());
 
   // --script, -T
   if (Args.hasArg(T::T)) {
     // Dont align segments if a linker script is passed.
-    Config.options().setAlignSegments(false);
+    Config.getOptions().setAlignSegments(false);
     Config.addCommandLine(Table->getOptionName(T::T), true);
   }
 
@@ -358,12 +361,12 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.addCommandLine(Table->getOptionName(T::R), true);
 
   for (auto *arg : Args.filtered(T::u))
-    Config.options().getUndefSymList().emplace_back(
+    Config.getOptions().getUndefSymList().emplace_back(
         eld::make<StrToken>(arg->getValue()));
 
   // --verbose
   if (Args.hasArg(T::verbose))
-    Config.options().setVerbose();
+    Config.getOptions().setVerbose();
 
   // --verbose=0,1,2,...
   if (llvm::opt::Arg *arg = Args.getLastArg(T::verbose_level)) {
@@ -380,7 +383,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
           << arg->getOption().getPrefixedName() << arg->getValue();
       return false;
     }
-    Config.options().setVerbose(verboseLevel);
+    Config.getOptions().setVerbose(verboseLevel);
   }
 
   // --chroot
@@ -388,19 +391,19 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.setChroot(arg->getValue());
 
   // --[no-]fatal-warnings
-  Config.options().setFatalWarnings(
+  Config.getOptions().setFatalWarnings(
       Args.hasFlag(T::fatal_warnings, T::no_fatal_warnings, /*default=*/false));
 
   // --opt-record-file
   if (Args.hasArg(T::opt_record_file)) {
-    Config.options().setLTOOptRemarksFile(true);
+    Config.getOptions().setLTOOptRemarksFile(true);
     Config.addCommandLine(Table->getOptionName(T::opt_record_file), true);
   }
 
   // --display-hotness
   std::vector<std::string> remarks;
   for (auto *arg : Args.filtered(T::display_hotness)) {
-    Config.options().setLTOOptRemarksDisplayHotness(arg->getValue());
+    Config.getOptions().setLTOOptRemarksDisplayHotness(arg->getValue());
     remarks.push_back(arg->getValue());
   }
   Config.addCommandLine(Table->getOptionName(T::display_hotness), remarks);
@@ -409,22 +412,22 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   processPluginOptions<T>(Args);
 
   // -pie
-  Config.options().setPIE(Args.hasFlag(T::pie, T::no_pie, false));
+  Config.getOptions().setPIE(Args.hasFlag(T::pie, T::no_pie, false));
 
   // --relax/--no-relax: enable/disable relaxations (disabled by default)
-  Config.options().setRelax(
+  Config.getOptions().setRelax(
       Args.hasFlag(T::relax, T::no_relax, /*default=*/false));
 
   // --emit-stats
   if (llvm::opt::Arg *arg = Args.getLastArg(T::emit_timing_stats)) {
-    Config.options().setPrintTimingStats();
-    Config.options().setTimingStatsFile(arg->getValue());
+    Config.getOptions().setPrintTimingStats();
+    Config.getOptions().setTimingStatsFile(arg->getValue());
   }
 
   // --time-region
   if (llvm::opt::Arg *arg = Args.getLastArg(T::time_region)) {
-    Config.options().setPrintTimingStats();
-    if (!Config.options().setRequestedTimingRegions(arg->getValue())) {
+    Config.getOptions().setPrintTimingStats();
+    if (!Config.getOptions().setRequestedTimingRegions(arg->getValue())) {
       Config.raise(Diag::invalid_value_for_option)
           << arg->getOption().getPrefixedName() << arg->getValue();
       return false;
@@ -432,116 +435,117 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   if (Args.hasArg(T::print_timing_stats))
-    Config.options().setPrintTimingStats();
+    Config.getOptions().setPrintTimingStats();
 
   // -Bsymbolic
-  Config.options().setBsymbolic(Args.hasArg(T::Bsymbolic));
+  Config.getOptions().setBsymbolic(Args.hasArg(T::Bsymbolic));
 
   // -Bsymbolic-functions
   if (Args.hasArg(T::Bsymbolic_functions))
-    Config.options().setBsymbolicFunctions(true);
+    Config.getOptions().setBsymbolicFunctions(true);
 
   // -Bgroup
-  Config.options().setBgroup(Args.hasArg(T::Bgroup));
+  Config.getOptions().setBgroup(Args.hasArg(T::Bgroup));
 
   // --dynamic-linker
   if (llvm::opt::Arg *arg = Args.getLastArg(T::dynamic_linker))
-    Config.options().setDyld(arg->getValue());
+    Config.getOptions().setDyld(arg->getValue());
 
   // -init
   if (llvm::opt::Arg *arg = Args.getLastArg(T::init))
-    Config.options().setDtInit(arg->getValue());
+    Config.getOptions().setDtInit(arg->getValue());
 
   // -fini
   if (llvm::opt::Arg *arg = Args.getLastArg(T::fini))
-    Config.options().setDtFini(arg->getValue());
+    Config.getOptions().setDtFini(arg->getValue());
 
   // --allow-multiple-definition
-  Config.options().setMulDefs(Args.hasArg(T::allow_multiple_definition));
+  Config.getOptions().setMulDefs(Args.hasArg(T::allow_multiple_definition));
 
   // --warn-once
-  Config.options().setWarnOnce(Args.hasArg(T::warn_once));
+  Config.getOptions().setWarnOnce(Args.hasArg(T::warn_once));
 
   // --noinhibit-exec
-  Config.options().setNoInhibitExec(Args.hasArg(T::noinhibit_exec));
+  Config.getOptions().setNoInhibitExec(Args.hasArg(T::noinhibit_exec));
 
   // --eh-frame-hdr
   if (Args.hasArg(T::eh_frame_hdr))
-    Config.options().setEhFrameHdr(true);
+    Config.getOptions().setEhFrameHdr(true);
 
   // --sframe-hdr
   if (Args.hasArg(T::sframe_hdr))
-    Config.options().setSFrameHdr(true);
+    Config.getOptions().setSFrameHdr(true);
 
   // -s, --strip-debug
   bool hasStripDebug = Args.hasArg(T::strip_debug) || Args.hasArg(T::strip_all);
-  Config.options().setStripDebug(hasStripDebug);
+  Config.getOptions().setStripDebug(hasStripDebug);
   Config.addCommandLine(Table->getOptionName(T::strip_debug), hasStripDebug);
 
   // --discard-all
   if (Args.hasArg(T::discard_all))
-    Config.options().setStripSymbols(eld::GeneralOptions::StripLocals);
+    Config.getOptions().setStripSymbols(eld::GeneralOptions::StripLocals);
   else {
     // --strip-all
     if (Args.hasArg(T::strip_all)) {
-      Config.options().setStripSymbols(eld::GeneralOptions::StripAllSymbols);
+      Config.getOptions().setStripSymbols(eld::GeneralOptions::StripAllSymbols);
       Config.addCommandLine(Table->getOptionName(T::strip_all), true);
     } else {
       // --discard-locals
       if (Args.hasArg(T::discard_locals))
-        Config.options().setStripSymbols(eld::GeneralOptions::StripTemporaries);
+        Config.getOptions().setStripSymbols(
+            eld::GeneralOptions::StripTemporaries);
     }
   }
 
   // --[no-]export-dynamic, -E
-  Config.options().setExportDynamic(
+  Config.getOptions().setExportDynamic(
       Args.hasFlag(T::export_dynamic, T::no_export_dynamic, /*default=*/false));
 
   // --export-dynamic-symbol
   for (auto *Arg : Args.filtered(T::export_dynamic_symbol))
-    Config.options().getExportDynSymList().emplace_back(
+    Config.getOptions().getExportDynSymList().emplace_back(
         eld::make<StrToken>(Arg->getValue()));
 
   // -d, -dc
-  Config.options().setDefineCommon(Args.hasArg(T::d));
+  Config.getOptions().setDefineCommon(Args.hasArg(T::d));
 
   // -nostdlib
-  Config.options().setNoStdlib(Args.hasArg(T::nostdlib));
+  Config.getOptions().setNoStdlib(Args.hasArg(T::nostdlib));
 
   // -M
   if (Args.hasArg(T::MapText))
-    Config.options().setPrintMap(true);
+    Config.getOptions().setPrintMap(true);
 
   // --hash-style
   if (llvm::opt::Arg *arg = Args.getLastArg(T::hash_style)) {
-    Config.options().setHashStyle(arg->getValue());
+    Config.getOptions().setHashStyle(arg->getValue());
     Config.addCommandLine(Table->getOptionName(T::hash_style), arg->getValue());
   }
 
   // -Map
   if (llvm::opt::Arg *arg = Args.getLastArg(T::Map)) {
-    Config.options().setMapFile(arg->getValue());
+    Config.getOptions().setMapFile(arg->getValue());
     Config.addCommandLine(Table->getOptionName(T::Map), arg->getValue());
   }
 
   // -TrampolineMap
   if (llvm::opt::Arg *arg = Args.getLastArg(T::TrampolineMap)) {
-    Config.options().setTrampolineMapFile(arg->getValue());
+    Config.getOptions().setTrampolineMapFile(arg->getValue());
     Config.addCommandLine(Table->getOptionName(T::TrampolineMap),
                           arg->getValue());
   }
 
   // --flto-use-as
   if (Args.hasArg(T::flto_use_as)) {
-    Config.options().setLTOUseAs();
+    Config.getOptions().setLTOUseAs();
     Config.addCommandLine(Table->getOptionName(T::flto_use_as), true);
   }
 
   // -color-map
-  Config.options().setMapFileWithColor(Args.hasArg(T::color_map));
+  Config.getOptions().setMapFileWithColor(Args.hasArg(T::color_map));
 
   // If -M option is used, lets try to use color.
-  Config.options().setMapFileWithColor(Args.hasArg(T::PrintMap));
+  Config.getOptions().setMapFileWithColor(Args.hasArg(T::PrintMap));
 
   // --MapDetail
   for (llvm::opt::Arg *arg : Args.filtered(T::MapDetail)) {
@@ -557,7 +561,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   for (auto *style : Args.filtered(T::MapStyle)) {
     // Record commandline in binary map
     Config.addCommandLine(Table->getOptionName(T::MapStyle), style->getValue());
-    if (!Config.options().setMapStyle(style->getValue())) {
+    if (!Config.getOptions().setMapStyle(style->getValue())) {
       Config.raise(Diag::invalid_option_mapstyle);
       return false;
     }
@@ -565,51 +569,51 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
 
   // --cref
   if (Args.getLastArg(T::cref))
-    Config.options().setCref();
+    Config.getOptions().setCref();
 
   // --gc-cref
   if (llvm::opt::Arg *arg = Args.getLastArg(T::gc_cref)) {
-    Config.options().setGCCref(arg->getValue());
+    Config.getOptions().setGCCref(arg->getValue());
     Config.addCommandLine(Table->getOptionName(T::gc_cref), arg->getValue());
   }
 
   // --rosegment
-  if (!Config.options().rosegment())
-    Config.options().setROSegment(Args.hasArg(T::rosegment));
+  if (!Config.getOptions().getRosegment())
+    Config.getOptions().setROSegment(Args.hasArg(T::rosegment));
 
   // --emit-timing-stats-in-output
   if (Args.hasArg(T::emit_timing_stats_in_output))
-    Config.options().setInsertTimingStats(true);
+    Config.getOptions().setInsertTimingStats(true);
 
   // --error-style=[gnu|llvm]
   if (llvm::opt::Arg *arg = Args.getLastArg(T::error_style)) {
-    if (!Config.options().setErrorStyle(arg->getValue())) {
+    if (!Config.getOptions().setErrorStyle(arg->getValue())) {
       Config.raise(Diag::invalid_option_error_style);
       return false;
     }
   }
 
   // --[no-]warn-shared-textrel
-  Config.options().setWarnSharedTextrel(Args.hasFlag(
+  Config.getOptions().setWarnSharedTextrel(Args.hasFlag(
       T::warn_shared_textrel, T::no_warn_shared_textrel, /*default=*/false));
 
   // --[no-]warn-rwx-segments
-  Config.options().setWarnRWXSegments(Args.hasFlag(
+  Config.getOptions().setWarnRWXSegments(Args.hasFlag(
       T::warn_rwx_segments, T::no_warn_rwx_segments, /*default=*/true));
 
   // --warn-common
   if (Args.hasArg(T::warn_common))
-    Config.options().setWarnCommon();
+    Config.getOptions().setWarnCommon();
 
   // --enable-new-dtags, --disable-new-dtags
   bool newdtags =
       Args.hasFlag(T::enable_newdtags, T::disable_newdtags, /*default=*/false);
-  Config.options().setNewDTags(newdtags);
+  Config.getOptions().setNewDTags(newdtags);
 
   // --enable-linker-version / --disable-linker-version
   bool linkerVersion = Args.hasFlag(
       T::enable_linker_version, T::disable_linker_version, /*default=*/false);
-  Config.options().setLinkerVersionDirectiveEnabled(linkerVersion);
+  Config.getOptions().setLinkerVersionDirectiveEnabled(linkerVersion);
   if (linkerVersion)
     Config.addCommandLine(Table->getOptionName(T::enable_linker_version), true);
   else
@@ -618,7 +622,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
 
   bool recordCommandLine = Args.hasFlag(
       T::record_command_line, T::no_record_command_line, /*default=*/false);
-  Config.options().setRecordCommandLine(recordCommandLine);
+  Config.getOptions().setRecordCommandLine(recordCommandLine);
 
   // --[no-]emit-relocs, --emit-relocs-llvm
   if (llvm::opt::Arg *arg = Args.getLastArg(T::emit_relocs, T::no_emit_relocs,
@@ -631,28 +635,28 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     }
     case T::emit_relocs: {
       emitRelocs = true;
-      Config.options().setEmitGNUCompatRelocs(true);
+      Config.getOptions().setEmitGNUCompatRelocs(true);
       Config.addCommandLine(Table->getOptionName(T::emit_relocs), true);
       break;
     }
     case T::no_emit_relocs: {
       emitRelocs = false;
-      Config.options().setEmitGNUCompatRelocs(false);
+      Config.getOptions().setEmitGNUCompatRelocs(false);
       break;
     }
     default:
       break;
     }
-    Config.options().setEmitRelocs(emitRelocs);
+    Config.getOptions().setEmitRelocs(emitRelocs);
   }
 
   // --no-merge-strings
-  Config.options().setMergeStrings(!Args.hasArg(T::no_merge_strings));
+  Config.getOptions().setMergeStrings(!Args.hasArg(T::no_merge_strings));
   Config.addCommandLine(Table->getOptionName(T::no_merge_strings),
                         Args.hasArg(T::no_merge_strings));
 
   // --no-merge-constants
-  Config.options().setMergeConstants(!Args.hasArg(T::no_merge_constants));
+  Config.getOptions().setMergeConstants(!Args.hasArg(T::no_merge_constants));
   Config.addCommandLine(Table->getOptionName(T::no_merge_constants),
                         Args.hasArg(T::no_merge_constants));
 
@@ -660,52 +664,52 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // This flag defaults to none so only set it if at least one of the two flags
   // are present.
   if (Args.hasArg(T::warn_mismatch) || Args.hasArg(T::no_warn_mismatch)) {
-    Config.options().setWarnMismatch(
+    Config.getOptions().setWarnMismatch(
         Args.hasFlag(T::warn_mismatch, T::no_warn_mismatch, /*default=*/true));
   }
 
   // --no-trampolines
   if (Args.hasArg(T::no_trampolines)) {
-    Config.options().setNoTrampolines();
+    Config.getOptions().setNoTrampolines();
     Config.addCommandLine(Table->getOptionName(T::no_trampolines), true);
   }
 
   // --copy-farcalls-from-file
   if (llvm::opt::Arg *arg = Args.getLastArg(T::copy_farcalls_from_file))
-    Config.options().setCopyFarCallsFromFile(arg->getValue());
+    Config.getOptions().setCopyFarCallsFromFile(arg->getValue());
 
   // --noreuse-trampolines-from-file
   if (llvm::opt::Arg *arg = Args.getLastArg(T::no_reuse_trampolines_file))
-    Config.options().setNoReuseOfTrampolinesFile(arg->getValue());
+    Config.getOptions().setNoReuseOfTrampolinesFile(arg->getValue());
 
   // --force-dynamic
   if (Args.hasArg(T::force_dynamic))
-    Config.options().setForceDynamic();
+    Config.getOptions().setForceDynamic();
 
   // -flto
   bool opt_flto = Args.hasArg(T::flto);
-  Config.options().setLTO(opt_flto);
+  Config.getOptions().setLTO(opt_flto);
   Config.addCommandLine(Table->getOptionName(T::flto), opt_flto);
 
   // --{no-,}fat-lto-objects / -f{no-,}fat-lto-objects
   bool fatLTOObjects =
       Args.hasFlag(T::fat_lto_objects, T::no_fat_lto_objects, false);
-  Config.options().setFatLTOObjects(fatLTOObjects);
+  Config.getOptions().setFatLTOObjects(fatLTOObjects);
   Config.addCommandLine(Table->getOptionName(T::fat_lto_objects),
                         fatLTOObjects);
 
   // --save-temps
-  Config.options().setSaveTemps(Args.hasArg(T::save_temps));
+  Config.getOptions().setSaveTemps(Args.hasArg(T::save_temps));
 
   if (const Arg *arg = Args.getLastArg(T::save_temps_EQ)) {
-    Config.options().setSaveTempsDir(arg->getValue());
-    Config.options().setSaveTemps(true);
+    Config.getOptions().setSaveTempsDir(arg->getValue());
+    Config.getOptions().setSaveTemps(true);
   }
 
   // --flto-options
   std::vector<std::string> ltoOptions;
   for (auto *arg : Args.filtered(T::flto_options)) {
-    Config.options().setLTOOptions(arg->getValue());
+    Config.getOptions().setLTOOptions(arg->getValue());
     ltoOptions.push_back(arg->getValue());
   }
   Config.addCommandLine(Table->getOptionName(T::flto_options), ltoOptions);
@@ -718,16 +722,16 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       !Args.hasArg(T::T, T::omagic)) {
     bool alignSegments =
         Args.hasFlag(T::align_segments, T::no_align_segments, /*default=*/true);
-    Config.options().setAlignSegments(alignSegments);
+    Config.getOptions().setAlignSegments(alignSegments);
   }
 
   bool enableFatalInternalErrors = Args.hasFlag(
       T::fatal_internal_errors, T::no_fatal_internal_errors, /*default=*/false);
-  Config.options().setFatalInternalErrors(enableFatalInternalErrors);
+  Config.getOptions().setFatalInternalErrors(enableFatalInternalErrors);
 
   // set up entry point from -e
   if (llvm::opt::Arg *arg = Args.getLastArg(T::entrypoint)) {
-    Config.options().setEntry(arg->getValue());
+    Config.getOptions().setEntry(arg->getValue());
     Config.addCommandLine(Table->getOptionName(T::entrypoint), arg->getValue());
   }
 
@@ -738,12 +742,14 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     wrapString.push_back(wname);
     // FIXME: No need for string saver here!
     std::string to_wrap_str = eld::Saver.save("__wrap_" + wname).str();
-    Config.options().renameMap().insert(std::make_pair(wname, to_wrap_str));
+    Config.getOptions().getRenameMap().insert(
+        std::make_pair(wname, to_wrap_str));
 
     // add __real_wname -> wname
     std::string from_real_str = eld::Saver.save("__real_" + wname).str();
     // Undefined behavior!
-    Config.options().renameMap().insert(std::make_pair(from_real_str, wname));
+    Config.getOptions().getRenameMap().insert(
+        std::make_pair(from_real_str, wname));
   } // end of for
   if (Args.hasArg(T::wrap))
     Config.addCommandLine(Table->getOptionName(T::wrap), wrapString);
@@ -772,8 +778,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       ZKind = eld::ZOption::MulDefs;
     else if (ZOpt == "nocopyreloc")
       ZKind = eld::ZOption::NoCopyReloc;
-    else if (ZOpt == "nodefaultlib")
-      ZKind = eld::ZOption::NoDefaultLib;
     else if (ZOpt == "relro")
       ZKind = eld::ZOption::Relro;
     else if (ZOpt == "norelro")
@@ -782,8 +786,6 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       ZKind = eld::ZOption::Lazy;
     else if (ZOpt == "now")
       ZKind = eld::ZOption::Now;
-    else if (ZOpt == "origin")
-      ZKind = eld::ZOption::Origin;
     else if (ZOpt == "text")
       ZKind = eld::ZOption::Text;
     else if (ZOpt == "notext")
@@ -819,8 +821,8 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     }
     eld::Expected<void> Result =
         ZKind == eld::ZOption::DeadRelocInNonAlloc
-            ? Config.options().addZOption(eld::ZOption(ZKind, ZStr))
-            : Config.options().addZOption(eld::ZOption(ZKind, Zval));
+            ? Config.getOptions().addZOption(eld::ZOption(ZKind, ZStr))
+            : Config.getOptions().addZOption(eld::ZOption(ZKind, Zval));
     if (!Result) {
       Config.raiseDiagEntry(std::move(Result.error()));
       return false;
@@ -843,10 +845,10 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
         Config.raise(Diag::err_invalid_image_base) << value;
       return false;
     }
-    Config.options().setImageBase(addr);
-    Config.options().segmentAddressMap()["text-segment"] = addr;
-    if (Config.options().hasMaxPageSize() &&
-        (addr % Config.options().maxPageSize()) != 0)
+    Config.getOptions().setImageBase(addr);
+    Config.getOptions().getSegmentAddressMap()["text-segment"] = addr;
+    if (Config.getOptions().hasMaxPageSize() &&
+        (addr % Config.getOptions().getMaxPageSize()) != 0)
       Config.raise(Diag::warn_image_base_not_multiple_page_size) << value;
     Config.addCommandLine(Table->getOptionName(arg->getOption().getID()),
                           value);
@@ -862,13 +864,13 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().addressMap().insert(
+    Config.getOptions().getAddressMap().insert(
         std::make_pair(value.substr(0, pos), addr));
   }
 
   if (llvm::opt::Arg *arg = Args.getLastArg(T::orphan_handling)) {
     llvm::StringRef value = arg->getValue();
-    if (!Config.options().setOrphanHandlingMode(value)) {
+    if (!Config.getOptions().setOrphanHandlingMode(value)) {
       errs() << "Invalid value for" << arg->getOption().getPrefixedName()
              << ": " << arg->getValue() << "\n";
       return false;
@@ -884,7 +886,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().segmentAddressMap()["bss"] = addr;
+    Config.getOptions().getSegmentAddressMap()["bss"] = addr;
   }
 
   // -Tdata=value
@@ -896,7 +898,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().segmentAddressMap()["data"] = addr;
+    Config.getOptions().getSegmentAddressMap()["data"] = addr;
   }
 
   // -Ttext=value
@@ -908,29 +910,29 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
              << ": " << arg->getValue() << "\n";
       return false;
     }
-    Config.options().segmentAddressMap()["text"] = addr;
+    Config.getOptions().getSegmentAddressMap()["text"] = addr;
   }
 
   // --dynamic-list
   for (auto *Arg : Args.filtered(T::dynamic_list))
-    Config.options().getDynList().emplace(Arg->getValue());
-  if (Config.options().getDynList().size())
-    Config.options().setDynamicList();
+    Config.getOptions().getDynList().emplace(Arg->getValue());
+  if (Config.getOptions().getDynList().size())
+    Config.getOptions().setDynamicList();
 
   // --version-script
   for (auto *Arg : Args.filtered(T::version_script))
-    Config.options().getVersionScripts().emplace(Arg->getValue());
-  Config.options().setAllowUndefinedVersion(
+    Config.getOptions().getVersionScripts().emplace(Arg->getValue());
+  Config.getOptions().setAllowUndefinedVersion(
       Args.hasFlag(T::undefined_version, T::no_undefined_version,
                    /*default=*/true));
 
   // --default-symver
   if (Args.hasArg(T::default_symver))
-    Config.options().setDefaultSymver();
+    Config.getOptions().setDefaultSymver();
 
   // --extern-list
   for (auto *Arg : Args.filtered(T::extern_list))
-    Config.options().getExternList().emplace(Arg->getValue());
+    Config.getOptions().getExternList().emplace(Arg->getValue());
 
   // Helper lambda to parse and add a single "pattern=filename" remap entry.
   auto addRemapEntry = [&](llvm::StringRef Value) -> bool {
@@ -942,7 +944,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     GeneralOptions::RemapEntry Entry;
     Entry.Pattern = Value.substr(0, EqPos).str();
     Entry.Replacement = Value.substr(EqPos + 1).str();
-    Config.options().getRemapInputs().push_back(std::move(Entry));
+    Config.getOptions().getRemapInputs().push_back(std::move(Entry));
     return true;
   };
 
@@ -987,22 +989,22 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       GeneralOptions::RemapEntry Entry;
       Entry.Pattern = Pattern.str();
       Entry.Replacement = Replacement.str();
-      Config.options().getRemapInputs().push_back(std::move(Entry));
+      Config.getOptions().getRemapInputs().push_back(std::move(Entry));
     }
   }
 
   // --exclude-lto-filelist
   std::vector<std::string> ltoExcludes;
   std::vector<std::string> ltoincludes;
-  if (Config.options().hasLTO()) {
+  if (Config.getOptions().hasLTO()) {
     for (auto *Arg : Args.filtered(T::exclude_lto_filelist)) {
-      Config.options().getExcludeLTOFiles().emplace(Arg->getValue());
+      Config.getOptions().getExcludeLTOFiles().emplace(Arg->getValue());
       ltoExcludes.push_back(Arg->getValue());
     }
   } else {
     // --include-lto-filelist
     for (auto *Arg : Args.filtered(T::include_lto_filelist)) {
-      Config.options().getIncludeLTOFiles().emplace(Arg->getValue());
+      Config.getOptions().getIncludeLTOFiles().emplace(Arg->getValue());
       ltoincludes.push_back(Arg->getValue());
     }
   }
@@ -1016,25 +1018,25 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     llvm::StringRef list = Arg->getValue();
     while (list.size()) {
       auto libs = list.split(',');
-      Config.options().excludeLIBS().insert(libs.first.str());
+      Config.getOptions().getExcludeLIBS().insert(libs.first.str());
       list = libs.second;
     }
   }
 
   // --no-verify
   if (Args.hasArg(T::no_verify))
-    Config.options().setVerifyLink(false);
+    Config.getOptions().setVerifyLink(false);
 
   // --allow-incompatible-section-mix
   if (Args.hasArg(T::allow_incompatible_section_mix))
-    Config.options().setAllowIncompatibleSectionsMix(true);
+    Config.getOptions().setAllowIncompatibleSectionsMix(true);
 
   if (llvm::opt::Arg *arg = Args.getLastArg(T::output_file)) {
     std::string outputFileName = arg->getValue();
-    Config.options().setOutputFileName(outputFileName);
+    Config.getOptions().setOutputFileName(outputFileName);
     Config.addCommandLine(Table->getOptionName(T::output_file),
                           outputFileName.c_str());
-    Config.options().setEmitOutputFile(
+    Config.getOptions().setEmitOutputFile(
         !eld::utility::isNullDevice(outputFileName));
   }
 
@@ -1044,19 +1046,19 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // This must occur after -pie/-no-pie is processed so the PIE mode is set
   // correctly.
   if (Args.getLastArg(T::shared)) {
-    Config.options().setShared();
-    Config.setCodeGenType(eld::LinkerConfig::DynObj);
+    Config.getOptions().setShared();
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::SharedLibrary);
     conflictingOption = "shared";
-  } else if (Config.options().isPIE()) {
-    Config.setCodeGenType(eld::LinkerConfig::DynObj);
+  } else if (Config.getOptions().isPIE()) {
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::Executable);
     conflictingOption = "pie";
   } else if (Args.getLastArg(T::relocatable)) {
-    Config.setCodeGenType(eld::LinkerConfig::Object);
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::Relocatable);
     conflictingOption = "relocatable";
     if (Args.hasArg(T::gc_sections))
       Config.raise(Diag::warn_gc_sections_relocatable);
   } else
-    Config.setCodeGenType(eld::LinkerConfig::Exec);
+    Config.setOutputKind(eld::LinkerConfig::OutputKind::Executable);
 
   Arg *ICFArg = Args.getLastArg(T::icf);
   std::optional<GeneralOptions::ICFMode> ParsedICF;
@@ -1079,16 +1081,16 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     // --[no-]gc-sections
     bool enableGC =
         Args.hasFlag(T::gc_sections, T::no_gc_sections, /*default=*/false);
-    Config.options().setGCSections(enableGC);
+    Config.getOptions().setGCSections(enableGC);
     Config.addCommandLine(Table->getOptionName(T::gc_sections), enableGC);
     // --print-gc-sections
-    Config.options().setPrintGCSections(Args.hasArg(T::print_gc_sections));
+    Config.getOptions().setPrintGCSections(Args.hasArg(T::print_gc_sections));
 
     if (ParsedICF) {
-      Config.options().setICFMode(*ParsedICF);
+      Config.getOptions().setICFMode(*ParsedICF);
       Config.addCommandLine(Table->getOptionName(T::icf), ICFArg->getValue());
     }
-    Config.options().setPrintICFSections(Args.hasArg(T::print_icf_sections));
+    Config.getOptions().setPrintICFSections(Args.hasArg(T::print_icf_sections));
   } else {
     // ICF is not supported for partial links.
     if (ParsedICF && *ParsedICF != GeneralOptions::ICFMode::None) {
@@ -1101,18 +1103,18 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   }
 
   // Disable emit relocs if -shared/-pie/relocatable
-  if (Config.options().emitRelocs() && !conflictingOption.empty()) {
+  if (Config.getOptions().getEmitRelocs() && !conflictingOption.empty()) {
     Config.raise(Diag::warn_incompatible_option)
         << "-emit-relocs" << conflictingOption;
-    Config.options().setEmitRelocs(false);
-    Config.options().setEmitGNUCompatRelocs(false);
+    Config.getOptions().setEmitRelocs(false);
+    Config.getOptions().setEmitGNUCompatRelocs(false);
   }
 
-  if ((Config.options().emitRelocs() || Config.isLinkPartial()) &&
-      (Config.options().getStripSymbolMode() !=
+  if ((Config.getOptions().getEmitRelocs() || Config.isLinkPartial()) &&
+      (Config.getOptions().getStripSymbolMode() !=
        eld::GeneralOptions::KeepAllSymbols)) {
     Config.raise(Diag::warn_strip_symbols) << "-emit-relocs/-r";
-    Config.options().setStripSymbols(eld::GeneralOptions::KeepAllSymbols);
+    Config.getOptions().setStripSymbols(eld::GeneralOptions::KeepAllSymbols);
   }
 
   //
@@ -1122,13 +1124,13 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
           Args.getLastArg(T::threads, T::no_threads, T::enable_threads)) {
     switch (arg->getOption().getID()) {
     case T::threads: {
-      Config.options().enableThreads();
+      Config.getOptions().enableThreads();
       Config.addCommandLine(Table->getOptionName(T::threads), true);
       break;
     }
     case T::no_threads: {
-      Config.options().disableThreads();
-      Config.options().setNumThreads(1);
+      Config.getOptions().disableThreads();
+      Config.getOptions().setNumThreads(1);
       Config.addCommandLine(Table->getOptionName(T::threads), false);
       break;
     }
@@ -1136,7 +1138,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       llvm::StringRef Opt = arg->getValue();
       if (Opt == "all") {
         Config.setGlobalThreadingEnabled();
-        Config.options().enableThreads();
+        Config.getOptions().enableThreads();
       } else {
         errs() << "Invalid value for" << arg->getOption().getPrefixedName()
                << ": " << arg->getValue() << "\n";
@@ -1149,11 +1151,11 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     }
   }
 
-  if (Config.options().threadsEnabled()) {
+  if (Config.getOptions().getThreadsEnabled()) {
     // --thread-count
     int numThreads =
         getInteger(Args, T::thread_count, std::thread::hardware_concurrency());
-    Config.options().setNumThreads(numThreads);
+    Config.getOptions().setNumThreads(numThreads);
     Config.addCommandLine(Table->getOptionName(T::thread_count),
                           std::to_string(numThreads).c_str());
   }
@@ -1164,43 +1166,43 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
 
   // --symdef
   if (Args.getLastArg(T::symdef))
-    Config.options().setSymDef();
+    Config.getOptions().setSymDef();
 
   // --symdef-file=<file>
   if (llvm::opt::Arg *arg = Args.getLastArg(T::symdef_file))
-    Config.options().setSymDefFile(arg->getValue());
+    Config.getOptions().setSymDefFile(arg->getValue());
 
   // --symdef-style=<style>
   if (llvm::opt::Arg *arg = Args.getLastArg(T::symdef_style)) {
-    if (!Config.options().setSymDefFileStyle(arg->getValue())) {
+    if (!Config.getOptions().setSymDefFileStyle(arg->getValue())) {
       Config.raise(Diag::error_invalid_option_symdef_style) << arg->getValue();
       return false;
     }
-    Config.setSymDefStyle(Config.options().symDefFileStyle());
+    Config.setSymDefStyle(Config.getOptions().getSymDefFileStyle());
   }
 
   // Disable symdef if -shared/-pie/-relocatable
-  if (Config.options().symDef() && !conflictingOption.empty()) {
+  if (Config.getOptions().getSymDef() && !conflictingOption.empty()) {
     Config.raise(Diag::warn_incompatible_option)
         << "-symdef/--symdef-file" << conflictingOption;
-    Config.options().setSymDef(false);
+    Config.getOptions().setSymDef(false);
   }
 
   // These options override the object-file undefined policy in argument order.
-  Config.options().setNoUndefined(false);
+  Config.getOptions().setNoUndefined(false);
   for (auto *Arg :
        Args.filtered(T::no_undefined, T::dash_z, T::unresolved_symbols)) {
     if (Arg->getOption().matches(T::no_undefined) ||
         (Arg->getOption().matches(T::dash_z) &&
          StringRef(Arg->getValue()) == "defs")) {
-      Config.options().setNoUndefined(true);
+      Config.getOptions().setNoUndefined(true);
     } else if (Arg->getOption().matches(T::unresolved_symbols)) {
-      if (!Config.options().setUnresolvedSymbolPolicy(Arg->getValue())) {
+      if (!Config.getOptions().setUnresolvedSymbolPolicy(Arg->getValue())) {
         errs() << "Invalid value for" << Arg->getOption().getPrefixedName()
                << ": " << Arg->getValue() << "\n";
         return false;
       }
-      Config.options().setNoUndefined(false);
+      Config.getOptions().setNoUndefined(false);
     }
   }
 
@@ -1209,7 +1211,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
           Args.getLastArg(T::demangle_style, T::demangle, T::no_demangle)) {
     switch (arg->getOption().getID()) {
     case T::demangle_style: {
-      if (!Config.options().setDemangleStyle(arg->getValue())) {
+      if (!Config.getOptions().setDemangleStyle(arg->getValue())) {
         errs() << "Invalid value for" << arg->getOption().getPrefixedName()
                << ": " << arg->getValue() << "\n";
         return false;
@@ -1217,11 +1219,11 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
       break;
     }
     case T::demangle: {
-      Config.options().setDemangleStyle("demangle");
+      Config.getOptions().setDemangleStyle("demangle");
       break;
     }
     case T::no_demangle: {
-      Config.options().setDemangleStyle("none");
+      Config.getOptions().setDemangleStyle("none");
       break;
     }
     default:
@@ -1231,11 +1233,11 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
 
   /// --progress-bar
   if (Args.getLastArg(T::progress_bar))
-    Config.options().setShowProgressBar();
+    Config.getOptions().setShowProgressBar();
 
   std::optional<std::string> reproduceFileName;
   auto getDefaultReproduceFileName = [&]() -> std::string {
-    std::string OutputFileName = Config.options().outputFileName();
+    std::string OutputFileName = Config.getOptions().outputFileName();
     // A null device is not a regular output path in which a sibling tarball
     // can be created. Use a portable name in the current directory.
     if (eld::utility::isNullDevice(OutputFileName))
@@ -1246,7 +1248,7 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // When the special value "default" is given, the tar filename defaults to
   // <output>.tar (where <output> is the -o filename, or "a.out" if not set).
   if (llvm::opt::Arg *arg = Args.getLastArg(T::reproduce)) {
-    Config.options().setRecordInputfiles();
+    Config.getOptions().setRecordInputfiles();
     llvm::StringRef val = arg->getValue();
     reproduceFileName =
         (val == "default") ? getDefaultReproduceFileName() : val.str();
@@ -1254,28 +1256,28 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
 
   // --reproduce-compressed
   if (llvm::opt::Arg *arg = Args.getLastArg(T::reproduce_compressed)) {
-    Config.options().setRecordInputfiles();
-    Config.options().setCompressReproduceTar();
+    Config.getOptions().setRecordInputfiles();
+    Config.getOptions().setCompressReproduceTar();
     reproduceFileName = arg->getValue();
   }
 
   // --reproduce-on-fail <tarfilename>|default
   // Same "default" keyword logic as --reproduce.
   if (llvm::opt::Arg *arg = Args.getLastArg(T::reproduce_on_fail)) {
-    Config.options().setReproduceOnFail(true);
+    Config.getOptions().setReproduceOnFail(true);
     llvm::StringRef val = arg->getValue();
     reproduceFileName =
         (val == "default") ? getDefaultReproduceFileName() : val.str();
   }
 
   if (reproduceFileName)
-    Config.options().setTarFile(*reproduceFileName);
+    Config.getOptions().setTarFile(*reproduceFileName);
 
   std::optional<std::string> reproduceInEnvironment =
       llvm::sys::Process::GetEnv("ELD_REPRODUCE_CREATE_TAR");
 
-  if (reproduceInEnvironment && !Config.options().getRecordInputFiles()) {
-    Config.options().setRecordInputfiles();
+  if (reproduceInEnvironment && !Config.getOptions().getRecordInputFiles()) {
+    Config.getOptions().setRecordInputfiles();
     llvm::SmallString<256> outputPath;
     std::error_code EC =
         llvm::sys::fs::createTemporaryFile("reproduce", "tar", outputPath);
@@ -1284,60 +1286,60 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
           << "reproduce.tar" << EC.message();
       return false;
     }
-    Config.options().setTarFile(outputPath.str().str());
+    Config.getOptions().setTarFile(outputPath.str().str());
     if (Config.getPrinter()->isVerbose())
       Config.raise(Diag::reproduce_in_env);
   }
 
   // --mapping-file
   if (llvm::opt::Arg *arg = Args.getLastArg(T::mapping_file)) {
-    Config.options().setHasMappingFile(true);
-    Config.options().setMappingFileName(arg->getValue());
+    Config.getOptions().setHasMappingFile(true);
+    Config.getOptions().setMappingFileName(arg->getValue());
     eld::MappingFileReader reader(arg->getValue());
     if (!reader.readMappingFile(Config))
       Config.raise(Diag::unable_to_find_mapping_file)
-          << Config.options().getMappingFileName();
+          << Config.getOptions().getMappingFileName();
   }
 
   // --dump-mapping-file
   if (llvm::opt::Arg *arg = Args.getLastArg(T::dump_mapping_file)) {
-    Config.options().setDumpMappings(true);
-    Config.options().setMappingDumpFile(arg->getValue());
+    Config.getOptions().setDumpMappings(true);
+    Config.getOptions().setMappingDumpFile(arg->getValue());
   }
 
   // --dump-response-file
   if (llvm::opt::Arg *arg = Args.getLastArg(T::dump_response_file)) {
-    Config.options().setDumpResponse(true);
-    Config.options().setResponseDumpFile(arg->getValue());
+    Config.getOptions().setDumpResponse(true);
+    Config.getOptions().setResponseDumpFile(arg->getValue());
   }
 
   // --summary
   if (Args.getLastArg(T::summary))
-    Config.options().setDisplaySummary();
+    Config.getOptions().setDisplaySummary();
 
   // --allow-bss-conversion
   if (Args.hasArg(T::allow_bss_conversion))
-    Config.options().setAllowBSSConversion(true);
+    Config.getOptions().setAllowBSSConversion(true);
 
   // --no-dynamic-linker
   if (Args.hasArg(T::no_dynamic_linker))
-    Config.options().setHasDynamicLinker(false);
+    Config.getOptions().setHasDynamicLinker(false);
 
   // --unique-output-sections
   if (Args.hasArg(T::unique_output_sections)) {
     if (Config.isLinkPartial())
-      Config.options().setEmitUniqueOutputSections(true);
+      Config.getOptions().setEmitUniqueOutputSections(true);
     else
       Config.raise(Diag::unique_output_sections_unsupported);
   }
 
   // --global-merge-non-alloc-strings
   if (Args.hasArg(T::global_merge_non_alloc_strings))
-    Config.options().enableGlobalStringMerge();
+    Config.getOptions().enableGlobalStringMerge();
 
   // --trace-linker-script
   if (Args.hasArg(T::trace_linker_script))
-    checkAndRaiseTraceDiagEntry(Config.options().setTrace("linker-script"));
+    checkAndRaiseTraceDiagEntry(Config.getOptions().setTrace("linker-script"));
 
   // -Wall support
   for (auto *Arg : Args.filtered(T::W)) {
@@ -1350,20 +1352,20 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
   // --[no-]check-sections
   if (Args.hasFlag(T::enable_overlap_checks, T::disable_overlap_checks,
                    /*default=*/true))
-    Config.options().setEnableCheckSectionOverlaps();
+    Config.getOptions().setEnableCheckSectionOverlaps();
   else
-    Config.options().setDisableCheckSectionOverlaps();
+    Config.getOptions().setDisableCheckSectionOverlaps();
 
   if (Args.hasArg(T::thin_archive_rule_matching_compatibility))
-    Config.options().setThinArchiveRuleMatchingCompatibility();
+    Config.getOptions().setThinArchiveRuleMatchingCompatibility();
 
   // --sort-common
   if (Args.hasArg(T::sort_common))
-    Config.options().setSortCommon();
+    Config.getOptions().setSortCommon();
 
   // --sort-common=ascending/descending
   if (llvm::opt::Arg *arg = Args.getLastArg(T::sort_common_val)) {
-    if (!Config.options().setSortCommon(arg->getValue())) {
+    if (!Config.getOptions().setSortCommon(arg->getValue())) {
       Config.raise(Diag::invalid_option) << arg->getValue() << "sort-common";
       return false;
     }
@@ -1371,56 +1373,57 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
 
   // --sort-section=alignment/name
   if (llvm::opt::Arg *arg = Args.getLastArg(T::sort_section)) {
-    if (!Config.options().setSortSection(arg->getValue())) {
+    if (!Config.getOptions().setSortSection(arg->getValue())) {
       Config.raise(Diag::invalid_option) << arg->getValue() << "sort-section";
       return false;
     }
   }
 
   // --print-memory-usage
-  Config.options().setShowPrintMemoryUsage(Args.hasArg(T::print_memory_usage));
+  Config.getOptions().setShowPrintMemoryUsage(
+      Args.hasArg(T::print_memory_usage));
 
   if (Args.hasArg(T::build_id))
-    Config.options().setDefaultBuildID();
+    Config.getOptions().setDefaultBuildID();
 
   if (auto *Arg = Args.getLastArg(T::build_id_val))
-    Config.options().setBuildIDValue(Arg->getValue());
+    Config.getOptions().setBuildIDValue(Arg->getValue());
 
   // --ignore-unknown-opts
   if (Args.hasArg(T::ignore_unknown_opts))
-    Config.options().setIgnoreUnknownOptions();
+    Config.getOptions().setIgnoreUnknownOptions();
 
   // --[no-]omagic, -N
   bool omagic = Args.hasFlag(T::omagic, T::no_omagic, /*default=*/false);
-  Config.options().setOMagic(omagic);
+  Config.getOptions().setOMagic(omagic);
   if (omagic)
-    Config.options().setAlignSegments(false);
+    Config.getOptions().setAlignSegments(false);
 
   // --plugin-activity-file=<file>
   if (llvm::opt::Arg *A = Args.getLastArg(T::PluginActivityFile)) {
-    Config.options().setPluginActivityLogFile(A->getValue());
+    Config.getOptions().setPluginActivityLogFile(A->getValue());
   }
 
   // --archive-member-report=<file>
   if (llvm::opt::Arg *A = Args.getLastArg(T::ArchiveMemberReportFile)) {
-    Config.options().setArchiveMemberReportFile(A->getValue());
+    Config.getOptions().setArchiveMemberReportFile(A->getValue());
   }
 
   // --emit-symbol-resolution-report=<file>
   if (llvm::opt::Arg *A = Args.getLastArg(T::SymbolResolutionReportFile)) {
-    Config.options().setSymbolResolutionReportFile(A->getValue());
+    Config.getOptions().setSymbolResolutionReportFile(A->getValue());
   }
 
   if (Args.hasArg(T::use_old_rule_matching))
-    Config.options().setUseOldRuleMatching(true);
+    Config.getOptions().setUseOldRuleMatching(true);
 
-  Config.options().setUnknownOptions(Args.getAllArgValues(T::UNKNOWN));
+  Config.getOptions().setUnknownOptions(Args.getAllArgValues(T::UNKNOWN));
   return true;
 }
 
 template <class T>
 bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
-                                     std::vector<eld::InputAction *> &actions) {
+                                     std::vector<eld::InputAction *> &Actions) {
   // # of regular objects, script, and namespec.
   size_t input_num = 0;
   int GroupMatchCount = 0;
@@ -1451,79 +1454,78 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
       LLVM_FALLTHROUGH;
 
     case T::T: {
-      Config.options().getScriptList().push_back(arg->getValue());
-      actions.push_back(eld::make<eld::ScriptAction>(
-          arg->getValue(), eld::ScriptFile::LDScript, Config,
-          Config.getPrinter()));
+      Config.getOptions().getScriptList().push_back(arg->getValue());
+      Actions.push_back(eld::make<eld::ScriptAction>(
+          arg->getValue(), eld::ScriptFile::LDScript, Config.getPrinter()));
       ++input_num;
     } break;
 
     case T::R: {
-      Config.options().getScriptList().push_back(arg->getValue());
-      actions.push_back(eld::make<eld::JustSymbolsAction>(
-          arg->getValue(), Config, Config.getPrinter()));
+      Config.getOptions().getScriptList().push_back(arg->getValue());
+      Actions.push_back(eld::make<eld::JustSymbolsAction>(arg->getValue(),
+                                                          Config.getPrinter()));
       ++input_num;
     } break;
 
     // --defsym=symbol=expr
     case T::defsym: {
-      actions.push_back(
+      Actions.push_back(
           eld::make<eld::DefSymAction>(arg->getValue(), Config.getPrinter()));
     } break;
 
     // -l namespec
     case T::l:
     case T::namespec: {
-      actions.push_back(
+      Actions.push_back(
           eld::make<eld::NamespecAction>(arg->getValue(), Config.getPrinter()));
       ++input_num;
     } break;
 
     // --whole-archive
     case T::whole_archive:
-      actions.push_back(
+      Actions.push_back(
           eld::make<eld::WholeArchiveAction>(Config.getPrinter()));
       Config.addCommandLine(Table->getOptionName(T::whole_archive), true);
       break;
 
     // --no-whole-archive
     case T::no_whole_archive:
-      actions.push_back(
+      Actions.push_back(
           eld::make<eld::NoWholeArchiveAction>(Config.getPrinter()));
       Config.addCommandLine(Table->getOptionName(T::whole_archive), false);
       break;
 
     // --as-needed
     case T::as_needed:
-      actions.push_back(eld::make<eld::AsNeededAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::AsNeededAction>(Config.getPrinter()));
       break;
 
     // --no-as-needed
     case T::no_as_needed:
-      actions.push_back(eld::make<eld::NoAsNeededAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::NoAsNeededAction>(Config.getPrinter()));
       break;
 
     // --push-state
     case T::push_state:
-      actions.push_back(eld::make<eld::PushStateAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::PushStateAction>(Config.getPrinter()));
       break;
 
     // --pop-state
     case T::pop_state:
-      actions.push_back(eld::make<eld::PopStateAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::PopStateAction>(Config.getPrinter()));
       break;
 
     // FIXME: Shouldn't we also add -call_shared here?
     // -Bdynamic
     case T::Bdynamic:
     case T::dynamic:
-      actions.push_back(eld::make<eld::BDynamicAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::BDynamicAction>(Config.getPrinter()));
       break;
 
     // FIXME: Shouldn't we also add -dn, -non_shared and -Bstatic here?
     // -Bstatic
     case T::static_link:
-      actions.push_back(eld::make<eld::BStaticAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::BStaticAction>(Config.getPrinter()));
       break;
 
     // --start-group
@@ -1536,14 +1538,14 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
         return false;
       }
       ++GroupMatchCount;
-      actions.push_back(eld::make<eld::StartGroupAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::StartGroupAction>(Config.getPrinter()));
       Config.addCommandLine(Table->getOptionName(T::start_group), true);
     } break;
 
     // --end-group
     case T::end_group: {
       --GroupMatchCount;
-      actions.push_back(eld::make<eld::EndGroupAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::EndGroupAction>(Config.getPrinter()));
       Config.addCommandLine(Table->getOptionName(T::end_group), true);
     } break;
 
@@ -1557,7 +1559,7 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
         return false;
       }
       ++LibMatchCount;
-      actions.push_back(eld::make<eld::StartLibAction>(Config.getPrinter(),
+      Actions.push_back(eld::make<eld::StartLibAction>(Config.getPrinter(),
                                                        /*IsThin=*/false));
       Config.addCommandLine(Table->getOptionName(T::start_lib), true);
     } break;
@@ -1572,7 +1574,7 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
         return false;
       }
       ++LibMatchCount;
-      actions.push_back(
+      Actions.push_back(
           eld::make<eld::StartLibAction>(Config.getPrinter(), /*IsThin=*/true));
       Config.addCommandLine(Table->getOptionName(T::start_lib_thin), true);
     } break;
@@ -1580,19 +1582,19 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
     // --end-lib
     case T::end_lib: {
       --LibMatchCount;
-      actions.push_back(eld::make<eld::EndLibAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::EndLibAction>(Config.getPrinter()));
       Config.addCommandLine(Table->getOptionName(T::end_lib), true);
     } break;
 
     // --end-lib-thin
     case T::end_lib_thin: {
       --LibMatchCount;
-      actions.push_back(eld::make<eld::EndLibAction>(Config.getPrinter()));
+      Actions.push_back(eld::make<eld::EndLibAction>(Config.getPrinter()));
       Config.addCommandLine(Table->getOptionName(T::end_lib_thin), true);
     } break;
 
     case T::input_format: {
-      actions.push_back(eld::make<eld::InputFormatAction>(arg->getValue(),
+      Actions.push_back(eld::make<eld::InputFormatAction>(arg->getValue(),
                                                           Config.getPrinter()));
       Config.addCommandLine(Table->getOptionName(T::input_format), true);
     } break;
@@ -1603,10 +1605,10 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
       // regular filesystem inputs.
       if (HasReplayInputRange && arg->getIndex() > ReplayBeginIndex &&
           arg->getIndex() < ReplayEndIndex) {
-        actions.push_back(eld::make<eld::ReplayInputFileAction>(
+        Actions.push_back(eld::make<eld::ReplayInputFileAction>(
             arg->getValue(), Config.getPrinter()));
       } else {
-        actions.push_back(eld::make<eld::InputFileAction>(arg->getValue(),
+        Actions.push_back(eld::make<eld::InputFileAction>(arg->getValue(),
                                                           Config.getPrinter()));
       }
       ++input_num;
@@ -1615,8 +1617,8 @@ bool GnuLdDriver::createInputActions(llvm::opt::InputArgList &Args,
     // -v prints the version banner and lets linking continue. Unlike
     // --version, -v only short-circuits when there are no real inputs.
     case T::v: {
-      actions.push_back(eld::make<eld::VersionAction>(m_SupportedTargets,
-                                                      Config.getPrinter()));
+      Actions.push_back(
+          eld::make<eld::VersionAction>(SupportedTargets, Config.getPrinter()));
       HasVersionAction = true;
     } break;
 
@@ -1668,10 +1670,10 @@ bool GnuLdDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
     if (arg->getValue() != nullptr)
       mtriplePos = arg->getIndex();
   } else {
-    if (!Config.targets().hasTriple())
+    if (!Config.getTargetOptions().hasTriple())
       triple.setTriple(llvm::sys::getDefaultTargetTriple());
     else
-      triple = Config.targets().triple();
+      triple = Config.getTargetOptions().getTriple();
   }
 
   // -march=value
@@ -1682,14 +1684,14 @@ bool GnuLdDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
       marchPos = arg->getIndex();
       march = parseMarchShortName(march);
     }
-    Config.targets().setArch(march);
+    Config.getTargetOptions().setArch(march);
     Config.addCommandLine(Table->getOptionName(T::march), arg->getValue());
   }
 
   if ((marchPos == -1) && (mtriplePos == -1)) {
-    std::string MArch = Config.targets().getArch();
-    if (MArch != triple.getArchTypeName(triple.getArch()))
-      triple.setTriple(MArch);
+    std::string Arch = Config.getTargetOptions().getArch();
+    if (Arch != triple.getArchTypeName(triple.getArch()))
+      triple.setTriple(Arch);
   } else if ((marchPos != -1) && mtriplePos == -1) {
     // If a triple is not passed in the command line, lets infer the triple from
     // march only if the architecture from the triple is not the same as
@@ -1699,50 +1701,56 @@ bool GnuLdDriver::processTargetOptions(llvm::opt::InputArgList &Args) {
   } else if (marchPos > mtriplePos) {
     triple.setTriple(march);
   } else if (mtriplePos > marchPos) {
-    Config.targets().setArch(triple.getArchTypeName(triple.getArch()).str());
+    Config.getTargetOptions().setArch(
+        triple.getArchTypeName(triple.getArch()).str());
   }
 
   if (llvm::opt::Arg *arg = Args.getLastArg(T::mcpu))
-    Config.targets().setTargetCPU(arg->getValue());
+    Config.getTargetOptions().setTargetCPU(arg->getValue());
 
   // --mabi=value
   if (llvm::opt::Arg *arg = Args.getLastArg(T::mabi)) {
     llvm::StringRef abi(arg->getValue());
     if (abi.size()) {
-      Config.options().setABIstring(arg->getValue());
-      Config.options().setValidateArchOptions();
+      Config.getOptions().setABIString(arg->getValue());
+      Config.getOptions().setValidateArchOptions();
       Config.addCommandLine(Table->getOptionName(T::mabi), arg->getValue());
     }
   }
 
   // -m <emulation>
   if (llvm::opt::Arg *arg = Args.getLastArg(T::emulation)) {
-    Config.options().setEmulation(arg->getValue());
+    Config.getOptions().setEmulation(arg->getValue());
     Config.addCommandLine(Table->getOptionName(T::emulation), arg->getValue());
   }
 
-  Config.targets().setTriple(triple);
+  Config.getTargetOptions().setTriple(triple);
   return true;
 }
 
 void GnuLdDriver::ReproduceInterruptHandler() { writeReproduceTar(nullptr); }
 
-bool writeDump(const std::string outputFile, llvm::StringRef contents) {
+bool writeDump(const std::string OutputFile, llvm::StringRef Contents) {
   std::error_code error;
   llvm::raw_fd_ostream *dumpFile =
-      new llvm::raw_fd_ostream(outputFile, error, llvm::sys::fs::OF_None);
+      new llvm::raw_fd_ostream(OutputFile, error, llvm::sys::fs::OF_None);
   if (error)
     return false;
-  *dumpFile << contents;
+  *dumpFile << Contents;
   delete dumpFile;
   return true;
 }
 
 /// write output files for --reproduce and report any errors
 /// Also used as signal handler callback
-void GnuLdDriver::writeReproduceTar(void *cookie) {
+void GnuLdDriver::writeReproduceTar(void *Cookie) {
+  if (!SignalDriver)
+    return;
+  GnuLdDriver &Driver = *SignalDriver;
+  LinkerConfig &Config = Driver.Config;
+  eld::Module *ThisModule = Driver.ThisModule;
   eld::OutputTarWriter *outputTar = ThisModule->getOutputTarWriter();
-  DiagnosticEngine *DiagEngine = ThisModule->getConfig().getDiagEngine();
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   bool mappingfile = outputTar->createMappingFile();
   if (!mappingfile)
     DiagEngine->raise(Diag::unable_to_add_ini_hash_entry);
@@ -1750,19 +1758,18 @@ void GnuLdDriver::writeReproduceTar(void *cookie) {
   if (!versionfile)
     DiagEngine->raise(Diag::unable_to_add_version_file)
         << outputTar->getVersionFileName() << outputTar->getTarFileName();
-  bool out = outputTar->writeOutput(
-      ThisModule->getConfig().options().showProgressBar());
+  bool out = outputTar->writeOutput(Config.getOptions().getShowProgressBar());
   if (!out)
     DiagEngine->raise(Diag::unable_to_write_reproduce_tarball);
-  if (ThisModule->getConfig().options().getDumpMappings())
-    writeDump(ThisModule->getConfig().options().getMappingDumpFile(),
+  if (Config.getOptions().getDumpMappings())
+    writeDump(Config.getOptions().getMappingDumpFile(),
               outputTar->getMappings());
 }
 
 template <class T>
 bool GnuLdDriver::processReproduceOption(
-    llvm::opt::InputArgList &Args, eld::OutputTarWriter *outputTar,
-    std::vector<eld::InputAction *> &actions) {
+    llvm::opt::InputArgList &Args, eld::OutputTarWriter *OutputTar,
+    std::vector<eld::InputAction *> &Actions) {
   // create response string
   llvm::SmallString<0> responseData;
   llvm::raw_svector_ostream os(responseData);
@@ -1771,24 +1778,24 @@ bool GnuLdDriver::processReproduceOption(
   size_t lastScriptId = -1;
   size_t lastJustSymbolsId = -1;
 
-  auto getRewrittenRemappedPath = [&](llvm::StringRef path) -> std::string {
-    if (auto replacement = Config.options().findRemapInput(path))
-      return outputTar->rewritePath(*replacement);
-    return outputTar->rewritePath(path);
+  auto getRewrittenRemappedPath = [&](llvm::StringRef Path) -> std::string {
+    if (auto replacement = Config.getOptions().findRemapInput(Path))
+      return OutputTar->rewritePath(*replacement);
+    return OutputTar->rewritePath(Path);
   };
 
   auto getRewrittenActionInputPath =
-      [&](eld::InputAction::InputActionKind kind, size_t &lastActionId,
-          llvm::StringRef fallback) -> std::optional<std::string> {
-    for (size_t i = lastActionId + 1; i < actions.size(); ++i) {
-      auto action = actions[i];
-      if (action->getInputActionKind() != kind)
+      [&](eld::InputAction::InputActionKind Kind, size_t &LastActionId,
+          llvm::StringRef Fallback) -> std::optional<std::string> {
+    for (size_t i = LastActionId + 1; i < Actions.size(); ++i) {
+      auto action = Actions[i];
+      if (action->getInputActionKind() != Kind)
         continue;
-      lastActionId = i;
+      LastActionId = i;
       auto ipt = action->getInput();
       if (!ipt)
         return std::nullopt;
-      std::string key = fallback.str();
+      std::string key = Fallback.str();
       bool HasMappedPath = false;
       if (ipt->getInputFile() && ipt->getInputFile()->hasMappedPath()) {
         key = ipt->getInputFile()->getMappedPath();
@@ -1796,66 +1803,66 @@ bool GnuLdDriver::processReproduceOption(
       } else if (!ipt->getName().empty()) {
         key = ipt->getName();
       }
-      return HasMappedPath ? outputTar->rewritePath(key)
+      return HasMappedPath ? OutputTar->rewritePath(key)
                            : getRewrittenRemappedPath(key);
     }
-    return getRewrittenRemappedPath(fallback);
+    return getRewrittenRemappedPath(Fallback);
   };
 
   // Capture an input that may not reach normal input processing when an
   // earlier action fails. Avoid replacing entries already registered there.
   // For linker scripts, searchScriptDirs also checks the configured -L paths;
   // other inputs are resolved directly from their command-line path.
-  auto captureInput = [&](llvm::StringRef path, MappingFile::Kind kind,
-                          bool searchScriptDirs) {
-    std::string CapturePath = path.str();
-    if (auto Replacement = Config.options().findRemapInput(CapturePath))
+  auto captureInput = [&](llvm::StringRef Path, MappingFile::Kind Kind,
+                          bool SearchScriptDirs) {
+    std::string CapturePath = Path.str();
+    if (auto Replacement = Config.getOptions().findRemapInput(CapturePath))
       CapturePath = *Replacement;
 
     std::string ResolvedPath = Config.applyChroot(Input::expandSysrootMarkers(
-        CapturePath, Config.directories(), *Config.getDiagEngine()));
-    if (!llvm::sys::fs::exists(ResolvedPath) && searchScriptDirs) {
-      if (const eld::sys::fs::Path *Resolved = Config.directories().find(
+        CapturePath, Config.getSearchDirs(), *Config.getDiagEngine()));
+    if (!llvm::sys::fs::exists(ResolvedPath) && SearchScriptDirs) {
+      if (const eld::sys::fs::Path *Resolved = Config.getSearchDirs().find(
               CapturePath, eld::SearchDirs::SearchInputType::Script))
-        ResolvedPath = Resolved->native();
+        ResolvedPath = Resolved->getNativePath();
     }
     if (llvm::sys::fs::exists(ResolvedPath) &&
-        !outputTar->hasInput(CapturePath)) {
-      outputTar->createAndAddFile(CapturePath, ResolvedPath, kind,
+        !OutputTar->hasInput(CapturePath)) {
+      OutputTar->createAndAddFile(CapturePath, ResolvedPath, Kind,
                                   /*isLTOObject=*/false);
     }
   };
 
   const bool IsWindows = utility::isHostWindows();
-  auto serializeResponseArgument = [&](llvm::StringRef value) {
-    if (!value.empty() &&
-        value.find_first_of(" \t\n\r\v\f\\\"'#") == llvm::StringRef::npos)
-      return value.str();
-    return IsWindows ? utility::serializeWindowsResponseFileArgument(value)
-                     : utility::serializeGNUResponseFileArgument(value);
+  auto serializeResponseArgument = [&](llvm::StringRef Value) {
+    if (!Value.empty() &&
+        Value.find_first_of(" \t\n\r\v\f\\\"'#") == llvm::StringRef::npos)
+      return Value.str();
+    return IsWindows ? utility::serializeWindowsResponseFileArgument(Value)
+                     : utility::serializeGNUResponseFileArgument(Value);
   };
 
   // Keep the option spelling and joined/separate form from the parsed
   // argument while replacing its value with the path stored in the tarball.
-  auto appendArgWithValue = [&](const llvm::opt::Arg *arg,
-                                llvm::StringRef value) {
-    std::string rendered = arg->getAsString(Args);
-    llvm::StringRef originalValue = arg->getValue();
+  auto appendArgWithValue = [&](const llvm::opt::Arg *Arg,
+                                llvm::StringRef Value) {
+    std::string rendered = Arg->getAsString(Args);
+    llvm::StringRef originalValue = Arg->getValue();
     llvm::StringRef renderedRef(rendered);
     if (renderedRef.ends_with(originalValue)) {
       os << renderedRef.drop_back(originalValue.size())
-         << serializeResponseArgument(value) << ' ';
+         << serializeResponseArgument(Value) << ' ';
       return;
     }
-    os << serializeResponseArgument(arg->getSpelling()) << ' ';
-    os << serializeResponseArgument(value) << ' ';
+    os << serializeResponseArgument(Arg->getSpelling()) << ' ';
+    os << serializeResponseArgument(Value) << ' ';
   };
 
   // Preserve unresolved arguments exactly as they appeared on the command
   // line. getAsString() normalizes JoinedOrSeparate options to separate form.
-  auto appendOriginalArg = [&](const llvm::opt::Arg *arg) {
-    const llvm::opt::Arg *spelledArg = arg->getAlias() ? arg->getAlias() : arg;
-    llvm::StringRef originalSpelling = Args.getArgString(arg->getIndex());
+  auto appendOriginalArg = [&](const llvm::opt::Arg *Arg) {
+    const llvm::opt::Arg *spelledArg = Arg->getAlias() ? Arg->getAlias() : Arg;
+    llvm::StringRef originalSpelling = Args.getArgString(Arg->getIndex());
     os << serializeResponseArgument(originalSpelling) << ' ';
     if (originalSpelling == spelledArg->getSpelling())
       for (const char *value : spelledArg->getValues())
@@ -1877,8 +1884,8 @@ bool GnuLdDriver::processReproduceOption(
     case T::l:
     case T::namespec: {
       bool foundAction = false;
-      for (size_t i = lastNamespecId + 1; i < actions.size(); ++i) {
-        auto action = actions[i];
+      for (size_t i = lastNamespecId + 1; i < Actions.size(); ++i) {
+        auto action = Actions[i];
         if (action->getInputActionKind() == eld::InputAction::Namespec) {
           foundAction = true;
           lastNamespecId = i;
@@ -1896,7 +1903,7 @@ bool GnuLdDriver::processReproduceOption(
           std::string key = ipt->getInputFile()
                                 ? ipt->getInputFile()->getMappedPath()
                                 : ipt->getName();
-          os << serializeResponseArgument(outputTar->rewritePath(key)) << ' ';
+          os << serializeResponseArgument(OutputTar->rewritePath(key)) << ' ';
           break;
         }
       }
@@ -1917,14 +1924,14 @@ bool GnuLdDriver::processReproduceOption(
     case T::plugin_config: {
       const eld::sys::fs::Path *P = Config.findPluginConfigFile(
           "plugin configuration file", arg->getValue(), "");
-      outputTar->createAndAddConfigFile(arg->getValue(),
+      OutputTar->createAndAddConfigFile(arg->getValue(),
                                         P ? P->getFullPath() : "");
-      appendArgWithValue(arg, outputTar->rewritePath(arg->getValue()));
+      appendArgWithValue(arg, OutputTar->rewritePath(arg->getValue()));
       break;
     }
     case T::output_file:
     case T::Map:
-      appendArgWithValue(arg, outputTar->rewritePath(arg->getValue()));
+      appendArgWithValue(arg, OutputTar->rewritePath(arg->getValue()));
       break;
     case T::dynamic_list:
       captureInput(arg->getValue(), MappingFile::Kind::DynamicList,
@@ -1971,11 +1978,11 @@ bool GnuLdDriver::processReproduceOption(
       appendArgWithValue(arg, arg->getValue());
       break;
     case T::remap_inputs_file: {
-      const eld::sys::fs::Path *P = Config.directories().findFile(
+      const eld::sys::fs::Path *P = Config.getSearchDirs().findFile(
           "remap input file", arg->getValue(), "");
-      outputTar->createAndAddConfigFile(arg->getValue(),
+      OutputTar->createAndAddConfigFile(arg->getValue(),
                                         P ? P->getFullPath() : "");
-      appendArgWithValue(arg, outputTar->rewritePath(arg->getValue()));
+      appendArgWithValue(arg, OutputTar->rewritePath(arg->getValue()));
       break;
     }
     case T::dash_z: {
@@ -1994,28 +2001,28 @@ bool GnuLdDriver::processReproduceOption(
     }
     }
   }
-  if (!outputTar->getLTOObjects().empty()) {
+  if (!OutputTar->getLTOObjects().empty()) {
     std::string LTOOptions = "--flto-options=lto-output-file=";
-    auto &LTOObjects = outputTar->getLTOObjects();
+    auto &LTOObjects = OutputTar->getLTOObjects();
     for (size_t i = 0; i < LTOObjects.size() - 1; ++i)
-      LTOOptions += outputTar->rewritePath(LTOObjects[i]) + ",";
-    LTOOptions += outputTar->rewritePath(LTOObjects.back());
+      LTOOptions += OutputTar->rewritePath(LTOObjects[i]) + ",";
+    LTOOptions += OutputTar->rewritePath(LTOObjects.back());
     os << serializeResponseArgument(LTOOptions) << ' ';
   }
   std::string MappingFileArg = "--mapping-file=";
-  MappingFileArg += outputTar->getMappingFileName();
+  MappingFileArg += OutputTar->getMappingFileName();
   os << serializeResponseArgument(MappingFileArg) << ' ';
   os << '\n';
-  outputTar->createResponseFile(responseData.str());
-  if (Config.options().getDumpResponse())
-    writeDump(Config.options().getResponseDumpFile(), responseData.str());
+  OutputTar->createResponseFile(responseData.str());
+  if (Config.getOptions().getDumpResponse())
+    writeDump(Config.getOptions().getResponseDumpFile(), responseData.str());
   return true;
 }
 
 template <typename OptTable>
 bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
                                     std::vector<std::string> &LLVMOptions) {
-  llvm::opt::InputArgList &Args = Config.options().parsedArgs();
+  llvm::opt::InputArgList &Args = Config.getOptions().getParsedArgs();
 
   // LLVM options will be applied by the caller. Keep the command-line order
   // since multiple options may override one another.
@@ -2036,11 +2043,11 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
     Conf.DwoDir = Arg->getValue();
 
   if (Args.hasArg(OptTable::lto_emit_llvm))
-    m_RunLTOOnly = true;
+    RunLTOOnly = true;
 
   if (Args.hasArg(OptTable::lto_emit_asm)) {
     Conf.CGFileType = CodeGenFileType::AssemblyFile;
-    m_RunLTOOnly = true;
+    RunLTOOnly = true;
   }
 
   if (const auto *Arg = Args.getLastArg(OptTable::thinlto_jobs_eq)) {
@@ -2050,12 +2057,12 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
           << Arg->getOption().getPrefixedName() << S;
       return false;
     }
-    Config.options().setThinLTOJobs(S);
+    Config.getOptions().setThinLTOJobs(S);
   }
 
   if (const auto *Arg = Args.getLastArg(OptTable::lto_obj_path_eq)) {
     Conf.AlwaysEmitRegularLTOObj = true;
-    Config.options().setLTOObjPath(Arg->getValue());
+    Config.getOptions().setLTOObjPath(Arg->getValue());
   }
 
   if (const auto *Arg = Args.getLastArg(OptTable::opt_remarks_filename))
@@ -2089,7 +2096,7 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
           << Arg->getOption().getPrefixedName() << S;
       return false;
     }
-    Config.options().setLTOPartitions(Value);
+    Config.getOptions().setLTOPartitions(Value);
   }
 
   if (const auto *Arg = Args.getLastArg(OptTable::lto_sample_profile))
@@ -2125,8 +2132,13 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
   return true;
 }
 
-void GnuLdDriver::defaultSignalHandler(void *cookie) {
-  DiagnosticEngine *DiagEngine = ThisModule->getConfig().getDiagEngine();
+void GnuLdDriver::defaultSignalHandler(void *Cookie) {
+  if (!SignalDriver)
+    return;
+  GnuLdDriver &Driver = *SignalDriver;
+  LinkerConfig &Config = Driver.Config;
+  eld::Module *ThisModule = Driver.ThisModule;
+  DiagnosticEngine *DiagEngine = Config.getDiagEngine();
   bool DiagEngineUsable = true;
   /// If the signal is delivered to the thread that was already
   /// emitting the diagnostic, abort the diagnostic-in-flight.
@@ -2167,7 +2179,7 @@ void GnuLdDriver::defaultSignalHandler(void *cookie) {
   }
 
   std::string commandLine = "";
-  for (auto arg : ThisModule->getConfig().options().args()) {
+  for (auto arg : Config.getOptions().getArgs()) {
     if (arg) {
       commandLine.append(std::string(arg));
       commandLine.append(" ");
@@ -2229,11 +2241,11 @@ void GnuLdDriver::defaultSignalHandler(void *cookie) {
                  << " contact support\n";
 }
 
-eld::Module *GnuLdDriver::ThisModule = nullptr;
+GnuLdDriver *GnuLdDriver::SignalDriver = nullptr;
 
 template <class T>
 bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
-                         std::vector<eld::InputAction *> &actions) {
+                         std::vector<eld::InputAction *> &Actions) {
   // Bare -v (no real inputs): print the banner and exit immediately.
   if (Args.hasArg(T::v) && !Args.hasArg(T::INPUT)) {
     printVersionInfo();
@@ -2244,7 +2256,7 @@ bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
   if (!isDriverFlavorUnknown()) {
     // Get the target specific parser.
     std::string error;
-    llvm::Triple Triple = Config.targets().triple();
+    llvm::Triple Triple = Config.getTargetOptions().getTriple();
     const llvm::Target *LLVMTarget =
         llvm::TargetRegistry::lookupTarget(Triple, error);
     if (!LLVMTarget) {
@@ -2259,20 +2271,22 @@ bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
     }
     // This is needed to make sure for -march aarch64,
     // default triple is not arm--linux-gnu else it will cause issues in LTO
-    Config.targets().setTriple(Triple);
+    Config.getTargetOptions().setTriple(Triple);
   }
   eld::LayoutInfo *layoutInfo = nullptr;
-  if (!Config.options().layoutFile().empty() || Config.options().printMap() ||
-      Config.options().getArchiveMemberReportFile())
+  if (!Config.getOptions().getMapFile().empty() ||
+      Config.getOptions().getPrintMap() ||
+      Config.getOptions().getArchiveMemberReportFile())
     layoutInfo = eld::make<eld::LayoutInfo>(Config);
-  ThisModule = eld::make<eld::Module>(m_Script, Config, layoutInfo);
+  ThisModule = eld::make<eld::Module>(DriverScript, Config, layoutInfo);
+  SignalDriver = this;
 
   // Handle Map Style and set default MapStyle
-  llvm::ArrayRef<std::string> MapStyles = Config.options().mapStyle();
+  llvm::ArrayRef<std::string> MapStyles = Config.getOptions().getMapStyle();
   if (MapStyles.size()) {
-    Config.options().setDefaultMapStyle(MapStyles[0]);
-    if (Config.options().checkAndUpdateMapStyleForPrintMap())
-      MapStyles = Config.options().mapStyle();
+    Config.getOptions().setDefaultMapStyle(MapStyles[0]);
+    if (Config.getOptions().checkAndUpdateMapStyleForPrintMap())
+      MapStyles = Config.getOptions().getMapStyle();
     // Create LayoutInfos.
     Config.raise(Diag::mapstyles_used) << llvm::join(MapStyles, ",");
     for (auto &Style : MapStyles) {
@@ -2280,9 +2294,10 @@ bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
         return false; // fail the link
     }
   } else {
-    Config.raise(Diag::mapstyles_used) << Config.options().getDefaultMapStyle();
+    Config.raise(Diag::mapstyles_used)
+        << Config.getOptions().getDefaultMapStyle();
     if (!ThisModule->createLayoutPrintersForMapStyle(
-            Config.options().getDefaultMapStyle()))
+            Config.getOptions().getDefaultMapStyle()))
       return false; // fail the link
   }
 
@@ -2294,29 +2309,30 @@ bool GnuLdDriver::doLink(llvm::opt::InputArgList &Args,
     // Install default Signal handler
     llvm::sys::AddSignalHandler(defaultSignalHandler, nullptr);
     Config.raise(Diag::default_signal_handler);
-    linkStatus = linker.prepare(actions, ELDTarget);
+    linkStatus = linker.prepare(Actions, ELDTarget);
     // llvm::errs() << "prepare: linkStatus: " << linkStatus << "\n";
-    if (!linkStatus || Config.options().getRecordInputFiles())
-      handleReproduce<T>(Args, actions, false);
+    if (!linkStatus || Config.getOptions().getRecordInputFiles())
+      handleReproduce<T>(Args, Actions, false);
     if (!isRunLTOOnly()) {
       if (linkStatus)
         linkStatus = linker.link();
       // llvm::errs() << "link: linkStatus: " << linkStatus << "\n";
       linker.printLayout();
-      if (Config.options().shouldEmitSymbolResolutionReport())
+      if (Config.getOptions().shouldEmitSymbolResolutionReport())
         linkStatus &= linker.emitSymbolResolutionReport();
     }
-    if (!linkStatus || Config.options().getRecordInputFiles())
-      handleReproduce<T>(Args, actions, true);
+    if (!linkStatus || Config.getOptions().getRecordInputFiles())
+      handleReproduce<T>(Args, Actions, true);
     if (auto &PluginActLog = ThisModule->getPluginActivityLog()) {
-      PluginActLog->print(Config.options().getPluginActivityLogFile().value());
+      PluginActLog->print(
+          Config.getOptions().getPluginActivityLogFile().value());
     }
     linkStatus &= ThisModule->getPluginManager().callDestroyHook();
     // llvm::errs() << "destroy hook: linkStatus: " << linkStatus << "\n";
     linker.unloadPlugins();
     linkStatus &= emitStats(*ThisModule);
   }
-  if (Config.options().displaySummary())
+  if (Config.getOptions().getDisplaySummary())
     Config.getDiagEngine()->finalize();
   if (!linkStatus)
     Config.raise(Diag::linking_had_errors) << getOutputFileName();
@@ -2331,19 +2347,19 @@ bool GnuLdDriver::overrideOptions(llvm::opt::InputArgList &Args) {
 
 template <class T>
 bool GnuLdDriver::handleReproduce(llvm::opt::InputArgList &Args,
-                                  std::vector<eld::InputAction *> &actions,
-                                  bool writeFiles) {
+                                  std::vector<eld::InputAction *> &Actions,
+                                  bool WriteFiles) {
   // FIXME: The below should perhaps be an assert?
-  if (!Config.options().getRecordInputFiles() &&
-      !Config.options().isReproduceOnFail())
+  if (!Config.getOptions().getRecordInputFiles() &&
+      !Config.getOptions().isReproduceOnFail())
     return true;
   // FIXME: Why call processReproduceOption<T>(...) twice? In the second run, we
   // can simply append any LTO objects instead of recomputing the entire thing.
   // call this twice to record information of adding new files to the
   // link
-  processReproduceOption<T>(Args, ThisModule->getOutputTarWriter(), actions);
+  processReproduceOption<T>(Args, ThisModule->getOutputTarWriter(), Actions);
   // Register signal handlers only once.
-  std::call_once(once_flag, [&]() {
+  std::call_once(OnceFlag, [&]() {
     llvm::sys::AddSignalHandler(writeReproduceTar, nullptr);
     llvm::sys::SetInterruptFunction(ReproduceInterruptHandler);
     llvm::sys::SetInfoSignalFunction(ReproduceInterruptHandler);
@@ -2351,14 +2367,14 @@ bool GnuLdDriver::handleReproduce(llvm::opt::InputArgList &Args,
       Config.raise(Diag::reproduce_signal_handler);
   });
   // If needed to write files, then write files
-  if (writeFiles) {
+  if (WriteFiles) {
     writeReproduceTar(nullptr);
   }
   return true;
 }
 
 std::string GnuLdDriver::getDriverFlavorName() const {
-  switch (m_DriverFlavor) {
+  switch (SelectedFlavor) {
   case DriverFlavor::ARM_AArch64:
     return "ARM/AArch64";
   case DriverFlavor::Hexagon:
@@ -2391,9 +2407,9 @@ void GnuLdDriver::printRepositoryVersion() const {
 }
 
 std::vector<const char *> GnuLdDriver::getAllArgs(
-    const std::vector<const char *> &args,
+    const std::vector<const char *> &Args,
     const std::vector<llvm::StringRef> &ELDFlagsArgs) const {
-  std::vector<const char *> allArgs(args.begin(), args.end());
+  std::vector<const char *> allArgs(Args.begin(), Args.end());
   for (llvm::StringRef arg : ELDFlagsArgs)
     allArgs.push_back(arg.data());
   return allArgs;
@@ -2430,12 +2446,12 @@ std::optional<int> GnuLdDriver::parseArgs(llvm::ArrayRef<const char *> Args,
 
 int GnuLdDriver::printHelp(llvm::ArrayRef<const char *> Args, const char *Title,
                            bool ShowHidden) {
-  auto *HelpModule = eld::make<eld::Module>(m_Script, Config, nullptr);
+  auto *HelpModule = eld::make<eld::Module>(DriverScript, Config, nullptr);
   eld::Linker HelpLinker(*HelpModule, Config);
   HelpLinker.setLinkerDriver(this);
   auto &PM = HelpModule->getPluginManager();
   bool Success = HelpModule->readPluginConfig() &&
-                 m_Script.loadUniversalPlugins(*HelpModule);
+                 DriverScript.loadUniversalPlugins(*HelpModule);
   if (Success) {
     PM.storeUniversalPlugins();
     Success = PM.callInitHook();
@@ -2491,7 +2507,7 @@ std::optional<int> GnuLdDriver::parseOptions(ArrayRef<const char *> Args,
     return LINK_SUCCESS;
   }
 
-  Config.options().setUnknownOptions(
+  Config.getOptions().setUnknownOptions(
       ArgList.getAllArgValues(OPT_GnuLdOptTable::UNKNOWN));
   return {};
 }
@@ -2502,9 +2518,9 @@ bool GnuLdDriver::processLTOOptions(llvm::lto::Config &Conf,
 }
 
 std::string GnuLdDriver::getOutputFileName() const {
-  std::string FileName = Config.options().outputFileName();
+  std::string FileName = Config.getOptions().outputFileName();
   if (FileName != "/dev/null" && FileName != "NUL")
-    FileName = eld::sys::fs::Path(FileName).filename().native();
+    FileName = eld::sys::fs::Path(FileName).filename().getNativePath();
 
   return FileName;
 }
@@ -2516,7 +2532,7 @@ int GnuLdDriver::link(llvm::ArrayRef<const char *> Args,
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags_without_output_name)
         << llvm::join(ELDFlagsArgs, " ");
-  Config.options().setArgs(allArgs);
+  Config.getOptions().setArgs(allArgs);
 
   //===--------------------------------------------------------------------===//
   // Special functions.
@@ -2526,7 +2542,7 @@ int GnuLdDriver::link(llvm::ArrayRef<const char *> Args,
       llvm::sys::fs::getMainExecutable(LinkerProgramName.data(), &StaticSymbol);
   SmallString<128> lpath(lfile);
   llvm::sys::path::remove_filename(lpath);
-  Config.options().setLinkerPath(std::string(lpath));
+  Config.getOptions().setLinkerPath(std::string(lpath));
 
   //===--------------------------------------------------------------------===//
   // Begin Link preprocessing
@@ -2537,7 +2553,7 @@ int GnuLdDriver::link(llvm::ArrayRef<const char *> Args,
 
   // Save parsed options so they can be accessed later as needed. Right now it's
   // only used for LTO options, but can be expanded to track unused aguments.
-  auto &ArgList = Config.options().setParsedArgs(std::move(ArgListLocal));
+  auto &ArgList = Config.getOptions().setParsedArgs(std::move(ArgListLocal));
 
   if (!processTargetOptions<OPT_GnuLdOptTable>(ArgList))
     return LINK_FAIL;
@@ -2546,7 +2562,8 @@ int GnuLdDriver::link(llvm::ArrayRef<const char *> Args,
 
   if (!ELDFlagsArgs.empty())
     Config.raise(eld::Diag::note_eld_flags)
-        << Config.options().outputFileName() << llvm::join(ELDFlagsArgs, " ");
+        << Config.getOptions().outputFileName()
+        << llvm::join(ELDFlagsArgs, " ");
 
   if (!checkOptions<OPT_GnuLdOptTable>(ArgList))
     return LINK_FAIL;

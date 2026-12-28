@@ -31,14 +31,14 @@ public:
   using TokenRange = llvm::iterator_range<Tokens::iterator>;
   using TokenConstRange = llvm::iterator_range<Tokens::const_iterator>;
 
-  StringList();
+  StringList() = default;
 
-  ~StringList() { TokenList.clear(); }
+  ~StringList() = default;
 
-  TokenRange tokens() {
+  TokenRange getTokenRange() {
     return llvm::make_range(TokenList.begin(), TokenList.end());
   }
-  TokenConstRange tokens() const {
+  TokenConstRange getTokenRange() const {
     return llvm::make_range(TokenList.begin(), TokenList.end());
   }
 

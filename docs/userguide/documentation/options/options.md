@@ -265,7 +265,9 @@ The following `-z` keywords are supported by ELD:
 
 `-z nodefaultlib`
 
-: Ignore default library search paths when resolving dependencies at runtime.
+: Not supported by ELD. In GNU ld, it is used to ignore default library search
+  paths when resolving dependencies at runtime.
+
 
 `-z relro`
 
@@ -286,7 +288,8 @@ The following `-z` keywords are supported by ELD:
 
 `-z origin`
 
-: Require `$ORIGIN` handling in rpath/runpath entries.
+: Not supported by ELD. In GNU ld, it marks the output as requiring
+  `$ORIGIN` processing at runtime.
 
 `-z text`
 

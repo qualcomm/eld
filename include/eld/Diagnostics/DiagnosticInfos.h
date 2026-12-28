@@ -35,7 +35,7 @@ public:
   /// Stores custom diagnostic info
   class CustomDiagInfo {
   public:
-    CustomDiagInfo(const std::string &PFormatStr) : FormatStr(PFormatStr) {}
+    CustomDiagInfo(const std::string &Format) : FormatStr(Format) {}
     llvm::StringRef getDescription() const { return FormatStr; }
     bool operator==(const CustomDiagInfo &Rhs) const {
       return FormatStr == Rhs.FormatStr;
@@ -45,22 +45,23 @@ public:
     const std::string FormatStr;
   };
 
-  DiagnosticInfos(LinkerConfig &PConfig);
+  DiagnosticInfos(LinkerConfig &LinkConfig);
 
   ~DiagnosticInfos();
 
-  /// Returns the corresponding format string of the diagnostic ID 'pID'.
+  /// Returns the corresponding format string of diagnostic ID `ID`.
   ///
   /// \note Function call to this function is thread-safe only if it is called
   /// from within the diagnostic framework.
-  eld::Expected<llvm::StringRef>
-  getDescription(DiagnosticEngine::DiagIDType PId, bool PLoC) const;
+  eld::Expected<llvm::StringRef> getDescription(DiagnosticEngine::DiagIDType ID,
+                                                bool UseLoC) const;
 
-  /// Returns the corresponding severity of the diagnostic ID 'pID'.
+  /// Returns the corresponding severity of diagnostic ID `ID`.
   ///
   /// \note Function call to this function is thread-safe only if it is called
   /// from within the diagnostic framework.
-  DiagnosticEngine::Severity getSeverity(const Diagnostic &Id, bool Ploc) const;
+  DiagnosticEngine::Severity getSeverity(const Diagnostic &Id,
+                                         bool UseLocation) const;
 
   /// Returns the diagnostic ID for a diagnostic that has severity and formatStr
   /// attributes same as the ones provided through parameters.
@@ -76,7 +77,7 @@ public:
   ///
   /// \note Function call to this function is thread-safe only if it is called
   /// from DiagnosticEngine.
-  eld::Expected<void> process(DiagnosticEngine &PEngine) const;
+  eld::Expected<void> process(DiagnosticEngine &Engine) const;
 
   /// Returns total number of diagnostics
   size_t numOfDiags() const;

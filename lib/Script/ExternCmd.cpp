@@ -19,38 +19,40 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // ExternCmd
 //===----------------------------------------------------------------------===//
-ExternCmd::ExternCmd(StringList &PExtern)
-    : ScriptCommand(ScriptCommand::EXTERN), ExternSymbolList(PExtern) {}
+ExternCmd::ExternCmd(StringList &ExternSymbols)
+    : ScriptCommand(ScriptCommand::EXTERN), ExternSymbols(ExternSymbols) {}
 
 void ExternCmd::dump(llvm::raw_ostream &Outs) const {
-  for (auto *E : ExternSymbolList.tokens())
-    Outs << "EXTERN(" << E->name() << ")"
+  for (const StrToken *Token : getExternList().getTokenRange())
+    Outs << "EXTERN(" << Token->getName() << ")"
          << "\n";
 }
 
-eld::Expected<void> ExternCmd::activate(Module &CurModule) {
-  InputFile *I =
+eld::Expected<void> ExternCmd::activate(Module &CurModule,
+                                        LinkerConfig &Config) {
+  InputFile *ExternInput =
       CurModule.getInternalInput(Module::InternalInputType::ExternList);
   auto *IRBuilder = CurModule.getIRBuilder();
-  for (auto *E : ExternSymbolList.tokens()) {
-    std::string Name = E->name();
-    LDSymbol *LDSym =
+  for (StrToken *Token : getExternList().getTokenRange()) {
+    std::string Name = Token->getName();
+    LDSymbol *Symbol =
         IRBuilder->addSymbol<IRBuilder::SymbolDefinePolicy::Force,
                              IRBuilder::SymbolResolvePolicy::Resolve>(
-            I, Name, ResolveInfo::Type::NoType, ResolveInfo::Desc::Undefined,
-            ResolveInfo::Binding::Global, /*Size=*/0, /*Value=*/0,
+            ExternInput, Name, ResolveInfo::Type::NoType,
+            ResolveInfo::Desc::Undefined, ResolveInfo::Binding::Global,
+            /*Size=*/0, /*Value=*/0,
             /*CurFragmentRef=*/FragmentRef::null(),
             ResolveInfo::Visibility::Default,
             /*postLTOPhase=*/false, /*IsBitcode=*/false);
-    CurModule.getConfig().options().getUndefSymList().emplace_back(
+    Config.getOptions().getUndefSymList().emplace_back(
         eld::make<StrToken>(Name));
-    ScriptSymbol *ScriptSym = llvm::dyn_cast_or_null<ScriptSymbol>(E);
+    ScriptSymbol *ScriptSym = llvm::dyn_cast_or_null<ScriptSymbol>(Token);
     if (ScriptSym) {
       eld::Expected<void> Result = ScriptSym->activate();
       if (!Result)
         return Result;
-      ScriptSym->addResolveInfoToContainer(LDSym->resolveInfo());
-      ThisSymbolContainers.push_back(ScriptSym->getSymbolContainer());
+      ScriptSym->addResolveInfoToContainer(Symbol->getResolveInfo());
+      SymbolContainers.push_back(ScriptSym->getSymbolContainer());
     }
   }
   return eld::Expected<void>();
