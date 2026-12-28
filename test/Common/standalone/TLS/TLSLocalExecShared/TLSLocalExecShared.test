@@ -1,0 +1,44 @@
+#---TLSLocalExecShared.test------------------- TLS, Executable, DSO ----------#
+# The i386 backend does not support R_386_TLS_LE, even in an executable.
+UNSUPPORTED: i386
+#BEGIN_COMMENT
+# Local-exec TLS requires a fixed thread-pointer offset. A shared library
+# cannot assume that offset, even when it binds its TLS symbol locally.
+# Compile the same C source with both TLS models to test the distinction.
+#END_COMMENT
+#START_TEST
+# Check that Clang emitted a direct local-exec relocation against tls_var.
+RUN: %clang %clangopts -c %p/Inputs/tls.c -fPIC -ftls-model=local-exec -o %t.le.o
+RUN: %readelf -rW %t.le.o | %filecheck %s --check-prefix=LOCAL-EXEC
+
+# Reject local-exec TLS in a shared library in both relocation scan modes.
+RUN: %not %link %linkopts -shared -Bsymbolic --no-threads %t.le.o -o %t.serial.so 2>&1 | %filecheck %s --check-prefix=REJECT
+RUN: %not %link %linkopts -shared --enable-threads=all %t.le.o -o %t.parallel.so 2>&1 | %filecheck %s --check-prefix=REJECT
+
+# Accept local-exec TLS in executables and preserve it in a partial link.
+# Reject the partial output only when it is linked as a shared library.
+RUN: %link %linkopts %t.le.o -o %t.exe
+RUN: %link %linkopts -pie %t.le.o -o %t.pie
+RUN: %link %linkopts -r %t.le.o -o %t.partial.o
+RUN: %readelf -rW %t.partial.o | %filecheck %s --check-prefix=LOCAL-EXEC
+RUN: %not %link %linkopts -shared %t.partial.o -o %t.partial.so 2>&1 | %filecheck %s --check-prefix=REJECT
+
+# Initial-exec TLS is valid in a shared library: the loader fills the GOT slot.
+RUN: %clang %clangopts -c %p/Inputs/tls.c -fPIC -ftls-model=initial-exec -o %t.ie.o
+RUN: %link %linkopts -shared %t.ie.o -o %t.ie.so
+RUN: %readelf -r -d %t.ie.so | %filecheck %s --check-prefix=INITIAL-EXEC
+#END_TEST
+
+# Examples of local-exec relocations emitted for each target:
+#   x86-64:            R_X86_64_TPOFF32
+#   ARM:               R_ARM_TLS_LE32
+#   AArch64:           R_AARCH64_TLSLE_ADD_TPREL_HI12
+#   Hexagon:           R_HEX_TPREL_32_6_X
+#   RISC-V 32 and 64:  R_RISCV_TPREL_HI20
+# Match the relocation family without hard-coding the ELF machine prefix.
+#LOCAL-EXEC: R_{{[A-Z0-9]+(_[0-9]+)*_(TPOFF[0-9]+|TLS_LE[0-9]+|TLSLE_[A-Z0-9_]+|TPREL_[A-Z0-9_]+)[[:space:]]+.*[[:space:]]tls_var([[:space:]]|$)}}
+#REJECT: {{Error: relocation type|Fatal: Current link configuration does not support relocation type}} `R_{{[A-Z0-9_]+}}' {{(against|for)}} symbol `tls_var'
+#REJECT-SAME: referred from
+#INITIAL-EXEC: FLAGS
+#INITIAL-EXEC-SAME: STATIC_TLS
+#INITIAL-EXEC: R_{{.*}}TP{{(REL|OFF)_?[0-9]+}}{{.*}}tls_var
