@@ -19,6 +19,6 @@ void eld::freeArena() {
   BAlloc.Reset();
 }
 
-const char *eld::getUninitBuffer(uint32_t Sz) {
-  return BAlloc.Allocate<char>(Sz);
+const char *eld::getUninitBuffer(uint32_t Size) {
+  return BAlloc.Allocate<char>(Size);
 }

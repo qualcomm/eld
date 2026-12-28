@@ -56,7 +56,7 @@ public:
       P->addFragmentAndUpdateSize(this);
   }
 
-  virtual ~ARMPLT() {}
+  ~ARMPLT() override = default;
 
   llvm::ArrayRef<uint8_t> getContent() const override = 0;
 };
@@ -67,7 +67,7 @@ public:
           uint32_t Align, uint32_t Size)
       : ARMPLT(PLT::PLT0, I, G, P, R, Align, Size) {}
 
-  virtual ~ARMPLT0() {}
+  ~ARMPLT0() override = default;
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override {
     return arm_plt0;
@@ -83,7 +83,7 @@ public:
           uint32_t Align, uint32_t Size)
       : ARMPLT(PLT::PLTN, I, G, P, R, Align, Size) {}
 
-  virtual ~ARMPLTN() {}
+  ~ARMPLTN() override = default;
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override {
     return arm_plt1;

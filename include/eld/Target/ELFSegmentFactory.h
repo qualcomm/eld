@@ -30,41 +30,43 @@ public:
   typedef std::vector<ELFSegment *> Segments;
   using SegmentRange = llvm::iterator_range<Segments::iterator>;
 
-  SegmentRange segmentsRange() {
-    return llvm::make_range(m_Segments.begin(), m_Segments.end());
+  SegmentRange getSegmentRange() {
+    return llvm::make_range(SegmentList.begin(), SegmentList.end());
   }
 
-  const ELFSegment *front() const { return m_Segments.front(); }
-  ELFSegment *front() { return m_Segments.front(); }
-  const ELFSegment *back() const { return m_Segments.back(); }
-  ELFSegment *back() { return m_Segments.back(); }
+  const ELFSegment *front() const { return SegmentList.front(); }
+  ELFSegment *front() { return SegmentList.front(); }
+  const ELFSegment *back() const { return SegmentList.back(); }
+  ELFSegment *back() { return SegmentList.back(); }
 
-  void clear() { m_Segments.clear(); }
+  void clear() { SegmentList.clear(); }
 
-  bool empty() const { return m_Segments.empty(); }
+  bool empty() const { return SegmentList.empty(); }
 
-  ELFSegment *find(uint32_t pType);
+  ELFSegment *find(uint32_t Type);
 
-  std::vector<ELFSegment *> getSegments(uint32_t pType) const;
+  std::vector<ELFSegment *> getSegments(uint32_t Type) const;
 
-  ELFSegment *find(uint32_t pType, uint32_t pFlagSet, uint32_t pFlagClear);
+  ELFSegment *find(uint32_t Type, uint32_t RequiredFlags,
+                   uint32_t ExcludedFlags);
 
-  ELFSegment *findr(uint32_t pType, uint32_t pFlagSet, uint32_t pFlagClear);
+  ELFSegment *findr(uint32_t Type, uint32_t RequiredFlags,
+                    uint32_t ExcludedFlags);
 
-  void push_back(ELFSegment *seg) { m_Segments.push_back(seg); }
+  void push_back(ELFSegment *Segment) { SegmentList.push_back(Segment); }
 
-  Segments &segments() { return m_Segments; }
+  Segments &getSegments() { return SegmentList; }
 
-  void addSegment(ELFSegment *E) { m_Segments.push_back(E); }
+  void addSegment(ELFSegment *E) { SegmentList.push_back(E); }
 
-  const Segments &segments() const { return m_Segments; }
+  const Segments &getSegments() const { return SegmentList; }
 
   void sortSegments();
 
   uint32_t size() const;
 
 private:
-  Segments m_Segments;
+  Segments SegmentList;
 };
 
 } // namespace eld

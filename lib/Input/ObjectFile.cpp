@@ -16,31 +16,31 @@
 
 using namespace eld;
 
-void ObjectFile::addSection(Section *S) { MSectionTable.push_back(S); }
+void ObjectFile::addSection(Section *S) { Sections.push_back(S); }
 
-LDSymbol *ObjectFile::getLocalSymbol(unsigned int PIdx) const {
-  if (PIdx >= MLocalSymTab.size())
+LDSymbol *ObjectFile::getLocalSymbol(unsigned int Index) const {
+  if (Index >= LocalSymbols.size())
     return nullptr;
-  return MLocalSymTab[PIdx];
+  return LocalSymbols[Index];
 }
 
-LDSymbol *ObjectFile::getSymbol(unsigned int PIdx) const {
-  if (PIdx >= SymTab.size())
+LDSymbol *ObjectFile::getSymbol(unsigned int Index) const {
+  if (Index >= SymTab.size())
     return nullptr;
-  return SymTab[PIdx];
+  return SymTab[Index];
 }
 
-LDSymbol *ObjectFile::getSymbol(std::string PName) const {
+LDSymbol *ObjectFile::getSymbol(const std::string &Name) const {
   for (auto *Sym : SymTab) {
-    if (Sym->name() == PName)
+    if (Sym->getNameData() == Name)
       return Sym;
   }
   return nullptr;
 }
 
-LDSymbol *ObjectFile::getLocalSymbol(llvm::StringRef PName) const {
-  for (auto *Lsym : MLocalSymTab) {
-    if (Lsym->name() == PName)
+LDSymbol *ObjectFile::getLocalSymbol(llvm::StringRef Name) const {
+  for (auto *Lsym : LocalSymbols) {
+    if (Lsym->getNameData() == Name)
       return Lsym;
   }
   return nullptr;
@@ -48,12 +48,12 @@ LDSymbol *ObjectFile::getLocalSymbol(llvm::StringRef PName) const {
 
 void ObjectFile::addSymbol(LDSymbol *S) {
   SymTab.push_back(S);
-  const ResolveInfo *Info = S->resolveInfo();
+  const ResolveInfo *Info = S->getResolveInfo();
   if (!Info)
     return;
   if (!Info->isLocal() || Info->isSection())
     return;
-  LocalSymbolInfoMap[std::make_pair(S->sectionIndex(), S->value())] = S;
+  LocalSymbolInfoMap[std::make_pair(S->getSectionIndex(), S->getValue())] = S;
 }
 
 bool ObjectFile::classof(const InputFile *E) {
@@ -73,7 +73,7 @@ const ResolveInfo *ObjectFile::getMatchingLocalSymbol(uint64_t SectionIndex,
   LDSymbol *Sym = LocalSymbolInfoMap.at(Entry);
   if (!Sym)
     return nullptr;
-  return Sym->resolveInfo();
+  return Sym->getResolveInfo();
 }
 
 void ObjectFile::addDependentSection(const ELFSection *A, ELFSection *B) {

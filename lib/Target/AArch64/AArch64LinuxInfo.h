@@ -20,39 +20,39 @@ namespace eld {
 
 class AArch64LinuxInfo : public AArch64Info {
 public:
-  AArch64LinuxInfo(LinkerConfig &config) : AArch64Info(config) {}
+  AArch64LinuxInfo(LinkerConfig &Config) : AArch64Info(Config) {}
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCommand, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCommand, bool IsDynExec,
+                     bool LoadPhdr) const override {
     // When linker script present, the start address is 0x0
-    if (linkerScriptHasSectionsCommand || m_Config.isSharedLibraryOrPIE())
+    if (LinkerScriptHasSectionsCommand || getConfig().isSharedLibraryOrPIE())
       return 0x0;
 
     // Handle non-shared library executables & Linux.
-    if (m_Config.isNonPIEExecutable() &&
-        m_Config.targets().triple().isOSLinux())
+    if (getConfig().isNonPIEExecutable() &&
+        getConfig().getTargetOptions().getTriple().isOSLinux())
       return 0x400000;
 
     // Everything that loads the program headers, returns 4MB as the initial
     // start address. (This is only on Hexagon Linux to trap on accessing NULL).
-    if (m_Config.options().isPIE() || loadPhdr || isDynExec)
+    if (getConfig().getOptions().isPIE() || LoadPhdr || IsDynExec)
       return 0;
     return 0;
   }
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCommand,
-                bool isPhdr) override {
-    if (m_Config.targets().triple().isOSLinux()) {
-      if (linkerScriptHasSectionsCommand)
+  bool needEhdr(Module &Module, bool LinkerScriptHasSectionsCommand,
+                bool IsPhdr) override {
+    if (getConfig().getTargetOptions().getTriple().isOSLinux()) {
+      if (LinkerScriptHasSectionsCommand)
         return false;
       return true;
     }
     // When linker script is present, unless SIZEOF_HEADERS is used in the
     // linker script, the linker really doesn't know whether to load the program
     // headers or not.
-    if (linkerScriptHasSectionsCommand)
+    if (LinkerScriptHasSectionsCommand)
       return false;
-    if (isPhdr)
+    if (IsPhdr)
       return true;
     return false;
   }

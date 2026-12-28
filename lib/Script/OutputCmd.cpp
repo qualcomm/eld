@@ -15,22 +15,20 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // OutputCmd
 //===----------------------------------------------------------------------===//
-OutputCmd::OutputCmd(const std::string &POutputFile)
-    : ScriptCommand(ScriptCommand::OUTPUT), OutputFileName(POutputFile) {}
-
-
+OutputCmd::OutputCmd(const std::string &OutputFileName)
+    : ScriptCommand(ScriptCommand::OUTPUT), OutputFileName(OutputFileName) {}
 
 void OutputCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "OUTPUT(" << OutputFileName << ")\n";
 }
 
-eld::Expected<void> OutputCmd::activate(Module &CurModule) {
-  GeneralOptions &Options = CurModule.getConfig().options();
+eld::Expected<void> OutputCmd::activate(Module &, LinkerConfig &Config) {
+  GeneralOptions &Options = Config.getOptions();
   // Sets output filename if an output filename is not specified using
   // '-o|--output' linker command-line options.
   if (!Options.hasOutputFileName()) {
     Options.setOutputFileName(OutputFileName);
-    CurModule.getConfig().raise(Diag::verbose_linker_script_output_file)
+    Config.raise(Diag::verbose_linker_script_output_file)
         << OutputFileName
         << getInputFileInContext()->getInput()->decoratedPath();
   }

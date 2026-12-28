@@ -23,16 +23,17 @@ class Module;
  */
 class AArch64ErrataIslandFactory {
 public:
-  AArch64ErrataIslandFactory();
+  AArch64ErrataIslandFactory(const LinkerConfig &Config);
 
   ~AArch64ErrataIslandFactory();
 
   // Create a errata island.
-  BranchIsland *createAArch64ErrataIsland(Fragment *frag, uint32_t pOffset,
-                                          Stub *stub, eld::IRBuilder &pBuilder);
+  BranchIsland *createAArch64ErrataIsland(Fragment *Frag, uint32_t Offset,
+                                          Stub *Stub, eld::IRBuilder &Builder);
 
 private:
-  int64_t numAArch64ErrataIsland;
+  const LinkerConfig &Config;
+  int64_t NumAArch64ErrataIsland = 0;
 };
 
 } // namespace eld

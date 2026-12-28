@@ -26,11 +26,11 @@ struct CommandLineDefault {
 class YamlLayoutPrinter {
 
 public:
-  YamlLayoutPrinter(LayoutInfo *layoutInfo);
+  YamlLayoutPrinter(LinkerConfig &Config, LayoutInfo *Layout);
 
   eld::Expected<void> init();
 
-  llvm::raw_ostream &outputStream() const;
+  llvm::raw_ostream &getOutputStream() const;
 
   eld::LDYAML::Module buildYaml(eld::Module &Module,
                                 GNULDBackend const &Backend);
@@ -64,9 +64,10 @@ public:
 private:
   std::vector<CommandLineDefault> Defaults;
   std::string CommandLine;
-  llvm::raw_fd_ostream *LayoutFile;
-  llvm::raw_fd_ostream *TrampolineLayoutFile;
-  LayoutInfo *ThisLayoutInfo = nullptr;
+  llvm::raw_fd_ostream *LayoutFile = nullptr;
+  llvm::raw_fd_ostream *TrampolineLayoutFile = nullptr;
+  LinkerConfig &LinkConfig;
+  LayoutInfo *LayoutInfo = nullptr;
 };
 
 } // namespace eld

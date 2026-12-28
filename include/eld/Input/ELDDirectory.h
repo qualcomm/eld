@@ -25,22 +25,22 @@ namespace eld {
  */
 class ELDDirectory {
 public:
-  explicit ELDDirectory(llvm::StringRef PName, std::string SysRoot);
+  explicit ELDDirectory(llvm::StringRef Path, std::string SysRoot);
   virtual ~ELDDirectory();
 
 public:
-  bool isInSysroot() const { return BInSysroot; }
+  bool isInSysroot() const { return InSysroot; }
 
-  bool getIsFound() const { return IsFound; }
+  bool isFound() const { return Found; }
 
-  void setIsFound(bool PIsFound) { IsFound = PIsFound; }
+  void setFound(bool Found) { this->Found = Found; }
 
-  const std::string &name() const { return Name; }
+  const std::string &getName() const { return Name; }
 
 private:
   std::string Name;
-  bool BInSysroot;
-  bool IsFound;
+  bool InSysroot;
+  bool Found = false;
 };
 
 } // namespace eld

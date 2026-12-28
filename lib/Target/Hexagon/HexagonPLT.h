@@ -45,7 +45,7 @@ public:
              ResolveInfo *R, uint32_t Align, uint32_t Size)
       : PLT(T, G, P, R, Align, Size) {}
 
-  virtual ~HexagonPLT() {}
+  ~HexagonPLT() override = default;
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override = 0;
 };
@@ -56,7 +56,7 @@ public:
               uint32_t Align, uint32_t Size)
       : HexagonPLT(PLT::PLT0, I, G, P, R, Align, Size) {}
 
-  virtual ~HexagonPLT0() {}
+  ~HexagonPLT0() override = default;
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override {
     return hexagon_plt0;
@@ -72,7 +72,7 @@ public:
               uint32_t Align, uint32_t Size)
       : HexagonPLT(PLT::PLTN, I, G, P, R, Align, Size) {}
 
-  virtual ~HexagonPLTN() {}
+  ~HexagonPLTN() override = default;
 
   virtual llvm::ArrayRef<uint8_t> getContent() const override {
     return hexagon_plt1;

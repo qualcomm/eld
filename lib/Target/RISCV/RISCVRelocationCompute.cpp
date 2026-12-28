@@ -203,10 +203,10 @@ uint64_t doRISCVReloc(const RelocationInfo &RelocInfo, uint64_t Instruction,
 
 /* Verify the Range specified by the ABI */
 bool verifyRISCVRange(const RelocationInfo &RelocInfo, uint64_t Value,
-                      bool is32Bits) {
+                      bool Is32Bits) {
   if (RelocInfo.IsSigned) {
-    int64_t signExtendedValue = llvm::SignExtend64(Value, (is32Bits ? 32 : 64));
-    return checkRange(signExtendedValue >> RelocInfo.Shift, RelocInfo.IsSigned,
+    int64_t SignExtendedValue = llvm::SignExtend64(Value, (Is32Bits ? 32 : 64));
+    return checkRange(SignExtendedValue >> RelocInfo.Shift, RelocInfo.IsSigned,
                       RelocInfo.EncType);
   } else
     return checkRange(static_cast<uint64_t>(Value) >> RelocInfo.Shift,
@@ -230,16 +230,16 @@ bool isTruncatedRISCV(const RelocationInfo &RelocInfo, uint64_t Value) {
 }
 
 // Overwrite a value encoded in LEB128
-bool overwriteLEB128(uint8_t *buf, uint64_t val) {
-  while (*buf & 0x80) {
-    *buf++ = 0x80 | (val & 0x7f);
-    val >>= 7;
+bool overwriteLEB128(uint8_t *Buf, uint64_t Val) {
+  while (*Buf & 0x80) {
+    *Buf++ = 0x80 | (Val & 0x7f);
+    Val >>= 7;
   }
   // if the buffer is not big enough, we may end up
   // losing some bits, we need to raise an error
-  if (val >> 7)
+  if (Val >> 7)
     return false;
-  *buf = val;
+  *Buf = Val;
   return true;
 }
 

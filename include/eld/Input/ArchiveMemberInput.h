@@ -24,7 +24,7 @@ public:
                               ArchiveFile *ArchiveFile, llvm::StringRef Name,
                               MemoryArea *Data, off_t ChildOffset);
 
-  ~ArchiveMemberInput() {}
+  ~ArchiveMemberInput() override = default;
 
   static bool classof(const Input *I) {
     return I->getInputType() == Input::ArchiveMember;
@@ -42,7 +42,7 @@ public:
       return llvm::Twine(getResolvedPath().getFullPath() +
                          llvm::Twine("(" + Name + ")"))
           .str();
-    return llvm::Twine(getResolvedPath().native() +
+    return llvm::Twine(getResolvedPath().getNativePath() +
                        llvm::Twine("(" + Name + ")"))
         .str();
   }
@@ -55,14 +55,14 @@ public:
   decoratedPathPair(bool ShowAbsolute = false) const override {
     if (ShowAbsolute)
       return std::make_pair(getResolvedPath().getFullPath(), Name);
-    return std::make_pair(getResolvedPath().native(), Name);
+    return std::make_pair(getResolvedPath().getNativePath(), Name);
   }
 
   llvm::StringRef getMemberName() const { return Name; }
 
   off_t getChildOffset() const { return ChildOffset; }
 
-  bool noExport() const;
+  bool getNoExport() const;
 
   ArchiveFile *getArchiveFile() const { return AF; }
 

@@ -53,7 +53,7 @@ public:
   explicit Input(std::string Name, DiagnosticEngine *DiagEngine,
                  InputType T = Input::Default);
 
-  explicit Input(std::string Name, const Attribute &PAttr,
+  explicit Input(std::string Name, const Attribute &Attributes,
                  DiagnosticEngine *DiagEngine, InputType T = Input::Default);
 
   virtual ~Input();
@@ -69,7 +69,7 @@ public:
   /// stripped. Emits verbose_sysroot_expansion diagnostic when expansion
   /// occurs.
   static std::string expandSysrootMarkers(llvm::StringRef Name,
-                                          const SearchDirs &PSearchDirs,
+                                          const SearchDirs &SearchDirs,
                                           DiagnosticEngine &DiagEngine);
 
   /// getFileName returns the FileName passed to the driver otherwise.
@@ -107,14 +107,14 @@ public:
   /// Get the parent script file.
   InputFile *getParentScriptFile() const { return ParentScriptFile; }
 
-  uint32_t getInputOrdinal() { return InputOrdinal; }
+  uint32_t getInputOrdinal() const { return InputOrdinal; }
 
   Attribute &getAttribute() { return Attr; }
 
   uint64_t getSize() const { return (MemArea ? MemArea->size() : 0); }
 
   // -----  memory area  ----- //
-  void setMemArea(MemoryArea *PMemArea) { MemArea = PMemArea; }
+  void setMemArea(MemoryArea *Area) { MemArea = Area; }
 
   MemoryArea *getMemArea() const { return MemArea; }
 
@@ -129,7 +129,7 @@ public:
     // getFullPath() and native() already returns std::string.
     if (ShowAbsolute)
       return llvm::Twine(getResolvedPath().getFullPath()).str();
-    return llvm::Twine(getResolvedPath().native()).str();
+    return llvm::Twine(getResolvedPath().getNativePath()).str();
   }
 
   virtual std::string
@@ -140,24 +140,24 @@ public:
   decoratedPathPair(bool ShowAbsolute = false) const {
     if (ShowAbsolute)
       return std::make_pair(getResolvedPath().getFullPath(), "");
-    return std::make_pair(getResolvedPath().native(), "");
+    return std::make_pair(getResolvedPath().getNativePath(), "");
   }
 
   uint64_t getResolvedPathHash() const {
-    return computeFilePathHash(ResolvedPath->native());
+    return computeFilePathHash(ResolvedPath->getNativePath());
   }
 
   uint64_t getArchiveMemberNameHash() const { return MemberNameHash; }
 
   // -----------------------Namespec support -------------------------------
-  bool resolvePath(const LinkerConfig &PConfig,
+  bool resolvePath(const LinkerConfig &Config,
                    bool PathAlreadyResolved = false);
 
   /// Resolve an input using mapping-file semantics.
   /// Unmapped namespecs retain normal -l search behavior.
   bool resolveMappedPath(const LinkerConfig &Config);
 
-  bool resolvePathMappingFile(const LinkerConfig &PConfig,
+  bool resolvePathMappingFile(const LinkerConfig &Config,
                               const std::string &MappingKey);
 
   /// -------------------------Input Type ---------------------------
@@ -180,8 +180,6 @@ public:
   }
 
   void setInputFile(InputFile *Inp);
-
-  void overrideInputFile(InputFile *Inp);
 
   /// -------------------------Helper functions ---------------------
   bool isArchiveMember() const { return Type == ArchiveMember; }

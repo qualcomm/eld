@@ -39,12 +39,10 @@
 
 /// If llvm::Error contains an error, then returns diagnostic entry
 /// created from llvm::Error; Otherwise does nothing.
-#define LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(llvmExp)                             \
-  if (auto E = llvmExp.takeError()) {                                          \
-    plugin::DiagnosticEntry diagEntry =                                        \
-        this->m_Module.getConfig().getDiagEngine()->convertToDiagEntry(        \
-            std::move(E));                                                     \
-    return std::make_unique<plugin::DiagnosticEntry>(diagEntry);               \
+#define LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(DG, LLVMExp)                         \
+  if (auto Err = (LLVMExp).takeError()) {                                      \
+    return std::make_unique<plugin::DiagnosticEntry>(                          \
+        (DG).convertToDiagEntry(std::move(Err)));                              \
   }
 
 namespace eld {
@@ -132,12 +130,12 @@ public:
   DiagnosticEngine(const DiagnosticEngine &) = delete;
   DiagnosticEngine &operator=(const DiagnosticEngine &) = delete;
 
-  void setInfoMap(std::unique_ptr<DiagnosticInfos> PInfo);
+  void setInfoMap(std::unique_ptr<DiagnosticInfos> Infos);
 
   DiagnosticPrinter *getPrinter() const { return Printer; }
 
   // report - issue the message to the printer
-  MsgHandler raise(DiagIDType PId);
+  MsgHandler raise(DiagIDType ID);
 
   /// Raise a plugin diagnostic.
   /// Plugin diagnostic function has two differences from the already
@@ -173,7 +171,7 @@ public:
     void reset() {
       NumArgs = 0;
       ID.reset();
-      severity = None;
+      Severity = None;
       File = nullptr;
       Plugin = nullptr;
       Location.reset();
@@ -187,7 +185,7 @@ public:
     uint8_t ArgumentKinds[MaxArguments];
     int8_t NumArgs = 0;
     std::optional<DiagIDType> ID;
-    Severity severity = Severity::None;
+    Severity Severity = Severity::None;
     Input *File = nullptr;
     const eld::Plugin *Plugin = nullptr;
     std::optional<DiagnosticLocation> Location;
@@ -277,9 +275,9 @@ private:
   // emit - process the message to printer
   bool emit(std::unique_lock<std::timed_mutex> Lock);
 
-  State &state() { return State; }
+  State &getState() { return State; }
 
-  const State &state() const { return State; }
+  const State &getState() const { return State; }
 
 private:
   DiagnosticPrinter *Printer = nullptr;
@@ -289,7 +287,7 @@ private:
 
   /// In severity mask, the severity associated bits are 1 valued and
   /// the other bits are 0 valued.
-  static constexpr DiagIDType SeverityMask = ((1 << NumOfSeverityBits) - 1)
+  static constexpr DiagIDType severityMask = ((1 << NumOfSeverityBits) - 1)
                                              << NumOfBaseDiagBits;
   friend class MsgHandler;
   friend class Diagnostic;

@@ -15,25 +15,27 @@ namespace eld {
 
 class RISCVInfo : public TargetInfo {
 public:
-  RISCVInfo(LinkerConfig &m_Config);
+  RISCVInfo(LinkerConfig &Config);
 
   uint32_t machine() const override { return llvm::ELF::EM_RISCV; }
 
   std::string getMachineStr() const override { return "RISC-V"; }
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  uint64_t flags() const override { return m_OutputFlag ? *m_OutputFlag : 0; }
+  uint64_t getELFFlags() const override {
+    return OutputELFFlag ? *OutputELFFlag : 0;
+  }
 
   uint8_t OSABI() const override;
 
-  bool checkFlags(uint64_t flag, const InputFile *pInputFile,
-                  bool hasExecutableSections) override;
+  bool checkFlags(uint64_t Flag, const InputFile *Input,
+                  bool HasExecutableSections) override;
 
-  std::string flagString(uint64_t pFlag) const override;
+  std::string flagString(uint64_t ELFFlag) const override;
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
-                bool isPhdr) override {
-    if (pModule.getScript().linkerScriptHasSectionsCommand())
+  bool needEhdr(Module &LinkModule, bool LinkerScriptHasSectionsCmd,
+                bool IsPhdr) override {
+    if (LinkModule.getScript().getLinkerScriptHasSectionsCommand())
       return false;
     return true;
   }
@@ -42,18 +44,18 @@ public:
 
   llvm::StringRef getOutputMCPU() const override;
 
-  bool InitializeDefaultMappings(Module &pModule) override;
+  bool InitializeDefaultMappings(Module &LinkModule) override;
 
-  bool isCompatible(uint64_t pFlag, const std::string &pFile) const;
+  bool isCompatible(uint64_t ELFFlag, const std::string &File) const;
 
   bool recordEFlag(InputFile *, uint32_t Flag);
 
 private:
-  bool isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const;
+  bool isABIFlagSet(uint64_t InputFlag, uint32_t ABIFlag) const;
 
 private:
-  uint64_t translateFlag(uint64_t pFlag) const;
-  std::optional<uint64_t> m_OutputFlag;
+  uint64_t translateFlag(uint64_t ELFFlag) const;
+  std::optional<uint64_t> OutputELFFlag;
   llvm::DenseMap<const InputFile *, uint64_t> InputFlags;
 };
 

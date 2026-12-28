@@ -72,7 +72,7 @@ public:
     return RelocationSections;
   }
 
-  uint32_t getCurrentSectionIndex() const { return MSectionTable.size(); }
+  uint32_t getCurrentSectionIndex() const { return getSections().size(); }
 
   virtual bool isELFNeeded() { return true; }
 

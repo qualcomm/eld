@@ -11,7 +11,8 @@ using namespace eld;
 
 EnterScopeCmd::EnterScopeCmd() : ScriptCommand(ScriptCommand::ENTER_SCOPE) {}
 
-eld::Expected<void> EnterScopeCmd::activate(Module &CurModule) {
+eld::Expected<void> EnterScopeCmd::activate(Module &CurModule,
+                                            LinkerConfig &Config) {
   return eld::Expected<void>();
 }
 

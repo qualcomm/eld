@@ -19,9 +19,9 @@ class Plugin;
 /// Records ordered plugin operations.
 class PluginActivityLog {
 public:
-  PluginActivityLog(const GeneralOptions &GO,
-                    const std::vector<Plugin *> &pAllPlugins)
-      : Options(GO), AllPlugins(pAllPlugins) {}
+  PluginActivityLog(const GeneralOptions &Options,
+                    const std::vector<Plugin *> &AllPlugins)
+      : Options(Options), AllPlugins(AllPlugins) {}
 
   void addPluginOperation(PluginOp &Op) {
     PluginOperations.push_back(std::ref(Op));

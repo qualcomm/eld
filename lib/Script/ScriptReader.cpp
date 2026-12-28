@@ -27,24 +27,24 @@
 
 using namespace eld;
 
-ScriptReader::ScriptReader() : MBTraceScanning(false), MBTraceParsing(false) {
+ScriptReader::ScriptReader() {
   std::optional<std::string> ScriptDebug =
       llvm::sys::Process::GetEnv("LDSCRIPT_DEBUG");
   if (ScriptDebug && *ScriptDebug == "true") {
-    MBTraceScanning = true;
-    MBTraceParsing = true;
+    setTraceScanning();
+    setTraceParsing();
   }
 }
 
-ScriptReader::~ScriptReader() {}
+ScriptReader::~ScriptReader() = default;
 
-bool ScriptReader::readScript(LinkerConfig &PConfig, ScriptFile &PScriptFile) {
-  return readLinkerScriptUsingNewParser(PConfig, PScriptFile);
+bool ScriptReader::readScript(LinkerConfig &Config, ScriptFile &Script) {
+  return readLinkerScriptUsingNewParser(Config, Script);
 }
 
-bool ScriptReader::readLinkerScriptUsingNewParser(LinkerConfig &PConfig,
-                                                  ScriptFile &PScriptFile) {
-  v2::ScriptParser NewScriptParser(PConfig, PScriptFile);
+bool ScriptReader::readLinkerScriptUsingNewParser(LinkerConfig &Config,
+                                                  ScriptFile &Script) {
+  v2::ScriptParser NewScriptParser(Config, Script);
   NewScriptParser.parse();
-  return PConfig.getDiagEngine()->diagnose();
+  return Config.getDiagEngine()->diagnose();
 }

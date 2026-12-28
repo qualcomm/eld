@@ -18,30 +18,33 @@ namespace eld {
 /// \brief Reads a mapping.ini file and ensures it is only read once
 class MappingFileReader {
 public:
-  MappingFileReader(std::string filename) {
-    reader = std::make_unique<eld::INIReader>(filename);
-  }
+  MappingFileReader(const std::string &FileName)
+      : Reader(std::make_unique<eld::INIReader>(FileName)) {}
 
-  bool readMappingFile(eld::LinkerConfig &pConfig) {
-    if (!reader)
+  bool readMappingFile(eld::LinkerConfig &Config) {
+    eld::INIReader *MappingReader = getReader();
+    if (!MappingReader)
       return false;
-    auto r = reader->readINIFile(pConfig.getReproduceTarReader());
-    if (!r)
-      pConfig.raiseDiagEntry(std::move(r.error()));
-    if (!r || (r && !r.value()))
+    auto ReadResult =
+        MappingReader->readINIFile(Config.getReproduceTarReader());
+    if (!ReadResult)
+      Config.raiseDiagEntry(std::move(ReadResult.error()));
+    if (!ReadResult || !ReadResult.value())
       return false;
-    for (const std::string &category : reader->getSections())
-      for (const auto &p : (*reader)[category].getItems()) {
-        if (category == "StringMap")
-          pConfig.addStringMapEntry(p.first, p.second);
+    for (const std::string &Category : MappingReader->getSections())
+      for (const auto &[Key, Value] : (*MappingReader)[Category].getItems()) {
+        if (Category == "StringMap")
+          Config.addStringMapEntry(Key, Value);
         else
-          pConfig.addMapping(p.first, p.second);
+          Config.addMapping(Key, Value);
       }
     return true;
   }
 
 private:
-  std::unique_ptr<eld::INIReader> reader;
+  eld::INIReader *getReader() const { return Reader.get(); }
+
+  std::unique_ptr<eld::INIReader> Reader;
 };
 } // namespace eld
 

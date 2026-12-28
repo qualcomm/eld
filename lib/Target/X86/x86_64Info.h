@@ -15,24 +15,23 @@ namespace eld {
 
 class x86_64Info : public TargetInfo {
 public:
-  x86_64Info(LinkerConfig &m_Config);
+  x86_64Info(LinkerConfig &Config);
 
   uint32_t machine() const override { return llvm::ELF::EM_X86_64; }
   std::string getMachineStr() const override { return "x86_64"; }
 
   /// flags - the value of ElfXX_Ehdr::e_flags
-  uint64_t flags() const override;
+  uint64_t getELFFlags() const override;
 
   uint8_t OSABI() const override;
 
-  bool checkFlags(uint64_t flag, const InputFile *pInputFile,
-                  bool) override;
+  bool checkFlags(uint64_t Flag, const InputFile *Input, bool) override;
 
-  std::string flagString(uint64_t pFlag) const override;
+  std::string flagString(uint64_t ELFFlag) const override;
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
-                bool isPhdr) override {
-    if (pModule.getScript().linkerScriptHasSectionsCommand())
+  bool needEhdr(Module &LinkModule, bool LinkerScriptHasSectionsCmd,
+                bool IsPhdr) override {
+    if (LinkModule.getScript().getLinkerScriptHasSectionsCommand())
       return false;
     return true;
   }
@@ -40,16 +39,16 @@ public:
 
   llvm::StringRef getOutputMCPU() const override;
 
-  bool InitializeDefaultMappings(Module &pModule) override;
+  bool InitializeDefaultMappings(Module &LinkModule) override;
 
   bool isCompatible(Stub *S) const { return true; }
 
   bool recordEFlag(InputFile *, uint32_t Flag);
 
 private:
-  bool isABIFlagSet(uint64_t inputFlag, uint32_t ABIFlag) const;
-  uint64_t translateFlag(uint64_t pFlag) const;
-  int32_t m_OutputFlag;
+  bool isABIFlagSet(uint64_t InputFlag, uint32_t ABIFlag) const;
+  uint64_t translateFlag(uint64_t ELFFlag) const;
+  int32_t OutputELFFlag = 0;
   llvm::DenseMap<const InputFile *, uint64_t> InputFlags;
 };
 

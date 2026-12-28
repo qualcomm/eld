@@ -68,7 +68,7 @@ UpdateLinkStatsPluginOp::UpdateLinkStatsPluginOp(plugin::LinkerWrapper *W,
     : PluginOp(W, PluginOp::UpdateLinkStat, Annotation), StatName(StatName) {}
 
 const eld::Fragment *RelocationDataPluginOp::getFrag() const {
-  return Relocation->targetRef()->frag();
+  return Relocation->getTargetRef()->getFragment();
 }
 
 ResetOffsetPluginOp::ResetOffsetPluginOp(plugin::LinkerWrapper *W,
@@ -79,6 +79,6 @@ ResetOffsetPluginOp::ResetOffsetPluginOp(plugin::LinkerWrapper *W,
       OldOffset(OldOffset) {}
 
 SortInputSectionsForMergingPluginOp::SortInputSectionsForMergingPluginOp(
-    plugin::LinkerWrapper *W, std::string annotation)
+    plugin::LinkerWrapper *W, std::string Annotation)
     : PluginOp(W, PluginOp::PluginOpType::SortInputSectionsForMerging,
-               annotation) {}
+               Annotation) {}

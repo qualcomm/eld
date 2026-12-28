@@ -108,7 +108,7 @@ jobs:
           persist-credentials: false
 
       - name: Record pre-build entry
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule')
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true
@@ -193,7 +193,7 @@ jobs:
           cache-key-prefixes: macos-ccache-${{ env.CACHE_BRANCH }}-${{ runner.arch }}-
 
       - name: Update build entry
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' || (inputs.nightly_run && github.event.workflow_run.event == 'schedule')
         uses: ./eld-workflow-source/.github/workflows/BuildStatusDataRecorder
         with:
           enabled: true

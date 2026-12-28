@@ -30,7 +30,8 @@ GNUVerDefFragment::GNUVerDefFragment(ELFSection *S, uint32_t Align)
 
 template <class ELFT>
 eld::Expected<void>
-GNUVerDefFragment::computeVersionDefs(Module &M, DynStrFragment *DynStr,
+GNUVerDefFragment::computeVersionDefs(Module &M, const LinkerConfig &Config,
+                                      DynStrFragment *DynStr,
                                       DiagnosticEngine &DE) {
   const auto &VSNodes = M.getVersionScriptNodes();
   if (VSNodes.empty())
@@ -39,9 +40,9 @@ GNUVerDefFragment::computeVersionDefs(Module &M, DynStrFragment *DynStr,
   VerDefEntrySize = sizeof(typename ELFT::Verdef);
   VerdAuxEntrySize = sizeof(typename ELFT::Verdaux);
 
-  const GeneralOptions &options = M.getConfig().options();
+  const GeneralOptions &options = Config.getOptions();
   std::string baseVersion = "";
-  std::string SOName = options.soname();
+  std::string SOName = options.getSOName();
   if (!SOName.empty())
     baseVersion = SOName;
   else {
@@ -76,7 +77,7 @@ GNUVerDefFragment::computeVersionDefs(Module &M, DynStrFragment *DynStr,
   return {};
 }
 
-size_t GNUVerDefFragment::size() const {
+size_t GNUVerDefFragment::getSize() const {
   size_t VerDefSize = VersionDefs.size() * VerDefEntrySize;
   size_t VerdAuxSize = 0;
   for (const auto &VD : VersionDefs)
@@ -84,9 +85,10 @@ size_t GNUVerDefFragment::size() const {
   return VerDefSize + VerdAuxSize;
 }
 
-eld::Expected<void> GNUVerDefFragment::emit(MemoryRegion &Mr, Module &M) {
-  uint8_t *Buf = Mr.begin() + getOffset(M.getConfig().getDiagEngine());
-  bool Is32Bits = M.getConfig().targets().is32Bits();
+eld::Expected<void> GNUVerDefFragment::emit(MemoryRegion &Mr, Module &M,
+                                            const LinkerConfig &Config) {
+  uint8_t *Buf = Mr.begin() + getOffset(Config.getDiagEngine());
+  bool Is32Bits = Config.getTargetOptions().is32Bits();
   if (Is32Bits)
     return emitImpl<llvm::object::ELF32LE>(Buf, M);
   else
@@ -131,10 +133,12 @@ eld::Expected<void> GNUVerDefFragment::emitImpl(uint8_t *Buf, Module &M) {
 // Explicit instantiations
 template eld::Expected<void>
 GNUVerDefFragment::computeVersionDefs<llvm::object::ELF32LE>(
-    Module &M, DynStrFragment *DynStr, DiagnosticEngine &DE);
+    Module &M, const LinkerConfig &Config, DynStrFragment *DynStr,
+    DiagnosticEngine &DE);
 template eld::Expected<void>
 GNUVerDefFragment::computeVersionDefs<llvm::object::ELF64LE>(
-    Module &M, DynStrFragment *DynStr, DiagnosticEngine &DE);
+    Module &M, const LinkerConfig &Config, DynStrFragment *DynStr,
+    DiagnosticEngine &DE);
 template eld::Expected<void>
 GNUVerDefFragment::emitImpl<llvm::object::ELF32LE>(uint8_t *Buf, Module &M);
 template eld::Expected<void>

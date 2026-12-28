@@ -22,27 +22,29 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // AArch64ErrataFactory
 //===----------------------------------------------------------------------===//
-AArch64ErrataFactory::AArch64ErrataFactory(Stub *targetStub) : S(targetStub) {}
+AArch64ErrataFactory::AArch64ErrataFactory(Stub *TargetStub)
+    : ErrataStub(TargetStub) {}
 
-AArch64ErrataFactory::~AArch64ErrataFactory() {}
+AArch64ErrataFactory::~AArch64ErrataFactory() = default;
 
 /// create - create a stub if needed, otherwise return nullptr
 BranchIsland *
-AArch64ErrataFactory::create(Fragment *frag, uint32_t pOffset,
-                             eld::IRBuilder &pBuilder,
-                             AArch64ErrataIslandFactory &pErrataIslandFactory) {
+AArch64ErrataFactory::create(Fragment *Frag, uint32_t Offset,
+                             eld::IRBuilder &Builder,
+                             AArch64ErrataIslandFactory &IslandFactory) {
   // If the target has not registered a stub to check relocations
   // against, we cannot create a stub.
-  if (!S) {
+  Stub *TargetStub = getTargetStub();
+  if (!TargetStub) {
     assert(0 && "target is calling relaxation without a stub registered");
     return nullptr;
   }
 
-  BranchIsland *errataIsland = pErrataIslandFactory.createAArch64ErrataIsland(
-      frag, pOffset, S, pBuilder);
+  BranchIsland *ErrataIsland = IslandFactory.createAArch64ErrataIsland(
+      Frag, Offset, TargetStub, Builder);
 
-  if (errataIsland) {
-    return errataIsland;
+  if (ErrataIsland) {
+    return ErrataIsland;
   } else {
     assert(0 && "cannot create errata island");
   }

@@ -12,8 +12,8 @@
 //===----------------------------------------------------------------------===//
 
 #define DECL_AARCH64_APPLY_RELOC_FUNC(Name)                                    \
-  static AArch64Relocator::Result Name(Relocation &pEntry,                     \
-                                       AArch64Relocator &pParent);
+  static AArch64Relocator::Result Name(Relocation &Reloc,                      \
+                                       AArch64Relocator &Parent);
 
 #define DECL_AARCH64_APPLY_RELOC_FUNCS                                         \
   DECL_AARCH64_APPLY_RELOC_FUNC(none)                                          \

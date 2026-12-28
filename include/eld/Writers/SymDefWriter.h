@@ -24,21 +24,23 @@ class LinkerConfig;
 
 class SymDefWriter {
 public:
-  SymDefWriter(LinkerConfig &Config);
+  explicit SymDefWriter(const LinkerConfig &Config);
 
   eld::Expected<void> init();
 
   ~SymDefWriter();
 
-  llvm::raw_ostream &outputStream() const;
+  llvm::raw_ostream &getOutputStream() const;
 
-  std::error_code writeSymDef(Module &CurModule);
+  std::error_code writeSymDef(const Module &LinkModule);
 
 private:
+  const LinkerConfig &getConfig() const { return Config; }
+
   void addHeader();
 
-  LinkerConfig &Config;
-  llvm::raw_fd_ostream *SymDefFile;
+  const LinkerConfig &Config;
+  llvm::raw_fd_ostream *SymDefFile = nullptr;
 };
 
 } // namespace eld

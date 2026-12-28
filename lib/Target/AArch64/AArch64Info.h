@@ -24,44 +24,46 @@ class GNULDBackend;
 
 class AArch64Info : public TargetInfo {
 public:
-  AArch64Info(LinkerConfig &pConfig);
+  AArch64Info(LinkerConfig &Config);
 
   uint32_t machine() const override { return llvm::ELF::EM_AARCH64; }
 
   std::string getMachineStr() const override { return "AArch64"; }
 
   // AArch64's max page size is 64K.
-  uint64_t abiPageSize(bool linkerScriptHasSectionsCmd) const override {
+  uint64_t getABIPageSize(bool LinkerScriptHasSectionsCmd) const override {
     return 0x1000;
   }
 
   uint64_t defaultTextSegmentAddr() const { return 0x400000; }
 
   // There are no processor-specific flags so this field shall contain zero.
-  uint64_t flags() const override { return 0x0; }
+  uint64_t getELFFlags() const override { return 0x0; }
 
-  uint64_t startAddr(bool linkerScriptHasSectionsCmd, bool isDynExec,
-                     bool loadPhdr) const override {
+  uint64_t startAddr(bool LinkerScriptHasSectionsCmd, bool IsDynExec,
+                     bool LoadPhdr) const override {
     // When linker script presents, the start address is 0x0
-    if (linkerScriptHasSectionsCmd)
+    if (LinkerScriptHasSectionsCmd)
       return 0x0;
 
     // Handle non-shared library executables & Linux.
-    if (m_Config.isNonPIEExecutable() &&
-        m_Config.targets().triple().isOSLinux())
+    if (getConfig().isNonPIEExecutable() &&
+        getConfig().getTargetOptions().getTriple().isOSLinux())
       return 0x400000;
 
     return 0;
   }
 
-  bool isAndroid() const { return (m_Config.targets().triple().isAndroid()); }
+  bool isAndroid() const {
+    return (getConfig().getTargetOptions().getTriple().isAndroid());
+  }
 
-  bool needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
-                bool isPhdr) override;
+  bool needEhdr(Module &Module, bool LinkerScriptHasSectionsCmd,
+                bool IsPhdr) override;
 
-  bool InitializeDefaultMappings(Module &pModule) override;
+  bool InitializeDefaultMappings(Module &Module) override;
 
-  std::string flagString(uint64_t flag) const override;
+  std::string flagString(uint64_t Flag) const override;
 };
 
 } // namespace eld

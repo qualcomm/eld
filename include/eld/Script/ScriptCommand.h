@@ -20,6 +20,7 @@
 
 namespace eld {
 
+class LinkerConfig;
 class Module;
 class InputFile;
 
@@ -55,10 +56,9 @@ public:
     REGION_ALIAS
   };
 
-  ScriptCommand(Kind PKind)
-      : ScriptFileKind(PKind), ParentScriptCommand(nullptr) {}
+  ScriptCommand(Kind CommandType) : CommandKind(CommandType) {}
 
-  virtual ~ScriptCommand() {};
+  virtual ~ScriptCommand() = default;
 
   virtual void dump(llvm::raw_ostream &Outs) const = 0;
 
@@ -71,22 +71,24 @@ public:
     dump(Outs);
   }
 
-  virtual eld::Expected<void> activate(Module &) = 0;
+  virtual eld::Expected<void> activate(Module &, LinkerConfig &Config) = 0;
 
-  eld::Expected<void> activateOnce(Module &M);
+  eld::Expected<void> activateOnce(Module &Mod, LinkerConfig &Config);
 
-  Kind getKind() const { return ScriptFileKind; }
+  Kind getKind() const { return CommandKind; }
 
   bool isActivated() const { return Activated; }
 
   /// ----------------- Extra Informative Context --------------
-  void setInputFileInContext(InputFile *File) { ThisScriptFile = File; }
+  void setInputFileInContext(InputFile *File) { ContextFile = File; }
 
-  void setLineNumberInContext(size_t Context) { LineNumber = Context; }
+  void setLineNumberInContext(size_t Line) { LineNumber = Line; }
 
-  bool hasInputFileInContext() const { return ThisScriptFile; }
+  bool hasInputFileInContext() const {
+    return getInputFileInContext() != nullptr;
+  }
 
-  InputFile *getInputFileInContext() const { return ThisScriptFile; }
+  InputFile *getInputFileInContext() const { return ContextFile; }
 
   bool hasLineNumberInContext() const { return LineNumber.has_value(); }
 
@@ -100,66 +102,64 @@ public:
   /// -------------------- Parent Information --------------------
   virtual uint32_t getDepth() const;
 
-  void setParent(ScriptCommand *Parent) { ParentScriptCommand = Parent; }
+  void setParent(ScriptCommand *Parent) { ParentCommand = Parent; }
 
-  ScriptCommand *getParent() const { return ParentScriptCommand; }
+  ScriptCommand *getParent() const { return ParentCommand; }
 
   void doIndent(llvm::raw_ostream &Outs) const;
 
   /// ------------------Helper functions---------------------------
 
-  bool isAssert() const { return ScriptFileKind == ASSERT; }
+  bool isAssert() const { return getKind() == ASSERT; }
 
-  bool isAssignment() const { return ScriptFileKind == ASSIGNMENT; }
+  bool isAssignment() const { return getKind() == ASSIGNMENT; }
 
-  bool isEnterScope() const { return ScriptFileKind == ENTER_SCOPE; }
+  bool isEnterScope() const { return getKind() == ENTER_SCOPE; }
 
-  bool isExitScope() const { return ScriptFileKind == EXIT_SCOPE; }
+  bool isExitScope() const { return getKind() == EXIT_SCOPE; }
 
-  bool isEntry() const { return ScriptFileKind == ENTRY; }
+  bool isEntry() const { return getKind() == ENTRY; }
 
-  bool isExtern() const { return ScriptFileKind == EXTERN; }
+  bool isExtern() const { return getKind() == EXTERN; }
 
-  bool isGroup() const { return ScriptFileKind == GROUP; }
+  bool isGroup() const { return getKind() == GROUP; }
 
-  bool isInput() const { return ScriptFileKind == INPUT; }
+  bool isInput() const { return getKind() == INPUT; }
 
-  bool isRuleContainer() const { return ScriptFileKind == INPUT_SECT_DESC; }
+  bool isRuleContainer() const { return getKind() == INPUT_SECT_DESC; }
 
-  bool isNoCrossRefs() const { return ScriptFileKind == NOCROSSREFS; }
+  bool isNoCrossRefs() const { return getKind() == NOCROSSREFS; }
 
-  bool isOutput() const { return ScriptFileKind == OUTPUT; }
+  bool isOutput() const { return getKind() == OUTPUT; }
 
-  bool isOutputArch() const { return ScriptFileKind == OUTPUT_ARCH; }
+  bool isOutputArch() const { return getKind() == OUTPUT_ARCH; }
 
-  bool isOutputFormat() const { return ScriptFileKind == OUTPUT_FORMAT; }
+  bool isOutputFormat() const { return getKind() == OUTPUT_FORMAT; }
 
   bool isOutputSectionDescription() const {
-    return ScriptFileKind == OUTPUT_SECT_DESC;
+    return getKind() == OUTPUT_SECT_DESC;
   }
 
-  bool isPhdrDesc() const { return ScriptFileKind == PHDR_DESC; }
+  bool isPhdrDesc() const { return getKind() == PHDR_DESC; }
 
-  bool isPhdrs() const { return ScriptFileKind == PHDRS; }
+  bool isPhdrs() const { return getKind() == PHDRS; }
 
-  bool isPlugin() const { return ScriptFileKind == PLUGIN; }
+  bool isPlugin() const { return getKind() == PLUGIN; }
 
-  bool isSearchDir() const { return ScriptFileKind == SEARCH_DIR; }
+  bool isSearchDir() const { return getKind() == SEARCH_DIR; }
 
-  bool isSections() const { return ScriptFileKind == SECTIONS; }
+  bool isSections() const { return getKind() == SECTIONS; }
 
-  bool isMemoryDesc() const { return ScriptFileKind == MEMORY_DESC; }
+  bool isMemoryDesc() const { return getKind() == MEMORY_DESC; }
 
   virtual void pushBack(ScriptCommand *) {}
 
 private:
-  Kind ScriptFileKind;
+  Kind CommandKind;
   bool Activated = false;
-  InputFile *ThisScriptFile = nullptr;
-  // m_LineNum represents the line number corresponding to the script command in
-  // m_ScriptFile
+  InputFile *ContextFile = nullptr;
   std::optional<size_t> LineNumber;
-  ScriptCommand *ParentScriptCommand;
+  ScriptCommand *ParentCommand = nullptr;
 };
 
 } // namespace eld

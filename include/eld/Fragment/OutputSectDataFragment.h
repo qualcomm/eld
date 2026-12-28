@@ -21,9 +21,10 @@ public:
     return F->getKind() == Fragment::OutputSectDataFragType;
   }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
 private:
   OutputSectData &OutSectData;

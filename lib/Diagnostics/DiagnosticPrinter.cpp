@@ -76,45 +76,45 @@ void DiagnosticPrinter::printDiagnostic(
 /// HandleDiagnostic - Handle this diagnostic, reporting it to the user or
 /// capturing it to a log as needed.
 eld::Expected<void>
-DiagnosticPrinter::handleDiagnostic(DiagnosticEngine::Severity PSeverity,
-                                    const Diagnostic &PInfo) {
-  if (PSeverity == DiagnosticEngine::Warning) {
+DiagnosticPrinter::handleDiagnostic(DiagnosticEngine::Severity Severity,
+                                    const Diagnostic &Message) {
+  if (Severity == DiagnosticEngine::Warning) {
     ++NumWarnings;
     // Skip printing warning messages above warning limit
     // Warning limit 0 is treated as no limit
-    if (UserWarningLimit && (NumWarnings >= UserWarningLimit))
+    if (UserWarningLimit && getNumWarnings() >= UserWarningLimit)
       return {};
   }
 
-  if (PSeverity == DiagnosticEngine::CriticalWarning)
+  if (Severity == DiagnosticEngine::CriticalWarning)
     ++NumCriticalWarnings;
 
-  if (PSeverity <= DiagnosticEngine::Error) {
+  if (Severity <= DiagnosticEngine::Error) {
     ++NumErrors;
     // Skip printing error messages above error limit
     // Error limit 0 is treated as no limit
-    if (UserErrorLimit && (NumErrors.load() >= UserErrorLimit))
+    if (UserErrorLimit && getNumErrors() >= UserErrorLimit)
       return {};
   }
 
-  if (PSeverity == DiagnosticEngine::Fatal)
+  if (Severity == DiagnosticEngine::Fatal)
     ++NumFatalErrors;
 
-  if (PSeverity == DiagnosticEngine::InternalError)
+  if (Severity == DiagnosticEngine::InternalError)
     ++NumInternalErrors;
 
   std::string OutString;
-  eld::Expected<void> ExpFormatRes = PInfo.format(OutString);
+  eld::Expected<void> ExpFormatRes = Message.format(OutString);
   if (!ExpFormatRes)
     return ExpFormatRes;
 
   auto PrintDiagnostic = [&](const enum llvm::raw_ostream::Colors Color,
                              llvm::StringRef Type) {
-    const auto &Location = PInfo.getLocation();
-    printDiagnostic(Color, Type, OutString, PInfo.getPluginName(),
+    const auto &Location = Message.getLocation();
+    printDiagnostic(Color, Type, OutString, Message.getPluginName(),
                     Location ? &*Location : nullptr);
   };
-  switch (PSeverity) {
+  switch (Severity) {
   case DiagnosticEngine::Unreachable: {
     PrintDiagnostic(UnreachableColor, "Fatal");
     break;
@@ -172,12 +172,12 @@ DiagnosticPrinter::handleDiagnostic(DiagnosticEngine::Severity PSeverity,
     break;
   }
 
-  switch (PSeverity) {
+  switch (Severity) {
   case DiagnosticEngine::Unreachable: {
     if (Progress)
       Progress->clear();
     OStream << "\n\n";
-    const auto &Location = PInfo.getLocation();
+    const auto &Location = Message.getLocation();
     printDiagnostic(FatalColor, "", OutString, /*pluginName=*/"",
                     Location ? &*Location : nullptr);
   }

@@ -18,9 +18,9 @@ class LinkerConfig;
  */
 class StringFragment : public Fragment {
 public:
-  StringFragment(std::string Str, ELFSection *O = nullptr);
+  StringFragment(std::string Text, ELFSection *Section = nullptr);
 
-  ~StringFragment();
+  ~StringFragment() override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::String;
@@ -30,9 +30,10 @@ public:
 
   static bool classof(const StringFragment *) { return true; }
 
-  size_t size() const override;
+  size_t getSize() const override;
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  eld::Expected<void> emit(MemoryRegion &Region, Module &LinkModule,
+                           const LinkerConfig &Config) override;
 
 private:
   std::string FragmentString;

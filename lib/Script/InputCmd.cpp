@@ -22,58 +22,58 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // InputCmd
 //===----------------------------------------------------------------------===//
-InputCmd::InputCmd(const LinkerConfig &Config, StringList &PStringList,
-                   const Attribute &Attribute, ScriptFile &ScriptFile)
-    : ScriptCommand(ScriptCommand::INPUT), ThisStringList(PStringList),
-      ThisBuilder(Config, Attribute), ThisScriptFile(ScriptFile) {}
-
-
+InputCmd::InputCmd(const LinkerConfig &Config, StringList &Inputs,
+                   const Attribute &Attrs, ScriptFile &Script)
+    : ScriptCommand(ScriptCommand::INPUT), InputList(Inputs),
+      Builder(Config, Attrs), SourceScript(Script) {}
 
 void InputCmd::dump(llvm::raw_ostream &Outs) const {
   Outs << "INPUT(";
   bool Prev = false, Cur = false;
   bool HasInput = false;
-  for (auto *S : ThisStringList.tokens()) {
-    InputToken *Input = llvm::cast<InputToken>(S);
-    Cur = Input->asNeeded();
+  for (auto *Entry : InputList.getTokenRange()) {
+    InputToken *Input = llvm::cast<InputToken>(Entry);
+    Cur = Input->getAsNeeded();
     if (!Prev && Cur)
       Outs << "AS_NEEDED(";
     else if (Prev && !Cur)
       Outs << ")";
     if (HasInput)
       Outs << " ";
-    if (Input->type() == InputToken::NameSpec)
+    if (Input->getType() == InputToken::NameSpec)
       Outs << "-l";
-    Outs << Input->name();
+    Outs << Input->getName();
     HasInput = true;
     Prev = Cur;
   }
 
-  if (!ThisStringList.empty() && Prev)
+  if (!InputList.empty() && Prev)
     Outs << ")";
 
   Outs << ")\n";
 }
 
-eld::Expected<void> InputCmd::activate(Module &CurModule) {
+eld::Expected<void> InputCmd::activate(Module &CurModule,
+                                       LinkerConfig &Config) {
   // Prefer ScriptCommand context (handles included scripts).
-  InputFile *parentScriptFile = &ThisScriptFile.getLinkerScriptFile();
+  InputFile *ParentScriptFile = &SourceScript.getLinkerScriptFile();
 
-  for (auto *S : ThisStringList.tokens()) {
-    InputToken *Token = llvm::cast<InputToken>(S);
-    Token = ThisScriptFile.findResolvedFilename(Token);
-    if (Token->asNeeded())
-      ThisBuilder.getAttributes().setAsNeeded();
+  for (auto *Entry : InputList.getTokenRange()) {
+    InputToken *Token = llvm::cast<InputToken>(Entry);
+    Token = SourceScript.findResolvedFilename(Token);
+    if (Token->getAsNeeded())
+      Builder.getAttributes().setAsNeeded();
     else
-      ThisBuilder.getAttributes().unsetAsNeeded();
-    switch (Token->type()) {
+      Builder.getAttributes().unsetAsNeeded();
+    switch (Token->getType()) {
     case InputToken::File: {
-      Input *I = ThisBuilder.createDeferredInput(Token->name(), Input::Script);
-      I->setParentScriptFile(parentScriptFile);
+      Input *DeferredInput =
+          Builder.createDeferredInput(Token->getName(), Input::Script);
+      DeferredInput->setParentScriptFile(ParentScriptFile);
       break;
     }
     case InputToken::NameSpec: {
-      ThisBuilder.createDeferredInput(Token->name(), Input::Namespec);
+      Builder.createDeferredInput(Token->getName(), Input::Namespec);
       break;
     }
     default:
@@ -82,9 +82,9 @@ eld::Expected<void> InputCmd::activate(Module &CurModule) {
   }
 
   // Add all inputs that were read from the script to the input itself.
-  for (auto &N : ThisBuilder.getTree())
-    ThisScriptFile.getLinkerScriptFile().addNode(N);
+  for (auto &Node : Builder.getTree())
+    SourceScript.getLinkerScriptFile().addNode(Node);
 
-  ThisBuilder.getTree().clear();
+  Builder.getTree().clear();
   return eld::Expected<void>();
 }

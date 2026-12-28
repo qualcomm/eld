@@ -20,44 +20,45 @@ using namespace eld;
 //===--------------------------------------------------------------------===//
 // TemplateRelocator
 //===--------------------------------------------------------------------===//
-TemplateRelocator::TemplateRelocator(TemplateLDBackend &pParent,
-                                     LinkerConfig &pConfig, Module &pModule)
-    : Relocator(pConfig, pModule), m_Target(pParent) {
+TemplateRelocator::TemplateRelocator(TemplateLDBackend &Backend,
+                                     LinkerConfig &Config, Module &LinkModule)
+    : Relocator(Config, LinkModule), TargetBackend(Backend) {
   // Mark force verify bit for specified relocations
-  if (m_Module.getPrinter()->verifyReloc() &&
-      config().options().verifyRelocList().size()) {
-    auto &list = config().options().verifyRelocList();
+  if (this->getModule().getPrinter()->verifyReloc() &&
+      getConfig().getOptions().getVerifyRelocList().size()) {
+    auto &list = getConfig().getOptions().getVerifyRelocList();
     for (auto &i : RelocDesc) {
-      auto RelocInfo = llvm::Template::Relocs[i.type];
+      auto RelocInfo = llvm::Template::Relocs[i.Type];
       if (list.find(RelocInfo.Name) != list.end())
-        i.forceVerify = true;
+        i.ForceVerify = true;
     }
   }
 }
 
-Relocator::Result TemplateRelocator::applyRelocation(Relocation &pRelocation) {
-  Relocation::Type type = pRelocation.type();
+Relocator::Result TemplateRelocator::applyRelocation(Relocation &relocation) {
+  Relocation::Type type = relocation.getType();
 
-  ResolveInfo *symInfo = pRelocation.symInfo();
+  ResolveInfo *symInfo = relocation.getSymInfo();
 
   if (symInfo) {
-    LDSymbol *outSymbol = symInfo->outSymbol();
+    LDSymbol *outSymbol = symInfo->getOutputSymbol();
     if (outSymbol && outSymbol->hasFragRef()) {
-      ELFSection *S = outSymbol->fragRef()->frag()->getOwningSection();
+      ELFSection *S =
+          outSymbol->getFragRef()->getFragment()->getOwningSection();
       if (S->isDiscard() ||
           (S->getOutputSection() && S->getOutputSection()->isDiscard())) {
-        std::lock_guard<std::mutex> relocGuard(m_RelocMutex);
-        issueUndefRef(pRelocation, *S->getInputFile(), S);
+        std::lock_guard<std::mutex> relocGuard(TargetRelocationMutex);
+        issueUndefRef(relocation, *S->getInputFile(), S);
         return Relocator::OK;
       }
     }
   }
 
   // apply the relocation
-  return RelocDesc[type].func(pRelocation, *this, RelocDesc[type]);
+  return RelocDesc[type].Apply(relocation, *this, RelocDesc[type]);
 }
 
-const char *TemplateRelocator::getName(Relocation::Type pType) const {
+const char *TemplateRelocator::getName(Relocation::Type type) const {
   return "";
 }
 
@@ -65,41 +66,41 @@ void TemplateRelocator::scanDeferredRelocation(InputFile &Input,
                                                Relocation &Reloc,
                                                ELFSection &Section,
                                                CopyRelocs &CopyRelocSet) {
-  eld::IRBuilder &Linker = *module().getIRBuilder();
-  if (Reloc.symInfo()->isLocal())
+  eld::IRBuilder &Linker = *getModule().getIRBuilder();
+  if (Reloc.getSymInfo()->isLocal())
     scanLocalReloc(Input, Reloc, Linker, Section);
   else
     scanGlobalReloc(Input, Reloc, Linker, Section);
 }
 
-Relocation::Size TemplateRelocator::getSize(Relocation::Type pType) const {
+Relocation::Size TemplateRelocator::getSize(Relocation::Type type) const {
   return 0;
 }
 
-void TemplateRelocator::scanLocalReloc(InputFile &pInput, Relocation &pReloc,
-                                       eld::IRBuilder &pBuilder,
-                                       ELFSection &pSection) {}
+void TemplateRelocator::scanLocalReloc(InputFile &input, Relocation &reloc,
+                                       eld::IRBuilder &builder,
+                                       ELFSection &section) {}
 
-void TemplateRelocator::scanGlobalReloc(InputFile &pInput, Relocation &pReloc,
-                                        eld::IRBuilder &pBuilder,
-                                        ELFSection &pSection) {}
+void TemplateRelocator::scanGlobalReloc(InputFile &input, Relocation &reloc,
+                                        eld::IRBuilder &builder,
+                                        ELFSection &section) {}
 
-void TemplateRelocator::partialScanRelocation(Relocation &pReloc,
-                                              const ELFSection &pSection) {
-  pReloc.updateAddend(m_Module);
+void TemplateRelocator::partialScanRelocation(Relocation &reloc,
+                                              const ELFSection &section) {
+  reloc.updateAddend(this->getModule(), getConfig());
 
   // if we meet a section symbol
-  if (pReloc.symInfo()->type() == ResolveInfo::Section) {
-    LDSymbol *input_sym = pReloc.symInfo()->outSymbol();
+  if (reloc.getSymInfo()->getType() == ResolveInfo::Section) {
+    LDSymbol *input_sym = reloc.getSymInfo()->getOutputSymbol();
 
     // 1. update the relocation target offset
     assert(input_sym->hasFragRef());
     // 2. get the output ELFSection which the symbol defined in
-    ELFSection *out_sect = input_sym->fragRef()->getOutputELFSection();
+    ELFSection *out_sect = input_sym->getFragRef()->getOutputELFSection();
 
-    ResolveInfo *sym_info = m_Module.getSectionSymbol(out_sect);
+    ResolveInfo *sym_info = this->getModule().getSectionSymbol(out_sect);
     // set relocation target symbol to the output section symbol's resolveInfo
-    pReloc.setSymInfo(sym_info);
+    reloc.setSymInfo(sym_info);
   }
 }
 
@@ -110,14 +111,14 @@ uint32_t TemplateRelocator::getNumRelocs() const { return TEMPLATE_MAXRELOCS; }
 //=========================================//
 template <typename T>
 Relocator::Result
-VerifyRelocAsNeededHelper(Relocation &pReloc, T Result,
-                          const RelocationDescription &pRelocDesc) {
+VerifyRelocAsNeededHelper(Relocation &reloc, T Result,
+                          const RelocationDescription &relocDesc) {
   Relocator::Result R = Relocator::OK;
   return R;
 }
 
-Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
-                             const RelocationDescription &pRelocDesc) {
+Relocator::Result ApplyReloc(Relocation &reloc, uint32_t Result,
+                             const RelocationDescription &relocDesc) {
 
   // Verify the Relocation.
   Relocator::Result R = Relocator::OK;
@@ -128,13 +129,13 @@ Relocator::Result ApplyReloc(Relocation &pReloc, uint32_t Result,
 // Each relocation function implementation //
 //=========================================//
 
-TemplateRelocator::Result applyNone(Relocation &pReloc,
-                                    TemplateRelocator &pParent,
-                                    RelocationDescription &pRelocDesc) {
+TemplateRelocator::Result applyNone(Relocation &Reloc,
+                                    TemplateRelocator &Parent,
+                                    RelocationDescription &Desc) {
   return TemplateRelocator::OK;
 }
 
-Relocator::Result unsupported(Relocation &pReloc, TemplateRelocator &pParent,
-                              RelocationDescription &pRelocDesc) {
+Relocator::Result unsupported(Relocation &Reloc, TemplateRelocator &Parent,
+                              RelocationDescription &Desc) {
   return TemplateRelocator::Unsupport;
 }

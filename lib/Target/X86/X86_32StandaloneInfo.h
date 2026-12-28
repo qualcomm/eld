@@ -13,13 +13,13 @@ namespace eld {
 
 class X86_32StandaloneInfo : public X86_32Info {
 public:
-  explicit X86_32StandaloneInfo(LinkerConfig &pConfig) : X86_32Info(pConfig) {}
+  explicit X86_32StandaloneInfo(LinkerConfig &Config) : X86_32Info(Config) {}
 
   uint64_t startAddr(bool, bool, bool) const override { return 0; }
 
-  void initializeAttributes(InputBuilder &pBuilder) override {
-    if (m_Config.isLinkPartial() || m_Config.isStaticLink())
-      pBuilder.makeBStatic();
+  void initializeAttributes(InputBuilder &Builder) override {
+    if (getConfig().isLinkPartial() || getConfig().isStaticLink())
+      Builder.makeBStatic();
   }
 };
 

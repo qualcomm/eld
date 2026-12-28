@@ -17,19 +17,19 @@ namespace eld {
 
 class X86_32Relocator : public Relocator {
 public:
-  X86_32Relocator(X86_32LDBackend &pParent, LinkerConfig &pConfig,
-                  Module &pModule);
+  X86_32Relocator(X86_32LDBackend &Parent, LinkerConfig &Config,
+                  Module &LinkModule);
 
   Result applyRelocation(Relocation &) override;
 
-  X86_32LDBackend &getTarget() override { return m_Target; }
-  const X86_32LDBackend &getTarget() const override { return m_Target; }
+  X86_32LDBackend &getTarget() override { return TargetBackend; }
+  const X86_32LDBackend &getTarget() const override { return TargetBackend; }
 
   const char *getName(Relocation::Type) const override;
 
   Size getSize(Relocation::Type) const override;
   uint32_t getNumRelocs() const override;
-  uint32_t relocType() const override { return llvm::ELF::SHT_REL; }
+  uint32_t getRelocSectionType() const override { return llvm::ELF::SHT_REL; }
 
 protected:
   bool canIssueUndefRef(ResolveInfo *Sym) override;
@@ -42,7 +42,7 @@ protected:
                        const ELFSection &Section) const override;
 
 private:
-  X86_32LDBackend &m_Target;
+  X86_32LDBackend &TargetBackend;
 };
 
 } // namespace eld

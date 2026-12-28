@@ -16,17 +16,17 @@
 
 using namespace eld;
 
-EhFrameHdrSection::EhFrameHdrSection(std::string Name, uint32_t pType,
-                                     uint32_t pFlag, uint32_t entSize,
-                                     uint64_t pSize)
+EhFrameHdrSection::EhFrameHdrSection(std::string Name, uint32_t Type,
+                                     uint32_t Flags, uint32_t EntrySize,
+                                     uint64_t Size)
     : ELFSection(Section::Kind::EhFrameHdr, LinkerSectionKind::EhFrameHdr, Name,
-                 pFlag, entSize, /*AddrAlign=*/0, pType, /*Info=*/0,
-                 /*Link=*/nullptr, pSize, /*PAddr=*/0) {}
+                 Flags, EntrySize, /*AddrAlign=*/0, Type, /*Info=*/0,
+                 /*Link=*/nullptr, Size, /*PAddr=*/0) {}
 
-void EhFrameHdrSection::addEhFrame(EhFrameFragment &F) {
-  EhFrames.push_back(&F);
-  for (auto *CIE : F.getCIEs()) {
-    ++NumCIE;
-    NumFDE += CIE->getNumFDE();
+void EhFrameHdrSection::addEhFrame(EhFrameFragment &Frame) {
+  EhFrames.push_back(&Frame);
+  for (auto *CIE : Frame.getCIEs()) {
+    ++CIECount;
+    FDECount += CIE->getNumFDE();
   }
 }

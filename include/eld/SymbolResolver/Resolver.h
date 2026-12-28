@@ -50,10 +50,11 @@ public:
 public:
   virtual ~Resolver();
 
-  /// shouldOverride - Can resolver override the symbol pOld by the symbol pNew?
+  /// shouldOverride - Can resolver override the symbol OldSymbol by the symbol
+  /// NewSymbol?
   /// @return the action should be taken.
-  /// @param pOld the symbol which may be overridden.
-  /// @param pNew the symbol which is used to replace pOld
+  /// @param OldSymbol the symbol which may be overridden.
+  /// @param NewSymbol the symbol which is used to replace OldSymbol
   virtual bool resolve(ResolveInfo &OldSymbol, const ResolveInfo &NewSymbol,
                        bool &CurOverride, LDSymbol::ValueType Value,
                        LinkerConfig *Config, bool IsPostLtoPhase) const = 0;

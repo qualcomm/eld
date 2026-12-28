@@ -17,64 +17,59 @@ namespace {
 
 struct RelocationDescription;
 
-HexagonRelocator::Result none(Relocation &pEntry, HexagonRelocator &pParent,
+HexagonRelocator::Result none(Relocation &Entry, HexagonRelocator &Parent,
                               RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocPCREL(Relocation &pEntry,
-                                    HexagonRelocator &pParent,
+HexagonRelocator::Result relocPCREL(Relocation &Entry, HexagonRelocator &Parent,
                                     RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocGPREL(Relocation &pEntry,
-                                    HexagonRelocator &pParent,
+HexagonRelocator::Result relocGPREL(Relocation &Entry, HexagonRelocator &Parent,
                                     RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocAbs(Relocation &pEntry, HexagonRelocator &pParent,
+HexagonRelocator::Result relocAbs(Relocation &Entry, HexagonRelocator &Parent,
                                   RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocPLTB22PCREL(Relocation &pEntry,
-                                          HexagonRelocator &pParent,
+HexagonRelocator::Result relocPLTB22PCREL(Relocation &Entry,
+                                          HexagonRelocator &Parent,
                                           RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocGOTREL(Relocation &pEntry,
-                                     HexagonRelocator &pParent,
+HexagonRelocator::Result relocGOTREL(Relocation &Entry,
+                                     HexagonRelocator &Parent,
                                      RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocGOT(Relocation &pEntry, HexagonRelocator &pParent,
+HexagonRelocator::Result relocGOT(Relocation &Entry, HexagonRelocator &Parent,
                                   RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocTPREL(Relocation &pEntry,
-                                    HexagonRelocator &pParent,
+HexagonRelocator::Result relocTPREL(Relocation &Entry, HexagonRelocator &Parent,
                                     RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocDTPREL(Relocation &pEntry,
-                                     HexagonRelocator &pParent,
+HexagonRelocator::Result relocDTPREL(Relocation &Entry,
+                                     HexagonRelocator &Parent,
                                      RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocIE(Relocation &pEntry, HexagonRelocator &pParent,
+HexagonRelocator::Result relocIE(Relocation &Entry, HexagonRelocator &Parent,
                                  RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocIEGOT(Relocation &pEntry,
-                                    HexagonRelocator &pParent,
+HexagonRelocator::Result relocIEGOT(Relocation &Entry, HexagonRelocator &Parent,
                                     RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocGDLDGOT(Relocation &pEntry,
-                                      HexagonRelocator &pParent,
+HexagonRelocator::Result relocGDLDGOT(Relocation &Entry,
+                                      HexagonRelocator &Parent,
                                       RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocGDLDPLT(Relocation &pEntry,
-                                      HexagonRelocator &pParent,
+HexagonRelocator::Result relocGDLDPLT(Relocation &Entry,
+                                      HexagonRelocator &Parent,
                                       RelocationDescription &RelocDesc);
-HexagonRelocator::Result relocMsg(Relocation &pEntry, HexagonRelocator &pParent,
+HexagonRelocator::Result relocMsg(Relocation &Entry, HexagonRelocator &Parent,
                                   RelocationDescription &RelocDesc);
-HexagonRelocator::Result unsupport(Relocation &pEntry,
-                                   HexagonRelocator &pParent,
+HexagonRelocator::Result unsupport(Relocation &Entry, HexagonRelocator &Parent,
                                    RelocationDescription &RelocDesc);
 
 struct RelocationDescription;
 
 typedef Relocator::Result (*ApplyFunctionType)(
-    eld::Relocation &pReloc, eld::HexagonRelocator &pParent,
-    RelocationDescription &pRelocDesc);
+    eld::Relocation &Reloc, eld::HexagonRelocator &Parent,
+    RelocationDescription &RelocDescriptor);
 
 struct RelocationDescription {
   // The application function for the relocation.
-  const ApplyFunctionType func;
+  const ApplyFunctionType Func;
   // The Relocation type, this is just kept for convenience when writing new
   // handlers for relocations.
-  const unsigned int type;
+  const unsigned int Type;
   // If the user specified, the relocation to be force verified, the relocation
   // is verified for alignment, truncation errors(only for relocations that take
   // in non signed values, signed values are bound to exceed the number of
   // bits).
-  bool forceVerify;
+  bool ForceVerify;
 };
 
 struct RelocationDescription RelocDesc[] = {

@@ -17,15 +17,15 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // StrToken
 //===----------------------------------------------------------------------===//
-StrToken::StrToken(const std::string &PString, StrToken::Kind K)
-    : Name(PString), Quoted(false), ScriptFileKind(K) {}
+StrToken::StrToken(const std::string &Text, StrToken::Kind TokenType)
+    : Name(Text), TokenKind(TokenType) {}
 
 std::string StrToken::getDecoratedName() const {
-  std::string R = "";
-  if (isQuoted() || LeftQuoted)
-    R = "\"";
-  R += Name;
-  if (isQuoted() || RightQuoted)
-    R += "\"";
-  return R;
+  std::string DecoratedName;
+  if (isQuoted() || isLeftQuoted())
+    DecoratedName = "\"";
+  DecoratedName += getName();
+  if (isQuoted() || isRightQuoted())
+    DecoratedName += "\"";
+  return DecoratedName;
 }

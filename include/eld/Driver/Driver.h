@@ -63,16 +63,16 @@ private:
   getDriverFlavorFromLinkCommand(llvm::ArrayRef<const char *> Args);
 
   std::pair<DriverFlavor, std::string>
-  parseDriverFlavorFromProgramName(const char *argv0);
+  parseDriverFlavorFromProgramName(const char *Argv0);
 
 protected:
   eld::DiagnosticEngine *DiagEngine = nullptr;
   eld::LinkerConfig Config;
 
 private:
-  DriverFlavor m_DriverFlavor = Invalid;
+  DriverFlavor SelectedFlavor = Invalid;
   std::string InferredArchFromProgramName;
-  std::vector<std::string> m_SupportedTargets;
+  std::vector<std::string> SupportedTargets;
 };
 
 #endif

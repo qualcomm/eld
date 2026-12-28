@@ -30,10 +30,11 @@ DynStrFragment::getStringOffset(const std::string &S) const {
   return std::nullopt;
 }
 
-size_t DynStrFragment::size() const { return Contents.size(); }
+size_t DynStrFragment::getSize() const { return Contents.size(); }
 
-eld::Expected<void> DynStrFragment::emit(MemoryRegion &Mr, Module &M) {
-  memcpy(Mr.begin() + getOffset(M.getConfig().getDiagEngine()), Contents.data(),
+eld::Expected<void> DynStrFragment::emit(MemoryRegion &Mr, Module &M,
+                                         const LinkerConfig &Config) {
+  memcpy(Mr.begin() + getOffset(Config.getDiagEngine()), Contents.data(),
          Contents.size());
   return {};
 }

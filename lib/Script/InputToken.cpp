@@ -18,7 +18,6 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // InputToken
 //===----------------------------------------------------------------------===//
-InputToken::InputToken(Type AssignmentType, const std::string &PName,
-                       bool PAsNeeded)
-    : StrToken(PName, StrToken::Input), ThisType(AssignmentType),
-      LinkerScriptHasAsNeeded(PAsNeeded) {}
+InputToken::InputToken(Type TokenType, const std::string &Name, bool AsNeeded)
+    : StrToken(Name, StrToken::Input), InputType(TokenType),
+      IsAsNeeded(AsNeeded) {}

@@ -17,48 +17,49 @@ using namespace llvm;
 //===----------------------------------------------------------------------===//
 // TemplateLDBackend
 //===----------------------------------------------------------------------===//
-TemplateLDBackend::TemplateLDBackend(Module &pModule, TemplateInfo *pInfo)
-    : GNULDBackend(pModule, pInfo) {}
+TemplateLDBackend::TemplateLDBackend(LinkerConfig &Config, Module &module,
+                                     TemplateInfo *targetInfo)
+    : GNULDBackend(Config, module, targetInfo) {}
 
 TemplateLDBackend::~TemplateLDBackend() {}
 
 /// finalizeSymbol - finalize the symbol value
 bool TemplateLDBackend::finalizeTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return true;
 
   return true;
 }
 
 Relocator *TemplateLDBackend::getRelocator() const {
-  assert(nullptr != m_pRelocator);
-  return m_pRelocator;
+  assert(nullptr != relocator);
+  return relocator;
 }
 
 unsigned int
-TemplateLDBackend::getTargetSectionOrder(const ELFSection &pSectHdr) const {
+TemplateLDBackend::getTargetSectionOrder(const ELFSection &section) const {
   return SHO_UNDEFINED;
 }
 
 bool TemplateLDBackend::initRelocator() {
-  if (nullptr == m_pRelocator)
-    m_pRelocator = make<TemplateRelocator>(*this, config(), m_Module);
+  if (nullptr == relocator)
+    relocator = make<TemplateRelocator>(*this, getConfig(), getModule());
 
   return true;
 }
 
-void TemplateLDBackend::initTargetSections(ObjectBuilder &pBuilder) {}
+void TemplateLDBackend::initTargetSections(ObjectBuilder &builder) {}
 
 void TemplateLDBackend::initTargetSymbols() {
-  if (config().isLinkPartial())
+  if (getConfig().isLinkPartial())
     return;
 }
 
 void TemplateLDBackend::initializeAttributes() {
-  getInfo().initializeAttributes(m_Module.getIRBuilder()->getInputBuilder());
+  getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }
 
-Stub *TemplateLDBackend::getBranchIslandStub(Relocation *pReloc,
+Stub *TemplateLDBackend::getBranchIslandStub(Relocation *reloc,
                                              int64_t targetValue) const {
   return nullptr;
 }
@@ -69,18 +70,18 @@ TemplateGOT *TemplateLDBackend::createGOT(GOT::GOTType T, ResolveInfo *R) {
 
 // Record GOT entry.
 void TemplateLDBackend::recordGOT(ResolveInfo *I, TemplateGOT *G) {
-  m_GOTMap[I] = G;
+  gotMap[I] = G;
 }
 
 // Record GOTPLT entry.
 void TemplateLDBackend::recordGOTPLT(ResolveInfo *I, TemplateGOT *G) {
-  m_GOTPLTMap[I] = G;
+  gotPltMap[I] = G;
 }
 
 // Find an entry in the GOT.
 TemplateGOT *TemplateLDBackend::findEntryInGOT(ResolveInfo *I) const {
-  auto Entry = m_GOTMap.find(I);
-  if (Entry == m_GOTMap.end())
+  auto Entry = gotMap.find(I);
+  if (Entry == gotMap.end())
     return nullptr;
   return Entry->second;
 }
@@ -90,13 +91,13 @@ TemplatePLT *TemplateLDBackend::createPLT(ResolveInfo *R) { return nullptr; }
 
 // Record PLT entry
 void TemplateLDBackend::recordPLT(ResolveInfo *I, TemplatePLT *P) {
-  m_PLTMap[I] = P;
+  pltMap[I] = P;
 }
 
 // Find an entry in the PLT
 TemplatePLT *TemplateLDBackend::findEntryInPLT(ResolveInfo *I) const {
-  auto Entry = m_PLTMap.find(I);
-  if (Entry == m_PLTMap.end())
+  auto Entry = pltMap.find(I);
+  if (Entry == pltMap.end())
     return nullptr;
   return Entry->second;
 }
@@ -106,9 +107,10 @@ namespace eld {
 //===----------------------------------------------------------------------===//
 /// createTemplateLDBackend - the help function to create corresponding
 /// TemplateLDBackend
-GNULDBackend *createTemplateLDBackend(eld::Module &pModule) {
-  return make<TemplateLDBackend>(
-      pModule, make<TemplateStandaloneInfo>(pModule.getConfig()));
+GNULDBackend *createTemplateLDBackend(LinkerConfig &Config,
+                                      eld::Module &module) {
+  return make<TemplateLDBackend>(Config, module,
+                                 make<TemplateStandaloneInfo>(Config));
 }
 
 } // namespace eld

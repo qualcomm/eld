@@ -25,18 +25,18 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // OutputSectDesc
 //===----------------------------------------------------------------------===//
-OutputSectDesc::OutputSectDesc(const std::string &PName)
-    : ScriptCommand(ScriptCommand::OUTPUT_SECT_DESC), Name(PName) {}
+OutputSectDesc::OutputSectDesc(const std::string &Name)
+    : ScriptCommand(ScriptCommand::OUTPUT_SECT_DESC), Name(Name) {}
 
 void OutputSectDesc::dump(llvm::raw_ostream &Outs) const {
   Outs << Name << "\t";
 
   if (OutputSectDescProlog.hasVMA()) {
-    OutputSectDescProlog.vma().dump(Outs);
+    OutputSectDescProlog.getVMA().dump(Outs);
     Outs << "\t";
   }
 
-  switch (OutputSectDescProlog.type()) {
+  switch (OutputSectDescProlog.getType()) {
   case NOLOAD:
     Outs << "(NOLOAD)";
     break;
@@ -59,13 +59,13 @@ void OutputSectDesc::dump(llvm::raw_ostream &Outs) const {
 
   if (OutputSectDescProlog.hasLMA()) {
     Outs << "\tAT(";
-    OutputSectDescProlog.lma().dump(Outs);
+    OutputSectDescProlog.getLMA().dump(Outs);
     Outs << ")\n";
   }
 
   if (OutputSectDescProlog.hasAlign()) {
     Outs << "\tALIGN(";
-    OutputSectDescProlog.align().dump(Outs);
+    OutputSectDescProlog.getAlign().dump(Outs);
     Outs << ")\n";
   }
 
@@ -76,11 +76,11 @@ void OutputSectDesc::dump(llvm::raw_ostream &Outs) const {
 
   if (OutputSectDescProlog.hasSubAlign()) {
     Outs << "\tSUBALIGN(";
-    OutputSectDescProlog.subAlign().dump(Outs);
+    OutputSectDescProlog.getSubAlign().dump(Outs);
     Outs << ")\n";
   }
 
-  switch (OutputSectDescProlog.constraint()) {
+  switch (OutputSectDescProlog.getConstraint()) {
   case ONLY_IF_RO:
     Outs << "\tONLY_IF_RO\n";
     break;
@@ -92,7 +92,7 @@ void OutputSectDesc::dump(llvm::raw_ostream &Outs) const {
   }
 
   Outs << "\t{\n";
-  for (auto *Elem : commands()) {
+  for (auto *Elem : getCommands()) {
     switch (Elem->getKind()) {
     case ScriptCommand::ASSIGNMENT:
     case ScriptCommand::INPUT_SECT_DESC:
@@ -123,24 +123,24 @@ void OutputSectDesc::dumpEpilogue(llvm::raw_ostream &Outs) const {
     Outs << "\tAT>" << OutputSectDescEpilog.getLMARegionName();
 
   if (OutputSectDescEpilog.hasPhdrs()) {
-    for (auto *Elem : OutputSectDescEpilog.phdrs()->tokens()) {
-      assert(Elem->kind() == StrToken::String);
-      Outs << ":" << Elem->name() << " ";
+    for (auto *Elem : OutputSectDescEpilog.getPhdrs()->getTokenRange()) {
+      assert(Elem->getKind() == StrToken::String);
+      Outs << ":" << Elem->getName() << " ";
     }
   }
 
   if (OutputSectDescEpilog.hasFillExp()) {
     Outs << "= ";
-    OutputSectDescEpilog.fillExp()->dump(Outs);
+    OutputSectDescEpilog.getFillExp()->dump(Outs);
   }
 
   if (OutputSectDescEpilog.hasInsert()) {
     Outs << " INSERT ";
-    Outs << (OutputSectDescEpilog.insertPlacement() ==
+    Outs << (OutputSectDescEpilog.getInsertPlacement() ==
                      OutputSectDesc::Epilog::InsertPlacement::After
                  ? "AFTER "
                  : "BEFORE ");
-    Outs << OutputSectDescEpilog.insertTarget()->name();
+    Outs << OutputSectDescEpilog.getInsertTarget()->getName();
   }
 }
 
@@ -149,10 +149,10 @@ void OutputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << Name;
   if (OutputSectDescProlog.hasVMA()) {
     Outs << " ";
-    OutputSectDescProlog.vma().dump(Outs, false);
+    OutputSectDescProlog.getVMA().dump(Outs, false);
     Outs << " ";
   }
-  switch (OutputSectDescProlog.type()) {
+  switch (OutputSectDescProlog.getType()) {
   case NOLOAD:
     Outs << "(NOLOAD)";
     break;
@@ -174,13 +174,13 @@ void OutputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   Outs << " :";
   if (OutputSectDescProlog.hasLMA()) {
     Outs << " AT(";
-    OutputSectDescProlog.lma().dump(Outs);
+    OutputSectDescProlog.getLMA().dump(Outs);
     Outs << ")";
   }
 
   if (OutputSectDescProlog.hasAlign()) {
     Outs << " ALIGN(";
-    OutputSectDescProlog.align().dump(Outs);
+    OutputSectDescProlog.getAlign().dump(Outs);
     Outs << ")";
   }
 
@@ -190,11 +190,11 @@ void OutputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
 
   if (OutputSectDescProlog.hasSubAlign()) {
     Outs << " SUBALIGN(";
-    OutputSectDescProlog.subAlign().dump(Outs);
+    OutputSectDescProlog.getSubAlign().dump(Outs);
     Outs << ")";
   }
 
-  switch (OutputSectDescProlog.constraint()) {
+  switch (OutputSectDescProlog.getConstraint()) {
   case ONLY_IF_RO:
     Outs << " ONLY_IF_RO";
     break;
@@ -206,15 +206,15 @@ void OutputSectDesc::dumpOnlyThis(llvm::raw_ostream &Outs) const {
   }
 }
 
-void OutputSectDesc::pushBack(ScriptCommand *PCommand) {
-  switch (PCommand->getKind()) {
+void OutputSectDesc::pushBack(ScriptCommand *Command) {
+  switch (Command->getKind()) {
   case ScriptCommand::ASSIGNMENT:
   case ScriptCommand::INCLUDE:
   case ScriptCommand::INPUT_SECT_DESC:
   case ScriptCommand::ENTER_SCOPE:
   case ScriptCommand::EXIT_SCOPE:
   case ScriptCommand::OUTPUT_SECT_DATA:
-    OutputSectionCommands.push_back(PCommand);
+    OutputSectionCommands.push_back(Command);
     break;
   default:
     assert(0);
@@ -222,17 +222,17 @@ void OutputSectDesc::pushBack(ScriptCommand *PCommand) {
   }
 }
 
-void OutputSectDesc::setProlog(const Prolog &PProlog) {
-  OutputSectDescProlog.OutputSectionVMA = PProlog.OutputSectionVMA;
-  OutputSectDescProlog.ThisType = PProlog.ThisType;
-  OutputSectDescProlog.SectionFlag = PProlog.SectionFlag;
-  OutputSectDescProlog.OutputSectionLMA = PProlog.OutputSectionLMA;
-  OutputSectDescProlog.Alignment = PProlog.Alignment;
-  OutputSectDescProlog.OutputSectionSubaAlign = PProlog.OutputSectionSubaAlign;
-  OutputSectDescProlog.SectionConstraint = PProlog.SectionConstraint;
-  OutputSectDescProlog.ThisPlugin = PProlog.ThisPlugin;
-  OutputSectDescProlog.PluginCmd = PProlog.PluginCmd;
-  OutputSectDescProlog.HasAlignWithInput = PProlog.HasAlignWithInput;
+void OutputSectDesc::setProlog(const Prolog &Prolog) {
+  OutputSectDescProlog.OutputSectionVMA = Prolog.OutputSectionVMA;
+  OutputSectDescProlog.ThisType = Prolog.ThisType;
+  OutputSectDescProlog.SectionFlag = Prolog.SectionFlag;
+  OutputSectDescProlog.OutputSectionLMA = Prolog.OutputSectionLMA;
+  OutputSectDescProlog.Alignment = Prolog.Alignment;
+  OutputSectDescProlog.OutputSectionSubaAlign = Prolog.OutputSectionSubaAlign;
+  OutputSectDescProlog.SectionConstraint = Prolog.SectionConstraint;
+  OutputSectDescProlog.ThisPlugin = Prolog.ThisPlugin;
+  OutputSectDescProlog.PluginCmd = Prolog.PluginCmd;
+  OutputSectDescProlog.HasAlignWithInput = Prolog.HasAlignWithInput;
   if (OutputSectDescProlog.OutputSectionVMA)
     OutputSectDescProlog.OutputSectionVMA->setContextRecursively(getContext());
   if (OutputSectDescProlog.OutputSectionLMA)
@@ -243,34 +243,36 @@ void OutputSectDesc::setProlog(const Prolog &PProlog) {
     OutputSectDescProlog.OutputSectionSubaAlign->setContext(getContext());
 }
 
-eld::Expected<void> OutputSectDesc::setEpilog(const Epilog &PEpilog) {
+eld::Expected<void> OutputSectDesc::setEpilog(const Epilog &Epilog) {
   OutputSectDescEpilog.OutputSectionMemoryRegion =
-      PEpilog.OutputSectionMemoryRegion;
-  OutputSectDescEpilog.ScriptPhdrs = PEpilog.ScriptPhdrs;
-  if (OutputSectDescProlog.hasLMA() && !PEpilog.getLMARegionName().empty())
+      Epilog.OutputSectionMemoryRegion;
+  OutputSectDescEpilog.ScriptPhdrs = Epilog.ScriptPhdrs;
+  if (OutputSectDescProlog.hasLMA() && !Epilog.getLMARegionName().empty())
     return std::make_unique<plugin::DiagnosticEntry>(plugin::DiagnosticEntry(
         Diag::error_cannot_specify_lma_and_memory_region,
         {Name, getContext()}));
-  OutputSectDescEpilog.OutputSectionLMARegion = PEpilog.OutputSectionLMARegion;
-  if (!PEpilog.OutputSectionLMARegion)
+  OutputSectDescEpilog.OutputSectionLMARegion = Epilog.OutputSectionLMARegion;
+  if (!Epilog.OutputSectionLMARegion)
     OutputSectDescEpilog.OutputSectionLMARegion =
-        PEpilog.OutputSectionMemoryRegion;
-  OutputSectDescEpilog.FillExpression = PEpilog.FillExpression;
+        Epilog.OutputSectionMemoryRegion;
+  OutputSectDescEpilog.FillExpression = Epilog.FillExpression;
   if (OutputSectDescEpilog.FillExpression)
     OutputSectDescEpilog.FillExpression->setContext(getContext());
-  OutputSectDescEpilog.InsertPosition = PEpilog.InsertPosition;
-  OutputSectDescEpilog.InsertTarget = PEpilog.InsertTarget;
+  OutputSectDescEpilog.InsertPosition = Epilog.InsertPosition;
+  OutputSectDescEpilog.InsertTarget = Epilog.InsertTarget;
   return eld::Expected<void>();
 }
 
-eld::Expected<void> OutputSectDesc::activate(Module &CurModule) {
+eld::Expected<void> OutputSectDesc::activate(Module &CurModule,
+                                             LinkerConfig &Config) {
   // Assignment in an output section
   OutputSectCmds Assignments;
   const LinkerScript &Script = CurModule.getLinkerScript();
 
   if (OutputSectDescEpilog.OutputSectionMemoryRegion) {
     eld::Expected<eld::ScriptMemoryRegion *> MemRegion = Script.getMemoryRegion(
-        OutputSectDescEpilog.OutputSectionMemoryRegion->name(), getContext());
+        OutputSectDescEpilog.OutputSectionMemoryRegion->getName(),
+        getContext());
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(MemRegion);
     OutputSectDescEpilog.ScriptVMAMemoryRegion = MemRegion.value();
     // By default assign LMA region = VMA Region when the output
@@ -282,22 +284,23 @@ eld::Expected<void> OutputSectDesc::activate(Module &CurModule) {
   }
   if (OutputSectDescEpilog.OutputSectionLMARegion) {
     eld::Expected<eld::ScriptMemoryRegion *> LmaRegion = Script.getMemoryRegion(
-        OutputSectDescEpilog.OutputSectionLMARegion->name(), getContext());
+        OutputSectDescEpilog.OutputSectionLMARegion->getName(), getContext());
     ELDEXP_RETURN_DIAGENTRY_IF_ERROR(LmaRegion);
     OutputSectDescEpilog.ScriptLMAMemoryRegion = LmaRegion.value();
   }
 
-  for (auto *Cmd : commands()) {
+  for (auto *Cmd : getCommands()) {
     switch (Cmd->getKind()) {
     case ScriptCommand::ASSIGNMENT:
       Assignments.push_back(Cmd);
       break;
     case ScriptCommand::INPUT_SECT_DESC:
     case ScriptCommand::OUTPUT_SECT_DATA: {
-      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule));
+      ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Cmd->activateOnce(CurModule, Config));
 
       for (auto &Assignment : Assignments) {
-        ELDEXP_RETURN_DIAGENTRY_IF_ERROR(Assignment->activateOnce(CurModule));
+        ELDEXP_RETURN_DIAGENTRY_IF_ERROR(
+            Assignment->activateOnce(CurModule, Config));
       }
       Assignments.clear();
       break;
@@ -318,18 +321,18 @@ eld::Expected<void> OutputSectDesc::activate(Module &CurModule) {
          "OutputSectDesc must have input file in context!");
   InputFile *IF = getInputFileInContext();
   if (OutputSectDescProlog.hasVMA())
-    OutputSectDescProlog.vma().addRefSymbolsAsUndefSymbolToNP(IF, NP);
+    OutputSectDescProlog.getVMA().addRefSymbolsAsUndefSymbolToNP(IF, NP);
   if (OutputSectDescProlog.hasLMA())
-    OutputSectDescProlog.lma().addRefSymbolsAsUndefSymbolToNP(IF, NP);
+    OutputSectDescProlog.getLMA().addRefSymbolsAsUndefSymbolToNP(IF, NP);
   if (OutputSectDescProlog.hasAlign())
-    OutputSectDescProlog.align().addRefSymbolsAsUndefSymbolToNP(IF, NP);
+    OutputSectDescProlog.getAlign().addRefSymbolsAsUndefSymbolToNP(IF, NP);
   if (OutputSectDescProlog.hasSubAlign())
-    OutputSectDescProlog.subAlign().addRefSymbolsAsUndefSymbolToNP(IF, NP);
+    OutputSectDescProlog.getSubAlign().addRefSymbolsAsUndefSymbolToNP(IF, NP);
 
   if (OutputSectDescEpilog.hasInsert()) {
-    SectionMap &SM = CurModule.getScript().sectionMap();
-    llvm::StringRef Anchor = OutputSectDescEpilog.insertTarget()->name();
-    bool InsertAfter = OutputSectDescEpilog.insertPlacement() ==
+    SectionMap &SM = CurModule.getScript().getSectionMap();
+    llvm::StringRef Anchor = OutputSectDescEpilog.getInsertTarget()->getName();
+    bool InsertAfter = OutputSectDescEpilog.getInsertPlacement() ==
                        OutputSectDesc::Epilog::InsertPlacement::After;
     CurModule.getScript().addPendingOutputSectionInsertion(Name, Anchor.str(),
                                                            InsertAfter, IF);

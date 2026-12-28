@@ -5,31 +5,29 @@
 class INIFileTest : public ::testing::Test {
 protected:
   void SetUp() override {
-    std::remove(m_TestFileName.c_str());
-    std::ofstream testFile(m_TestFileName);
-    testFile << "[variables]\n"
+    std::remove(TestFileName.c_str());
+    std::ofstream TestFile(TestFileName);
+    TestFile << "[variables]\n"
              << "asdf=4\n"
              << "bar=2\n"
              << "baz=3\n"
              << "foo=1\n";
-    testFile.close();
+    TestFile.close();
   }
 
-  void TearDown() override {
-    std::remove(m_TestFileName.c_str());
-  }
+  void TearDown() override { std::remove(TestFileName.c_str()); }
 
-  const std::string m_TestFileName = "TestFile.ini";
+  const std::string TestFileName = "TestFile.ini";
 };
 
 TEST_F(INIFileTest, MoveOpTest) {
-  eld::plugin::INIFile ini1(m_TestFileName);
-  EXPECT_EQ(ini1.getValue("variables", "baz"), "3");
-  EXPECT_EQ(ini1.getValue("variables", "foo"), "1");
+  eld::plugin::INIFile Ini1(TestFileName);
+  EXPECT_EQ(Ini1.getValue("variables", "baz"), "3");
+  EXPECT_EQ(Ini1.getValue("variables", "foo"), "1");
 
   // Test move constructor
-  eld::plugin::INIFile ini2 = std::move(ini1);
-  EXPECT_TRUE(ini1.getReader() == nullptr);
+  eld::plugin::INIFile ini2 = std::move(Ini1);
+  EXPECT_TRUE(Ini1.getReader() == nullptr);
   EXPECT_EQ(ini2.getValue("variables", "baz"), "3");
   EXPECT_EQ(ini2.getValue("variables", "foo"), "1");
 

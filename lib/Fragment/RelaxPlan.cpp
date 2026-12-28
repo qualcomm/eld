@@ -92,7 +92,7 @@ uint32_t RelaxPlan::shiftAt(uint32_t OrigOff) const {
          (It - 1)->DeleteBytes;
 }
 
-uint32_t RelaxPlan::totalShift() const { return TotalShift; }
+uint32_t RelaxPlan::getTotalShift() const { return TotalShift; }
 
 bool RelaxPlan::wouldOverlap(uint32_t DeleteOffset,
                              uint32_t DeleteBytes) const {

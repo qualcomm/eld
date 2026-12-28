@@ -22,19 +22,19 @@ class LinkerConfig;
  */
 class RegionFragmentEx : public Fragment {
 public:
-  RegionFragmentEx(const char *Data, size_t Sz, ELFSection *O = nullptr,
-                   uint32_t Align = 1);
+  RegionFragmentEx(const char *Data, size_t DataSize,
+                   ELFSection *Section = nullptr, uint32_t Align = 1);
 
-  ~RegionFragmentEx();
+  ~RegionFragmentEx() override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::RegionFragmentEx;
   }
 
   const llvm::StringRef getRegion() const {
-    return llvm::StringRef(Data, Size);
+    return llvm::StringRef(Data, DataSize);
   }
-  llvm::StringRef getRegion() { return llvm::StringRef(Data, Size); }
+  llvm::StringRef getRegion() { return llvm::StringRef(Data, DataSize); }
 
   static bool classof(const RegionFragmentEx *) { return true; }
 
@@ -43,11 +43,12 @@ public:
 
   void addRequiredNops(uint32_t Offset, uint32_t NumNopsToAdd);
 
-  size_t size() const override;
+  size_t getSize() const override;
 
-  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
-  void copyData(void *PDest, uint32_t PNBytes, uint64_t POffset) const;
+  void copyData(void *Dest, uint32_t NumBytes, uint64_t SourceOffset) const;
 
   virtual void addSymbol(ResolveInfo *R) override;
 
@@ -76,7 +77,9 @@ public:
   // nothing was ever applied.
   void dropEdit(const Relocation *Reloc);
 
-  RelaxEdit *pendingEdit(const Relocation *Reloc) { return Plan.find(Reloc); }
+  RelaxEdit *getPendingEdit(const Relocation *Reloc) {
+    return Plan.find(Reloc);
+  }
 
   // True if [DeleteOffset, DeleteOffset + DeleteBytes) overlaps an
   // already-recorded pending deletion (e.g. two relocations reserving the
@@ -97,7 +100,7 @@ public:
 protected:
   std::vector<ResolveInfo *> Symbols;
   const char *Data;
-  size_t Size;
+  size_t DataSize;
 
 private:
   RelaxPlan Plan;

@@ -33,19 +33,20 @@ class IRBuilder;
 class StubFactory {
 public:
   typedef std::vector<Stub *> StubVector;
-  StubFactory(Stub *TargetStub);
+  explicit StubFactory(Stub &TargetStub);
   StubFactory();
   ~StubFactory();
 
   /// create - create a stub if needed.
-  std::pair<BranchIsland *, bool> create(Relocation &PReloc,
-                                         eld::IRBuilder &PBuilder,
-                                         BranchIslandFactory &PBrIslandFactory,
-                                         GNULDBackend &PBackend);
+  std::pair<BranchIsland *, bool> create(Relocation &BranchReloc,
+                                         eld::IRBuilder &Builder,
+                                         BranchIslandFactory &IslandFactory,
+                                         GNULDBackend &Backend,
+                                         const LinkerConfig &Config);
 
-  void registerStub(Stub *PStub);
+  void registerStub(Stub &TargetStub);
 
-  StubVector &getAllStubs() { return Stubs; }
+  const StubVector &getAllStubs() const { return Stubs; }
 
 private:
   std::vector<Stub *> Stubs;

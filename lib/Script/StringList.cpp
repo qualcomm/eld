@@ -19,14 +19,12 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // StringList
 //===----------------------------------------------------------------------===//
-StringList::StringList() {}
-
 void StringList::pushBack(StrToken *ThisInputToken) {
   TokenList.push_back(ThisInputToken);
 }
 
 void StringList::dump(llvm::raw_ostream &Outs) const {
-  for (auto *Elem : tokens())
-    Outs << Elem->name() << "\t";
+  for (auto *Elem : getTokenRange())
+    Outs << Elem->getName() << "\t";
   Outs << "\n";
 }

@@ -18,5 +18,5 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // FileToken
 //===----------------------------------------------------------------------===//
-FileToken::FileToken(const std::string &PName, bool PAsNeeded)
-    : InputToken(InputToken::File, PName, PAsNeeded) {}
+FileToken::FileToken(const std::string &Name, bool AsNeeded)
+    : InputToken(InputToken::File, Name, AsNeeded) {}

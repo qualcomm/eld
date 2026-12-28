@@ -27,85 +27,86 @@ using namespace eld;
 using namespace llvm;
 
 /// constructor
-SymDefReader::SymDefReader(Module &Module) : ObjectReader(), m_Module(Module) {}
+SymDefReader::SymDefReader(LinkerConfig &LinkConfig, Module &Mod)
+    : Config(LinkConfig), LinkModule(Mod) {}
 
-SymDefReader::~SymDefReader() {}
+SymDefReader::~SymDefReader() = default;
 
-bool SymDefReader::readSymbols(InputFile &pFile, bool isPostLTOPhase) {
+bool SymDefReader::readSymbols(InputFile &File, bool IsPostLTOPhase) {
   std::vector<std::tuple<uint64_t, ResolveInfo::Type, std::string>>
-      symDefVector = readSymDefs(pFile);
-  if (!symDefVector.size())
+      Definitions = readSymDefs(File);
+  if (Definitions.empty())
     return false;
-  for (auto &symDef : symDefVector) {
-    uint64_t symVal = std::get<0>(symDef);
-    ResolveInfo::Type resolverType = std::get<1>(symDef);
-    std::string symName = std::get<2>(symDef);
-    if (m_Module.getPrinter()->traceSymDef())
-      m_Module.getConfig().raise(Diag::note_read_from_symdef_file)
-          << symName << pFile.getInput()->decoratedPath();
-    if (m_Module.getConfig().isSymDefStyleProvide())
-      m_Module.getBackend().addSymDefProvideSymbol(symName, resolverType,
-                                                   symVal, &pFile);
+  for (auto &Definition : Definitions) {
+    uint64_t Value = std::get<0>(Definition);
+    ResolveInfo::Type SymbolType = std::get<1>(Definition);
+    std::string SymbolName = std::get<2>(Definition);
+    if (LinkModule.getPrinter()->traceSymDef())
+      Config.raise(Diag::note_read_from_symdef_file)
+          << SymbolName << File.getInput()->decoratedPath();
+    if (Config.isSymDefStyleProvide())
+      LinkModule.getBackend().addSymDefProvideSymbol(SymbolName, SymbolType,
+                                                     Value, &File);
     else {
-      m_Module.getIRBuilder()->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          &pFile, symName, resolverType, ResolveInfo::Define,
-          ResolveInfo::Absolute,
-          0x0,                 // size
-          symVal,              // value
-          FragmentRef::null(), // FragRef
-          ResolveInfo::Default,
-          false,  // isPostLTOPhase
-          false); // isBitCode
-      if (m_Module.getPrinter()->traceSymDef())
-        m_Module.getConfig().raise(Diag::note_resolving_from_symdef_file)
-            << symName << pFile.getInput()->decoratedPath();
+      LinkModule.getIRBuilder()
+          ->addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+              &File, SymbolName, SymbolType, ResolveInfo::Define,
+              ResolveInfo::Absolute,
+              0x0,                 // size
+              Value,               // value
+              FragmentRef::null(), // FragRef
+              ResolveInfo::Default,
+              false,  // isPostLTOPhase
+              false); // isBitCode
+      if (LinkModule.getPrinter()->traceSymDef())
+        Config.raise(Diag::note_resolving_from_symdef_file)
+            << SymbolName << File.getInput()->decoratedPath();
     }
   }
 
   return true;
 }
 
-bool SymDefReader::readHeader(InputFile &pFile, bool isPostLTOPhase) {
+bool SymDefReader::readHeader(InputFile &File, bool IsPostLTOPhase) {
   return true;
 }
 
-void SymDefReader::getSymDefStyle(llvm::StringRef line) {
-  std::pair<StringRef, StringRef> lineAndRest = line.split('-');
-  lineAndRest = lineAndRest.second.split('>');
-  m_Module.getConfig().setSymDefStyle(lineAndRest.first);
+void SymDefReader::getSymDefStyle(llvm::StringRef Line) {
+  std::pair<StringRef, StringRef> LineAndRest = Line.split('-');
+  LineAndRest = LineAndRest.second.split('>');
+  Config.setSymDefStyle(LineAndRest.first);
 }
 
-void SymDefReader::processComment(llvm::StringRef line) {
-  if (line.contains("#<SYMDEFS"))
-    getSymDefStyle(line);
+void SymDefReader::processComment(llvm::StringRef Line) {
+  if (Line.contains("#<SYMDEFS"))
+    getSymDefStyle(Line);
 }
 
 std::vector<std::tuple<uint64_t, ResolveInfo::Type, std::string>>
-SymDefReader::readSymDefs(InputFile &pFile) {
-  StringRef buffer = pFile.getContents();
-  std::vector<std::tuple<uint64_t, ResolveInfo::Type, std::string>>
-      SymDefVector;
+SymDefReader::readSymDefs(InputFile &File) {
+  StringRef Buffer = File.getContents();
+  std::vector<std::tuple<uint64_t, ResolveInfo::Type, std::string>> Definitions;
   std::vector<std::tuple<uint64_t, ResolveInfo::Type, std::string>>
       EmptySymDefVector;
 
-  while (!buffer.empty()) {
+  while (!Buffer.empty()) {
     // Split off each line in the file.
-    std::pair<StringRef, StringRef> lineAndRest = buffer.split('\n');
-    StringRef line = lineAndRest.first.trim();
+    std::pair<StringRef, StringRef> LineAndRest = Buffer.split('\n');
+    StringRef Line = LineAndRest.first.trim();
     // Comment lines starts with # or ;
-    if (line.empty() || line.starts_with("#") || line.starts_with(";")) {
-      processComment(line);
-      buffer = lineAndRest.second;
+    if (Line.empty() || Line.starts_with("#") || Line.starts_with(";")) {
+      processComment(Line);
+      Buffer = LineAndRest.second;
       continue;
     }
-    buffer = lineAndRest.first.trim();
+    Buffer = LineAndRest.first.trim();
     SmallVector<StringRef, 3> SymDefs;
-    buffer.split(SymDefs, "\t");
-    uint64_t symVal = 0;
+    Buffer.split(SymDefs, "\t");
+    uint64_t Value = 0;
     if (SymDefs.size() != 3)
       return EmptySymDefVector;
     // Read the symbol value.
-    if (SymDefs[0].trim().getAsInteger(0, symVal))
+    if (SymDefs[0].trim().getAsInteger(0, Value))
       return EmptySymDefVector;
     ResolveInfo::Type Type =
         llvm::StringSwitch<ResolveInfo::Type>(SymDefs[1].trim())
@@ -115,14 +116,14 @@ SymDefReader::readSymDefs(InputFile &pFile) {
             .Default(ResolveInfo::CommonBlock);
     if (Type == ResolveInfo::CommonBlock)
       return EmptySymDefVector;
-    SymDefVector.push_back(std::make_tuple(symVal, Type, SymDefs[2].str()));
-    buffer = lineAndRest.second;
+    Definitions.push_back(std::make_tuple(Value, Type, SymDefs[2].str()));
+    Buffer = LineAndRest.second;
   }
-  return SymDefVector;
+  return Definitions;
 }
 
-bool SymDefReader::readSections(InputFile &pFile, bool isPostLTOPhase) {
+bool SymDefReader::readSections(InputFile &File, bool IsPostLTOPhase) {
   return true;
 }
 
-bool SymDefReader::readRelocations(InputFile &pFile) { return true; }
+bool SymDefReader::readRelocations(InputFile &File) { return true; }

@@ -16,10 +16,10 @@ using namespace eld;
 
 // PLT0
 RISCVPLT *RISCVPLT::CreatePLT0(RISCVLDBackend &Backend, RISCVGOT *G,
-                               ELFSection *O, bool is32bit) {
+                               ELFSection *O, bool Is32bit) {
   RISCVPLT *P = nullptr;
   // RISCV PLT size is 32 bytes
-  if (is32bit)
+  if (Is32bit)
     P = make<RISCVPLT0<uint32_t, 4, 32>>(G, Backend, O);
   else
     P = make<RISCVPLT0<uint64_t, 8, 32>>(G, Backend, O);
@@ -29,10 +29,10 @@ RISCVPLT *RISCVPLT::CreatePLT0(RISCVLDBackend &Backend, RISCVGOT *G,
 
 // PLTN
 RISCVPLT *RISCVPLT::CreatePLTN(RISCVGOT *G, ELFSection *O, ResolveInfo *R,
-                               bool is32bit) {
+                               bool Is32bit) {
   RISCVPLT *P = nullptr;
   // RISCV PLT size is 32 bytes
-  if (is32bit)
+  if (Is32bit)
     P = make<RISCVPLTN<uint32_t, 4, 16>>(G, O, R);
   else
     P = make<RISCVPLTN<uint32_t, 8, 16>>(G, O, R);
@@ -41,8 +41,9 @@ RISCVPLT *RISCVPLT::CreatePLTN(RISCVGOT *G, ELFSection *O, ResolveInfo *R,
 }
 
 template <typename T, uint32_t Align, uint32_t Size>
-eld::Expected<void> RISCVPLT0<T, Align, Size>::emit(MemoryRegion &mr,
-                                                    Module &M) {
+eld::Expected<void>
+RISCVPLT0<T, Align, Size>::emit(MemoryRegion &mr, Module &M,
+                                const LinkerConfig &Config) {
   // 1: auipc t2, %pcrel_hi(.got.plt)
   // sub t1, t1, t3
   // l[wd] t3, %pcrel_lo(1b)(t2); t3 = _dl_runtime_resolve
@@ -51,8 +52,8 @@ eld::Expected<void> RISCVPLT0<T, Align, Size>::emit(MemoryRegion &mr,
   // srli t1, t1, (rv64?1:2); t1 = &.got.plt[i] - &.got.plt[0]
   // l[wd] t0, Wordsize(t0); t0 = link_map
   // jr t3
-  uint8_t *buf = mr.begin() + this->getOffset(M.getConfig().getDiagEngine());
-  auto *DiagEngine = M.getConfig().getDiagEngine();
+  uint8_t *buf = mr.begin() + this->getOffset(Config.getDiagEngine());
+  auto *DiagEngine = Config.getDiagEngine();
   uint32_t offset =
       this->getGOT()->getAddr(DiagEngine) - this->getAddr(DiagEngine);
   bool is32bit = (Align == 4);
@@ -74,12 +75,13 @@ eld::Expected<void> RISCVPLT0<T, Align, Size>::emit(MemoryRegion &mr,
 }
 
 template <typename T, uint32_t Align, uint32_t Size>
-eld::Expected<void> RISCVPLTN<T, Align, Size>::emit(MemoryRegion &mr,
-                                                    Module &M) {
+eld::Expected<void>
+RISCVPLTN<T, Align, Size>::emit(MemoryRegion &mr, Module &M,
+                                const LinkerConfig &Config) {
   bool is32bit = (Align == 4);
-  uint8_t *buf = mr.begin() + this->getOffset(M.getConfig().getDiagEngine());
-  uint32_t offset = this->getGOT()->getAddr(M.getConfig().getDiagEngine()) -
-                    this->getAddr(M.getConfig().getDiagEngine());
+  uint8_t *buf = mr.begin() + this->getOffset(Config.getDiagEngine());
+  uint32_t offset = this->getGOT()->getAddr(Config.getDiagEngine()) -
+                    this->getAddr(Config.getDiagEngine());
   llvm::support::endian::write32le(buf + 0, utype(AUIPC, X_T3, hi20(offset)));
   llvm::support::endian::write32le(
       buf + 4, itype(is32bit ? LW : LD, X_T3, X_T3, lo12(offset)));

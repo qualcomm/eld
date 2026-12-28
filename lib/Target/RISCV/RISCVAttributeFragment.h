@@ -39,12 +39,12 @@ public:
 
   RISCVAttributeFragment(ELFSection *O);
 
-  virtual ~RISCVAttributeFragment();
+  ~RISCVAttributeFragment() override;
 
   /// name - name of this stub
-  virtual const std::string name() const override;
+  virtual const std::string getName() const override;
 
-  virtual size_t size() const override;
+  virtual size_t getSize() const override;
 
   static bool classof(const Fragment *F) {
     return F->getKind() == Fragment::Target;
@@ -52,7 +52,8 @@ public:
 
   static bool classof(const RISCVAttributeFragment *) { return true; }
 
-  virtual eld::Expected<void> emit(MemoryRegion &mr, Module &M) override;
+  virtual eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
+                                   const LinkerConfig &Config) override;
 
   bool updateInfo(GNULDBackend *G) override;
 
@@ -62,7 +63,7 @@ public:
                   DiagnosticEngine *DiagEngine, bool ShowAttributeMixWarnings);
 
   bool hasExtension(llvm::StringRef Ext) const {
-    return exts.count(Ext.str()) != 0;
+    return Exts.count(Ext.str()) != 0;
   }
 
 private:
@@ -78,11 +79,11 @@ private:
                               std::string &OldVal);
 
   eld::Expected<void>
-  mergeArch(llvm::RISCVISAUtils::OrderedExtensionMap &mergedExts,
-            unsigned &mergedXlen, llvm::StringRef s, InputFile *);
+  mergeArch(llvm::RISCVISAUtils::OrderedExtensionMap &MergedExts,
+            unsigned &MergedXlen, llvm::StringRef S, InputFile *);
 
   eld::Expected<void>
-  mergeRISCVAttributes(const llvm::RISCVAttributeParser &parser, InputFile *I);
+  mergeRISCVAttributes(const llvm::RISCVAttributeParser &Parser, InputFile *I);
 
   llvm::StringRef getTagStr(uint32_t Tag) const;
 
@@ -91,9 +92,9 @@ protected:
   llvm::SmallVector<AttributeItem, 64> Contents;
   llvm::DenseMap<unsigned, unsigned> IntegerAttributes;
   llvm::DenseMap<unsigned, llvm::StringRef> StringAttributes;
-  llvm::RISCVISAUtils::OrderedExtensionMap exts;
-  unsigned xlen = 0;
-  size_t m_Size = 0;
+  llvm::RISCVISAUtils::OrderedExtensionMap Exts;
+  unsigned Xlen = 0;
+  size_t Size = 0;
 };
 
 } // namespace eld

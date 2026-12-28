@@ -22,11 +22,11 @@
 /// If val contains a LLVM error, then return diagnostic entry created from the
 /// corresponding llvm::Error. Otherwise, assign the correponding value from val
 /// to var.
-#define LLVMEXP_EXTRACT_AND_CHECK(var, val)                                    \
+#define LLVMEXP_EXTRACT_AND_CHECK(DG, Var, Val)                                \
   {                                                                            \
-    auto exp = val;                                                            \
-    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(exp)                                     \
-    var = exp.get();                                                           \
+    auto Exp = (Val);                                                          \
+    LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(DG, Exp)                                 \
+    (Var) = Exp.get();                                                         \
   }
 
 namespace eld {
@@ -96,8 +96,8 @@ public:
   void recordInputActions() const override;
 
 protected:
-  explicit ELFReader(Module &module, InputFile &inputFile,
-                     plugin::DiagnosticEntry &diagEntry);
+  explicit ELFReader(LinkerConfig &Config, Module &Module, InputFile &InputFile,
+                     plugin::DiagnosticEntry &DiagEntry);
 
   // Check if the file contains executable sections for
   // compatibility checks on some ABI platforms
@@ -105,26 +105,25 @@ protected:
 
   /// Creates and returns an instance of llvm::object::ELFFile<ELFT> for the
   /// inputFile.
-  static std::optional<llvm::object::ELFFile<ELFT>>
-  createLLVMELFFile(LinkerConfig &config, const InputFile &inputFile,
-                    plugin::DiagnosticEntry &diagEntry);
+  std::optional<llvm::object::ELFFile<ELFT>>
+  createLLVMELFFile(plugin::DiagnosticEntry &DiagEntry) const;
 
   /// Return first section of type 'type' in the array 'sections'.
-  const Elf_Shdr *findSection(llvm::ArrayRef<Elf_Shdr> sections, uint32_t type);
+  const Elf_Shdr *findSection(llvm::ArrayRef<Elf_Shdr> Sections, uint32_t Type);
 
   /// Computes and returns the section name.
-  eld::Expected<std::string> getSectionName(Elf_Shdr rawSectHdr);
+  eld::Expected<std::string> getSectionName(Elf_Shdr RawSectHdr);
 
   /// Classifies and returns the section kind.
-  LinkerSectionKind classifySectionKind(Elf_Shdr rawSectHdr,
-                                        llvm::StringRef sectionName);
+  LinkerSectionKind classifySectionKind(Elf_Shdr RawSectHdr,
+                                        llvm::StringRef SectionName);
 
   /// Create and return eld::ELFSection from the raw section header.
-  virtual eld::Expected<ELFSection *> createSection(Elf_Shdr rawSectHdr) = 0;
+  virtual eld::Expected<ELFSection *> createSection(Elf_Shdr RawSectHdr) = 0;
 
   /// Create and return eld::LDSymbol from the raw symbol.
-  eld::Expected<LDSymbol *> createSymbol(llvm::StringRef stringTable,
-                                         Elf_Sym rawSym, std::size_t idx);
+  eld::Expected<LDSymbol *> createSymbol(llvm::StringRef StringTable,
+                                         Elf_Sym RawSym, std::size_t Idx);
 
   /// Set attributes to the section S.
   ///
@@ -134,7 +133,7 @@ protected:
   /// - sh_offset
   /// - sh_info
   /// - input file
-  void setSectionAttributes(ELFSection *S, Elf_Shdr rawSectHdr);
+  void setSectionAttributes(ELFSection *S, Elf_Shdr RawSectHdr);
 
   /// Input file stores references to special sections such as
   /// symbol table, string table etc. This function stores
@@ -146,13 +145,13 @@ protected:
   /// - SHT_SYMTAB
   /// - SHT_SYMTAB_SHNDX
   /// - SHT_STRTAB
-  virtual void setSectionInInputFile(ELFSection *S, Elf_Shdr rawSectHdr);
+  virtual void setSectionInInputFile(ELFSection *S, Elf_Shdr RawSectHdr);
 
   /// Set link and info attributes to the sections.
   bool setLinkInfoAttributes();
 
   /// Finds and returns a symbol's index from the extended symbol table.
-  eld::Expected<uint32_t> getExtendedSymTabIdx(Elf_Sym rawSym, uint32_t symIdx);
+  eld::Expected<uint32_t> getExtendedSymTabIdx(Elf_Sym RawSym, uint32_t SymIdx);
 
   // FIXME: Move this to DynamicELFReader
   /// Process symbol aliases and report them to the user
@@ -160,12 +159,12 @@ protected:
       const AliasMap &DynObjAliasSymbolMap,
       const GlobalSymbolMap &DynObjGlobalSymbolMap) const;
 
-  eld::Expected<uint32_t> computeShndx(const Elf_Sym &rawSym, std::size_t idx);
+  eld::Expected<uint32_t> computeShndx(const Elf_Sym &RawSym, std::size_t Idx);
 
   virtual eld::Expected<llvm::StringRef>
-  computeSymbolName(const Elf_Sym &rawSym, const ELFSection *S,
-                    llvm::StringRef stringTable, uint32_t st_shndx,
-                    ResolveInfo::Type ldType) const;
+  computeSymbolName(const Elf_Sym &RawSym, const ELFSection *S,
+                    llvm::StringRef StringTable, uint32_t StShndx,
+                    ResolveInfo::Type LdType) const;
 
   /// Checks that the machine value (e_machine) is valid as per the target
   /// configuration.
@@ -183,7 +182,7 @@ protected:
   ///
   /// It implicitly reports non-error diagnostics. Error diagnostics
   /// are returned to the caller function.
-  eld::Expected<bool> verifySymbol(const LDSymbol *sym);
+  eld::Expected<bool> verifySymbol(const LDSymbol *Sym);
 
   /// Reads compressed section.
   eld::Expected<bool> readCompressedSection(ELFSection *S) override;
@@ -193,11 +192,11 @@ protected:
 
   /// Emit zero-sized fragment for non-zero sized symbol warning where
   /// appropriate.
-  void checkAndMayBeReportZeroSizedSection(const LDSymbol *sym) const;
+  void checkAndMayBeReportZeroSizedSection(const LDSymbol *Sym) const;
 
 protected:
-  const std::optional<llvm::object::ELFFile<ELFT>> m_LLVMELFFile;
-  std::optional<llvm::ArrayRef<Elf_Shdr>> m_RawSectHdrs;
+  const std::optional<llvm::object::ELFFile<ELFT>> LLVMELFFile;
+  std::optional<llvm::ArrayRef<Elf_Shdr>> RawSectionHeaders;
 
   /// Returns the explicit addend associated with the relocation.
   typename ELFReader<ELFT>::intX_t
@@ -214,16 +213,18 @@ protected:
   /// Returns all relocation entries in rawSect.
   template <bool isRela>
   eld::Expected<RelRangeType<isRela>>
-  getRelocations(const typename ELFReader<ELFT>::Elf_Shdr &rawSect) {
+  getRelocations(const typename ELFReader<ELFT>::Elf_Shdr &RawSect) {
     if constexpr (isRela) {
       llvm::Expected<RelRangeType<isRela>> expRelRange =
-          this->m_LLVMELFFile->relas(rawSect);
-      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expRelRange);
+          this->LLVMELFFile->relas(RawSect);
+      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                        expRelRange);
       return std::move(expRelRange.get());
     } else {
       llvm::Expected<RelRangeType<isRela>> expRelRange =
-          this->m_LLVMELFFile->rels(rawSect);
-      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(expRelRange);
+          this->LLVMELFFile->rels(RawSect);
+      LLVMEXP_RETURN_DIAGENTRY_IF_ERROR(*this->getConfig().getDiagEngine(),
+                                        expRelRange);
       return std::move(expRelRange.get());
     }
   }
