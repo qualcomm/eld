@@ -17,7 +17,8 @@ DIAG(fail_to_create_tarball, DiagnosticEngine::Error,
 DIAG(zlib_not_available, DiagnosticEngine::Error,
      "Compression support not available")
 DIAG(debug_compression_after_alloc, DiagnosticEngine::Error,
-     "cannot compress debug section %0 because it precedes an allocatable section")
+     "cannot compress debug section %0 because it precedes an allocatable "
+     "section")
 DIAG(ignore_cache_file_option, DiagnosticEngine::Warning,
      "Ignoring --cache-file option: Link is partial or linker script contains "
      "no rules")
