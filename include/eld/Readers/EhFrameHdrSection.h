@@ -29,9 +29,9 @@ public:
 
   void addEhFrame(EhFrameFragment &Frame);
 
-  size_t getNumCIE() const { return CIECount; }
+  size_t getNumCIE() const;
 
-  size_t getNumFDE() const { return FDECount; }
+  size_t getNumFDE() const;
 
   size_t sizeOfHeader() const { return 12; }
 
@@ -39,8 +39,6 @@ public:
 
 private:
   std::vector<EhFrameFragment *> EhFrames;
-  size_t CIECount = 0;
-  size_t FDECount = 0;
 };
 } // namespace eld
 
