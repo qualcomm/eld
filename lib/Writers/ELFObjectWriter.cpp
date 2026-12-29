@@ -294,6 +294,9 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
 
 uint64_t
 ELFObjectWriter::compressDebugSections(llvm::FileOutputBuffer &Output) {
+  // Compression runs after the normal writer has emitted all sections. This
+  // gives the compressor the final section contents and allows it to rewrite
+  // the file layout only when a section becomes smaller.
   if (getConfig().getOptions().getCompressDebugSections() ==
       llvm::DebugCompressionType::None)
     return Output.getBufferSize();
@@ -308,10 +311,15 @@ ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
   using Elf_Chdr = typename ELFT::Chdr;
   const llvm::DebugCompressionType type =
       getConfig().getOptions().getCompressDebugSections();
+  // ELF stores the compression algorithm in Chdr::ch_type. The payload that
+  // follows the header is produced by LLVM's matching compression backend.
   const uint32_t chType = type == llvm::DebugCompressionType::Zlib
                               ? llvm::ELF::ELFCOMPRESS_ZLIB
                               : llvm::ELF::ELFCOMPRESS_ZSTD;
 
+  // Loadable sections keep their assigned file offsets. Debug sections must
+  // follow them so that shrinking debug data cannot move an allocatable
+  // section or invalidate program-header offsets.
   uint64_t lastAllocEnd = 0;
   for (ELFSection *section : getModule().getSectionTable())
     if (section->isAlloc() && !section->isNoBits())
@@ -320,6 +328,8 @@ ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
 
   llvm::SmallVector<CompressedDebugSection, 0> sections;
   for (ELFSection *section : getModule().getSectionTable()) {
+    // ELF debug compression applies to non-allocatable .debug_* sections.
+    // Empty sections and NOBITS sections have no bytes to compress.
     if (section->isAlloc() || section->isNoBits() || !section->getSize() ||
         !llvm::StringRef(section->getName()).starts_with(".debug_"))
       continue;
@@ -330,15 +340,25 @@ ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
     }
 
     llvm::SmallVector<uint8_t, 0> payload;
+    // Read the already emitted bytes directly from the output buffer. This
+    // avoids reconstructing a section from fragments after layout is final.
     llvm::ArrayRef<uint8_t> input(
         Output.getBufferStart() + section->getOffset(), section->getSize());
     llvm::compression::compress(llvm::compression::Params(type), input,
                                 payload);
+
+    // A compressed ELF section starts with Chdr. It identifies the format and
+    // records the original size and alignment required by a decompressor.
+    // Keep the original contents if that header and the payload are not
+    // smaller than the uncompressed section.
     if (sizeof(Elf_Chdr) + payload.size() >= section->getSize())
       continue;
 
     CompressedDebugSection entry{
         section, {}, section->getOffset(), section->getSize()};
+    // The replacement bytes are laid out as [Chdr][compressed payload]. The
+    // section size is changed later when these bytes replace the original
+    // contents in the rebuilt output buffer.
     entry.contents.resize_for_overwrite(sizeof(Elf_Chdr) + payload.size());
     auto *header = reinterpret_cast<Elf_Chdr *>(entry.contents.data());
     header->ch_type = chType;
@@ -354,6 +374,11 @@ ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
   llvm::SmallVector<uint8_t, 0> oldBuffer(Output.getBufferStart(),
                                           Output.getBufferEnd());
   llvm::SmallVector<uint8_t, 0> newBuffer(Output.getBufferSize(), 0);
+
+  // Rebuild the output in section order. Each compressed section shortens
+  // the file, so all following sections move backward by the accumulated
+  // amount. Their section headers are rewritten after their new offsets have
+  // been recorded.
   uint64_t shrink = 0;
   size_t index = 0;
   for (ELFSection *section : getModule().getSectionTable()) {
@@ -370,12 +395,18 @@ ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
     if (!section->isNoBits() && section->getSize()) {
       const uint64_t newOffset = oldOffset - shrink;
       if (entry) {
+        // Copy the compression header and payload as one replacement. ELF
+        // readers use SHF_COMPRESSED to interpret the first bytes as Chdr.
         std::memcpy(newBuffer.data() + newOffset, entry->contents.data(),
                     entry->contents.size());
         section->setSize(entry->contents.size());
         section->setFlags(section->getFlags() | llvm::ELF::SHF_COMPRESSED);
+        // The compressed byte stream has no alignment requirement. The
+        // original required alignment is preserved in Chdr::ch_addralign.
         section->setAddrAlign(1);
       } else {
+        // Sections that were not compressed are copied unchanged. They still
+        // move when an earlier debug section has become smaller.
         std::memcpy(newBuffer.data() + newOffset, oldBuffer.data() + oldOffset,
                     section->getSize());
       }
@@ -388,6 +419,8 @@ ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
   }
 
   const uint64_t finalSize = getOutputSize<ELFT>();
+  // Emit the compacted image, then regenerate the ELF and section headers so
+  // they describe the new file size, section offsets, flags, and alignments.
   std::memcpy(Output.getBufferStart(), newBuffer.data(), finalSize);
   writeELFHeader<ELFT>(Output);
   if (getConfig().isSharedLibraryOrPIE() || getConfig().isNonPIEExecutable())
