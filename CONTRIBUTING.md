@@ -183,6 +183,8 @@ Here are a few things you can do that will increase the likelihood of your pull 
 - Provide documentation to support any changes that alter existing behavior.
 - Follow [LLVM coding conventions](https://llvm.org/docs/CodingStandards.html) when contributing new code to the repository.
 > **_NOTE:_** The current codebase incorporates a mix of coding styles, and we are in the process of transitioning to LLVM coding standards for consistency.
+- To skip the C++ linter for a pull request, apply the `skip-linter` label.
+  Removing the label runs the check again. Formatting and workflow lint checks are unaffected.
 - Write unit tests.
 - Keep your change as focused as possible.
   If you want to make multiple independent changes, please consider submitting them as separate pull requests.

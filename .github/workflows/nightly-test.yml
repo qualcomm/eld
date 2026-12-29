@@ -238,6 +238,7 @@ jobs:
             "${ccache_cmake_args[@]}" \
             -DLLVM_ENABLE_SPHINX=OFF \
             -DELD_ENABLE_SYMBOL_VERSIONING=ON \
+            -DELD_EXTENDED_TESTS:BOOL=ON \
             -DLLVM_INSTALL_UTILS=On \
             ../llvm-project/llvm
 
