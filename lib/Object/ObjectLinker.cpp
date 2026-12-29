@@ -1026,7 +1026,7 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
         if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)->splitEhFrameSection())
           return false;
         if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)
-                 ->createCIEAndFDEFragments())
+                 ->createCIEAndFDEFragments(!IsPartialLink))
           return false;
         llvm::dyn_cast<eld::EhFrameSection>(Sect)->finishAddingFragments(
             *ThisModule);
