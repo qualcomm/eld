@@ -29,6 +29,7 @@
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Option/ArgList.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/GlobPattern.h"
 #include "llvm/Support/Regex.h"
 #include <set>
@@ -331,6 +332,13 @@ public:
   void setStripDebug(bool Enabled = true) { StripDebug = Enabled; }
 
   bool getStripDebug() const { return StripDebug; }
+
+  void setCompressDebugSections(llvm::DebugCompressionType Type) {
+    CompressDebugSections = Type;
+  }
+  llvm::DebugCompressionType getCompressDebugSections() const {
+    return CompressDebugSections;
+  }
 
   // -E, --export-dynamic
   void setExportDynamic(bool Enabled = true) { ExportDynamic = Enabled; }
@@ -1334,6 +1342,8 @@ private:
   bool OMagic = false;                       // -N, --omagic
   bool NMagic = false;                       // -n, --nmagic
   bool StripDebug = false;                   // -S, --strip-debug
+  llvm::DebugCompressionType CompressDebugSections =
+      llvm::DebugCompressionType::None;      // --compress-debug-sections
   bool ExportDynamic = false;                //-E, --export-dynamic
   bool WarnSharedTextrel = false;            // --warn-shared-textrel
   bool WarnRWXSegments = true;               // --no-warn-rwx-segments

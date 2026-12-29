@@ -1242,6 +1242,11 @@ def dash_g : Flag<["-"], "g">,
              HelpText<"Enable debug output when building shared libraries or "
                       "executables">,
              Group<grp_compatorignoredopts>;
+defm compress_debug_sections
+    : mDashDeprEqWithOpt<"compress-debug-sections", "compress_debug_sections",
+                         "Compress DWARF debug sections (none, zlib, zstd)">,
+      MetaVarName<"<none|zlib|zstd>">,
+      Group<grp_optimizationopts>;
 
 //===----------------------------------------------------------------------===//
 /// LTO options

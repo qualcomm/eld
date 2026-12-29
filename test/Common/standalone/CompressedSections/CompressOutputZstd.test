@@ -1,0 +1,19 @@
+#---CompressOutputZstd.test--------------------------- Executable,GC --------#
+# REQUIRES: zstd
+#BEGIN_COMMENT
+# Check that zstd debug compression reduces the final artifact size, emits ELF
+# compressed DWARF sections, and remains readable by the DWARF consumer.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -g -o %t1.o
+RUN: %link %linkopts %t1.o -o %t.zstd --compress-debug-sections=zstd
+RUN: %link %linkopts %t1.o -o %t.none --compress-debug-sections=none
+RUN: %python -c "import os; zstd = os.path.getsize(r'%t.zstd'); plain = os.path.getsize(r'%t.none'); assert zstd < plain, (zstd, plain)"
+RUN: %readelf -S %t.zstd | %filecheck %s --check-prefix=ZSTD
+RUN: %readelf -S %t.none | %filecheck %s --check-prefix=NONE
+RUN: %dwarfdump %t.zstd | %filecheck %s --check-prefix=DWARF
+
+ZSTD: .debug_info{{.*}}C
+NONE: .debug_info{{.*}}00{{ *}}0{{ *}}0{{ *}}1
+DWARF: DW_TAG_compile_unit
+#END_TEST

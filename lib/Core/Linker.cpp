@@ -45,6 +45,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileOutputBuffer.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Process.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
@@ -784,6 +785,11 @@ bool Linker::emit() {
     return false;
   }
 
+  uint64_t FinalOutputFileSize =
+      ObjLinker->getWriter()->compressDebugSections(*OutputOrError.get());
+  if (!ThisConfig->getDiagEngine()->diagnose())
+    return false;
+
   // Update Build ID and sync
   eld::Expected<void> E = Backend->finalizeAndEmitBuildID(*OutputOrError.get());
   if (!E) {
@@ -800,6 +806,22 @@ bool Linker::emit() {
           << Path << llvm::toString(std::move(E));
       return false;
     }
+    if (FinalOutputFileSize != OutputFileSize) {
+      int FD = -1;
+      if (std::error_code E = llvm::sys::fs::openFileForWrite(
+              Path, FD, llvm::sys::fs::CD_OpenExisting)) {
+        ThisConfig->raise(Diag::unable_to_write_output_file)
+            << Path << E.message();
+        return false;
+      }
+      std::error_code E = llvm::sys::fs::resize_file(FD, FinalOutputFileSize);
+      llvm::sys::Process::SafelyCloseFileDescriptor(FD);
+      if (E) {
+        ThisConfig->raise(Diag::unable_to_write_output_file)
+            << Path << E.message();
+        return false;
+      }
+    }
   }
 
   LinkerProgress->incrementAndDisplayProgress("Verify output file");
@@ -810,10 +832,10 @@ bool Linker::emit() {
       ThisConfig->raise(Diag::output_file_error) << Path << Ec.message();
       return false;
     }
-    if (FileStatus.getSize() != OutputFileSize) {
+    if (FileStatus.getSize() != FinalOutputFileSize) {
       std::stringstream S1;
       std::stringstream S2;
-      S1 << OutputFileSize;
+      S1 << FinalOutputFileSize;
       S2 << FileStatus.getSize();
       ThisConfig->raise(Diag::output_file_not_complete)
           << Path << S1.str() << S2.str();

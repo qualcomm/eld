@@ -38,15 +38,26 @@
 #include "eld/Target/GNULDBackend.h"
 #include "eld/Target/Relocator.h"
 #include "eld/Target/TargetInfo.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/ELFTypes.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/ErrorHandling.h"
 
 using namespace llvm;
 using namespace llvm::ELF;
 using namespace eld;
+
+namespace {
+struct CompressedDebugSection {
+  ELFSection *section;
+  llvm::SmallVector<uint8_t, 0> contents;
+  uint64_t oldOffset;
+  uint64_t oldSize;
+};
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // ELFObjectWriter
@@ -279,6 +290,110 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
   }
 
   return std::error_code();
+}
+
+uint64_t
+ELFObjectWriter::compressDebugSections(llvm::FileOutputBuffer &Output) {
+  if (getConfig().getOptions().getCompressDebugSections() ==
+      llvm::DebugCompressionType::None)
+    return Output.getBufferSize();
+  if (getConfig().getTargetOptions().is32Bits())
+    return compressDebugSectionsImpl<llvm::object::ELF32LE>(Output);
+  return compressDebugSectionsImpl<llvm::object::ELF64LE>(Output);
+}
+
+template <typename ELFT>
+uint64_t
+ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
+  using Elf_Chdr = typename ELFT::Chdr;
+  const llvm::DebugCompressionType type =
+      getConfig().getOptions().getCompressDebugSections();
+  const uint32_t chType = type == llvm::DebugCompressionType::Zlib
+                              ? llvm::ELF::ELFCOMPRESS_ZLIB
+                              : llvm::ELF::ELFCOMPRESS_ZSTD;
+
+  uint64_t lastAllocEnd = 0;
+  for (ELFSection *section : getModule().getSectionTable())
+    if (section->isAlloc() && !section->isNoBits())
+      lastAllocEnd =
+          std::max(lastAllocEnd, section->getOffset() + section->getSize());
+
+  llvm::SmallVector<CompressedDebugSection, 0> sections;
+  for (ELFSection *section : getModule().getSectionTable()) {
+    if (section->isAlloc() || section->isNoBits() || !section->getSize() ||
+        !llvm::StringRef(section->getName()).starts_with(".debug_"))
+      continue;
+    if (section->getOffset() < lastAllocEnd) {
+      getConfig().raise(Diag::debug_compression_after_alloc)
+          << section->getName();
+      return Output.getBufferSize();
+    }
+
+    llvm::SmallVector<uint8_t, 0> payload;
+    llvm::ArrayRef<uint8_t> input(
+        Output.getBufferStart() + section->getOffset(), section->getSize());
+    llvm::compression::compress(llvm::compression::Params(type), input,
+                                payload);
+    if (sizeof(Elf_Chdr) + payload.size() >= section->getSize())
+      continue;
+
+    CompressedDebugSection entry{
+        section, {}, section->getOffset(), section->getSize()};
+    entry.contents.resize_for_overwrite(sizeof(Elf_Chdr) + payload.size());
+    auto *header = reinterpret_cast<Elf_Chdr *>(entry.contents.data());
+    header->ch_type = chType;
+    header->ch_size = section->getSize();
+    header->ch_addralign = section->getAddrAlign();
+    std::memcpy(entry.contents.data() + sizeof(Elf_Chdr), payload.data(),
+                payload.size());
+    sections.push_back(std::move(entry));
+  }
+  if (sections.empty())
+    return Output.getBufferSize();
+
+  llvm::SmallVector<uint8_t, 0> oldBuffer(Output.getBufferStart(),
+                                          Output.getBufferEnd());
+  llvm::SmallVector<uint8_t, 0> newBuffer(Output.getBufferSize(), 0);
+  uint64_t shrink = 0;
+  size_t index = 0;
+  for (ELFSection *section : getModule().getSectionTable()) {
+    while (index < sections.size() &&
+           sections[index].oldOffset < section->getOffset()) {
+      shrink += sections[index].oldSize - sections[index].contents.size();
+      ++index;
+    }
+    CompressedDebugSection *entry =
+        index < sections.size() && sections[index].section == section
+            ? &sections[index]
+            : nullptr;
+    const uint64_t oldOffset = section->getOffset();
+    if (!section->isNoBits() && section->getSize()) {
+      const uint64_t newOffset = oldOffset - shrink;
+      if (entry) {
+        std::memcpy(newBuffer.data() + newOffset, entry->contents.data(),
+                    entry->contents.size());
+        section->setSize(entry->contents.size());
+        section->setFlags(section->getFlags() | llvm::ELF::SHF_COMPRESSED);
+        section->setAddrAlign(1);
+      } else {
+        std::memcpy(newBuffer.data() + newOffset, oldBuffer.data() + oldOffset,
+                    section->getSize());
+      }
+      section->setOffset(newOffset);
+    }
+    if (entry) {
+      shrink += entry->oldSize - entry->contents.size();
+      ++index;
+    }
+  }
+
+  const uint64_t finalSize = getOutputSize<ELFT>();
+  std::memcpy(Output.getBufferStart(), newBuffer.data(), finalSize);
+  writeELFHeader<ELFT>(Output);
+  if (getConfig().isSharedLibraryOrPIE() || getConfig().isNonPIEExecutable())
+    emitProgramHeader<ELFT>(Output);
+  emitSectionHeader<ELFT>(Output);
+  return finalSize;
 }
 
 // getOutputSize - count the final output size

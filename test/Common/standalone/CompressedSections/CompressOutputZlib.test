@@ -1,0 +1,23 @@
+#---CompressOutputZlib.test--------------------------- Executable,GC --------#
+# REQUIRES: zlib
+#BEGIN_COMMENT
+# Check that zlib debug compression reduces the final artifact size, emits ELF
+# compressed DWARF sections, and remains readable by the DWARF consumer.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -g -o %t1.o
+RUN: %link %linkopts %t1.o -o %t.zlib --compress-debug-sections=zlib
+RUN: %link %linkopts %t1.o -o %t.zlib.alias --compress-debug-sections zlib
+RUN: %link %linkopts %t1.o -o %t.none --compress-debug-sections=none
+RUN: %python -c "import os; zlib = os.path.getsize(r'%t.zlib'); plain = os.path.getsize(r'%t.none'); assert zlib < plain, (zlib, plain)"
+RUN: %readelf -S %t.zlib | %filecheck %s --check-prefix=ZLIB
+RUN: %readelf -S %t.zlib.alias | %filecheck %s --check-prefix=ZLIB
+RUN: %readelf -S %t.none | %filecheck %s --check-prefix=NONE
+RUN: %dwarfdump %t.zlib | %filecheck %s --check-prefix=DWARF
+RUN: %not %link %linkopts %t1.o -o %t.invalid --compress-debug-sections=zlib-gabi 2>&1 | %filecheck %s --check-prefix=INVALID
+
+ZLIB: .debug_info{{.*}}C
+NONE: .debug_info{{.*}}00{{ *}}0{{ *}}0{{ *}}1
+DWARF: DW_TAG_compile_unit
+INVALID: Error: Invalid value for --compress-debug-sections: zlib-gabi
+#END_TEST
