@@ -112,7 +112,7 @@ Relocation *EhFrameSection::getReloc(size_t Offset, size_t Size) {
   return nullptr;
 }
 
-bool EhFrameSection::createCIEAndFDEFragments() {
+bool EhFrameSection::createCIEAndFDEFragments(bool DeduplicateCIEs) {
   llvm::DenseMap<size_t, EhFrameCIE *> OffsetToCie;
   EhFrameFragment *Frame = getEhFrameFragment();
   if (!Frame)
@@ -120,7 +120,10 @@ bool EhFrameSection::createCIEAndFDEFragments() {
   auto *ObjFile = llvm::dyn_cast_or_null<ELFObjectFile>(getInputFile());
   bool Is64Bit = ObjFile && ObjFile->is64bit();
   // Cache the FDE encoding per CIE so that each CIE is parsed only once.
-  llvm::DenseMap<EhFrameCIE *, uint8_t> CieEncodings;
+  // Keyed by the CIE offset in this input section, as the canonical CIE may
+  // belong to a different input fragment.
+  llvm::DenseMap<size_t, EhFramePiece *> OffsetToCiePiece;
+  llvm::DenseMap<size_t, uint8_t> CieEncodings;
   llvm::StringRef Region = Frame->getRegion();
   for (auto &Piece : Frame->getPieces()) {
     if (Piece.getSize() == 4)
@@ -129,7 +132,8 @@ bool EhFrameSection::createCIEAndFDEFragments() {
     uint32_t ID =
         llvm::support::endian::read32le(Piece.getData(Region).data() + 4);
     if (ID == 0) {
-      OffsetToCie[Offset] = addCie(Piece);
+      OffsetToCie[Offset] = addCie(Piece, DeduplicateCIEs);
+      OffsetToCiePiece[Offset] = &Piece;
       continue;
     }
 
@@ -142,12 +146,14 @@ bool EhFrameSection::createCIEAndFDEFragments() {
       return false;
     }
 
-    auto Encoding = CieEncodings.find(Cie);
-    if (Encoding == CieEncodings.end())
-      Encoding = CieEncodings
-                     .insert({Cie, Cie->getFdeEncoding(*Frame, Is64Bit,
-                                                       getDiagEngine())})
-                     .first;
+    auto Encoding = CieEncodings.find(CieOffset);
+    if (Encoding == CieEncodings.end()) {
+      EhFramePiece *CiePiece = OffsetToCiePiece.lookup(CieOffset);
+      assert(CiePiece && "CIE piece must exist for a valid CIE reference");
+      uint8_t CieEncoding = CiePiece->getFdeEncoding(
+          Region, Is64Bit, getDiagEngine(), *Frame->getOwningSection());
+      Encoding = CieEncodings.insert({CieOffset, CieEncoding}).first;
+    }
     if (!checkFdeAddressFieldsFit(Piece, Encoding->second, Is64Bit))
       return false;
 
@@ -162,7 +168,7 @@ bool EhFrameSection::createCIEAndFDEFragments() {
     if (getDiagPrinter()->isVerbose())
       getDiagEngine()->raise(Diag::verbose_ehframe_read_fde)
           << "Reading FDE of size " + std::to_string(Piece.getSize());
-    Cie->appendFDE(make<eld::FDEPiece>(Piece));
+    Cie->appendFDE(make<eld::FDEPiece>(Piece, *Frame));
   }
   return true;
 }
@@ -190,18 +196,25 @@ bool EhFrameSection::checkFdeAddressFieldsFit(EhFramePiece &Piece, uint8_t Enc,
   return false;
 }
 
-EhFrameCIE *EhFrameSection::addCie(EhFramePiece &Piece) {
+EhFrameCIE *EhFrameSection::addCie(EhFramePiece &Piece, bool DeduplicateCIEs) {
   ResolveInfo *Symbol = nullptr;
   if (const Relocation *Reloc = Piece.getRelocation())
     Symbol = Reloc->getSymInfo();
   EhFrameFragment *Frame = getEhFrameFragment();
-  EhFrameCIE *Cie = CieMap[{Piece.getData(Frame->getRegion()), Symbol}];
+  auto Key = std::make_pair(Piece.getData(Frame->getRegion()), Symbol);
+  EhFrameCIE *Cie = nullptr;
+  if (DeduplicateCIEs)
+    Cie = CieMap[Key];
   if (!Cie) {
     if (getDiagPrinter()->isVerbose())
       getDiagEngine()->raise(Diag::verbose_ehframe_read_cie)
           << "Reading CIE of size " + std::to_string(Piece.getSize());
     Cie = make<eld::EhFrameCIE>(Piece);
     Frame->getCIEs().push_back(Cie);
+    if (DeduplicateCIEs)
+      CieMap[Key] = Cie;
+  } else {
+    Cie->addMergedCIE(Piece);
   }
   return Cie;
 }
@@ -213,13 +226,6 @@ void EhFrameSection::finishAddingFragments(Module &LinkModule) {
     return;
   }
   EhFrameFragment *Frame = getEhFrameFragment();
-  if (Frame->getCIEs().empty()) {
-    setKind(LinkerSectionKind::Regular);
-    Fragments.push_back(Frame);
-    if (LayoutInfo *Layout = LinkModule.getLayoutInfo())
-      Layout->recordFragment(getInputFile(), this, Frame);
-    return;
-  }
   if (LayoutInfo *Layout = LinkModule.getLayoutInfo())
     Layout->recordFragment(getInputFile(), this, Frame);
   Fragments.push_back(Frame);
