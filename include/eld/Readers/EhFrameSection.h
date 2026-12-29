@@ -62,7 +62,8 @@ private:
   /// The check is lenient: it only accounts for the data required by the 'R'
   /// augmentation flag of the CIE. The rest of the FDE (augmentation length
   /// and data, CFI instructions, ...) is not validated.
-  bool checkFdeSize(EhFramePiece &Piece, uint8_t Enc, bool Is64Bit) const;
+  bool checkFdeAddressFieldsFit(EhFramePiece &Piece, uint8_t Enc,
+                                bool Is64Bit) const;
 
 private:
   EhFrameFragment *FrameFragment = nullptr;

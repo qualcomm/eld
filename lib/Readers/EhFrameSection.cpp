@@ -148,7 +148,7 @@ bool EhFrameSection::createCIEAndFDEFragments() {
                      .insert({Cie, Cie->getFdeEncoding(*Frame, Is64Bit,
                                                        getDiagEngine())})
                      .first;
-    if (!checkFdeSize(Piece, Encoding->second, Is64Bit))
+    if (!checkFdeAddressFieldsFit(Piece, Encoding->second, Is64Bit))
       return false;
 
     if (!isFdeLive(Piece)) {
@@ -167,8 +167,8 @@ bool EhFrameSection::createCIEAndFDEFragments() {
   return true;
 }
 
-bool EhFrameSection::checkFdeSize(EhFramePiece &Piece, uint8_t Enc,
-                                  bool Is64Bit) const {
+bool EhFrameSection::checkFdeAddressFieldsFit(EhFramePiece &Piece, uint8_t Enc,
+                                              bool Is64Bit) const {
   // 4-byte record length and 4-byte CIE pointer are always present.
   size_t RequiredSize = 8;
   // DW_EH_PE_aligned is an application, not a value format: the value is
