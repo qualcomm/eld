@@ -47,6 +47,7 @@ class BinaryWriter;
 class BitcodeFile;
 class BitcodeReader;
 class DynObjWriter;
+class EhFrameFragment;
 class ELFSection;
 class ELFExecutableFileReader;
 class ExecWriter;
@@ -279,7 +280,8 @@ public:
   void syncRelocationResult(uint8_t *Data, InputFile *Input);
 
   bool mergeInputSections(ObjectBuilder &Builder,
-                          std::vector<Section *> &Sections);
+                          std::vector<Section *> &Sections,
+                          std::vector<EhFrameFragment *> &EhFrameFragments);
 
   bool createOutputSection(ObjectBuilder &Builder, OutputSectionEntry *Output,
                            bool PostLayout = false);

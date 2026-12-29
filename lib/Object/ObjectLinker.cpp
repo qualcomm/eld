@@ -992,8 +992,38 @@ void ObjectLinker::assignOutputSections(std::vector<eld::InputFile *> &Inputs) {
         << (int)std::chrono::duration<double, std::milli>(End - Start).count();
 }
 
-bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
-                                      std::vector<Section *> &Sections) {
+namespace {
+// Final-link CIE deduplication requires one output section for all .eh_frame
+// inputs. Skip inputs that have no output section.
+void checkEhFrameOutput(LinkerConfig &Config,
+                        llvm::ArrayRef<EhFrameFragment *> EhFrames) {
+  const OutputSectionEntry *First = nullptr;
+  for (const EhFrameFragment *Frame : EhFrames) {
+    const OutputSectionEntry *Output =
+        Frame->getOwningSection()->getOutputSection();
+    if (!Output)
+      continue;
+    if (!First) {
+      First = Output;
+    } else if (Output != First) {
+      auto GetOrigin = [](const OutputSectionEntry *Entry) {
+        const OutputSectDesc *Desc = Entry->getOutputSectDesc();
+        return Desc && Desc->hasInputFileInContext()
+                   ? Desc->getContext()
+                   : std::string("no linker-script definition");
+      };
+      Config.raise(Diag::error_multiple_eh_frame_output_sections)
+          << First->getName() << Output->getName() << GetOrigin(First)
+          << GetOrigin(Output);
+      return;
+    }
+  }
+}
+} // namespace
+
+bool ObjectLinker::mergeInputSections(
+    ObjectBuilder &Builder, std::vector<Section *> &Sections,
+    std::vector<EhFrameFragment *> &EhFrameFragments) {
   bool IsPartialLink = ThisConfig.isLinkPartial();
   for (auto &Section : Sections) {
     if (Section->isBitcode())
@@ -1024,13 +1054,14 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
       LLVM_FALLTHROUGH;
     case LinkerSectionKind::EhFrame: {
       if (Sect->getKind() == LinkerSectionKind::EhFrame) {
-        if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)->splitEhFrameSection())
+        auto *EhFrame = llvm::cast<EhFrameSection>(Sect);
+        if (!EhFrame->splitEhFrameSection())
           return false;
-        if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)
-                 ->createCIEAndFDEFragments(!IsPartialLink))
+        if (!EhFrame->createCIEAndFDEFragments(!IsPartialLink))
           return false;
-        llvm::dyn_cast<eld::EhFrameSection>(Sect)->finishAddingFragments(
-            *ThisModule);
+        EhFrame->finishAddingFragments(*ThisModule);
+        if (!IsPartialLink && EhFrame->getEhFrameFragment())
+          EhFrameFragments.push_back(EhFrame->getEhFrameFragment());
         if (getTargetBackend().getEhFrameHdr() &&
             Sect->getKind() == LinkerSectionKind::EhFrame) {
           getTargetBackend().getEhFrameHdr()->addEhFrame(
@@ -1446,11 +1477,16 @@ bool ObjectLinker::mergeSections() {
   }
 
   // Merge all the input sections.
+  std::vector<EhFrameFragment *> EhFrameFragments;
+  bool Merged;
   {
     eld::RegisterTimer T("Merge Input Sections", "Merge Sections",
                          ThisConfig.getOptions().printTimingStats());
-    mergeInputSections(Builder, AllInputSections);
+    Merged = mergeInputSections(Builder, AllInputSections, EhFrameFragments);
   }
+
+  if (Merged && !ThisConfig.isLinkPartial())
+    checkEhFrameOutput(ThisConfig, EhFrameFragments);
 
   // Update plugins from the YAML config file specified.
   {
