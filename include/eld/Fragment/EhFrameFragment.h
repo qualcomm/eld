@@ -79,8 +79,7 @@ public:
 
   llvm::ArrayRef<uint8_t> getContent(const EhFrameFragment &F) const;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
-                           const LinkerConfig &Config, uint32_t CieOff,
+  eld::Expected<void> emit(MemoryRegion &Mr, uint32_t CieOff,
                            const EhFrameFragment &F);
 
   void dump(llvm::raw_ostream &OS) {}
@@ -88,6 +87,8 @@ public:
   void appendFDE(FDEPiece *F) { FDEs.push_back(F); }
 
   const std::vector<FDEPiece *> &getFDEs() const { return FDEs; }
+
+  void addMergedCIE(EhFramePiece &Piece) { MergedCIEs.push_back(&Piece); }
 
   void setOffset(uint32_t CieOff);
 
@@ -99,6 +100,7 @@ public:
 private:
   EhFramePiece &CIE;
   std::vector<FDEPiece *> FDEs;
+  std::vector<EhFramePiece *> MergedCIEs;
 };
 
 class EhFrameFragment : public RegionFragment {
@@ -131,23 +133,22 @@ private:
 
 class FDEPiece {
 public:
-  explicit FDEPiece(EhFramePiece &P) : FDE(P) {}
+  FDEPiece(EhFramePiece &Piece, const EhFrameFragment &Source)
+      : FDE(Piece), Source(Source) {}
 
   size_t getSize() const { return FDE.getSize(); }
 
-  llvm::ArrayRef<uint8_t> getContent(const EhFrameFragment &F) const {
-    return FDE.getData(F.getRegion());
-  }
+  llvm::ArrayRef<uint8_t> getContent() const;
 
-  eld::Expected<void> emit(MemoryRegion &Mr, Module &M,
-                           const LinkerConfig &Config,
-                           const EhFrameFragment &F);
+  eld::Expected<void> emit(MemoryRegion &Mr);
 
   EhFramePiece &getFDE() { return FDE; }
   const EhFramePiece &getFDE() const { return FDE; }
 
 private:
   EhFramePiece &FDE;
+  // The canonical CIE may come from a different input fragment.
+  const EhFrameFragment &Source;
 };
 
 } // namespace eld
