@@ -1776,8 +1776,8 @@ bool plugin::LinkerConfig::isLTORequested() const {
   return Config.getOptions().hasLTO();
 }
 
-bool plugin::LinkerConfig::hasLTOLinkerScripts() const {
-  return Config.getOptions().hasLTOLinkerScripts();
+bool plugin::LinkerConfig::hasLocalSymbolsInLTOInputs() const {
+  return Config.getOptions().hasLocalSymbolsInLTOInputs();
 }
 
 const std::vector<std::string> &plugin::LinkerConfig::getLTOOptions() const {

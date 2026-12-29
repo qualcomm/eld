@@ -435,7 +435,7 @@ bool LinkerWrapper::isLTOEnabled() const {
 
 eld::Expected<void> LinkerWrapper::setLocalSymbolsInLTOInputs(bool Enabled) {
   CHECK_LINK_STATE(*this, "Initializing");
-  m_Config.getOptions().setLTOLinkerScripts(Enabled);
+  m_Config.getOptions().setLocalSymbolsInLTOInputs(Enabled);
   return {};
 }
 

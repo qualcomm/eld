@@ -138,7 +138,7 @@ public:
           LtoSym.isCommon() ? LtoSym.getCommonSize() : 0, SymbolIndex);
       ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), ExpSymbol);
 
-      if (!getLinker()->getLinkerConfig().hasLTOLinkerScripts() ||
+      if (!getLinker()->getLinkerConfig().hasLocalSymbolsInLTOInputs() ||
           !InputSection || Kind == Symbol::Undefined)
         continue;
 
@@ -152,7 +152,7 @@ public:
   }
 
   void VisitSections(InputFile IF) override {
-    if (!getLinker()->getLinkerConfig().hasLTOLinkerScripts())
+    if (!getLinker()->getLinkerConfig().hasLocalSymbolsInLTOInputs())
       return;
 
     for (Section S : IF.getSections()) {

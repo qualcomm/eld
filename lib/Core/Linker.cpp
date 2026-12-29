@@ -131,11 +131,11 @@ bool Linker::prepare(std::vector<InputAction *> &Actions,
 
     // The registered type identifies the LTO hooks even when the library is
     // renamed or replaced. Only activate the default plugin as the LTO handler
-    // when LTO linker scripts are enabled.
+    // when local symbols are enabled in LTO inputs.
     for (auto &P : PM.getUniversalPlugins()) {
       if (P->getPluginType() == "AdvancedLTO" &&
           (!P->isDefaultPlugin() ||
-           ThisConfig->getOptions().hasLTOLinkerScripts())) {
+           ThisConfig->getOptions().hasLocalSymbolsInLTOInputs())) {
         ObjLinker->setLTOPlugin(
             *llvm::cast<plugin::LinkerPlugin>(P->getLinkerPlugin()));
         break;

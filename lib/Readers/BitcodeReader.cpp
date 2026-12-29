@@ -146,7 +146,7 @@ bool BitcodeReader::readInput(InputFile &File,
           .str();
 
   bool EnableLocalSymbolsInLTOInputs =
-      LTOPlugin && Config.getOptions().hasLTOLinkerScripts();
+      LTOPlugin && Config.getOptions().hasLocalSymbolsInLTOInputs();
   if (!BitcodeFile->createLTOInputFile(ModuleID, EnableLocalSymbolsInLTOInputs))
     return false;
 

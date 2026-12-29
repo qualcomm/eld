@@ -3350,8 +3350,8 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
         if (HasSectionsCmd && Sym.isCommon())
           LTORes.VisibleToRegularObj = true;
 
-        if (ThisConfig.getOptions().hasLTOLinkerScripts() && HasSectionsCmd &&
-            Info->getResolvedOrigin() == Inp) {
+        if (ThisConfig.getOptions().hasLocalSymbolsInLTOInputs() &&
+            HasSectionsCmd && Info->getResolvedOrigin() == Inp) {
           if (Section *InputSection = Inp->getInputSectionForSymbol(*Info)) {
             if (RuleContainer *Rule =
                     InputSection->getMatchedLinkerScriptRule();
