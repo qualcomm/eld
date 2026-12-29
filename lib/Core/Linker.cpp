@@ -789,9 +789,12 @@ bool Linker::emit() {
       ObjLinker->getWriter()->compressDebugSections(*OutputOrError.get());
   if (!ThisConfig->getDiagEngine()->diagnose())
     return false;
+  if (layoutInfo)
+    layoutInfo->recordOutputFileSize(FinalOutputFileSize);
 
   // Update Build ID and sync
-  eld::Expected<void> E = Backend->finalizeAndEmitBuildID(*OutputOrError.get());
+  eld::Expected<void> E = Backend->finalizeAndEmitBuildID(*OutputOrError.get(),
+                                                          FinalOutputFileSize);
   if (!E) {
     ThisConfig->raiseDiagEntry(std::move(E.error()));
     return false;
