@@ -121,10 +121,9 @@ public:
   /// refactoring.
   void RequestGarbageCollection();
 
-  /// Sets whether LTO follows linker-script section mappings. This is intended
-  /// for a plugin's command-line option handler during initialization.
-  eld::Expected<void> setLTOLinkerScripts(bool Enabled,
-                                          const std::string &Option);
+  /// Sets whether local symbols are included in LTO input files.
+  /// This can only be called during plugin initialization.
+  eld::Expected<void> setLocalSymbolsInLTOInputs(bool Enabled);
 
   /// Returns a vector of Uses of symbols defined in chunk C.
   /// \param C Chunk containing the symbol definition.

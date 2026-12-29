@@ -27,14 +27,14 @@ public:
   void Init(const std::string &Options) override {
     Mode = Options;
 
-    auto EnableLTOLinkerScripts = [this](const std::string &Option,
+    auto EnableLTOLinkerScripts = [this](const std::string &,
                                          const std::optional<std::string> &) {
-      auto Exp = getLinker()->setLTOLinkerScripts(true, Option);
+      auto Exp = getLinker()->setLocalSymbolsInLTOInputs(true);
       ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), Exp);
     };
-    auto DisableLTOLinkerScripts = [this](const std::string &Option,
+    auto DisableLTOLinkerScripts = [this](const std::string &,
                                           const std::optional<std::string> &) {
-      auto Exp = getLinker()->setLTOLinkerScripts(false, Option);
+      auto Exp = getLinker()->setLocalSymbolsInLTOInputs(false);
       ELDEXP_REPORT_AND_RETURN_VOID_IF_ERROR(getLinker(), Exp);
     };
 

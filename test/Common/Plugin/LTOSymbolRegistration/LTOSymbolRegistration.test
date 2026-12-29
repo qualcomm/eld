@@ -24,10 +24,10 @@
 # RUN: %not %link %linkopts --no-default-plugins --plugin-config=%t/before-read.yaml \
 # RUN:   %t/globals.o -o %t/before-read.out 2>&1 | %filecheck %s --check-prefix=BEFORE-READ
 
-# Unsupported local-symbol registration is an ordinary link error, rather
-# than an unreachable assertion or a guessed, potentially incorrect resolution.
-# RUN: %not %link %linkopts --lto-linker-scripts --plugin-config=%t/indexed.yaml \
-# RUN:   %t/locals.o -e foo -o %t/locals.out 2>&1 | %filecheck %s --check-prefix=LOCALS
+# A plugin may omit local symbols it does not need to resolve. Their LTO
+# resolutions are derived without requiring a linker-side registration map.
+# RUN: %link %linkopts --lto-linker-scripts --plugin-config=%t/indexed.yaml \
+# RUN:   %t/locals.o -e foo -o %t/locals.out
 
 # READ: ReadSymbols: foo
 # LEGACY: ReadSymbols: foo
@@ -37,8 +37,6 @@
 # INVALID: Invalid LTO symbol index 4294967294
 # PAST-END: Invalid LTO symbol index 2
 # BEFORE-READ: Invalid LTO symbol index 0
-# LOCALS: LTO plugin 'AdvancedLTO' did not register local symbol 'local' in input file '{{.*}}locals.o' with its bitcode symbol index
-
 #--- globals.ll
 define i32 @foo() nounwind {
   %v = call i32 @bar()

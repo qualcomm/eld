@@ -3244,8 +3244,9 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
     for (auto [Index, Sym] : llvm::enumerate(Inp->getInputFile().symbols())) {
       if (Sym.isUndefined())
         continue;
-      ResolveInfo *Info = Inp->getResolveInfoForLTOSymbol(Index);
-      if (!Info && Sym.isGlobal())
+      LDSymbol *InputSym = Inp->getSymbol(Index);
+      ResolveInfo *Info = InputSym ? InputSym->getResolveInfo() : nullptr;
+      if (!Info && (Sym.isGlobal() || Sym.isWeak()))
         Info = ThisModule->getNamePool().findInfo(Sym.getName().str());
       if (!Info || Info->getResolvedOrigin() != Inp ||
           Info->getBinding() == ResolveInfo::Local)
@@ -3267,13 +3268,24 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
 
       llvm::lto::SymbolResolution LTORes;
 
-      ResolveInfo *Info = Inp->getResolveInfoForLTOSymbol(Index);
-      if (!Info && Sym.isGlobal())
+      LDSymbol *InputSym = Inp->getSymbol(Index);
+      ResolveInfo *Info = InputSym ? InputSym->getResolveInfo() : nullptr;
+      if (!Info && (Sym.isGlobal() || Sym.isWeak()))
         Info = ThisModule->getNamePool().findInfo(Sym.getName().str());
 
       if (!Info) {
-        llvm_unreachable("Global LTO symbol not in namepool");
-      } else if (!Sym.isUndefined()) {
+        if (Sym.isGlobal() || Sym.isWeak())
+          llvm_unreachable("Global or weak LTO symbol not in namepool");
+
+        // Local symbols that the plugin did not register cannot be resolved
+        // against other input files. Keep definitions prevailing in their
+        // own module, including unnamed module-asm symbols.
+        LTORes.Prevailing = !Sym.isUndefined() || Sym.getName().empty();
+        LTOResolutions.push_back(LTORes);
+        continue;
+      }
+
+      if (!Sym.isUndefined()) {
 
         // If this definition is chosen, set the prevailing property.
         if (Info->getResolvedOrigin() == Inp) {

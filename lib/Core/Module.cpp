@@ -718,9 +718,6 @@ LDSymbol *Module::addSymbolFromBitCode(
   if (!ResolvedResult.Info)
     return nullptr;
 
-  if (Index != UINT_MAX)
-    CurInput.setResolveInfoForLTOSymbol(Index, *ResolvedResult.Info);
-
   if (ThisConfig.getOptions().getCref())
     getIRBuilder()->addToCref(CurInput, ResolvedResult);
 
@@ -741,9 +738,12 @@ LDSymbol *Module::addSymbolFromBitCode(
   if (!ResolvedResult.Info->getOutputSymbol())
     ResolvedResult.Info->setOutSymbol(InputSym);
 
+  if (Index != UINT_MAX)
+    CurInput.addSymbol(InputSym, Index);
+
   if (IsLocalSym)
     CurInput.addLocalSymbol(InputSym);
-  else
+  else if (Index == UINT_MAX)
     CurInput.addSymbol(InputSym);
 
   if (InputSym->getResolveInfo() &&

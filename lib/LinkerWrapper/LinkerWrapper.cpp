@@ -433,11 +433,9 @@ bool LinkerWrapper::isLTOEnabled() const {
   return m_Config.getOptions().hasLTO() || hasLTOInputs();
 }
 
-eld::Expected<void>
-LinkerWrapper::setLTOLinkerScripts(bool Enabled, const std::string &Option) {
+eld::Expected<void> LinkerWrapper::setLocalSymbolsInLTOInputs(bool Enabled) {
   CHECK_LINK_STATE(*this, "Initializing");
   m_Config.getOptions().setLTOLinkerScripts(Enabled);
-  m_Config.addCommandLine(Option, true);
   return {};
 }
 
