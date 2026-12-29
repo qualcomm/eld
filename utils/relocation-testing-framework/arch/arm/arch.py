@@ -40,7 +40,22 @@ ARCH = {
           "name": "default",
           "category": "address",
           "usage": "ldr {{reg}}, ={{var}}",
+          "static_template": "address-static.s.in",
           "static_usage": ".word {{var}} + 4",
+        },
+      ],
+    },
+
+    {
+      "name": "R_ARM_CALL",
+      "cases": [
+        {
+          "name": "default",
+          "category": "branch",
+          "static_only": True,
+          "static_template": "branch-static.s.in",
+          "static_usage": "bl target_func",
+          "disassembly": r"bl\s+\S+\s+<target_func>(?:\s|$)",
         },
       ],
     },

@@ -14,67 +14,97 @@ import run_analysis
 
 
 def run(arch_name, arch_info, output_dir):
-    if arch_name != "arm":
-        print(f"static-pass mode not yet implemented for arch '{arch_name}'",
+    success = True
+    has_abs32 = False
+
+    for reloc in arch_info["relocs"]:
+        error = run_analysis.check_reloc_description(reloc)
+        if error:
+            print(f"{reloc.get('name', '<unnamed>')} static analysis: "
+                  f"FAIL: {error}", file=sys.stderr)
+            success = False
+            continue
+
+        for case in reloc["cases"]:
+            check_abs32 = (
+                arch_name == "arm"
+                and reloc["name"] == "R_ARM_ABS32"
+                and case["name"] == "default"
+            )
+
+            has_abs32 = has_abs32 or check_abs32
+
+            check_disassembly = (
+                case.get("disassembly") is not None
+                or case.get("static_only", False)
+            )
+
+            if not check_abs32 and not check_disassembly:
+                continue
+
+            try:
+                required = ["static_template", "static_usage"]
+                if check_disassembly:
+                    required.append("disassembly")
+
+                for key in required:
+                    value = case.get(key)
+                    if not isinstance(value, str) or not value.strip():
+                        raise ValueError(
+                            f"static validation requires a non-empty {key!r}"
+                        )
+
+                reloc_dir = (
+                    Path(output_dir) / "static" / reloc["name"]
+                )
+                if not check_abs32:
+                    reloc_dir /= case["name"]
+
+                primary_obj, executable, reloc_offset, reloc_site = (
+                    build_static_case(
+                        arch_name, arch_info, reloc, case, reloc_dir
+                    )
+                )
+
+                if check_abs32:
+                    passed = validate_arm_abs32(
+                        arch_info, reloc, primary_obj, executable,
+                        reloc_offset, reloc_site, reloc_dir
+                    )
+                    success = passed and success
+
+                if check_disassembly:
+                    report_name = (
+                        "disassembly-report.md" if check_abs32
+                        else "report.md"
+                    )
+                    print(f"\n# {reloc['name']} ({case['name']}) "
+                          "static disassembly")
+
+                    passed = validate_disassembly(
+                        executable, reloc_site, case["disassembly"],
+                        arch_info["config"], reloc_dir, report_name
+                    )
+                    success = passed and success
+
+            except Exception as exc:
+                print(f"{reloc['name']} ({case['name']}): "
+                      f"FAIL: {exc}", file=sys.stderr)
+                success = False
+
+    if arch_name == "arm" and not has_abs32:
+        print("R_ARM_ABS32 is not configured for ARM",
               file=sys.stderr)
-        return True
+        success = False
 
-    reloc = next(
-        (reloc for reloc in arch_info["relocs"]
-         if reloc.get("name") == "R_ARM_ABS32"),
-        None,
-    )
-    if reloc is None:
-        print("R_ARM_ABS32 is not configured for ARM", file=sys.stderr)
-        return False
-
-    try:
-        return validate_arm_abs32(arch_name, arch_info, reloc, output_dir)
-    except Exception as exc:
-        print(f"R_ARM_ABS32 static analysis: FAIL: {exc}", file=sys.stderr)
-        return False
+    return success
 
 
-def validate_arm_abs32(arch_name, arch_info, reloc, output_dir):
-    """Validate the happy-path R_ARM_ABS32 relocation result."""
-
+def validate_arm_abs32(
+        arch_info, reloc, primary_obj, executable,
+        reloc_offset, reloc_site, reloc_dir):
+    """Validate ABS32 using an existing object and executable."""
     config = arch_info["config"]
-    reloc_dir = Path(output_dir) / "static" / reloc["name"]
-    reloc_dir.mkdir(parents=True, exist_ok=True)
-
-    source_path = reloc_dir / "main.s"
-    case = next(case for case in reloc["cases"]
-                if case["name"] == "default")
-    usage = run_analysis.render(
-        case["static_usage"],
-        {"var": "v"},
-    )
-    source = run_analysis.render(
-        run_analysis.load_template(arch_name, "address-static.s.in"),
-        {"usage": usage},
-    )
-    source_path.write_text(source)
-
-    primary_obj = source_path.with_suffix(".o")
-
-    result = run_analysis.run_command(
-        config["compiler"] + [
-            "-c",
-            str(source_path),
-            "-o",
-            str(primary_obj),
-        ],
-        reloc_dir,
-    )
-    run_analysis.append_log(reloc_dir / "assemble.log", result)
-
-    if result.returncode != 0:
-        print(f"{reloc['name']}: ASM FAIL", file=sys.stderr)
-        return False
-
-    reloc_offset = find_relocation_offset(
-        primary_obj, reloc["name"], config, reloc_dir
-    )
 
     _, input_text_offset = find_section_info(
         primary_obj, ".text", config, reloc_dir
@@ -89,28 +119,8 @@ def validate_arm_abs32(arch_name, arch_info, reloc, output_dir):
         arch_info["endianness"],
     )
 
-    executable = reloc_dir / "a.out"
-
-    result = run_analysis.run_command(
-        config["linker"] + [
-            str(primary_obj),
-            "-o",
-            str(executable),
-        ],
-        reloc_dir,
-    )
-    run_analysis.append_log(reloc_dir / "link.log", result)
-
-    if result.returncode != 0:
-        print(f"{reloc['name']}: LINK FAIL", file=sys.stderr)
-        return False
-
     symbol_value = find_symbol_value(
         executable, "v", config, reloc_dir
-    )
-
-    reloc_site = find_symbol_value(
-        executable, "reloc_site", config, reloc_dir
     )
 
     output_text_addr, output_text_offset = find_section_info(
@@ -165,22 +175,6 @@ def run_readelf(config, args, path, log_dir):
     return result.stdout
 
 
-def find_relocation_offset(obj, reloc_name, config, log_dir):
-    output = run_readelf(config, ["-rW"], obj, log_dir)
-
-    for line in output.splitlines():
-        if reloc_name not in line:
-            continue
-
-        fields = line.split()
-        if fields:
-            return int(fields[0], 16)
-
-    raise RuntimeError(
-        f"{reloc_name} relocation not found in {obj}"
-    )
-
-
 def find_section_info(path, section_name, config, log_dir):
     output = run_readelf(config, ["-SW"], path, log_dir)
 
@@ -200,7 +194,7 @@ def find_section_info(path, section_name, config, log_dir):
     )
 
 
-def find_symbol_value(path, symbol_name, config, log_dir):
+def find_symbol_info(path, symbol_name, config, log_dir):
     output = run_readelf(config, ["-sW"], path, log_dir)
 
     for line in output.splitlines():
@@ -215,11 +209,16 @@ def find_symbol_value(path, symbol_name, config, log_dir):
         if not fields[0].endswith(":"):
             continue
 
-        return int(fields[1], 16)
+        return int(fields[1], 16), fields[6]
 
     raise RuntimeError(
         f"symbol {symbol_name} not found in {path}"
     )
+
+
+def find_symbol_value(path, symbol_name, config, log_dir):
+    value, _ = find_symbol_info(path, symbol_name, config, log_dir)
+    return value
 
 
 def read_word(path, file_offset, bits, endianness):
@@ -236,3 +235,193 @@ def read_word(path, file_offset, bits, endianness):
         )
 
     return int.from_bytes(data, byteorder=endianness)
+
+
+def validate_disassembly(executable, reloc_site, pattern, config, log_dir,
+                         report_name="report.md"):
+    """Validate the disassembly at a relocation site."""
+    if pattern is None:
+        return True
+
+    result = run_analysis.run_command(
+        config["objdump"] + [
+            "-d",
+            "--no-show-raw-insn",
+            str(executable),
+        ],
+        log_dir,
+    )
+
+    run_analysis.append_log(
+        log_dir / "objdump.log", result
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"llvm-objdump failed for {executable}"
+        )
+
+    for line in result.stdout.splitlines():
+        match = re.match(
+            r"^\s*([0-9a-fA-F]+):\s*(.+)$", line
+        )
+
+        if not match:
+            continue
+
+        if int(match.group(1), 16) != reloc_site:
+            continue
+
+        instruction = match.group(2).strip()
+        passed = re.match(pattern, instruction) is not None
+
+        report = "\n".join([
+            "# Static disassembly validation",
+            "",
+            f"- Relocation site: `0x{reloc_site:x}`",
+            f"- Expected disassembly: `{pattern}`",
+            f"- Actual disassembly: `{instruction}`",
+            f"- Result: {'PASS' if passed else 'FAIL'}",
+            "",
+        ])
+
+        (log_dir / report_name).write_text(report)
+        print(report)
+
+        return passed
+
+    raise RuntimeError(
+        f"No instruction found at relocation site "
+        f"0x{reloc_site:x}"
+    )
+
+
+def find_relocation_at_site(obj, reloc_name, symbol_name,
+                            config, log_dir, relocation_field_offset=0):
+    site_offset, section_index = find_symbol_info(
+        obj, symbol_name, config, log_dir
+    )
+
+    if not section_index.isdigit():
+        raise RuntimeError(
+            f"{symbol_name} does not belong to an input section"
+        )
+
+    if (type(relocation_field_offset) is not int
+            or relocation_field_offset < 0):
+        raise ValueError(
+            "relocation_field_offset must be a non-negative integer"
+        )
+
+    expected_offset = site_offset + relocation_field_offset
+
+    sections = run_readelf(config, ["-SW"], obj, log_dir)
+    relocation_sections = set()
+
+    for line in sections.splitlines():
+        match = re.match(r"^\s*\[\s*\d+\]\s+(.+)$", line)
+        if not match:
+            continue
+
+        fields = match.group(1).split()
+        if len(fields) < 9 or fields[1] not in ("REL", "RELA"):
+            continue
+
+        # sh_info identifies the section to which relocations apply.
+        if fields[-2] == section_index:
+            relocation_sections.add(
+                (fields[0], int(fields[3], 16))
+            )
+
+    output = run_readelf(config, ["-rW"], obj, log_dir)
+    matching_section = False
+
+    for line in output.splitlines():
+        match = re.match(
+            r"^\s*Relocation section '([^']+)' "
+            r"at offset (0x[0-9a-fA-F]+)", line
+        )
+
+        if match:
+            matching_section = (
+                match.group(1), int(match.group(2), 16)
+            ) in relocation_sections
+            continue
+
+        if not matching_section:
+            continue
+
+        fields = line.split()
+        if len(fields) >= 3 and fields[2] == reloc_name:
+            if int(fields[0], 16) == expected_offset:
+                return expected_offset
+
+    raise RuntimeError(
+        f"{reloc_name} not found at {symbol_name} "
+        f"(section {section_index}, offset 0x{expected_offset:x})"
+    )
+
+
+def build_static_case(
+        arch_name, arch_info, reloc, case, reloc_dir):
+    """Generate, assemble and link a static test case once."""
+    config = arch_info["config"]
+
+    reloc_dir.mkdir(parents=True, exist_ok=True)
+
+    source_path = reloc_dir / "main.s"
+    usage = run_analysis.render(
+        case["static_usage"],
+        {"func": "target_func", "var": "v"},
+    )
+
+    source = run_analysis.render(
+        run_analysis.load_template(
+            arch_name, case["static_template"]
+        ),
+        {"usage": usage},
+    )
+    source_path.write_text(source)
+
+    primary_obj = source_path.with_suffix(".o")
+
+    result = run_analysis.run_command(
+        config["compiler"] + [
+            "-c", str(source_path),
+            "-o", str(primary_obj),
+        ],
+        reloc_dir,
+    )
+    run_analysis.append_log(
+        reloc_dir / "assemble.log", result
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError("assembly failed")
+
+    reloc_offset = find_relocation_at_site(
+        primary_obj, reloc["name"], "reloc_site", config, reloc_dir,
+        case.get("relocation_field_offset", 0),
+    )
+
+    executable = reloc_dir / "a.out"
+
+    result = run_analysis.run_command(
+        config["linker"] + [
+            str(primary_obj),
+            "-o", str(executable),
+        ],
+        reloc_dir,
+    )
+    run_analysis.append_log(
+        reloc_dir / "link.log", result
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError("linking failed")
+
+    reloc_site = find_symbol_value(
+        executable, "reloc_site", config, reloc_dir
+    )
+
+    return primary_obj, executable, reloc_offset, reloc_site

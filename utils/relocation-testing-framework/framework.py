@@ -124,6 +124,9 @@ def build_run_matrix(arch_info):
             if not isinstance(cases, list) or not cases:
                 cases = [None]
             for case in cases:
+                if isinstance(case, dict) and case.get("static_only", False):
+                    continue
+
                 test_reloc = reloc
                 selected_targets = None
                 if isinstance(case, dict):

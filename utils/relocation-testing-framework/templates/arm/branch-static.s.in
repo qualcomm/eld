@@ -1,0 +1,21 @@
+.syntax unified
+.arm
+
+.text
+.global _start
+.global reloc_site
+
+_start:
+  b .
+
+reloc_site:
+  {{usage}}
+  b .
+  nop
+
+.section .text.target, "ax", %progbits
+.global target_func
+.type target_func, %function
+
+target_func:
+  bx lr
