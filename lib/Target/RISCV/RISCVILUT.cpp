@@ -201,13 +201,7 @@ hasRelocationAt(const RISCVILUTFragment::RelocationIndex &Relocations,
   return getRelocationAt(Relocations, F, Offset, Size) != nullptr;
 }
 
-enum class DirectPCRelativeKind {
-  Branch,
-  QC_EBranch,
-  Jump,
-  RVCBranch,
-  RVCJump
-};
+enum class DirectPCRelativeKind { Branch, QCEBranch, Jump, RVCBranch, RVCJump };
 
 struct DirectPCRelativePatch {
   uint32_t Offset;
@@ -302,7 +296,7 @@ static bool decodeDirectPCRelative(uint64_t Instruction, unsigned Size,
     Imm |= ((Instruction >> 8) & 0xf);
     Imm |= ((Instruction >> 7) & 1) << 10;
     int32_t SignedImm = static_cast<int32_t>(Imm << 20) >> 20;
-    Kind = DirectPCRelativeKind::QC_EBranch;
+    Kind = DirectPCRelativeKind::QCEBranch;
     Immediate = static_cast<int64_t>(SignedImm) << 1;
     return true;
   }
@@ -364,7 +358,7 @@ static bool encodeDirectPCRelative(DirectPCRelativeKind Kind, int64_t Immediate,
         (Instruction & ~0xfffff000u) |
         static_cast<uint32_t>(encodeUJ(static_cast<int32_t>(Immediate)));
     return true;
-  case DirectPCRelativeKind::QC_EBranch: {
+  case DirectPCRelativeKind::QCEBranch: {
     if (!llvm::isInt<13>(Immediate) || (Immediate & 1))
       return false;
     // QC_E branch offsets are stored in halfword units, with bit zero
@@ -541,7 +535,7 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
       Skipped.push_back({E.OrigOffset, E.DeleteOffset + E.DeleteBytes});
   }
 
-  auto sortAndMerge = [](std::vector<OffsetRange> &Ranges) {
+  auto SortAndMerge = [](std::vector<OffsetRange> &Ranges) {
     std::sort(Ranges.begin(), Ranges.end(),
               [](const OffsetRange &L, const OffsetRange &R) {
                 return L.Begin < R.Begin;
@@ -558,10 +552,10 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
     }
     Ranges.swap(Merged);
   };
-  sortAndMerge(Deleted);
-  sortAndMerge(Skipped);
+  SortAndMerge(Deleted);
+  SortAndMerge(Skipped);
 
-  auto contains = [](const std::vector<OffsetRange> &Ranges, int64_t Offset) {
+  auto Contains = [](const std::vector<OffsetRange> &Ranges, int64_t Offset) {
     if (Offset < 0 || Offset > UINT32_MAX)
       return false;
     auto It = std::upper_bound(
@@ -587,7 +581,7 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
               return L->getTargetRef()->getOffset() <
                      R->getTargetRef()->getOffset();
             });
-  auto relocationAt = [&](uint32_t Offset, unsigned Length) {
+  auto RelocationAt = [&](uint32_t Offset, unsigned Length) {
     auto It = std::lower_bound(Relocations.begin(), Relocations.end(), Offset,
                                [](const Relocation *R, uint32_t Value) {
                                  return R->getTargetRef()->getOffset() < Value;
@@ -619,7 +613,7 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
 
     if (isUnsupportedPCRelative(Instruction, Length)) {
       bool SourceMoves = Region.mapOffset(Offset) != Offset;
-      if (SourceMoves && !relocationAt(Offset, Length))
+      if (SourceMoves && !RelocationAt(Offset, Length))
         Complete = false;
       Offset += Length;
       continue;
@@ -633,7 +627,7 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
     }
 
     int64_t Target = static_cast<int64_t>(Offset) + Immediate;
-    if (Relocation *Reloc = relocationAt(Offset, Length)) {
+    if (Relocation *Reloc = RelocationAt(Offset, Length)) {
       ResolveInfo *Sym = Reloc->getSymInfo();
       FragmentRef *TargetRef = Reloc->targetFragRef();
       if (!TargetRef && Sym && Sym->getOutputSymbol())
@@ -643,7 +637,7 @@ static bool fixupPCRelativeInstructionsImpl(RegionFragmentEx &Region) {
             static_cast<int64_t>(TargetRef->getOffset()) + Reloc->getAddend();
     }
 
-    if (contains(Deleted, Target)) {
+    if (Contains(Deleted, Target)) {
       Complete = false;
       Offset += Length;
       continue;
