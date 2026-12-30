@@ -135,8 +135,8 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &Builder) {
         llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR, /*Align=*/64);
     ILUTFragment = make<RISCVILUTFragment>(*this, ILUTSection);
     ILUTSection->addFragmentAndUpdateSize(ILUTFragment);
-    if (layoutInfo)
-      layoutInfo->recordFragment(ILUTSection->getInputFile(), ILUTSection,
+    if (LayoutInfo)
+      LayoutInfo->recordFragment(ILUTSection->getInputFile(), ILUTSection,
                                  ILUTFragment);
   }
 }
@@ -1790,7 +1790,7 @@ void RISCVLDBackend::preRelaxation() {
 void RISCVLDBackend::mayBeRelax(int RelaxationPass, bool &Finished) {
   Finished = true;
 
-  if (relaxation_pass == RELAXATION_ILUT) {
+  if (RelaxationPass == RELAXATION_ILUT) {
     if (ILUTFragment && !ILUTApplied) {
       ILUTApplied = true;
       ILUTFragment->applyRelaxations();
