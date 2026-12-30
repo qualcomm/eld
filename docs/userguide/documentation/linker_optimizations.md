@@ -29,9 +29,11 @@
 >   >   Symbols that refer to folded sections are redirected to it.
 >   > - To avoid comparing every candidate pair, ELD hashes section contents
 >   >   and compares only candidates in the same hash bucket. When
->   >   **--threads** is enabled, hashing and independent bucket analysis use
->   >   the linker worker threads. A full identity comparison follows hashing,
->   >   so a hash collision cannot cause an incorrect fold.
+>   >   **--threads** is enabled and there are at least 1024 candidates,
+>   >   hashing and independent bucket analysis use the linker worker threads;
+>   >   smaller links stay serial to avoid scheduling overhead. A full identity
+>   >   comparison follows hashing, so a hash collision cannot cause an
+>   >   incorrect fold.
 >   > - The mutation and reporting phase remains deterministic: the first
 >   >   matching input section stays canonical, and reported folds retain input
 >   >   discovery order regardless of the worker count.

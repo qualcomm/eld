@@ -50,7 +50,7 @@ using SectionSymbolDefinitions =
 /// A candidate's content hash plus its original input order. The latter keeps
 /// the selected canonical section and --print-icf-sections output identical to
 /// the old all-pairs implementation.
-struct CandidateHash {
+struct HashedCandidate {
   uint64_t Hash;
   size_t CandidateIndex;
 };
@@ -144,15 +144,30 @@ void ICF::run() {
   // Hash candidate contents in parallel, then sort so comparisons are limited
   // to a hash bucket. Equality is still checked below, so a hash collision
   // cannot cause an incorrect fold.
-  std::vector<CandidateHash> HashedCandidates(Candidates.size());
-  llvm::parallelFor(0, Candidates.size(), [&](size_t I) {
+  // Keep small candidate sets serial because the task scheduling costs can
+  // outweigh the benefit of parallel analysis.
+  constexpr size_t MinParallelCandidates = 1024;
+  const bool UseThreads =
+      LinkConfig.useThreads() && Candidates.size() >= MinParallelCandidates;
+  std::vector<HashedCandidate> HashedCandidates(Candidates.size());
+  auto HashCandidate = [&](size_t I) {
     HashedCandidates[I] = {llvm::xxh3_64bits(Candidates[I]->getContents()), I};
-  });
-  llvm::parallelSort(
-      HashedCandidates, [](const CandidateHash &L, const CandidateHash &R) {
-        return L.Hash != R.Hash ? L.Hash < R.Hash
-                                : L.CandidateIndex < R.CandidateIndex;
-      });
+  };
+  if (UseThreads) {
+    llvm::parallelFor(0, Candidates.size(), HashCandidate);
+  } else {
+    for (size_t I = 0; I < Candidates.size(); ++I)
+      HashCandidate(I);
+  }
+  auto CompareHashedCandidates = [](const HashedCandidate &L,
+                                    const HashedCandidate &R) {
+    return L.Hash != R.Hash ? L.Hash < R.Hash
+                            : L.CandidateIndex < R.CandidateIndex;
+  };
+  if (UseThreads)
+    llvm::parallelSort(HashedCandidates, CompareHashedCandidates);
+  else
+    llvm::sort(HashedCandidates, CompareHashedCandidates);
 
   struct HashBucket {
     size_t Begin;
@@ -174,8 +189,8 @@ void ICF::run() {
   // scan, including when equal contents have different flags or output
   // sections.
   std::vector<std::vector<FoldAction>> BucketActions(Buckets.size());
-  llvm::parallelFor(0, Buckets.size(), [&](size_t BucketIndex) {
-    const HashBucket Bucket = Buckets[BucketIndex];
+  auto AnalyzeBucket = [&](size_t BucketIndex) {
+    const HashBucket &Bucket = Buckets[BucketIndex];
     std::vector<size_t> Canonicals;
     std::vector<FoldAction> &Actions = BucketActions[BucketIndex];
     for (size_t I = Bucket.Begin; I < Bucket.End; ++I) {
@@ -190,7 +205,13 @@ void ICF::run() {
       else
         Actions.push_back({*It, CandidateIndex});
     }
-  });
+  };
+  if (UseThreads) {
+    llvm::parallelFor(0, Buckets.size(), AnalyzeBucket);
+  } else {
+    for (size_t I = 0; I < Buckets.size(); ++I)
+      AnalyzeBucket(I);
+  }
 
   std::vector<FoldAction> Actions;
   for (const std::vector<FoldAction> &Bucket : BucketActions)
