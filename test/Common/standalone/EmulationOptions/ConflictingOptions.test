@@ -1,0 +1,13 @@
+REQUIRES: hexagon
+#---ConflictingOptions.test------------------ Executable -------------------#
+#BEGIN_COMMENT
+# Verify ld.eld rejects conflicting target options when using ld.eld.
+# The test runs in the Hexagon suite; the ld.eld binary is expected to also
+# support RISCV emulations, as in a multi-target build.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -c %p/Inputs/1.c -o %t.o
+RUN: %not %eld %linkopts -m elf32lriscv -mcpu=hexagonv75 %t.o -o %t.conflict.out 2>&1 | %filecheck %s
+#END_TEST
+
+# CHECK: Fatal: conflicting target options: -m elf32lriscv and -mcpu=hexagonv75

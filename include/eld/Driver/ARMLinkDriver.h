@@ -75,9 +75,7 @@ public:
     return "unknown";
   }
 
-  static bool isValidEmulation(llvm::StringRef Emulation) {
-    return Emulation.starts_with("arm") || Emulation.starts_with("aarch64");
-  }
+  static bool isValidEmulation(llvm::StringRef Emulation);
 
   static bool isMyArch(llvm::StringRef Arch) {
     return Arch == "arm" || Arch == "aarch64";
