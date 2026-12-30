@@ -1,0 +1,24 @@
+#---TLSMultiSegmentAlign.test--------------- TLS, Executable ----------------#
+REQUIRES: arm
+#BEGIN_COMMENT
+# The thread-pointer offset for local-exec TLS accesses must be computed
+# from the lowest-address PT_TLS segment, even when PHDRS lists it after a
+# higher-address PT_TLS segment.
+#END_COMMENT
+#START_TEST
+RUN: %clang %clangopts -o %t1.1.o %p/Inputs/1.c -c -ftls-model=local-exec
+RUN: %link %linkopts -o %t1.1.out %t1.1.o -T %p/Inputs/script.t \
+RUN:   --defsym __aeabi_read_tp=0
+RUN: %objdump -d %t1.1.out | %filecheck %s --check-prefix=CHECK-ARM
+#END_TEST
+
+# ARM: the computed offset is stored as a literal pool word, loaded
+# before the __aeabi_read_tp() call result is added to it.
+CHECK-ARM: <bar_hi>:
+CHECK-ARM: __aeabi_read_tp
+CHECK-ARM: ldr{{.*}}r0, [r0, r1]
+CHECK-ARM: .word{{.*}}0x00000048
+CHECK-ARM: <bar_lo>:
+CHECK-ARM: __aeabi_read_tp
+CHECK-ARM: ldr{{.*}}r0, [r0, r1]
+CHECK-ARM: .word{{.*}}0x00000040

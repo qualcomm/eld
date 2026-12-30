@@ -34,6 +34,7 @@
 #include "eld/Object/LibReader.h"
 #include "eld/Object/LinkerSectionKind.h"
 #include "eld/Object/ObjectBuilder.h"
+#include "eld/Object/RuleContainer.h"
 #include "eld/Object/SectionMap.h"
 #include "eld/PluginAPI/LinkerPlugin.h"
 #include "eld/PluginAPI/OutputSectionIteratorPlugin.h"
@@ -1026,7 +1027,7 @@ bool ObjectLinker::mergeInputSections(ObjectBuilder &Builder,
         if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)->splitEhFrameSection())
           return false;
         if (!llvm::dyn_cast<eld::EhFrameSection>(Sect)
-                 ->createCIEAndFDEFragments())
+                 ->createCIEAndFDEFragments(!IsPartialLink))
           return false;
         llvm::dyn_cast<eld::EhFrameSection>(Sect)->finishAddingFragments(
             *ThisModule);
@@ -2552,7 +2553,9 @@ bool ObjectLinker::relocation(bool EmitRelocs) {
   if (EmitRelocs)
     initializeEmitRelocCounts(RelocCount);
 
+  // Keep the legacy hook for targets not yet using the backend computation.
   getTargetBackend().getRelocator()->computeTLSOffsets();
+  getTargetBackend().computeTPToExecutableTLSBlockOffset();
 
   auto EmitOneReloc = [&](Relocation *Relocation) -> bool {
     if (!EmitRelocs)
@@ -3238,28 +3241,69 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
 
   bool HasSectionsCmd =
       ThisModule->getScript().getLinkerScriptHasSectionsCommand();
+  std::unordered_set<std::string> PrevailingGlobalSymbols;
+  for (BitcodeFile *Inp : BitCodeInputs) {
+    for (auto [Index, Sym] : llvm::enumerate(Inp->getInputFile().symbols())) {
+      if (Sym.isUndefined())
+        continue;
+      LDSymbol *InputSym = Inp->getSymbol(Index);
+      ResolveInfo *Info = InputSym ? InputSym->getResolveInfo() : nullptr;
+      if (!Info && (Sym.isGlobal() || Sym.isWeak()))
+        Info = ThisModule->getNamePool().findInfo(Sym.getName().str());
+      if (!Info || Info->getResolvedOrigin() != Inp ||
+          Info->getBinding() == ResolveInfo::Local)
+        continue;
+      PrevailingGlobalSymbols.insert(Sym.getName().str());
+    }
+  }
+
+  std::unordered_set<std::string> PrevailingLocalSymbols;
 
   // Add the input files
   for (BitcodeFile *Inp : BitCodeInputs) {
 
     // Compute the LTO resolutions
     std::vector<llvm::lto::SymbolResolution> LTOResolutions;
-    for (const auto &Sym : Inp->getInputFile().symbols()) {
+    for (auto [Index, Sym] : llvm::enumerate(Inp->getInputFile().symbols())) {
 
       // Only needed: name, isCommon, isUndefined
 
       llvm::lto::SymbolResolution LTORes;
 
-      ResolveInfo *Info =
-          ThisModule->getNamePool().findInfo(Sym.getName().str());
+      LDSymbol *InputSym = Inp->getSymbol(Index);
+      ResolveInfo *Info = InputSym ? InputSym->getResolveInfo() : nullptr;
+      if (!Info && (Sym.isGlobal() || Sym.isWeak()))
+        Info = ThisModule->getNamePool().findInfo(Sym.getName().str());
 
       if (!Info) {
-        llvm_unreachable("Global LTO symbol not in namepool");
-      } else if (!Sym.isUndefined()) {
+        if (Sym.isGlobal() || Sym.isWeak())
+          llvm_unreachable("Global or weak LTO symbol not in namepool");
+
+        // Local symbols that the plugin did not register cannot be resolved
+        // against other input files. Keep definitions prevailing in their
+        // own module, including unnamed module-asm symbols.
+        LTORes.Prevailing = !Sym.isUndefined() || Sym.getName().empty();
+        LTOResolutions.push_back(LTORes);
+        continue;
+      }
+
+      if (!Sym.isUndefined()) {
 
         // If this definition is chosen, set the prevailing property.
-        if (Info->getResolvedOrigin() == Inp)
-          LTORes.Prevailing = true;
+        if (Info->getResolvedOrigin() == Inp) {
+          // LTO's GlobalResolutions map is keyed by symbol name. Local IR
+          // symbols may have the same name in different bitcode files, so only
+          // one of them can be reported as prevailing for that map.
+          // Empty-name asm symbols are module-asm placeholders. They are not
+          // entered in LTO's GlobalResolutions map, and marking duplicate
+          // ones non-prevailing makes LTO emit invalid ".lto_discard , ..."
+          // asm.
+          bool IsLocalSymbol = Info->getBinding() == ResolveInfo::Local;
+          LTORes.Prevailing =
+              !IsLocalSymbol || Sym.getName().empty() ||
+              (!PrevailingGlobalSymbols.count(Sym.getName().str()) &&
+               PrevailingLocalSymbols.insert(Sym.getName().str()).second);
+        }
         // If a symbol needs to be preserved, because its being referenced
         // from regular object files, set the VisibletoRegularObj property
         // appropriately.
@@ -3280,7 +3324,8 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
           WrapSymbolName = WrapSymbolName.drop_front(7);
         llvm::StringMap<std::string>::iterator RenameSym =
             ThisConfig.getOptions().getRenameMap().find(WrapSymbolName);
-        if (ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
+        if (Sym.isGlobal() && Info->getResolvedOrigin() == Inp &&
+            ThisConfig.getOptions().getRenameMap().end() != RenameSym) {
           LTORes.Prevailing = true;
           LTORes.VisibleToRegularObj = true;
           if (TraceLTO || TraceWrap)
@@ -3306,6 +3351,19 @@ bool ObjectLinker::finalizeLtoSymbolResolution(
         // their linker script.
         if (HasSectionsCmd && Sym.isCommon())
           LTORes.VisibleToRegularObj = true;
+
+        if (ThisConfig.getOptions().hasLocalSymbolsInLTOInputs() &&
+            HasSectionsCmd && Info->getResolvedOrigin() == Inp) {
+          if (Section *InputSection = Inp->getInputSectionForSymbol(*Info)) {
+            if (RuleContainer *Rule =
+                    InputSection->getMatchedLinkerScriptRule();
+                Rule && Rule->isEntry())
+              LTORes.VisibleToRegularObj = true;
+            if (OutputSectionEntry *OutSection =
+                    InputSection->getOutputSection())
+              LTORes.OutputSectionName = OutSection->getName();
+          }
+        }
 
         // This copies the behavior of the gold plugin.
         if (!Info->isDyn() && !Info->isUndef() &&

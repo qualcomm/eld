@@ -443,12 +443,6 @@ x86_64PLT *x86_64LDBackend::findEntryInPLT(ResolveInfo *I) const {
   return Entry->second;
 }
 
-uint64_t x86_64LDBackend::getDefaultTombstoneValue(const Relocation *R) const {
-  if (const LDSymbol *Symbol = getEndOfImageSymbol())
-    return Symbol->getValue();
-  return GNULDBackend::getDefaultTombstoneValue(R);
-}
-
 void x86_64LDBackend::initializeAttributes() {
   getInfo().initializeAttributes(getModule().getIRBuilder()->getInputBuilder());
 }

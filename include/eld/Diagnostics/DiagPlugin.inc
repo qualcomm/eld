@@ -133,6 +133,8 @@ DIAG(error_invalid_input_section, DiagnosticEngine::Error,
      "Invalid input section '%0'")
 DIAG(error_invalid_argument, DiagnosticEngine::Error,
      "Invalid argument for API call")
+DIAG(error_invalid_lto_symbol_index, DiagnosticEngine::Error,
+     "Invalid LTO symbol index %0 for input file '%1'")
 DIAG(error_plugin_name_not_unique, DiagnosticEngine::Error,
      "Plugin name %0 needs to be unique")
 DIAG(verbose_find_default_plugins, DiagnosticEngine::Verbose,

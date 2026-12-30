@@ -62,6 +62,13 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantII; }
+
+  // Currently unused for this target.
+  uint64_t getTCBSize() const override { return 0; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
+
   ResolveInfo::Desc getSymDesc(uint32_t Shndx) const override {
     if (Shndx >= llvm::ELF::SHN_HEXAGON_SCOMMON &&
         Shndx <= llvm::ELF::SHN_HEXAGON_SCOMMON_8)

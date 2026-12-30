@@ -40,7 +40,8 @@ public:
 
   virtual x86_64GOT *getNext() { return nullptr; }
 
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *) const override {
     Value = 0;
 
     if (getValueType() == GOT::SymbolValue) {
@@ -85,7 +86,8 @@ public:
 
   x86_64GOT *getNext() override { return nullptr; }
 
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *) const override {
     // Fill first qword with .dynamic address for resolver protocol.
     memset(Value, 0, sizeof(Value));
     if (M) {
@@ -128,7 +130,8 @@ public:
   // For IFUNC/IRELATIVE, do not pre-fill the GOTPLT entry; startup will set it.
   void setNoInit(bool SkipInit) { NoInit = SkipInit; }
 
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *) const override {
     Value = 0;
     if (shouldSkipInit())
       return llvm::ArrayRef(reinterpret_cast<uint8_t *>(&Value), sizeof(Value));

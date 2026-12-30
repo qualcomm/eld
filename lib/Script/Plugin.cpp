@@ -543,7 +543,8 @@ void Plugin::callDestroyHook() {
 
 void Plugin::registerCommandLineOption(
     const std::string &Option, bool HasValue,
-    const CommandLineOptionSpec::OptionHandlerType &OptionHandler) {
+    const CommandLineOptionSpec::OptionHandlerType &OptionHandler,
+    const std::string &HelpText) {
   if (isTraced()) {
     if (HasValue)
       LinkConfig.raise(Diag::trace_plugin_register_opt_with_val)
@@ -552,7 +553,8 @@ void Plugin::registerCommandLineOption(
       LinkConfig.raise(Diag::trace_plugin_register_opt_without_val)
           << getPluginName() << Option;
   }
-  PluginCommandLineOptions.push_back({Option, HasValue, OptionHandler});
+  PluginCommandLineOptions.push_back(
+      {Option, HasValue, OptionHandler, HelpText});
 }
 
 void Plugin::callCommandLineOptionHandler(

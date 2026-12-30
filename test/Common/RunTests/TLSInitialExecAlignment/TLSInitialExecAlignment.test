@@ -1,0 +1,20 @@
+#---TLSInitialExecAlignment.test----------- TLS, RunTest ------------------#
+REQUIRES: arm, run_test, linux
+#BEGIN_COMMENT
+# An over-aligned initial-exec TLS variable must read back correctly at
+# runtime. The TP-relative offset must account for the TLS block's required
+# alignment, rather than reading the wrong value (0 instead of 42).
+# --no-relax keeps the initial-exec access from being optimized into a
+# different relocation sequence. The toolchain's own default (commonly PIE)
+# is used.
+#END_COMMENT
+#START_TEST
+RUN: %run_cc %clangopts -o %t1.1.o %p/Inputs/tls_initial_exec.c -c \
+RUN:   -ftls-model=initial-exec -fPIC
+RUN: %readelf -r %t1.1.o | %filecheck %s --check-prefix=IE
+RUN: %run_cc %clangopts -o %t1.1.out %t1.1.o -Wl,--no-relax
+RUN: %run %t1.1.out | %filecheck %s
+#END_TEST
+
+CHECK: tls_var = 42, tls_zero = 0
+IE: R_ARM_TLS_IE32

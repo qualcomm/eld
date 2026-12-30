@@ -103,26 +103,31 @@ add_custom_target(${TARGET_NAME})
 process_options_and_generate_lit_test_suite("${TARGET_NAME}" "${TEST_TARGETS}"
                                             "${OPTIONS}" "${OPTIONNAMES}")
 
-# Extended test target options and their corresponding lit feature names.
-set(EXTENDED_OPTIONS
-    "--use-old-rule-matching"
-    "--progress-bar")
-set(EXTENDED_OPTIONNAMES
-    "old_rule_matching"
-    "progress_bar")
+# Extended test target: builds and runs everything check-eld does, plus
+# per-arch lit suites for the extended linker options.
+if(ELD_EXTENDED_TESTS)
+  set(EXTENDED_OPTIONS
+      "--use-old-rule-matching"
+      "--progress-bar")
+  set(EXTENDED_OPTIONNAMES
+      "old_rule_matching"
+      "progress_bar")
+
+  set(EXTENDED_TARGET_NAME check-eld-extended)
+  add_custom_target(${EXTENDED_TARGET_NAME})
+  add_dependencies(${EXTENDED_TARGET_NAME} ${TARGET_NAME})
+  set_target_properties(${EXTENDED_TARGET_NAME} PROPERTIES FOLDER "Linker Tests")
+
+  process_options_and_generate_lit_test_suite(
+    "${EXTENDED_TARGET_NAME}" "${TEST_TARGETS}"
+    "${EXTENDED_OPTIONS}" "${EXTENDED_OPTIONNAMES}")
+endif()
 
 # Collect one JSON results path per arch+option configuration so that
 # check-eld-summary can aggregate counts into a single table.
 set(SUMMARY_JSON_FILES)
 foreach(ARCH ${TEST_TARGETS})
-  set(OPTIONCOUNT 0)
-  foreach(OPTION ${OPTIONS})
-    list(GET OPTIONNAMES ${OPTIONCOUNT} OPTIONNAME)
-    list(APPEND SUMMARY_JSON_FILES
-      "${CMAKE_CURRENT_BINARY_DIR}/${ARCH}-${OPTIONNAME}-config/results.json")
-    math(EXPR OPTIONCOUNT "${OPTIONCOUNT}+1")
-  endforeach()
-  foreach(OPTIONNAME ${EXTENDED_OPTIONNAMES})
+  foreach(OPTIONNAME IN LISTS OPTIONNAMES EXTENDED_OPTIONNAMES)
     list(APPEND SUMMARY_JSON_FILES
       "${CMAKE_CURRENT_BINARY_DIR}/${ARCH}-${OPTIONNAME}-config/results.json")
   endforeach()
@@ -136,16 +141,6 @@ add_custom_target(check-eld-summary
   USES_TERMINAL)
 set_target_properties(check-eld-summary PROPERTIES FOLDER "Linker Tests")
 
-# Extended test target: builds and runs everything check-eld does, plus
-# per-arch lit suites for the extended linker options above.
-set(EXTENDED_TARGET_NAME check-eld-extended)
-add_custom_target(${EXTENDED_TARGET_NAME})
-add_dependencies(${EXTENDED_TARGET_NAME} ${TARGET_NAME})
-
-process_options_and_generate_lit_test_suite(
-  "${EXTENDED_TARGET_NAME}" "${TEST_TARGETS}"
-  "${EXTENDED_OPTIONS}" "${EXTENDED_OPTIONNAMES}")
-
 add_subdirectory(UnitTests)
 add_subdirectory(Common)
 add_subdirectory(Hexagon)
@@ -153,7 +148,6 @@ add_subdirectory(Hexagon)
 # Setup a legacy alias for 'check-eld'. This will likely change to be an alias
 # for 'check-all' at some point in the future.
 set_target_properties(check-eld PROPERTIES FOLDER "Linker Tests")
-set_target_properties(check-eld-extended PROPERTIES FOLDER "Linker Tests")
 if(USE_LINKER_ALT_NAME)
   string(TOLOWER ${USE_LINKER_ALT_NAME} linker_alt_name_lower)
   if(linker_alt_name_lower MATCHES "ld.([a-z]+)*")

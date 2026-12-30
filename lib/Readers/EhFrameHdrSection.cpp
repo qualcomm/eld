@@ -25,8 +25,19 @@ EhFrameHdrSection::EhFrameHdrSection(std::string Name, uint32_t Type,
 
 void EhFrameHdrSection::addEhFrame(EhFrameFragment &Frame) {
   EhFrames.push_back(&Frame);
-  for (auto *CIE : Frame.getCIEs()) {
-    ++CIECount;
-    FDECount += CIE->getNumFDE();
-  }
+}
+
+size_t EhFrameHdrSection::getNumCIE() const {
+  size_t Count = 0;
+  for (const EhFrameFragment *Frame : EhFrames)
+    Count += Frame->getCIEs().size();
+  return Count;
+}
+
+size_t EhFrameHdrSection::getNumFDE() const {
+  size_t Count = 0;
+  for (const EhFrameFragment *Frame : EhFrames)
+    for (const EhFrameCIE *CIE : Frame->getCIEs())
+      Count += CIE->getNumFDE();
+  return Count;
 }

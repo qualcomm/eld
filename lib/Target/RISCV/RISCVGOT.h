@@ -27,7 +27,7 @@ public:
       O->addFragmentAndUpdateSize(this);
   }
 
-  llvm::ArrayRef<uint8_t> getContent() const override = 0;
+  llvm::ArrayRef<uint8_t> getContent(const GNULDBackend *) const override = 0;
 
   virtual bool isReserved() const = 0;
 
@@ -83,7 +83,7 @@ public:
 
   void setReservedValue(T Value) override { ReservedValue = Value; }
 
-  llvm::ArrayRef<uint8_t> getContent() const override {
+  llvm::ArrayRef<uint8_t> getContent(const GNULDBackend *) const override {
     T Content = getGOTContent<T>(getReservedValue());
     std::memcpy((void *)Value, (void *)&Content, sizeof(Content));
     return llvm::ArrayRef<uint8_t>(Value);

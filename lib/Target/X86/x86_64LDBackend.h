@@ -38,6 +38,13 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantII; }
+
+  // Currently unused for this target.
+  uint64_t getTCBSize() const override { return 0; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
+
   void initTargetSections(ObjectBuilder &Builder) override;
 
   /// Create dynamic input sections in an input file.
@@ -58,8 +65,6 @@ public:
 
   /// finalizeTargetSymbols - finalize the symbol value
   bool finalizeTargetSymbols() override;
-
-  uint64_t getDefaultTombstoneValue(const Relocation *R) const override;
 
   void reserveTargetDynamicEntries() override;
   void applyTargetDynamicEntries() override;

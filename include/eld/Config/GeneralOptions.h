@@ -411,6 +411,12 @@ public:
 
   bool hasFatLTOObjects() const { return FatLTOObjects; }
 
+  void setLocalSymbolsInLTOInputs(bool V = true) {
+    LocalSymbolsInLTOInputs = V;
+  }
+
+  bool hasLocalSymbolsInLTOInputs() const { return LocalSymbolsInLTOInputs; }
+
   void setLTOOptions(llvm::StringRef OptionType);
 
   void addLTOCodeGenOptions(std::string O);
@@ -1371,7 +1377,8 @@ private:
   uint32_t GPSize = 8;               // -G, --gpsize
   bool Lto = false;
   bool FatLTOObjects = false;                    // --fat-lto-objects
-  bool LTOUseAs = false;                         // --flto-use-as
+  bool LocalSymbolsInLTOInputs = false;          // --lto-linker-scripts
+  bool LTOUseAs = false;                         // -flto-use-as
   StripSymbolMode StripSymbols = KeepAllSymbols; // Strip symbols ?
   bool PageAlignSegments = true;    // Does the linker need to align segments to
                                     // a page.

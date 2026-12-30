@@ -32,7 +32,7 @@ LDSymbol *ObjectFile::getSymbol(unsigned int Index) const {
 
 LDSymbol *ObjectFile::getSymbol(const std::string &Name) const {
   for (auto *Sym : SymTab) {
-    if (Sym->getNameData() == Name)
+    if (Sym && Sym->getNameData() == Name)
       return Sym;
   }
   return nullptr;
@@ -46,8 +46,13 @@ LDSymbol *ObjectFile::getLocalSymbol(llvm::StringRef Name) const {
   return nullptr;
 }
 
-void ObjectFile::addSymbol(LDSymbol *S) {
-  SymTab.push_back(S);
+void ObjectFile::addSymbol(LDSymbol *S) { addSymbol(S, SymTab.size()); }
+
+void ObjectFile::addSymbol(LDSymbol *S, std::size_t Index) {
+  if (SymTab.size() <= Index)
+    SymTab.resize(Index + 1, nullptr);
+  SymTab[Index] = S;
+
   const ResolveInfo *Info = S->getResolveInfo();
   if (!Info)
     return;
