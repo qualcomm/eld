@@ -10,14 +10,16 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "eld/Readers/EhFrameSection.h"
 #include "eld/Core/Module.h"
 #include "eld/Diagnostics/DiagnosticPrinter.h"
 #include "eld/Diagnostics/MsgHandler.h"
 #include "eld/Fragment/EhFrameFragment.h"
 #include "eld/Fragment/RegionFragment.h"
-#include "eld/Readers/EhFrameSection.h"
+#include "eld/Input/ELFObjectFile.h"
 #include "eld/Readers/Relocation.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/Endian.h"
 
 using namespace eld;
@@ -115,6 +117,13 @@ bool EhFrameSection::createCIEAndFDEFragments(bool DeduplicateCIEs) {
   EhFrameFragment *Frame = getEhFrameFragment();
   if (!Frame)
     return true;
+  auto *ObjFile = llvm::dyn_cast_or_null<ELFObjectFile>(getInputFile());
+  bool Is64Bit = ObjFile && ObjFile->is64bit();
+  // Cache the FDE encoding per CIE so that each CIE is parsed only once.
+  // Keyed by the CIE offset in this input section, as the canonical CIE may
+  // belong to a different input fragment.
+  llvm::DenseMap<size_t, EhFramePiece *> OffsetToCiePiece;
+  llvm::DenseMap<size_t, uint8_t> CieEncodings;
   llvm::StringRef Region = Frame->getRegion();
   for (auto &Piece : Frame->getPieces()) {
     if (Piece.getSize() == 4)
@@ -124,6 +133,7 @@ bool EhFrameSection::createCIEAndFDEFragments(bool DeduplicateCIEs) {
         llvm::support::endian::read32le(Piece.getData(Region).data() + 4);
     if (ID == 0) {
       OffsetToCie[Offset] = addCie(Piece, DeduplicateCIEs);
+      OffsetToCiePiece[Offset] = &Piece;
       continue;
     }
 
@@ -135,6 +145,17 @@ bool EhFrameSection::createCIEAndFDEFragments(bool DeduplicateCIEs) {
           << getInputFile()->getInput()->decoratedPath();
       return false;
     }
+
+    auto Encoding = CieEncodings.find(CieOffset);
+    if (Encoding == CieEncodings.end()) {
+      EhFramePiece *CiePiece = OffsetToCiePiece.lookup(CieOffset);
+      assert(CiePiece && "CIE piece must exist for a valid CIE reference");
+      uint8_t CieEncoding = CiePiece->getFdeEncoding(
+          Region, Is64Bit, getDiagEngine(), *Frame->getOwningSection());
+      Encoding = CieEncodings.insert({CieOffset, CieEncoding}).first;
+    }
+    if (!checkFdeAddressFieldsFit(Piece, Encoding->second, Is64Bit))
+      return false;
 
     if (!isFdeLive(Piece)) {
       if (Piece.getRelocation() && getDiagPrinter()->isVerbose())
@@ -150,6 +171,29 @@ bool EhFrameSection::createCIEAndFDEFragments(bool DeduplicateCIEs) {
     Cie->appendFDE(make<eld::FDEPiece>(Piece, *Frame));
   }
   return true;
+}
+
+bool EhFrameSection::checkFdeAddressFieldsFit(EhFramePiece &Piece, uint8_t Enc,
+                                              bool Is64Bit) const {
+  // 4-byte record length and 4-byte CIE pointer are always present.
+  size_t RequiredSize = 8;
+  // DW_EH_PE_aligned is an application, not a value format: the value is
+  // padded to an address boundary, so its size is not described by the low
+  // nibble. ELD does not support it (see skipAugP), so skip the
+  // address fields instead of assuming DW_EH_PE_absptr.
+  if (Enc != llvm::dwarf::DW_EH_PE_omit &&
+      (Enc & 0xf0) != llvm::dwarf::DW_EH_PE_aligned) {
+    size_t FieldSize = Piece.getAugPSize(Enc, Is64Bit, getDiagEngine());
+    // Unknown encodings are diagnosed when creating .eh_frame_hdr.
+    if (FieldSize)
+      RequiredSize += 2 * FieldSize;
+  }
+  if (Piece.getSize() >= RequiredSize)
+    return true;
+  getDiagEngine()->raise(Diag::eh_frame_read_error)
+      << "FDE is too small for the address encoding of its CIE"
+      << getInputFile()->getInput()->decoratedPath();
+  return false;
 }
 
 EhFrameCIE *EhFrameSection::addCie(EhFramePiece &Piece, bool DeduplicateCIEs) {

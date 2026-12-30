@@ -55,6 +55,15 @@ private:
   void setEhFrameFragment(EhFrameFragment *Fragment) {
     FrameFragment = Fragment;
   }
+  /// Check that \p Piece is large enough for the address fields (PC start
+  /// and PC range) described by the FDE encoding \p Enc of its CIE. Reports
+  /// a diagnostic and returns false if the FDE is too small.
+  ///
+  /// The check is lenient: it only accounts for the data required by the 'R'
+  /// augmentation flag of the CIE. The rest of the FDE (augmentation length
+  /// and data, CFI instructions, ...) is not validated.
+  bool checkFdeAddressFieldsFit(EhFramePiece &Piece, uint8_t Enc,
+                                bool Is64Bit) const;
 
 private:
   EhFrameFragment *FrameFragment = nullptr;
