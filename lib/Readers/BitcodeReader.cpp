@@ -145,7 +145,9 @@ bool BitcodeReader::readInput(InputFile &File,
       (Twine(NameWithArchiveOffset) + "^^" + Twine::utohexstr(ModuleHash))
           .str();
 
-  if (!BitcodeFile->createLTOInputFile(ModuleID))
+  bool EnableLocalSymbolsInLTOInputs =
+      LTOPlugin && Config.getOptions().hasLocalSymbolsInLTOInputs();
+  if (!BitcodeFile->createLTOInputFile(ModuleID, EnableLocalSymbolsInLTOInputs))
     return false;
 
   if (LTOPlugin) {

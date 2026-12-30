@@ -68,6 +68,9 @@ public:
 
   void addSymbol(LDSymbol *S);
 
+  /// Adds a symbol at its input symbol-table index.
+  void addSymbol(LDSymbol *S, std::size_t Index);
+
   /// -------------- Local Symbol Helpers -------------------------------
   LDSymbol *getLocalSymbol(unsigned int Index) const;
 

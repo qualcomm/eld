@@ -36,12 +36,15 @@ public:
         plugin::LinkerWrapper::CommandLineOptionHandlerType;
 
     CommandLineOptionSpec(const std::string &Option, bool HasValue,
-                          const OptionHandlerType &OptionHandler)
-        : Option(Option), HasValue(HasValue), OptionHandler(OptionHandler) {}
+                          const OptionHandlerType &OptionHandler,
+                          const std::string &HelpText = {})
+        : Option(Option), HasValue(HasValue), OptionHandler(OptionHandler),
+          HelpText(HelpText) {}
 
     std::string Option;
     bool HasValue;
     OptionHandlerType OptionHandler;
+    std::string HelpText;
 
     /// Returns true if `optionName` and `val` matches the option spec.
     bool match(const std::string &OptionName,
@@ -198,7 +201,8 @@ public:
 
   void registerCommandLineOption(
       const std::string &Option, bool HasValue,
-      const CommandLineOptionSpec::OptionHandlerType &OptionHandler);
+      const CommandLineOptionSpec::OptionHandlerType &OptionHandler,
+      const std::string &HelpText = {});
 
   const std::vector<CommandLineOptionSpec> &
   getPluginCommandLineOptions() const {

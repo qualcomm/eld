@@ -48,7 +48,8 @@ public:
     return (I->getKind() == InputFile::BitcodeFileKind);
   }
 
-  bool createLTOInputFile(const std::string &InputModuleID);
+  bool createLTOInputFile(const std::string &ModuleID,
+                          bool EnableLocalSymbolsInLTOInputs = false);
 
   llvm::lto::InputFile &getInputFile() const { return *LTOInputFile; }
 
@@ -82,6 +83,10 @@ public:
 
   std::optional<uint64_t> getOverriddenModuleHash() const {
     return OverriddenModuleHash;
+  }
+
+  bool isValidLTOSymbolIndex(unsigned Index) const {
+    return LTOInputFile && Index < LTOInputFile->symbols().size();
   }
 
 private:
