@@ -66,6 +66,10 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantI; }
+
+  uint64_t getTCBSize() const override { return 8; }
+
   //  -----  relaxation  -----  //
   /// initBRIslandFactory - initialize the branch island factory for relaxation
   bool initBRIslandFactory() override;
@@ -121,7 +125,7 @@ public:
   Relocation::Type getCopyRelType() const override;
 
   // ---  GOT Support ------
-  ARMGOT *createGOT(GOT::GOTType T, ResolveInfo *sym, bool SkipPLTRef = false);
+  ARMGOT *createGOT(GOT::GOTType T, ResolveInfo *Sym, bool SkipPLTRef = false);
 
   void recordGOT(ResolveInfo *, ARMGOT *);
 
@@ -130,7 +134,7 @@ public:
   ARMGOT *findEntryInGOT(ResolveInfo *) const;
 
   // ---  PLT Support ------
-  ARMPLT *createPLT(ResolveInfo *sym, bool isIRelative = false);
+  ARMPLT *createPLT(ResolveInfo *Sym, bool IsIRelative = false);
 
   void recordPLT(ResolveInfo *, ARMPLT *);
 
@@ -191,7 +195,7 @@ public:
 
   void defineGOTSymbol(Fragment &F);
 
-  void mayBeRelax(int pass, bool &Finished) override;
+  void mayBeRelax(int Pass, bool &Finished) override;
 
   /// initTargetStubs
   bool initTargetStubs() override;
@@ -218,7 +222,7 @@ public:
   void addTargetSpecificSegments() override;
 
   Stub *getBranchIslandStub(Relocation *Reloc,
-                            int64_t targetValue) const override;
+                            int64_t TargetValue) const override;
 
   bool canRewriteToBLX() const;
 
@@ -271,7 +275,7 @@ private:
   ARMAttributeFragment *AttributeFragment = nullptr;
   /// Maps each .ARM.exidx input section to its EXIDXFragment.  Populated in
   /// readSection; used by handleRelocation and sortEXIDX.
-  llvm::DenseMap<ELFSection *, EXIDXFragment *> EXIDXFragments;
+  llvm::DenseMap<ELFSection *, EXIDXFragment *> ExidxFragments;
   ELFSection *EXIDXSentinelSection = nullptr;
   EXIDXSentinelFragment *SentinelFrag = nullptr;
   ELFSection *EXIDXLastLinkedSection = nullptr;

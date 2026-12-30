@@ -91,7 +91,7 @@ public:
   virtual bool shouldUsePLTAddrForRangeCheck() const { return supportsPIC(); }
 
   /// name - name of this stub
-  virtual const std::string &name() const = 0;
+  virtual const std::string &getName() const = 0;
 
   /// getContent - content of the stub
   virtual const uint8_t *getContent() const = 0;

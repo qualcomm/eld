@@ -16,35 +16,35 @@ using namespace eld;
 
 AArch64Info::AArch64Info(LinkerConfig &Config) : TargetInfo(Config) {}
 
-bool AArch64Info::needEhdr(Module &pModule, bool linkerScriptHasSectionsCmd,
-                           bool isPhdr) {
-  return pModule.getBackend().hasEhFrameHdr();
+bool AArch64Info::needEhdr(Module &Module, bool LinkerScriptHasSectionsCmd,
+                           bool IsPhdr) {
+  return Module.getBackend().hasEhFrameHdr();
 }
 
-bool AArch64Info::InitializeDefaultMappings(Module &pModule) {
+bool AArch64Info::InitializeDefaultMappings(Module &Module) {
   // For android 64bit, the loader is unable to read the eh frame header
   // information and is reverting to not doing a binary search.
   if (isAndroid())
-    pModule.getBackend().populateEhFrameHdrWithNoFDEInfo();
+    Module.getBackend().populateEhFrameHdrWithNoFDEInfo();
 
-  LinkerScript &pScript = pModule.getScript();
+  LinkerScript &Script = Module.getScript();
 
   // These entries will take precedence over platform-independent ones defined
   // later in TargetInfo::InitializeDefaultMappings.
   if (getConfig().getOptions().hasNow()) {
-    pScript.getSectionMap().insert(".got", ".got");
-    pScript.getSectionMap().insert(".got.plt", ".got");
+    Script.getSectionMap().insert(".got", ".got");
+    Script.getSectionMap().insert(".got.plt", ".got");
   }
 
-  TargetInfo::InitializeDefaultMappings(pModule);
+  TargetInfo::InitializeDefaultMappings(Module);
 
-  if (!pScript.getLinkerScriptHasSectionsCommand()) {
+  if (!Script.getLinkerScriptHasSectionsCommand()) {
     getConfig().getTargetOptions().addEntrySection(
-        pScript, ".gnu.linkonce.d.rel.ro.local*personality*");
+        Script, ".gnu.linkonce.d.rel.ro.local*personality*");
     getConfig().getTargetOptions().addEntrySection(
-        pScript, ".gnu.linkonce.d.rel.ro*personality*");
+        Script, ".gnu.linkonce.d.rel.ro*personality*");
   }
   return true;
 }
 
-std::string AArch64Info::flagString(uint64_t flag) const { return "aarch64"; }
+std::string AArch64Info::flagString(uint64_t Flag) const { return "aarch64"; }

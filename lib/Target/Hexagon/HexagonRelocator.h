@@ -55,7 +55,7 @@ public:
 
   Size getSize(Relocation::Type RelocType) const override;
 
-  HexagonGOT *getTLSModuleID(ResolveInfo *rsym);
+  HexagonGOT *getTLSModuleID(ResolveInfo *Rsym);
 
   uint32_t getNumRelocs() const override;
 
@@ -89,7 +89,7 @@ private:
 
   RelocationScanKind getRelocationScanKind(Relocation::Type Type) const;
 
-  bool isPICRelocTypeSupported(const Relocation &reloc) const override;
+  bool isPICRelocTypeSupported(const Relocation &Reloc) const override;
   virtual void scanLocalReloc(InputFile &LinkInput, Relocation &RelocToProcess,
                               eld::IRBuilder &Builder,
                               ELFSection &RelocSection);

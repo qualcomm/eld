@@ -39,13 +39,13 @@ public:
 
   // Set error as needed
   void setError(const llvm::Twine &Msg,
-                std::optional<llvm::StringRef> columnTok = std::nullopt);
+                std::optional<llvm::StringRef> ColumnTok = std::nullopt);
 
-  void setNote(const llvm::Twine &msg,
-               std::optional<llvm::StringRef> columnTok = std::nullopt) const;
+  void setNote(const llvm::Twine &Msg,
+               std::optional<llvm::StringRef> ColumnTok = std::nullopt) const;
 
   void setWarn(const llvm::Twine &Msg,
-               std::optional<llvm::StringRef> columnTok = std::nullopt);
+               std::optional<llvm::StringRef> ColumnTok = std::nullopt);
 
   void lex();
 
@@ -58,14 +58,14 @@ public:
   // Go to next token
   llvm::StringRef next();
 
-  // Go to next token and use 'pLexState' for lexing the token.
-  llvm::StringRef next(LexState PLexState);
+  // Go to next token using the requested lexer state.
+  llvm::StringRef next(LexState RequestedState);
 
   // Peek next token
   llvm::StringRef peek();
 
-  // Peek next token using the pLexState.
-  llvm::StringRef peek(LexState PLexState);
+  // Peek at the next token using the requested lexer state.
+  llvm::StringRef peek(LexState RequestedState);
 
   // Skip current token
   void skip();
@@ -89,7 +89,7 @@ public:
 
   // Get current location of token including filename
   std::string getCurrentLocation(
-      std::optional<llvm::StringRef> columnTok = std::nullopt) const;
+      std::optional<llvm::StringRef> ColumnTok = std::nullopt) const;
 
   // Unquote string if quoted
   llvm::StringRef unquote(llvm::StringRef S);
@@ -101,11 +101,9 @@ public:
   /// end the link abruptly.
   bool diagnose() const;
 
-  size_t computeLineNumber(llvm::StringRef tok) const;
+  size_t computeLineNumber(llvm::StringRef Tok) const;
 
-  size_t getCurrentLineNumber() {
-    return PrevTokLine;
-  }
+  size_t getCurrentLineNumber() const { return PrevTokLine; }
 
 protected:
   // Get current memory buffer
@@ -113,31 +111,31 @@ protected:
 
   size_t getColumnNumber() const;
 
-  size_t computeColumnWidth(llvm::StringRef linePrefix) const;
+  size_t computeColumnWidth(llvm::StringRef LinePrefix) const;
 
-  bool getLineAndColumnInfo(std::optional<llvm::StringRef> columnTok,
-                            llvm::StringRef &line, size_t &lineNumber,
-                            size_t &columnNumber) const;
+  bool getLineAndColumnInfo(std::optional<llvm::StringRef> ColumnTok,
+                            llvm::StringRef &Line, size_t &LineNumber,
+                            size_t &ColumnNumber) const;
 
   std::string formatDiagnosticMessage(
       const llvm::Twine &Msg,
-      std::optional<llvm::StringRef> columnTok = std::nullopt) const;
+      std::optional<llvm::StringRef> ColumnTok = std::nullopt) const;
 
 private:
   // Handle expression splits.
   void maybeSplitExpr();
 
-  llvm::StringRef noteAndSkipNonASCIIUnicodeChars(llvm::StringRef s) const;
+  llvm::StringRef noteAndSkipNonASCIIUnicodeChars(llvm::StringRef S) const;
 
-  llvm::StringRef noteAndSkipInvalidASCIIChar(llvm::StringRef s) const;
+  llvm::StringRef noteAndSkipInvalidASCIIChar(llvm::StringRef S) const;
 
-  bool isNonASCIIUnicode(char c) const { return c & 0x80; }
+  bool isNonASCIIUnicode(char C) const { return C & 0x80; }
 
-  bool isFirstByteOfMultiByteUnicode(char c) const {
-    return (c & 0xc0) == 0xc0;
+  bool isFirstByteOfMultiByteUnicode(char C) const {
+    return (C & 0xc0) == 0xc0;
   }
 
-  std::string convertToHex(char c) const;
+  std::string convertToHex(char C) const;
 
 protected:
   struct Buffer {
@@ -151,7 +149,7 @@ protected:
           Begin(Mb.getBufferStart()) {}
   };
 
-  eld::LinkerConfig &ThisConfig;
+  eld::LinkerConfig &LinkConfig;
 
   // This changes the tokenization rules. Expression tokenization rules are
   // different than non-expression tokenization rules. The difference in Default

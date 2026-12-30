@@ -45,6 +45,13 @@ public:
   /// getRelocator - return relocator.
   Relocator *getRelocator() const override;
 
+  TLSVariant getTLSVariant() const override { return TLSVariant::TLSVariantI; }
+
+  // Currently unused for this target.
+  uint64_t getTCBSize() const override { return 0; }
+
+  void computeTPToExecutableTLSBlockOffset() override {}
+
   void initTargetSections(ObjectBuilder &Builder) override;
 
   void initDynamicSections(InputFile &) override;
@@ -61,7 +68,7 @@ public:
 
   void preRelaxation() override;
 
-  void mayBeRelax(int pass, bool &Finished) override;
+  void mayBeRelax(int Pass, bool &Finished) override;
 
   // Commits deferred relaxation edits once relax()'s fixed-point loop
   // finishes.
@@ -98,7 +105,7 @@ public:
 
   bool shouldIgnoreRelocSync(Relocation *RelocToProcess) const override;
 
-  void translatePseudoRelocation(Relocation *reloc);
+  void translatePseudoRelocation(Relocation *Reloc);
 
   Relocation::Type
       getRemappedInternalRelocationType(Relocation::Type) const override;
@@ -106,7 +113,7 @@ public:
   Relocation::Type getCopyRelType() const override;
 
   // ---  GOT Support ------
-  RISCVGOT *createGOT(GOT::GOTType T, ResolveInfo *sym);
+  RISCVGOT *createGOT(GOT::GOTType T, ResolveInfo *Sym);
 
   void recordGOT(ResolveInfo *, RISCVGOT *);
 
@@ -121,7 +128,7 @@ public:
   shouldProcessSectionForGC(const ELFSection &Sec) const override;
 
   // ---------------------  PLT Support ---------------------------
-  RISCVPLT *createPLT(ResolveInfo *sym, bool isIRelative = false);
+  RISCVPLT *createPLT(ResolveInfo *Sym, bool IsIRelative = false);
 
   void recordPLT(ResolveInfo *, RISCVPLT *);
 
@@ -196,17 +203,17 @@ public:
   void setDefaultConfigs() override;
 
   Relocation *getGroupReloc(const Relocation &R) const {
-    auto reloc = GroupRelocs.find(&R);
-    if (reloc == GroupRelocs.end())
+    auto Reloc = GroupRelocs.find(&R);
+    if (Reloc == GroupRelocs.end())
       return nullptr;
-    return reloc->second;
+    return Reloc->second;
   }
 
   Relocation *getBaseReloc(const Relocation &R) const {
-    auto reloc = BaseRelocs.find(&R);
-    if (reloc == BaseRelocs.end())
+    auto Reloc = BaseRelocs.find(&R);
+    if (Reloc == BaseRelocs.end())
       return nullptr;
-    return reloc->second;
+    return Reloc->second;
   }
 
   const Relocation *
@@ -230,10 +237,10 @@ public:
   // On a 32-bit target, truncate to 32 bits (applying the same wraparound the
   // processor would) and then sign-extend for range checks; on a 64-bit target
   // the address is already the right width.
-  int64_t getSignedAddress(uint64_t addr) const {
+  int64_t getSignedAddress(uint64_t Addr) const {
     return getConfig().getTargetOptions().is32Bits()
-               ? llvm::SignExtend64<32>(addr)
-               : (int64_t)addr;
+               ? llvm::SignExtend64<32>(Addr)
+               : (int64_t)Addr;
   }
 
 private:
@@ -303,7 +310,7 @@ private:
   // re-decide them, then clears the set.
   void undoAlignRelaxations();
 
-  bool isGOTReloc(const Relocation &reloc) const;
+  bool isGOTReloc(const Relocation &Reloc) const;
 
   bool doRelaxationCall(Relocation *R);
   bool doRelaxationJal(Relocation *R);
@@ -321,20 +328,20 @@ private:
   struct QCAccess {
     // Loads come first so isLoad() is a cheap comparison.
     enum class Operation { Unknown, Lb, Lbu, Lh, Lhu, Lw, Sb, Sh, Sw };
-    Operation op = Operation::Unknown;
-    uint32_t size = 0;  // access instruction size (in bytes)
-    unsigned reg = -1;  // destination (load) or source data (store) register
-    int64_t offset = 0; // immediate offset in the original access instruction
+    Operation Op = Operation::Unknown;
+    uint32_t Size = 0;  // access instruction size (in bytes)
+    unsigned Reg = -1;  // destination (load) or source data (store) register
+    int64_t Offset = 0; // immediate offset in the original access instruction
 
-    bool isValid() const { return op != Operation::Unknown; }
-    bool isLoad() const { return op <= Operation::Lw; }
+    bool isValid() const { return Op != Operation::Unknown; }
+    bool isLoad() const { return Op <= Operation::Lw; }
 
-    uint32_t build32Bit(unsigned base_reg) const;
-    uint64_t build48Bit(unsigned base_reg) const;
+    uint32_t build32Bit(unsigned BaseReg) const;
+    uint64_t build48Bit(unsigned BaseReg) const;
   };
   bool doRelaxationQCAccessCommon(Relocation *QCELiReloc,
                                   Relocation *AccessReloc, Relocation::DWord G,
-                                  QCAccess access);
+                                  QCAccess Access);
 
   bool doRelaxationAlign(Relocation *R);
 
@@ -355,12 +362,12 @@ private:
 
   uint64_t maxBranchOffset() override { return 0; }
 
-  bool checkABIStr(llvm::StringRef abi) const;
+  bool checkABIStr(llvm::StringRef Abi) const;
 
   bool finalizeScanRelocations() override;
 
   template <unsigned N>
-  bool fitsInGP(Relocation::DWord, Relocation::DWord, Fragment *frag,
+  bool fitsInGP(Relocation::DWord, Relocation::DWord, Fragment *Frag,
                 ELFSection *TargetSection, size_t) const;
 
   bool DoesOverrideMerge(ELFSection *RelocSection) const override;
@@ -453,7 +460,7 @@ private:
   std::unordered_map<const Relocation *, const Relocation *> HiToIELoadBase;
 
   // A map to keep track of all relocations referencing a particular
-  // base relocation. This is effectively a reverse-mapping of `BaseRelocs`.
+  // base relocation. This is effectively a reverse-mapping of `baseRelocs`.
   llvm::DenseMap<const Relocation *, llvm::SmallVector<const Relocation *, 1>>
       BaseRelocRefs;
 
@@ -463,7 +470,7 @@ private:
   // relaxDeleteBytes() and applied once by postRelax().
   llvm::DenseSet<RegionFragmentEx *> FragmentsWithPendingRelaxEdits;
 
-  // postRelax() settle-loop state, carried across its pFinished-driven calls.
+  // postRelax() settle-loop state, carried across successive calls.
   bool PostRelaxNeedsAlignRedecision = false;
   bool PostRelaxLayoutChanged = false;
   int PostRelaxRounds = 0;

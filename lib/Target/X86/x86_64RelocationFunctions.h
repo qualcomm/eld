@@ -31,7 +31,7 @@ struct RelocationDescriptor {
   bool VerifyRange = false;
   bool IsSigned = false;
   RelocationHandler Handler = &unsupported;
-  bool forceVerify = false;
+  bool ForceVerify = false;
 };
 
 } // namespace x86_64

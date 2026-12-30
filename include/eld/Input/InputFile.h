@@ -91,9 +91,9 @@ public:
 
   bool isNeeded() const { return Needed; }
 
-  bool isUsed();
+  bool isUsed() const;
 
-  void setUsed(bool Use);
+  void setUsed(bool UsedByArchive);
 
   bool hasMappedPath() const { return MappedPath.size() > 0; }
 
@@ -137,7 +137,7 @@ protected:
   bool Needed = false;
   bool Used = false;
   bool Skip = false;
-  std::mutex Mutex;
+  mutable std::mutex Mutex;
 };
 
 } // namespace eld

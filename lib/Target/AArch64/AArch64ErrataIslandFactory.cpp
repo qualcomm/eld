@@ -30,205 +30,205 @@ AArch64ErrataIslandFactory::~AArch64ErrataIslandFactory() {}
 
 /// createAArch64ErrataIsland - create a errata island
 BranchIsland *AArch64ErrataIslandFactory::createAArch64ErrataIsland(
-    Fragment *frag, uint32_t pOffset, Stub *stub, eld::IRBuilder &pBuilder) {
-  LayoutInfo *layoutInfo = pBuilder.getModule().getLayoutInfo();
+    Fragment *Frag, uint32_t Offset, Stub *Prototype, eld::IRBuilder &Builder) {
+  LayoutInfo *LayoutInfo = Builder.getModule().getLayoutInfo();
   DiagnosticEngine *DiagEngine = Config.getDiagEngine();
-  ELFSection *outputELFSection = frag->getOutputELFSection();
+  ELFSection *OutputELFSection = Frag->getOutputELFSection();
 
-  Stub *clone = stub->clone(nullptr, nullptr, nullptr, Config);
+  Stub *clone = Prototype->clone(nullptr, nullptr, nullptr, Config);
 
   BranchIsland *island = make<BranchIsland>(clone);
 
-  numAArch64ErrataIsland++;
+  NumAArch64ErrataIsland++;
 
   std::stringstream ss;
 
-  ss << "__errata_stub__#" << numAArch64ErrataIsland << "_for_"
-     << outputELFSection->getName().str();
+  ss << "__errata_stub__#" << NumAArch64ErrataIsland << "_for_"
+     << OutputELFSection->getName().str();
 
   std::string name(ss.str());
 
-  InputFile *trampolineInput = pBuilder.getModule().getInternalInput(
+  InputFile *TrampolineInput = Builder.getModule().getInternalInput(
       Module::InternalInputType::Trampoline);
 
   // create LDSymbol for the stub
-  LDSymbol *symbol = pBuilder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-      trampolineInput, name, ResolveInfo::Function, ResolveInfo::Define,
+  LDSymbol *Symbol = Builder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+      TrampolineInput, name, ResolveInfo::Function, ResolveInfo::Define,
       ResolveInfo::Local,
-      stub->getSize(),      // size
-      stub->initSymValue(), // value
+      Prototype->getSize(),      // size
+      Prototype->initSymValue(), // value
       make<FragmentRef>(*clone, clone->initSymValue()), ResolveInfo::Default,
       true /* isPostLTOPhase */);
-  symbol->setShouldIgnore(false);
-  pBuilder.getModule().addSymbol(symbol->getResolveInfo());
+  Symbol->setShouldIgnore(false);
+  Builder.getModule().addSymbol(Symbol->getResolveInfo());
   if (Config.getOptions().isSymbolTracingRequested() &&
       Config.getOptions().traceSymbol(name))
     DiagEngine->raise(Diag::target_specific_symbol) << name;
 
-  clone->setSymInfo(symbol->getResolveInfo());
+  clone->setSymInfo(Symbol->getResolveInfo());
 
   ss.str("");
-  ss << "__errata_return_" << numAArch64ErrataIsland << "_for_"
-     << outputELFSection->getName().str();
+  ss << "__errata_return_" << NumAArch64ErrataIsland << "_for_"
+     << OutputELFSection->getName().str();
 
-  std::string returnName(ss.str());
-  LDSymbol *returnSymbol =
-      pBuilder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
-          frag->getOwningSection()->getInputFile(), returnName,
+  std::string ReturnName(ss.str());
+  LDSymbol *ReturnSymbol =
+      Builder.addSymbol<IRBuilder::Force, IRBuilder::Resolve>(
+          Frag->getOwningSection()->getInputFile(), ReturnName,
           ResolveInfo::Function, ResolveInfo::Define, ResolveInfo::Local,
           4, // size
           0, // value
-          make<FragmentRef>(*frag, pOffset + 4), ResolveInfo::Default,
+          make<FragmentRef>(*Frag, Offset + 4), ResolveInfo::Default,
           true /* isPostLTOPhase */);
-  returnSymbol->setShouldIgnore(false);
-  pBuilder.getModule().addSymbol(returnSymbol->getResolveInfo());
+  ReturnSymbol->setShouldIgnore(false);
+  Builder.getModule().addSymbol(ReturnSymbol->getResolveInfo());
   if (Config.getOptions().isSymbolTracingRequested() &&
-      Config.getOptions().traceSymbol(returnName))
-    DiagEngine->raise(Diag::target_specific_symbol) << returnName;
+      Config.getOptions().traceSymbol(ReturnName))
+    DiagEngine->raise(Diag::target_specific_symbol) << ReturnName;
   // Set the branch target of this cloned stub.
   for (auto *Fixup : clone->getFixups()) {
 
     Relocation *reloc = Relocation::Create(
         Fixup->getType(),
-        pBuilder.getModule().getBackend().getRelocator()->getSize(
+        Builder.getModule().getBackend().getRelocator()->getSize(
             Fixup->getType()),
         make<FragmentRef>(*clone, Fixup->getOffset()), 0);
     if (Fixup->getType() == llvm::ELF::R_AARCH64_JUMP26) {
-      reloc->setSymInfo(returnSymbol->getResolveInfo());
+      reloc->setSymInfo(ReturnSymbol->getResolveInfo());
       reloc->getTarget() = AArch64InsnHelpers::buildBranchInsn();
     } else
-      reloc->setSymInfo(returnSymbol->getResolveInfo());
+      reloc->setSymInfo(ReturnSymbol->getResolveInfo());
     island->addRelocation(*reloc);
   }
   Relocation *reloc = Relocation::Create(llvm::ELF::R_AARCH64_JUMP26, 32,
-                                         make<FragmentRef>(*frag, pOffset), 0);
-  reloc->setSymInfo(symbol->getResolveInfo());
+                                         make<FragmentRef>(*Frag, Offset), 0);
+  reloc->setSymInfo(Symbol->getResolveInfo());
   reloc->getTarget() = AArch64InsnHelpers::buildBranchInsn();
   island->addRelocation(*reloc);
 
   typedef llvm::SmallVectorImpl<Fragment *>::iterator Iter;
 
   // Current nodes.
-  Fragment *curNode = frag;
+  Fragment *CurNode = Frag;
 
   RuleContainer *MatchedRule =
-      curNode->getOwningSection()->getMatchedLinkerScriptRule();
+      CurNode->getOwningSection()->getMatchedLinkerScriptRule();
   ELFSection *MatchedSection = MatchedRule->getSection();
 
   auto MatchedFragments = MatchedSection->getFragmentList();
-  Iter curNodeIter =
-      std::find(MatchedFragments.begin(), MatchedFragments.end(), curNode);
-  Iter endNodeIter = MatchedFragments.end();
+  Iter CurNodeIter =
+      std::find(MatchedFragments.begin(), MatchedFragments.end(), CurNode);
+  Iter EndNodeIter = MatchedFragments.end();
 
-  int64_t fragAddr = 0;
-  bool isLastFragInSection = false;
+  int64_t FragAddr = 0;
+  bool IsLastFragInSection = false;
 
   // Default stub offset.
-  size_t stubOffset = curNode->getOffset(DiagEngine) + curNode->getSize();
+  size_t StubOffset = CurNode->getOffset(DiagEngine) + CurNode->getSize();
 
   // If the fragment is the only fragment in the section, lets go to the end of
   // the list and try appending the stub.
-  if ((curNodeIter + 1) == endNodeIter) {
-    fragAddr = outputELFSection->getAddr() + stubOffset;
-    isLastFragInSection = true;
+  if ((CurNodeIter + 1) == EndNodeIter) {
+    FragAddr = OutputELFSection->getAddr() + StubOffset;
+    IsLastFragInSection = true;
   }
 
   // SEARCH FORWARD FOR A PLACE TO HOLD THE STUB, THATS AFTER ALL STUBS.j
   // | curNode | Align | Stub' | Align | Stub" | Align | Region |
-  if (!isLastFragInSection) {
-    while (++curNodeIter != endNodeIter) {
-      curNode = *curNodeIter;
+  if (!IsLastFragInSection) {
+    while (++CurNodeIter != EndNodeIter) {
+      CurNode = *CurNodeIter;
       // If we reached a region fragment, we found a place to insert the
       // stub.
-      if (curNode->getKind() == Fragment::Region)
+      if (CurNode->getKind() == Fragment::Region)
         break;
-      if (curNode->getKind() == Fragment::Stub)
+      if (CurNode->getKind() == Fragment::Stub)
         continue;
-      stubOffset = curNode->getOffset(DiagEngine);
+      StubOffset = CurNode->getOffset(DiagEngine);
     }
     // Fetch the address of the fragment and see if the reloc is able to reach
     // it.
-    fragAddr = outputELFSection->getAddr() + stubOffset;
+    FragAddr = OutputELFSection->getAddr() + StubOffset;
   }
 
-  int64_t StubOffset = 0;
+  int64_t RelocOffset = 0;
   // Lets use the map information to produce more diagnostics, adding
   // information to the data structures will increase memory!
-  if (!stub->isRelocInRange(nullptr,
-                            fragAddr - outputELFSection->getAddr() - pOffset,
-                            StubOffset, pBuilder.getModule(), Config)) {
-    pBuilder.getModule().setFailure(true);
+  if (!Prototype->isRelocInRange(
+          nullptr, FragAddr - OutputELFSection->getAddr() - Offset, RelocOffset,
+          Builder.getModule(), Config)) {
+    Builder.getModule().setFailure(true);
     return nullptr;
   }
 
   // Trampoline fragment list.
-  llvm::SmallVector<Fragment *, 0> toBeInsertedFrags;
+  llvm::SmallVector<Fragment *, 0> ToBeInsertedFrags;
   if (clone != nullptr)
-    toBeInsertedFrags.push_back(clone);
+    ToBeInsertedFrags.push_back(clone);
 
-  if (isLastFragInSection) {
-    curNode = MatchedSection->getBackFragment();
-    curNodeIter = MatchedSection->getFragmentList().end();
+  if (IsLastFragInSection) {
+    CurNode = MatchedSection->getBackFragment();
+    CurNodeIter = MatchedSection->getFragmentList().end();
   }
-  MatchedSection->splice(curNodeIter, toBeInsertedFrags);
-  symbol->getResolveInfo()->setResolvedOrigin(trampolineInput);
+  MatchedSection->splice(CurNodeIter, ToBeInsertedFrags);
+  Symbol->getResolveInfo()->setResolvedOrigin(TrampolineInput);
 
   // Set the owning section.
   ELFSection *TrampolineInputSection =
-      pBuilder.getModule().getLinkerScript().getSectionMap().createELFSection(
+      Builder.getModule().getLinkerScript().getSectionMap().createELFSection(
           ".text" + name, LinkerSectionKind::Regular, llvm::ELF::SHT_PROGBITS,
           MatchedSection->getFlags(), /*EntSize=*/0);
   TrampolineInputSection->setMatchedLinkerScriptRule(MatchedRule);
   TrampolineInputSection->setOutputSection(
-      outputELFSection->getOutputSection());
+      OutputELFSection->getOutputSection());
   clone->setOwningSection(TrampolineInputSection);
 
-  for (auto &F : toBeInsertedFrags)
+  for (auto &F : ToBeInsertedFrags)
     F->getOwningSection()->setMatchedLinkerScriptRule(MatchedRule);
 
-  if (layoutInfo) {
-    layoutInfo->recordFragment(trampolineInput, clone->getOutputELFSection(),
-                                  clone);
-    layoutInfo->recordSymbol(clone, symbol);
-    layoutInfo->recordTrampolines();
+  if (LayoutInfo) {
+    LayoutInfo->recordFragment(TrampolineInput, clone->getOutputELFSection(),
+                               clone);
+    LayoutInfo->recordSymbol(clone, Symbol);
+    LayoutInfo->recordTrampolines();
   }
 
   // FIXME : insert all trampolines and do this only once per iteration.
-  Fragment *dirtyFrag = clone->getPrevNode();
+  Fragment *DirtyFrag = clone->getPrevNode();
 
-  if (!dirtyFrag)
-    dirtyFrag = clone;
+  if (!DirtyFrag)
+    DirtyFrag = clone;
 
-  bool resetSectionSize = true;
+  bool ResetSectionSize = true;
 
-  uint64_t newOffset = 0;
-  if (auto previousFrag = dirtyFrag->getPrevNode())
-    newOffset = previousFrag->getOffset(DiagEngine) + previousFrag->getSize();
+  uint64_t NewOffset = 0;
+  if (auto PreviousFrag = DirtyFrag->getPrevNode())
+    NewOffset = PreviousFrag->getOffset(DiagEngine) + PreviousFrag->getSize();
   // Flag thats used to check if the linker already processed the clone.
-  bool seenClone = false;
+  bool SeenClone = false;
   auto MatchedFrags = MatchedSection->getFragmentList();
-  for (auto i = std::find(MatchedFrags.begin(), MatchedFrags.end(), dirtyFrag),
+  for (auto i = std::find(MatchedFrags.begin(), MatchedFrags.end(), DirtyFrag),
             n = MatchedFrags.end();
        i != n; ++i) {
-    auto dirtyFrag = *i;
+    auto DirtyFrag = *i;
     // There is no need to reset the section size, if any of the fragment after
     // the stub has the same offset as previous.
-    if (seenClone && (newOffset == dirtyFrag->getOffset(DiagEngine))) {
-      resetSectionSize = false;
+    if (SeenClone && (NewOffset == DirtyFrag->getOffset(DiagEngine))) {
+      ResetSectionSize = false;
       break;
     }
-    dirtyFrag->setOffset(newOffset);
+    DirtyFrag->setOffset(NewOffset);
     // If we found a stub, we start checking for offsets after the stub.
-    if (dirtyFrag == clone)
-      seenClone = true;
-    newOffset = dirtyFrag->getOffset(DiagEngine) + dirtyFrag->getSize();
+    if (DirtyFrag == clone)
+      SeenClone = true;
+    NewOffset = DirtyFrag->getOffset(DiagEngine) + DirtyFrag->getSize();
   }
 
-  if (resetSectionSize)
-    outputELFSection->setSize(newOffset);
+  if (ResetSectionSize)
+    OutputELFSection->setSize(NewOffset);
 
   // Add the branch island to the output section.
-  outputELFSection->getOutputSection()->addBranchIsland(island);
+  OutputELFSection->getOutputSection()->addBranchIsland(island);
 
   return island;
 }

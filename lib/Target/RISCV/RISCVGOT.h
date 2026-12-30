@@ -27,7 +27,7 @@ public:
       O->addFragmentAndUpdateSize(this);
   }
 
-  llvm::ArrayRef<uint8_t> getContent() const override = 0;
+  llvm::ArrayRef<uint8_t> getContent(const GNULDBackend *) const override = 0;
 
   virtual bool isReserved() const = 0;
 
@@ -60,22 +60,22 @@ public:
 
   virtual RISCVGOT *getNext() { return nullptr; }
 
-  static RISCVGOT *Create(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGOT0(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGOTPLT0(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGOTPLTN(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateGD(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateLD(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateIE(ELFSection *O, ResolveInfo *R, bool is32bit);
-  static RISCVGOT *CreateTLSDESC(ELFSection *O, ResolveInfo *R, bool is32bit);
+  static RISCVGOT *Create(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGOT0(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGOTPLT0(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGOTPLTN(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateGD(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateLD(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateIE(ELFSection *O, ResolveInfo *R, bool Is32bit);
+  static RISCVGOT *CreateTLSDESC(ELFSection *O, ResolveInfo *R, bool Is32bit);
 };
 
 template <typename T, uint32_t Align, uint32_t Size>
 class RISCVTGOT : public RISCVGOT {
 public:
   // Going to be used by GOTPLT0
-  RISCVTGOT(GOTType gotType, ELFSection *O, ResolveInfo *R)
-      : RISCVGOT(gotType, O, R, Align, Size) {}
+  RISCVTGOT(GOTType GotType, ELFSection *O, ResolveInfo *R)
+      : RISCVGOT(GotType, O, R, Align, Size) {}
 
   bool isReserved() const override {
     return getReservedValue() != std::numeric_limits<T>::max();
@@ -83,7 +83,7 @@ public:
 
   void setReservedValue(T Value) override { ReservedValue = Value; }
 
-  llvm::ArrayRef<uint8_t> getContent() const override {
+  llvm::ArrayRef<uint8_t> getContent(const GNULDBackend *) const override {
     T Content = getGOTContent<T>(getReservedValue());
     std::memcpy((void *)Value, (void *)&Content, sizeof(Content));
     return llvm::ArrayRef<uint8_t>(Value);

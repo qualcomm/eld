@@ -24,10 +24,10 @@ SmallJSONValue::SmallJSONValue(SmallJSONArray &&Arr) {
     Arr.finish();
   m_Data = std::move(Arr.m_Data);
 }
-SmallJSONValue::SmallJSONValue(bool b) { m_Data = b ? "true" : "false"; }
+SmallJSONValue::SmallJSONValue(bool B) { m_Data = B ? "true" : "false"; }
 SmallJSONValue::SmallJSONValue(const std::string S)
     : m_Data("\"" + llvm::yaml::escape(S, /*EscapePrintable*/ true) + "\"") {}
-SmallJSONValue::SmallJSONValue(std::nullptr_t null) : m_Data("\"null\"") {}
+SmallJSONValue::SmallJSONValue(std::nullptr_t Null) : m_Data("\"null\"") {}
 const std::string &SmallJSONValue::str() { return m_Data; }
 const uint8_t *SmallJSONValue::getData() const {
   return reinterpret_cast<const uint8_t *>(m_Data.data());

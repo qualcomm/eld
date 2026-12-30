@@ -1,0 +1,101 @@
+---
+# Keep this changed-line convention pass separate from the general .clang-tidy
+# checks. The workflow runner selects this file explicitly.
+InheritParentConfig: false
+Checks: >
+  -*,
+  cppcoreguidelines-prefer-member-initializer,
+  cppcoreguidelines-pro-type-member-init,
+  modernize-use-bool-literals,
+  modernize-use-default-member-init,
+  modernize-use-equals-default,
+  performance-unnecessary-value-param,
+  readability-identifier-naming,
+  readability-make-member-function-const,
+  readability-redundant-access-specifiers,
+  readability-redundant-member-init,
+  custom-eld-legacy-member-prefix,
+  custom-eld-legacy-parameter-prefix,
+  custom-eld-legacy-bool-prefix,
+  custom-eld-property-getter,
+  custom-eld-property-setter
+CheckOptions:
+  # Prefer assignment-style in-class defaults, and flag redundant initializers.
+  modernize-use-default-member-init.UseAssignment: 'true'
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.StructCase: CamelCase
+  readability-identifier-naming.UnionCase: CamelCase
+  readability-identifier-naming.EnumCase: CamelCase
+  readability-identifier-naming.ScopedEnumConstantCase: CamelCase
+  # Preserve standard container and iterator aliases in both declaration styles.
+  readability-identifier-naming.TypeAliasCase: CamelCase
+  readability-identifier-naming.TypeAliasIgnoredRegexp: '^(value_type|size_type|difference_type|key_type|mapped_type|allocator_type|reference|const_reference|pointer|const_pointer|iterator|const_iterator|reverse_iterator|const_reverse_iterator|iterator_category|iterator_concept)$'
+  readability-identifier-naming.TypedefCase: CamelCase
+  readability-identifier-naming.TypedefIgnoredRegexp: '^(value_type|size_type|difference_type|key_type|mapped_type|allocator_type|reference|const_reference|pointer|const_pointer|iterator|const_iterator|reverse_iterator|const_reverse_iterator|iterator_category|iterator_concept)$'
+  readability-identifier-naming.VariableCase: CamelCase
+  readability-identifier-naming.MemberCase: CamelCase
+  readability-identifier-naming.ParameterCase: CamelCase
+  # Allow common STL-style APIs without exempting all snake_case functions.
+  readability-identifier-naming.FunctionCase: camelBack
+  readability-identifier-naming.FunctionIgnoredRegexp: '^(c_str|emplace_(back|front|hint)|equal_range|erase_if|has_value|insert_or_assign|is_displayed|lower_bound|max_size|pop_(back|front)|push_(back|front)|remove_if|resize_and_overwrite|shrink_to_fit|starts_with|ends_with|try_emplace|upper_bound|value_or)$'
+  readability-identifier-naming.MacroDefinitionCase: UPPER_CASE
+CustomChecks:
+  - Name: eld-legacy-member-prefix
+    Query: |
+      match fieldDecl(matchesName("::m(_|p[A-Z])[[:alnum:]_]*$")).bind("member")
+    Diagnostic:
+      - BindName: member
+        Message: 'use a descriptive member name without a legacy m_/mp prefix'
+        Level: Warning
+  - Name: eld-legacy-parameter-prefix
+    Query: |
+      match parmVarDecl(hasType(hasCanonicalType(pointerType())),
+                        matchesName("::[pP][A-Z][a-z][[:alnum:]_]*$"),
+                        unless(anyOf(isImplicit(), hasName("PAddr")))).bind("parameter")
+    Diagnostic:
+      - BindName: parameter
+        Message: 'use a descriptive parameter name without a legacy p/P prefix'
+        Level: Warning
+  - Name: eld-legacy-bool-prefix
+    Query: |
+      match namedDecl(anyOf(fieldDecl(hasType(hasCanonicalType(booleanType()))),
+                            varDecl(hasType(hasCanonicalType(booleanType())))),
+                      matchesName("::B[A-Z][a-z][[:alnum:]_]*$"),
+                      unless(isImplicit())).bind("boolean")
+    Diagnostic:
+      - BindName: boolean
+        Message: 'use a descriptive Boolean name without a legacy B prefix'
+        Level: Warning
+  # Match a single direct field return. Leave computed accessors, predicates,
+  # standard container spellings, and inherited interface names alone.
+  - Name: eld-property-getter
+    Query: |
+      match cxxMethodDecl(parameterCountIs(0),
+          unless(anyOf(isImplicit(), isOverride(), isTemplateInstantiation(),
+                       matchesName("::(get[A-Z]|operator|[cr]*begin$|[cr]*end$|empty$|data$|front$|back$)"),
+                       returns(booleanType()))),
+          hasBody(compoundStmt(statementCountIs(1),
+              has(returnStmt(hasReturnValue(ignoringParenImpCasts(
+                  memberExpr(member(fieldDecl()),
+                             hasObjectExpression(cxxThisExpr()))))))))).bind("getter")
+    Diagnostic:
+      - BindName: getter
+        Message: 'name a direct member getter getX'
+        Level: Warning
+  # Match only a void method that assigns its argument directly to a field.
+  # Methods that validate or otherwise process the value are outside this rule.
+  - Name: eld-property-setter
+    Query: |
+      match cxxMethodDecl(parameterCountIs(1), returns(voidType()),
+          unless(anyOf(cxxConstructorDecl(), isImplicit(), isOverride(), isTemplateInstantiation(),
+                       matchesName("::(set[A-Z]|operator)"))),
+          hasBody(compoundStmt(statementCountIs(1),
+              has(binaryOperator(hasOperatorName("="),
+                  hasLHS(memberExpr(member(fieldDecl()),
+                                    hasObjectExpression(cxxThisExpr()))),
+                  hasRHS(ignoringParenImpCasts(declRefExpr(to(parmVarDecl()))))))))).bind("setter")
+    Diagnostic:
+      - BindName: setter
+        Message: 'name a direct member setter setX'
+        Level: Warning
+...

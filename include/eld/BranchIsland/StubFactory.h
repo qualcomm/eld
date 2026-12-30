@@ -33,7 +33,7 @@ class IRBuilder;
 class StubFactory {
 public:
   typedef std::vector<Stub *> StubVector;
-  StubFactory(Stub *TargetStub);
+  explicit StubFactory(Stub &TargetStub);
   StubFactory();
   ~StubFactory();
 
@@ -44,9 +44,9 @@ public:
                                          GNULDBackend &Backend,
                                          const LinkerConfig &Config);
 
-  void registerStub(Stub *TargetStub);
+  void registerStub(Stub &TargetStub);
 
-  StubVector &getAllStubs() { return Stubs; }
+  const StubVector &getAllStubs() const { return Stubs; }
 
 private:
   std::vector<Stub *> Stubs;

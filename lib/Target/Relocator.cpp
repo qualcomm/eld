@@ -87,7 +87,7 @@ bool Relocator::scanRelocationPrologue(Relocation &Reloc, ELFSection &Section,
 
   // Report an undefined reference for the relocation target symbol.
   if ((Sym->isUndef() || Sym->isBitCode()) && canIssueUndefRef(Sym)) {
-    std::lock_guard<std::mutex> relocGuard(RelocationMutex);
+    std::lock_guard<std::mutex> RelocGuard(RelocationMutex);
     if (Sym->getVisibility() != ResolveInfo::Default)
       issueInvisibleRef(Reloc, Input);
     issueUndefRef(Reloc, Input, &Section);
@@ -161,24 +161,24 @@ void Relocator::scanDeferredRelocations(CopyRelocs &CopyRelocSet) {
 //===----------------------------------------------------------------------===//
 // Relocator
 //===----------------------------------------------------------------------===//
-void Relocator::partialScanRelocation(Relocation &pReloc,
-                                      const ELFSection &pSection) {
+void Relocator::partialScanRelocation(Relocation &Reloc,
+                                      const ELFSection &Section) {
   // if we meet a section symbol
-  if (pReloc.getSymInfo()->getType() == ResolveInfo::Section) {
-    LDSymbol *input_sym = pReloc.getSymInfo()->getOutputSymbol();
+  if (Reloc.getSymInfo()->getType() == ResolveInfo::Section) {
+    LDSymbol *InputSym = Reloc.getSymInfo()->getOutputSymbol();
 
     // 1. update the relocation target offset
-    assert(input_sym->hasFragRef());
-    uint64_t offset =
-        input_sym->getFragRef()->getOutputOffset(getModule(), getConfig());
-    pReloc.getTarget() += offset;
+    assert(InputSym->hasFragRef());
+    uint64_t Offset =
+        InputSym->getFragRef()->getOutputOffset(getModule(), getConfig());
+    Reloc.getTarget() += Offset;
 
     // 2. get output section symbol
     // get the output ELFSection which the symbol defined in
-    ELFSection *out_sect = input_sym->getFragRef()->getOutputELFSection();
-    ResolveInfo *sym_info = getModule().getSectionSymbol(out_sect);
+    ELFSection *out_sect = InputSym->getFragRef()->getOutputELFSection();
+    ResolveInfo *SymInfo = getModule().getSectionSymbol(out_sect);
     // set relocation target symbol to the output section symbol's resolveInfo
-    pReloc.setSymInfo(sym_info);
+    Reloc.setSymInfo(SymInfo);
   }
 }
 
@@ -361,11 +361,11 @@ void Relocator::issueUndefRefForMagicSymbol(const Relocation &Reloc) {
   }
 }
 
-void Relocator::issueInvisibleRef(Relocation &pReloc, InputFile &pInput) {
-  ResolveInfo *rsym = pReloc.getSymInfo();
+void Relocator::issueInvisibleRef(Relocation &Reloc, InputFile &SourceInput) {
+  ResolveInfo *Rsym = Reloc.getSymInfo();
   if (getConfig().getOptions().getWarnOnce()) {
     uint64_t hash =
-        llvm::hash_combine(std::string(rsym->getNameData()), Invisible);
+        llvm::hash_combine(std::string(Rsym->getNameData()), Invisible);
     auto sym = UndefHits.find(hash);
     if (sym != UndefHits.end() && sym->second == Invisible)
       return;
@@ -375,60 +375,60 @@ void Relocator::issueInvisibleRef(Relocation &pReloc, InputFile &pInput) {
   llvm::StringRef link_type =
       getConfig().isSharedLibraryOrPIE() ? "a shared object" : "an executable";
   getConfig().raise(Diag::undef_sym_visibility)
-      << pInput.getInput()->decoratedPath() << getName(pReloc.getType())
-      << getSymbolName(rsym) << rsym->getVisibilityString() << link_type;
+      << SourceInput.getInput()->decoratedPath() << getName(Reloc.getType())
+      << getSymbolName(Rsym) << Rsym->getVisibilityString() << link_type;
 }
 
-void Relocator::checkCrossReferences(Relocation &pReloc, InputFile &pInput,
-                                     ELFSection &pReferredSect) {
-  if (pInput.isInternal())
+void Relocator::checkCrossReferences(Relocation &Reloc, InputFile &SourceInput,
+                                     ELFSection &ReferredSection) {
+  if (SourceInput.isInternal())
     return;
   auto no_cross_refs = getModule().getNonRefSections();
 
-  OutputSectionEntry *src_sect = pReferredSect.getOutputSection();
-  if (!src_sect)
+  OutputSectionEntry *SrcSect = ReferredSection.getOutputSection();
+  if (!SrcSect)
     return;
-  auto src_in_list = no_cross_refs.find(src_sect->getName().str());
+  auto src_in_list = no_cross_refs.find(SrcSect->getName().str());
   if (src_in_list == no_cross_refs.end())
     return;
 
-  LDSymbol *outSym = pReloc.getSymInfo()->getOutputSymbol();
-  ELFSection *target_sect = nullptr;
-  if (outSym)
-    target_sect = pReloc.outputSection();
-  if (!target_sect)
+  LDSymbol *OutSym = Reloc.getSymInfo()->getOutputSymbol();
+  ELFSection *TargetSect = nullptr;
+  if (OutSym)
+    TargetSect = Reloc.outputSection();
+  if (!TargetSect)
     return;
-  auto target_in_list = no_cross_refs.find(target_sect->getName().str());
+  auto target_in_list = no_cross_refs.find(TargetSect->getName().str());
   if (target_in_list == no_cross_refs.end() ||
       target_in_list->second != src_in_list->second)
     return;
 
-  std::lock_guard<std::mutex> relocGuard(RelocationMutex);
+  std::lock_guard<std::mutex> RelocGuard(RelocationMutex);
 
-  std::stringstream ss;
-  ss << "0x" << std::hex << pReloc.getTargetRef()->getOffset();
-  std::string caller_sym_pos_hex(ss.str());
+  std::stringstream Ss;
+  Ss << "0x" << std::hex << Reloc.getTargetRef()->getOffset();
+  std::string CallerSymPosHex(Ss.str());
 
-  std::string caller_file_name = pInput.getInput()->decoratedPath();
-  InputFile *defined_file = outSym->getResolveInfo()->getResolvedOrigin();
+  std::string CallerFileName = SourceInput.getInput()->decoratedPath();
+  InputFile *defined_file = OutSym->getResolveInfo()->getResolvedOrigin();
   std::string callee_file_name = defined_file->getInput()->decoratedPath();
   getConfig().raise(Diag::prohibited_cross_ref)
-      << getSymbolName(pReloc.getSymInfo()) << caller_file_name
-      << getSectionName(&pReferredSect) << caller_sym_pos_hex
-      << getSectionName(src_sect->getSection()) << getSectionName(target_sect)
+      << getSymbolName(Reloc.getSymInfo()) << CallerFileName
+      << getSectionName(&ReferredSection) << CallerSymPosHex
+      << getSectionName(SrcSect->getSection()) << getSectionName(TargetSect)
       << callee_file_name;
   if (!getConfig().getDiagEngine()->diagnose())
     getModule().setFailure(true);
 }
 
-void Relocator::issueUndefRef(const Relocation &pReloc, InputFile &pInput,
-                              ELFSection *pSection) {
+void Relocator::issueUndefRef(const Relocation &Reloc, InputFile &SourceInput,
+                              ELFSection *Section) {
 
-  std::string reloc_sym(pReloc.getSymInfo()->getNameData());
-  FragmentRef::Offset undef_sym_pos = pReloc.getTargetRef()->getOffset();
+  std::string RelocSym(Reloc.getSymInfo()->getNameData());
+  FragmentRef::Offset UndefSymPos = Reloc.getTargetRef()->getOffset();
 
   if (getConfig().getOptions().getWarnOnce()) {
-    uint64_t hash = llvm::hash_combine(reloc_sym, Undef);
+    uint64_t hash = llvm::hash_combine(RelocSym, Undef);
     auto sym = UndefHits.find(hash);
     if (sym != UndefHits.end() && sym->second == true)
       return;
@@ -438,39 +438,39 @@ void Relocator::issueUndefRef(const Relocation &pReloc, InputFile &pInput,
   if (!getConfig().getDiagEngine()->diagnose())
     getModule().setFailure(true);
 
-  std::stringstream ss;
-  ss << "0x" << std::hex << undef_sym_pos;
-  std::string undef_sym_pos_hex(ss.str());
+  std::stringstream Ss;
+  Ss << "0x" << std::hex << UndefSymPos;
+  std::string undef_sym_pos_hex(Ss.str());
 
-  ResolveInfo *caller_file = nullptr;
+  ResolveInfo *CallerFile = nullptr;
   ResolveInfo *caller_func = nullptr;
 
-  if (pReloc.getSymInfo()->getType() == ResolveInfo::Function) {
-    ELFObjectFile *ObjFile = llvm::dyn_cast<eld::ELFObjectFile>(&pInput);
+  if (Reloc.getSymInfo()->getType() == ResolveInfo::Function) {
+    ELFObjectFile *ObjFile = llvm::dyn_cast<eld::ELFObjectFile>(&SourceInput);
     for (auto &sym : ObjFile->getSymbols()) {
       if (sym->getResolveInfo()->isFile())
-        caller_file = sym->getResolveInfo();
+        CallerFile = sym->getResolveInfo();
 
-      if (sym->getResolveInfo()->isFunc() && sym->getValue() <= undef_sym_pos &&
-          sym->getValue() + sym->getSize() > undef_sym_pos)
+      if (sym->getResolveInfo()->isFunc() && sym->getValue() <= UndefSymPos &&
+          sym->getValue() + sym->getSize() > UndefSymPos)
         caller_func = sym->getResolveInfo();
 
-      if (caller_file && caller_func)
+      if (CallerFile && caller_func)
         break;
     }
   }
 
-  if (!caller_file || !caller_func) {
+  if (!CallerFile || !caller_func) {
     getConfig().raise(Diag::undefined_reference)
-        << getSymbolName(pReloc.getSymInfo())
-        << pInput.getInput()->decoratedPath() << getSectionName(pSection)
+        << getSymbolName(Reloc.getSymInfo())
+        << SourceInput.getInput()->decoratedPath() << getSectionName(Section)
         << undef_sym_pos_hex;
     return;
   }
 
   getConfig().raise(Diag::undefined_reference_text)
-      << getSymbolName(pReloc.getSymInfo())
-      << pInput.getInput()->decoratedPath() << getSymbolName(caller_file)
+      << getSymbolName(Reloc.getSymInfo())
+      << SourceInput.getInput()->decoratedPath() << getSymbolName(CallerFile)
       << getSymbolName(caller_func);
 }
 
@@ -488,41 +488,41 @@ uint32_t Relocator::getRelocType(std::string RelocName) {
   return RelocNameMap[RelocName];
 }
 
-bool Relocator::reportNonPICRelocation(const Relocation &reloc) const {
-  const auto *sym = reloc.getSymInfo();
+bool Relocator::reportNonPICRelocation(const Relocation &Reloc) const {
+  const auto *sym = Reloc.getSymInfo();
   getConfig().raise(Diag::non_pic_relocation)
-      << getName(reloc.getType()) << sym->getNameData()
-      << reloc.getSourcePath(getConfig().getOptions());
+      << getName(Reloc.getType()) << sym->getNameData()
+      << Reloc.getSourcePath(getConfig().getOptions());
   return false;
 }
 
-bool Relocator::checkPICRelocSupported(const Relocation &reloc) const {
+bool Relocator::checkPICRelocSupported(const Relocation &Reloc) const {
   if (!getConfig().isSharedLibraryOrPIE())
     return true;
-  if (isPICRelocTypeSupported(reloc))
+  if (isPICRelocTypeSupported(Reloc))
     return true;
-  return reportNonPICRelocation(reloc);
+  return reportNonPICRelocation(Reloc);
 }
 
-bool Relocator::checkDynamicRelocAllowed(const Relocation &reloc,
-                                         const ELFSection &section,
-                                         bool isAbs) const {
+bool Relocator::checkDynamicRelocAllowed(const Relocation &Reloc,
+                                         const ELFSection &Section,
+                                         bool IsAbs) const {
   if (!getConfig().isSharedLibraryOrPIE())
     return true;
 
   // -z text (default) rejects dynamic relocations in read-only output sections.
-  if (section.isAlloc() && getTarget().isTargetReadOnly(section) &&
+  if (Section.isAlloc() && getTarget().isTargetReadOnly(Section) &&
       !getConfig().getOptions().getTextRelocsAllowed())
-    return reportNonPICRelocation(reloc);
+    return reportNonPICRelocation(Reloc);
 
   // Truncated absolute relocations cannot be safely represented as dynamic
   // relocations for 64-bit outputs.
-  if (isAbs && getConfig().getTargetOptions().is64Bits() &&
-      getSize(reloc.getType()) < 64)
-    return reportNonPICRelocation(reloc);
+  if (IsAbs && getConfig().getTargetOptions().is64Bits() &&
+      getSize(Reloc.getType()) < 64)
+    return reportNonPICRelocation(Reloc);
 
-  if (!isDynamicRelocSupported(reloc))
-    return reportNonPICRelocation(reloc);
+  if (!isDynamicRelocSupported(Reloc))
+    return reportNonPICRelocation(Reloc);
   return true;
 }
 

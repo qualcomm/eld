@@ -279,7 +279,7 @@ public:
 
   Linker *getLinker() const { return L; }
 
-  void setLinker(Linker *linker) { L = linker; }
+  void setLinker(Linker *Linker) { L = Linker; }
 
   bool createInternalInputs();
 
@@ -300,12 +300,12 @@ public:
   }
 
   ELFSection *createOutputSection(const std::string &Name,
-                                  LinkerSectionKind PKind, uint32_t Type,
-                                  uint32_t PFlag, uint32_t PAlign);
+                                  LinkerSectionKind Kind, uint32_t Type,
+                                  uint32_t Flags, uint32_t Alignment);
 
   ELFSection *createInternalSection(InputFile &I, LinkerSectionKind K,
                                     std::string Name, uint32_t Type,
-                                    uint32_t PFlag, uint32_t PAlign,
+                                    uint32_t Flags, uint32_t Alignment,
                                     uint32_t EntSize = 0);
 
   ELFSection *createInternalSection(InternalInputType Type, LinkerSectionKind K,
@@ -318,7 +318,8 @@ public:
 
   EhFrameHdrSection *createEhFrameHdrSection(InternalInputType IType,
                                              std::string Name, uint32_t Type,
-                                             uint32_t PFlag, uint32_t PAlign);
+                                             uint32_t Flags,
+                                             uint32_t Alignment);
 
   LayoutInfo *getLayoutInfo() { return ThisLayoutInfo; }
 
@@ -336,12 +337,12 @@ public:
 
   void addSymbol(ResolveInfo *R);
 
-  LDSymbol *addSymbolFromBitCode(ObjectFile &CurInput, const std::string &Name,
+  LDSymbol *addSymbolFromBitCode(BitcodeFile &CurInput, const std::string &Name,
                                  ResolveInfo::Type Type, ResolveInfo::Desc Desc,
                                  ResolveInfo::Binding Binding,
                                  ResolveInfo::SizeType Size,
                                  ResolveInfo::Visibility Visibility,
-                                 unsigned int PIdx);
+                                 unsigned int Index);
 
   const std::vector<ResolveInfo *> &getSymbols() const { return Symbols; }
 
@@ -715,7 +716,7 @@ private:
   // ------------------Plugin Fragment -----------------------------------
   std::vector<Fragment *> PluginFragments;
   // -------------- StringSaver Support -----------------------------
-  llvm::BumpPtrAllocator BAlloc;
+  llvm::BumpPtrAllocator StringAllocator;
   llvm::StringSaver Saver;
   // -----------------Multiple Map file generation support --------------
   TextLayoutPrinter *TextMapPrinter = nullptr;

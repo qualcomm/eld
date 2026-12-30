@@ -54,15 +54,15 @@ public:
 
   uint8_t OSABI() const override;
 
-  bool checkFlags(uint64_t flag, const InputFile *Input, bool) override;
+  bool checkFlags(uint64_t Flag, const InputFile *Input, bool) override;
 
   std::string flagString(uint64_t Flag) const override;
 
-  uint64_t getABIPageSize(bool linkerScriptHasSectionsCommand) const override;
+  uint64_t getABIPageSize(bool LinkerScriptHasSectionsCommand) const override;
 
-  bool needEhdr(Module &LinkModule, bool linkerScriptHasSectionsCommand,
-                bool isPhdr) override {
-    return false & isPhdr;
+  bool needEhdr(Module &LinkModule, bool LinkerScriptHasSectionsCommand,
+                bool IsPhdr) override {
+    return false & IsPhdr;
   }
 
   bool processNoteGNUSTACK() override { return false; }

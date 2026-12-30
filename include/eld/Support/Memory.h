@@ -60,7 +60,7 @@ template <typename T, typename... U> T *make(U &&...Args) {
   return new (Alloc.Alloc.Allocate()) T(std::forward<U>(Args)...);
 }
 
-const char *getUninitBuffer(uint32_t size);
+const char *getUninitBuffer(uint32_t Size);
 
 } // namespace eld
 

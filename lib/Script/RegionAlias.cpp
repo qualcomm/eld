@@ -13,25 +13,25 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // RegionAlias
 //===----------------------------------------------------------------------===//
-RegionAlias::RegionAlias(const StrToken *AliasToken,
-                         const StrToken *RegionToken)
+RegionAlias::RegionAlias(const StrToken &AliasToken,
+                         const StrToken &RegionToken)
     : ScriptCommand(ScriptCommand::REGION_ALIAS), AliasToken(AliasToken),
       RegionToken(RegionToken) {}
 
 void RegionAlias::dump(llvm::raw_ostream &Outs) const {
   Outs << "REGION_ALIAS";
   Outs << "(";
-  Outs << "\"" << AliasToken->getName() << "\"";
+  Outs << "\"" << AliasToken.getName() << "\"";
   Outs << ",";
-  Outs << "\"" << RegionToken->getName() << "\"";
+  Outs << "\"" << RegionToken.getName() << "\"";
   Outs << ")";
   Outs << "\n";
 }
 
 eld::Expected<void> RegionAlias::activate(Module &CurModule, LinkerConfig &) {
   LinkerScript &Script = CurModule.getLinkerScript();
-  std::string AliasName = AliasToken->getName();
-  std::string RegionName = RegionToken->getName();
+  const std::string &AliasName = AliasToken.getName();
+  const std::string &RegionName = RegionToken.getName();
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(
       Script.insertRegionAlias(AliasName, getContext()));
   auto Region = Script.getMemoryRegionForRegionAlias(RegionName, getContext());

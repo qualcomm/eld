@@ -45,6 +45,7 @@
 #include "llvm/Support/Process.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
+#include <climits>
 #include <limits>
 #include <memory>
 #include <string>
@@ -114,6 +115,15 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
     plugin::Symbol::Binding Binding, plugin::Section InputSection,
     plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
     unsigned Type, uint64_t Size) {
+  return addSymbol(InputFile, Name, Binding, InputSection, Kind, Visibility,
+                   Type, Size, UINT_MAX);
+}
+
+eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
+    InputFile InputFile, const std::string &Name,
+    plugin::Symbol::Binding Binding, plugin::Section InputSection,
+    plugin::Symbol::Kind Kind, plugin::Symbol::Visibility Visibility,
+    unsigned Type, uint64_t Size, unsigned SymbolIndex) {
 
   auto GetSymbolKind = [](plugin::Symbol::Kind SymbolKind) {
     switch (SymbolKind) {
@@ -161,12 +171,22 @@ eld::Expected<plugin::Symbol> LinkerWrapper::addSymbol(
         Diag::error_invalid_input_file,
         std::vector<std::string>{InputFile.getFileName()});
 
+  if (SymbolIndex != UINT_MAX &&
+      !BitcodeFile->isValidLTOSymbolIndex(SymbolIndex))
+    return std::make_unique<DiagnosticEntry>(
+        Diag::error_invalid_lto_symbol_index,
+        std::vector<std::string>{std::to_string(SymbolIndex),
+                                 InputFile.getFileName()});
+
   // We cast from an unsigned value to ResolveInfo::Type, assuming the
   // values represent ELF types.
-  // TODO: Index is unused.
   LDSymbol *S = m_Module.addSymbolFromBitCode(
       *BitcodeFile, Name, ResolveInfo::Type(Type), GetSymbolKind(Kind),
-      GetSymbolBinding(Binding), Size, GetSymbolVisibility(Visibility), 0);
+      GetSymbolBinding(Binding), Size, GetSymbolVisibility(Visibility),
+      SymbolIndex);
+
+  if (!S)
+    return std::make_unique<DiagnosticEntry>(Diag::error_invalid_symbol);
 
   if (InputSection && S->getResolveInfo())
     BitcodeFile->setInputSectionForSymbol(*S->getResolveInfo(),
@@ -235,17 +255,17 @@ LinkerWrapper::getInputSectionsForSectionMerging() const {
 }
 
 eld::Expected<void>
-LinkerWrapper::sortInputSectionsForSectionMerging(InputSectionComparator cmp,
-                                                  std::string_view annotation) {
+LinkerWrapper::sortInputSectionsForSectionMerging(InputSectionComparator Cmp,
+                                                  std::string_view Annotation) {
   CHECK_LINK_STATE(*this, "ActBeforeSectionMerging");
   if (auto &PluginActLog = m_Module.getPluginActivityLog()) {
     auto *Op = eld::make<SortInputSectionsForMergingPluginOp>(
-        this, std::string(annotation));
+        this, std::string(Annotation));
     PluginActLog->addPluginOperation(*Op);
   }
   m_Module.getLinker()->getObjLinker()->sortAllInputSections(
-      [&cmp](const eld::Section *A, const eld::Section *B) {
-        return cmp(plugin::Section{const_cast<eld::Section *>(A)},
+      [&Cmp](const eld::Section *A, const eld::Section *B) {
+        return Cmp(plugin::Section{const_cast<eld::Section *>(A)},
                    plugin::Section{const_cast<eld::Section *>(B)});
       });
   return {};
@@ -413,6 +433,12 @@ bool LinkerWrapper::isLTOEnabled() const {
   return m_Config.getOptions().hasLTO() || hasLTOInputs();
 }
 
+eld::Expected<void> LinkerWrapper::setLocalSymbolsInLTOInputs(bool Enabled) {
+  CHECK_LINK_STATE(*this, "Initializing");
+  m_Config.getOptions().setLocalSymbolsInLTOInputs(Enabled);
+  return {};
+}
+
 bool LinkerWrapper::hasLTOInputs() const {
   return m_Module.getNeedLTOToBeInvoked();
 }
@@ -516,10 +542,10 @@ eld::Expected<Chunk> LinkerWrapper::createBSSChunk(const std::string &Name,
 }
 
 eld::Expected<Chunk> LinkerWrapper::createChunkWithCustomName(
-    const std::string &Name, size_t sectType, size_t sectFlags,
+    const std::string &Name, size_t SectType, size_t SectFlags,
     uint32_t Alignment, const char *Buf, size_t Sz) {
   eld::Fragment *F = m_Module.createPluginFragmentWithCustomName(
-      Name, sectType, sectFlags, Alignment, Buf, Sz);
+      Name, SectType, SectFlags, Alignment, Buf, Sz);
   return Chunk(F);
 }
 
@@ -797,14 +823,14 @@ plugin::LinkerWrapper::LinkMode LinkerWrapper::getLinkMode() const {
 // --- DWARF support:
 eld::Expected<DWARFInfo>
 LinkerWrapper::getDWARFInfoForInputFile(plugin::InputFile F,
-                                        bool is32bit) const {
+                                        bool Is32bit) const {
   eld::InputFile *IF = F.getInputFile();
   eld::ELFObjectFile *EObj = llvm::dyn_cast<eld::ELFObjectFile>(IF);
   if (!EObj)
     return std::make_unique<DiagnosticEntry>(
         DiagnosticEntry(Diag::error_invalid_input_file, {F.getFileName()}));
   if (!EObj->hasDWARFContext())
-    EObj->createDWARFContext(is32bit);
+    EObj->createDWARFContext(Is32bit);
   llvm::DWARFContext *DC = EObj->getDWARFContext();
   if (!DC)
     return std::make_unique<DiagnosticEntry>(DiagnosticEntry(
@@ -986,36 +1012,36 @@ LinkerWrapper::getAllSymbols() const {
 }
 
 DiagnosticEntry::DiagIDType
-LinkerWrapper::getFatalDiagID(const std::string &formatStr) {
-  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Fatal, formatStr);
+LinkerWrapper::getFatalDiagID(const std::string &FormatStr) {
+  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Fatal, FormatStr);
 }
 DiagnosticEntry::DiagIDType
-LinkerWrapper::getErrorDiagID(const std::string &formatStr) {
-  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Error, formatStr);
+LinkerWrapper::getErrorDiagID(const std::string &FormatStr) {
+  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Error, FormatStr);
 }
 DiagnosticEntry::DiagIDType
-LinkerWrapper::getWarningDiagID(const std::string &formatStr) {
-  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Warning, formatStr);
-}
-
-DiagnosticEntry::DiagIDType
-LinkerWrapper::getNoteDiagID(const std::string &formatStr) const {
-  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Note, formatStr);
+LinkerWrapper::getWarningDiagID(const std::string &FormatStr) {
+  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Warning, FormatStr);
 }
 
 DiagnosticEntry::DiagIDType
-LinkerWrapper::getVerboseDiagID(const std::string &formatStr) {
-  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Verbose, formatStr);
+LinkerWrapper::getNoteDiagID(const std::string &FormatStr) const {
+  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Note, FormatStr);
+}
+
+DiagnosticEntry::DiagIDType
+LinkerWrapper::getVerboseDiagID(const std::string &FormatStr) {
+  return m_DiagEngine->getCustomDiagID(DiagnosticEngine::Verbose, FormatStr);
 }
 
 DiagnosticBuilder
-LinkerWrapper::getDiagnosticBuilder(DiagnosticEntry::DiagIDType id) const {
-  eld::MsgHandler *msg = m_DiagEngine->raisePluginDiag(id, getPlugin());
+LinkerWrapper::getDiagnosticBuilder(DiagnosticEntry::DiagIDType Id) const {
+  eld::MsgHandler *msg = m_DiagEngine->raisePluginDiag(Id, getPlugin());
   return DiagnosticBuilder(msg);
 }
 
-bool LinkerWrapper::reportDiagEntry(std::unique_ptr<DiagnosticEntry> de) {
-  m_DiagEngine->raisePluginDiag(std::move(de), getPlugin());
+bool LinkerWrapper::reportDiagEntry(std::unique_ptr<DiagnosticEntry> De) {
+  m_DiagEngine->raisePluginDiag(std::move(De), getPlugin());
   return true;
 }
 
@@ -1127,13 +1153,20 @@ LinkerWrapper::addFileToReproduceTar(std::string &FileName) {
 }
 
 std::optional<std::string>
-LinkerWrapper::getEnv(const std::string &envVar) const {
-  return llvm::sys::Process::GetEnv(envVar);
+LinkerWrapper::getEnv(const std::string &EnvVar) const {
+  return llvm::sys::Process::GetEnv(EnvVar);
 }
 
 eld::Expected<void> LinkerWrapper::registerCommandLineOption(
     const std::string &opt, bool hasValue,
     const CommandLineOptionHandlerType &optionHandler) {
+  return registerCommandLineOption(opt, hasValue, optionHandler, "");
+}
+
+eld::Expected<void> LinkerWrapper::registerCommandLineOption(
+    const std::string &opt, bool hasValue,
+    const CommandLineOptionHandlerType &optionHandler,
+    const std::string &helpText) {
   CHECK_LINK_STATE(*this, "Initializing");
   if (!(opt.size() >= 2 && opt[0] == '-' && opt[1] == '-'))
     return std::make_unique<DiagnosticEntry>(Diag::error_plugin_opt_prefix,
@@ -1141,7 +1174,7 @@ eld::Expected<void> LinkerWrapper::registerCommandLineOption(
   if (opt.size() == 2)
     return std::make_unique<DiagnosticEntry>(Diag::error_plugin_opt_empty,
                                              std::vector<std::string>{opt});
-  m_Plugin->registerCommandLineOption(opt, hasValue, optionHandler);
+  m_Plugin->registerCommandLineOption(opt, hasValue, optionHandler, helpText);
   return {};
 }
 
@@ -1153,7 +1186,7 @@ eld::Expected<void> LinkerWrapper::enableVisitSymbol() {
 }
 
 eld::Expected<void> LinkerWrapper::setRuleMatchingSectionNameMap(
-    InputFile IF, std::unordered_map<uint64_t, std::string> sectionMap) {
+    InputFile IF, std::unordered_map<uint64_t, std::string> SectionMap) {
   CHECK_LINK_STATE(*this, "Initializing");
   eld::InputFile *inputFile = IF.getInputFile();
   if (!inputFile)
@@ -1173,7 +1206,7 @@ eld::Expected<void> LinkerWrapper::setRuleMatchingSectionNameMap(
         std::vector<std::string>{inputFile->getInput()->decoratedPath(),
                                  P->getPluginName()});
   }
-  objectFile->setRuleMatchingSectionNameMap(sectionMap);
+  objectFile->setRuleMatchingSectionNameMap(SectionMap);
   PM.addRMSectionNameMapProvider(inputFile, m_Plugin);
   return {};
 }
@@ -1189,7 +1222,7 @@ void LinkerWrapper::showRuleMatchingSectionNameInDiagnostics() {
 }
 
 eld::Expected<void> LinkerWrapper::setAuxiliarySymbolNameMap(
-    InputFile IF, const AuxiliarySymbolNameMap &symbolNameMap) {
+    InputFile IF, const AuxiliarySymbolNameMap &SymbolNameMap) {
   eld::InputFile *inputFile = IF.getInputFile();
   if (!inputFile)
     return std::make_unique<DiagnosticEntry>(Diag::error_empty_input_file);
@@ -1208,7 +1241,7 @@ eld::Expected<void> LinkerWrapper::setAuxiliarySymbolNameMap(
         std::vector<std::string>{inputFile->getInput()->decoratedPath(),
                                  P->getPluginName()});
   }
-  PM.setAuxiliarySymbolNameMap(objectFile, symbolNameMap, m_Plugin);
+  PM.setAuxiliarySymbolNameMap(objectFile, SymbolNameMap, m_Plugin);
   return {};
 }
 const std::optional<std::unordered_map<uint64_t, std::string>> &
@@ -1239,7 +1272,7 @@ eld::Expected<uint64_t> LinkerWrapper::getOutputSymbolIndex(plugin::Symbol S) {
 }
 
 eld::Expected<bool> LinkerWrapper::doesRuleMatchWithSection(
-    const LinkerScriptRule &R, const Section &S, bool doNotUseRSymbolName) {
+    const LinkerScriptRule &R, const Section &S, bool DoNotUseRSymbolName) {
   if (!R)
     return std::make_unique<DiagnosticEntry>(Diag::error_empty_rule,
                                              std::vector<std::string>{});
@@ -1248,7 +1281,7 @@ eld::Expected<bool> LinkerWrapper::doesRuleMatchWithSection(
                                              std::vector<std::string>{});
   const SectionMap &SM = m_Module.getLinkerScript().getSectionMap();
   return SM.doesRuleMatchWithSection(*(R.getRuleContainer()), *(S.getSection()),
-                                     doNotUseRSymbolName);
+                                     DoNotUseRSymbolName);
 }
 
 uint8_t LinkerWrapper::getLinkState() const { return m_Module.getState(); }

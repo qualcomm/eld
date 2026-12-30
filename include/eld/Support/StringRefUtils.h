@@ -25,10 +25,10 @@ bool isValidCIdentifier(llvm::StringRef S);
 std::string getDemangledName(llvm::StringRef Name);
 
 // Find Null terminator in a string with a specific entry size.
-size_t findNull(llvm::StringRef s, size_t entSize);
+size_t findNull(llvm::StringRef S, size_t EntSize);
 
 // Find Empty terminator in a string with a specific entry size.
-size_t findEmpty(llvm::StringRef s, size_t entSize);
+size_t findEmpty(llvm::StringRef S, size_t EntSize);
 
 } // namespace string
 } // namespace eld

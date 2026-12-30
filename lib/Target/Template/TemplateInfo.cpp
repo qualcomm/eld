@@ -17,19 +17,19 @@ using namespace eld;
 //===----------------------------------------------------------------------===//
 // TemplateInfo
 //===----------------------------------------------------------------------===//
-TemplateInfo::TemplateInfo(LinkerConfig &pConfig) : TargetInfo(pConfig) {}
+TemplateInfo::TemplateInfo(LinkerConfig &Config) : TargetInfo(Config) {}
 
 /// flags - the value of ElfXX_Ehdr::e_flags
 uint64_t TemplateInfo::getELFFlags() const {
   // FIXME: Add proper code.
-  return m_OutputFlag ? *m_OutputFlag : 0;
+  return OutputFlag.value_or(0);
 }
 
-bool TemplateInfo::checkFlags(uint64_t pFlag, const InputFile *pInput, bool) {
+bool TemplateInfo::checkFlags(uint64_t Flags, const InputFile *, bool) {
   // Choose the default architecture from the input files, only if mcpu option
   // is not specified on the command line.
-  if (!m_OutputFlag)
-    m_OutputFlag = pFlag;
+  if (!OutputFlag)
+    OutputFlag = Flags;
 
   // FIXME: Check for compatibility about other versions.
   return true;

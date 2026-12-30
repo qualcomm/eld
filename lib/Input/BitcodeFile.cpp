@@ -11,22 +11,24 @@
 
 using namespace eld;
 
-BitcodeFile::BitcodeFile(Input *I, DiagnosticEngine *PDiagEngine)
-    : ObjectFile(I, InputFile::BitcodeFileKind, PDiagEngine) {
+BitcodeFile::BitcodeFile(Input *I, DiagnosticEngine *DiagEngine)
+    : ObjectFile(I, InputFile::BitcodeFileKind, DiagEngine),
+      DiagEngine(DiagEngine) {
   if (I->getSize())
     Contents = I->getFileContents();
-  DiagEngine = PDiagEngine;
 }
 
 BitcodeFile::~BitcodeFile() {}
 
 /// Helper function to create a LTO module from a file.
-bool BitcodeFile::createLTOInputFile(const std::string &PModuleID) {
+bool BitcodeFile::createLTOInputFile(const std::string &PModuleID,
+                                     bool EnableLocalSymbolsInLTOInputs) {
 
   ModuleID = PModuleID;
 
   llvm::Expected<std::unique_ptr<llvm::lto::InputFile>> IFOrErr =
-      llvm::lto::InputFile::create(llvm::MemoryBufferRef(Contents, ModuleID));
+      llvm::lto::InputFile::create(llvm::MemoryBufferRef(Contents, ModuleID),
+                                   EnableLocalSymbolsInLTOInputs);
   if (!IFOrErr) {
     DiagEngine->raise(Diag::fatal_cannot_make_module)
         << getInput()->decoratedPath() << llvm::toString(IFOrErr.takeError());
@@ -63,8 +65,8 @@ Section *BitcodeFile::getInputSectionForSymbol(const ResolveInfo &R) const {
   return It != InputSectionForSymbol.end() ? It->second : nullptr;
 }
 
-uint16_t BitcodeFile::inferMachine(const llvm::Triple &t) const {
-  switch (t.getArch()) {
+uint16_t BitcodeFile::inferMachine(const llvm::Triple &T) const {
+  switch (T.getArch()) {
   case llvm::Triple::aarch64:
     return llvm::ELF::EM_AARCH64;
   case llvm::Triple::arm:
@@ -79,21 +81,21 @@ uint16_t BitcodeFile::inferMachine(const llvm::Triple &t) const {
     return llvm::ELF::EM_X86_64;
   default:
     DiagEngine->raise(Diag::fatal_unsupported_bit_code_file)
-        << t.getArchName() << getInput()->decoratedPath();
+        << T.getArchName() << getInput()->decoratedPath();
     break;
   }
   return llvm::ELF::EM_NONE;
 }
 
-ObjectFile::ELFKind BitcodeFile::inferELFKind(const llvm::Triple &t) const {
-  if (t.isLittleEndian())
-    return t.isArch64Bit() ? ObjectFile::ELFKind::ELF64LEKind
+ObjectFile::ELFKind BitcodeFile::inferELFKind(const llvm::Triple &T) const {
+  if (T.isLittleEndian())
+    return T.isArch64Bit() ? ObjectFile::ELFKind::ELF64LEKind
                            : ObjectFile::ELFKind::ELF32LEKind;
-  return t.isArch64Bit() ? ObjectFile::ELFKind::ELF64BEKind
+  return T.isArch64Bit() ? ObjectFile::ELFKind::ELF64BEKind
                          : ObjectFile::ELFKind::ELF32BEKind;
 }
 
-uint8_t BitcodeFile::inferOSABI(const llvm::Triple &t) const {
+uint8_t BitcodeFile::inferOSABI(const llvm::Triple &T) const {
   return llvm::ELF::ELFOSABI_NONE;
 }
 

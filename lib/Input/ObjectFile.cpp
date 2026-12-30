@@ -18,36 +18,41 @@ using namespace eld;
 
 void ObjectFile::addSection(Section *S) { Sections.push_back(S); }
 
-LDSymbol *ObjectFile::getLocalSymbol(unsigned int PIdx) const {
-  if (PIdx >= LocalSymbols.size())
+LDSymbol *ObjectFile::getLocalSymbol(unsigned int Index) const {
+  if (Index >= LocalSymbols.size())
     return nullptr;
-  return LocalSymbols[PIdx];
+  return LocalSymbols[Index];
 }
 
-LDSymbol *ObjectFile::getSymbol(unsigned int PIdx) const {
-  if (PIdx >= SymTab.size())
+LDSymbol *ObjectFile::getSymbol(unsigned int Index) const {
+  if (Index >= SymTab.size())
     return nullptr;
-  return SymTab[PIdx];
+  return SymTab[Index];
 }
 
-LDSymbol *ObjectFile::getSymbol(std::string PName) const {
+LDSymbol *ObjectFile::getSymbol(const std::string &Name) const {
   for (auto *Sym : SymTab) {
-    if (Sym->getNameData() == PName)
+    if (Sym && Sym->getNameData() == Name)
       return Sym;
   }
   return nullptr;
 }
 
-LDSymbol *ObjectFile::getLocalSymbol(llvm::StringRef PName) const {
+LDSymbol *ObjectFile::getLocalSymbol(llvm::StringRef Name) const {
   for (auto *Lsym : LocalSymbols) {
-    if (Lsym->getNameData() == PName)
+    if (Lsym->getNameData() == Name)
       return Lsym;
   }
   return nullptr;
 }
 
-void ObjectFile::addSymbol(LDSymbol *S) {
-  SymTab.push_back(S);
+void ObjectFile::addSymbol(LDSymbol *S) { addSymbol(S, SymTab.size()); }
+
+void ObjectFile::addSymbol(LDSymbol *S, std::size_t Index) {
+  if (SymTab.size() <= Index)
+    SymTab.resize(Index + 1, nullptr);
+  SymTab[Index] = S;
+
   const ResolveInfo *Info = S->getResolveInfo();
   if (!Info)
     return;

@@ -38,12 +38,12 @@ public:
 
   // Create a branch island.
   std::pair<BranchIsland *, bool>
-  createBranchIsland(Relocation &BranchReloc, Stub *TargetStub,
+  createBranchIsland(Relocation &BranchReloc, Stub &TargetStub,
                      eld::IRBuilder &Builder, const Relocator *TargetRelocator);
 
 private:
   BranchIsland *findBranchIsland(Module &LinkModule, Relocation &BranchReloc,
-                                 Stub *TargetStub, int64_t Addend);
+                                 Stub &TargetStub, int64_t Addend);
 
   LDSymbol *createSymbol(Module &LinkModule, InputFile *Input,
                          const std::string &Name, ResolveInfo::SizeType Size,

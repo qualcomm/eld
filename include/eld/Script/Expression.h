@@ -308,8 +308,8 @@ public:
 protected:
   std::string Name;   /// string representation of the expression
   Type ThisType;      /// type of expression which is being evaluated
-  LinkerConfig &ThisConfig;
-  Module &ThisModule; /// pointer to Module to be used for evaluation purposes.
+  LinkerConfig &LinkConfig;
+  Module &LinkModule; /// pointer to Module to be used for evaluation purposes.
   bool ExpressionHasParenthesis = false;
   bool ExpressionIsAssignment =
       false; /// Is this expression an assignment like +=/-=/*= etc..
@@ -1032,9 +1032,9 @@ private:
   Expression *getRightExpression() const override { return nullptr; }
 };
 
-inline void alignAddress(uint64_t &PAddr, uint64_t AlignConstraint) {
+inline void alignAddress(uint64_t &Address, uint64_t AlignConstraint) {
   if (AlignConstraint != 0)
-    PAddr = (PAddr + AlignConstraint - 1) & ~(AlignConstraint - 1);
+    Address = (Address + AlignConstraint - 1) & ~(AlignConstraint - 1);
 }
 
 /// NullExpression represents an invalid expression. It is used as a sentinel

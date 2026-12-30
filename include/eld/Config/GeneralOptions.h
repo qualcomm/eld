@@ -222,7 +222,7 @@ public:
 
   void setEmitOutputFile(bool Enable = true) { EmitOutputFile = Enable; }
 
-  bool shouldEmitOutputFile() { return EmitOutputFile; }
+  bool shouldEmitOutputFile() const { return EmitOutputFile; }
 
   void setVerbose(int8_t Verbose = 1);
 
@@ -367,7 +367,7 @@ public:
 
   bool hasLTOOptRemarksFile() const { return LTOOptRemarksFile; }
 
-  void setLTOOptRemarksDisplayHotness(std::string Value) {
+  void setLTOOptRemarksDisplayHotness(llvm::StringRef Value) {
     if (!Value.empty())
       LTOOptRemarksDisplayHotness = true;
     else
@@ -392,13 +392,13 @@ public:
 
   void setShared() { HasShared = true; }
 
-  bool hasShared() { return HasShared; }
+  bool hasShared() const { return HasShared; }
 
   void setCref(bool Enabled = true) { Cref = Enabled; }
 
   void setNewDTags(bool Enabled = true) { NewDTags = Enabled; }
 
-  bool hasNewDTags() { return NewDTags; }
+  bool hasNewDTags() const { return NewDTags; }
 
   void setGCCref(std::string SymbolName) { GcCrefSym = SymbolName; }
 
@@ -410,6 +410,12 @@ public:
   void setFatLTOObjects(bool V = true) { FatLTOObjects = V; }
 
   bool hasFatLTOObjects() const { return FatLTOObjects; }
+
+  void setLocalSymbolsInLTOInputs(bool V = true) {
+    LocalSymbolsInLTOInputs = V;
+  }
+
+  bool hasLocalSymbolsInLTOInputs() const { return LocalSymbolsInLTOInputs; }
 
   void setLTOOptions(llvm::StringRef OptionType);
 
@@ -910,7 +916,7 @@ public:
 
   // --------------------AArch64 execute-only Support ------------------
 
-  bool hasExecuteOnlySegments() { return ExecuteOnly; }
+  bool hasExecuteOnlySegments() const { return ExecuteOnly; }
   void setExecuteOnlySegments() { ExecuteOnly = true; }
 
   // -------------------Unresolved Symbol Policy -----------------------
@@ -1097,7 +1103,7 @@ public:
 
   void setDisplaySummary() { DisplaySummary = true; }
 
-  bool getDisplaySummary() { return DisplaySummary; }
+  bool getDisplaySummary() const { return DisplaySummary; }
 
   void setSymbolTracingRequested() { SymbolTracingRequested = true; }
 
@@ -1205,12 +1211,12 @@ public:
   // --sort-common support
   void setSortCommon() { SortCommon = SortCommonSymbols::DescendingAlignment; }
 
-  bool setSortCommon(llvm::StringRef value) {
-    if (value.lower() == "ascending") {
+  bool setSortCommon(llvm::StringRef Value) {
+    if (Value.lower() == "ascending") {
       SortCommon = SortCommonSymbols::AscendingAlignment;
       return true;
     }
-    if (value.lower() == "descending") {
+    if (Value.lower() == "descending") {
       SortCommon = SortCommonSymbols::DescendingAlignment;
       return true;
     }
@@ -1230,12 +1236,12 @@ public:
   }
 
   // --sort-section support
-  bool setSortSection(llvm::StringRef value) {
-    if (value.lower() == "alignment") {
+  bool setSortSection(llvm::StringRef Value) {
+    if (Value.lower() == "alignment") {
       SortSection = SortSection::Alignment;
       return true;
     }
-    if (value.lower() == "name") {
+    if (Value.lower() == "name") {
       SortSection = SortSection::Name;
       return true;
     }
@@ -1375,7 +1381,8 @@ private:
   uint32_t GPSize = 8;               // -G, --gpsize
   bool Lto = false;
   bool FatLTOObjects = false;                    // --fat-lto-objects
-  bool LTOUseAs = false;                         // --flto-use-as
+  bool LocalSymbolsInLTOInputs = false;          // --lto-linker-scripts
+  bool LTOUseAs = false;                         // -flto-use-as
   StripSymbolMode StripSymbols = KeepAllSymbols; // Strip symbols ?
   bool PageAlignSegments = true;    // Does the linker need to align segments to
                                     // a page.

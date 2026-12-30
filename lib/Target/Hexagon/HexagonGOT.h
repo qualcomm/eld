@@ -39,22 +39,23 @@ public:
 
   virtual HexagonGOT *getNext() { return nullptr; }
 
-  virtual llvm::ArrayRef<uint8_t> getContent() const override {
+  virtual llvm::ArrayRef<uint8_t>
+  getContent(const GNULDBackend *) const override {
     // Convert uint32_t to ArrayRef.
     typedef union {
-      uint32_t a;
-      uint8_t b[4];
+      uint32_t A;
+      uint8_t B[4];
     } C;
     C Content;
-    Content.a = 0;
+    Content.A = 0;
     // If the GOT contents needs to reflect a symbol value, then we use the
     // symbol value.
     if (getValueType() == GOT::SymbolValue)
-      Content.a = getSymInfo()->getOutputSymbol()->getValue();
+      Content.A = getSymInfo()->getOutputSymbol()->getValue();
     if (getValueType() == GOT::TLSStaticSymbolValue)
-      Content.a = getSymInfo()->getOutputSymbol()->getValue() -
+      Content.A = getSymInfo()->getOutputSymbol()->getValue() -
                   GNULDBackend::getTLSTemplateSize();
-    std::memcpy((void *)Value, (void *)&Content.a, sizeof(Value));
+    std::memcpy((void *)Value, (void *)&Content.A, sizeof(Value));
     return llvm::ArrayRef(Value);
   }
 
@@ -77,7 +78,7 @@ public:
 
   static HexagonGOTPLT0 *Create(ELFSection *O, ResolveInfo *R);
 
-  llvm::ArrayRef<uint8_t> getContent() const override {
+  llvm::ArrayRef<uint8_t> getContent(const GNULDBackend *) const override {
     return llvm::ArrayRef(Value);
   }
 

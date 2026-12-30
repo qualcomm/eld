@@ -55,12 +55,6 @@ public:
 
   uint32_t getNumRelocs() const override;
 
-  void computeTLSOffsets() override;
-
-  std::optional<uint64_t> getStaticTLSBlockVarOffset() const {
-    return StaticTLSBlockVarOffset;
-  }
-
 protected:
   /// R_ARM_TARGET1 and R_ARM_TARGET2 are normalized to a concrete type here,
   /// before the local/global dispatch.
@@ -89,7 +83,7 @@ private:
 
   RelocationScanKind getRelocationScanKind(Relocation::Type Type) const;
 
-  bool isPICRelocTypeSupported(const Relocation &reloc) const override;
+  bool isPICRelocTypeSupported(const Relocation &Reloc) const override;
   void scanLocalReloc(InputFile &LinkInput, Relocation::Type,
                       Relocation &RelocToApply, const ELFSection &RelocSection);
 
@@ -105,41 +99,35 @@ private:
 
   /// Returns true if the relocation is a control-flow (call/branch)
   /// relocation.
-  bool isControlFlowRelocation(Relocation::Type relocType) const;
+  bool isControlFlowRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is an absolute relocation designed for
   /// the data section of the program.
-  bool isAbsDataRelocation(Relocation::Type relocType) const;
+  bool isAbsDataRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is used for computing an absolute or a
   /// PC-relative address using one or more instructions (e.g. a MOVW/MOVT
   /// pair, or a REL32 / PREL31 word).
-  bool isAbsOrPCRELAddressInstrRelocation(Relocation::Type relocType) const;
+  bool isAbsOrPCRELAddressInstrRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation is a non-TLS instruction relocation
   /// whose computation uses the GOT entry of the symbol.
-  bool isRegularGOTInstrRelocation(Relocation::Type relocType) const;
+  bool isRegularGOTInstrRelocation(Relocation::Type RelocType) const;
 
   /// Returns true if the relocation would be valid against an STT_GNU_IFUNC
   /// symbol in principle but cannot hold a PLT stub address, so eld does not
   /// support it for an ifunc target. Used by
   /// handleScanForNonPreemptibleIFunc to emit a diagnostic.
-  bool isUnsupportedIFuncRelocation(Relocation::Type relocType) const;
+  bool isUnsupportedIFuncRelocation(Relocation::Type RelocType) const;
 
-  bool isDynamicRelocSupported(const Relocation &reloc) const override;
+  bool isDynamicRelocSupported(const Relocation &Reloc) const override;
 
   uint32_t getRelocSectionType() const override { return llvm::ELF::SHT_REL; }
 
-  ARMGOT *getTLSModuleID(ResolveInfo *R, bool isStatic = false);
+  ARMGOT *getTLSModuleID(ResolveInfo *R, bool IsStatic = false);
 
 private:
   ARMGNULDBackend &TargetBackend;
-
-  /// The static TLS block contains an optional gap at the beginning,
-  /// that is followed by an optional alignment padding. The TLS variables
-  /// are stored after the alignment padding. This member stores the
-  /// offset in the static TLS block from where the variables start.
-  std::optional<uint64_t> StaticTLSBlockVarOffset;
 };
 
 } // namespace eld

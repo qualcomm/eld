@@ -93,7 +93,7 @@ bool ARMInfo::InitializeDefaultMappings(Module &LinkModule) {
   return true;
 }
 
-std::string ARMInfo::flagString(uint64_t flag) const {
+std::string ARMInfo::flagString(uint64_t Flag) const {
   std::string FlagStr = "arm";
 
   auto AppendFlag = [&FlagStr](const std::string &Name) {
@@ -101,21 +101,21 @@ std::string ARMInfo::flagString(uint64_t flag) const {
     FlagStr += Name;
   };
 
-  const uint64_t EABIVersion = getEABIVersion(flag);
+  const uint64_t EABIVersion = getEABIVersion(Flag);
   if (EABIVersion != llvm::ELF::EF_ARM_EABI_UNKNOWN)
-    AppendFlag(getEABIVersionString(flag));
+    AppendFlag(getEABIVersionString(Flag));
 
   // AAELF32 gives 0x200/0x400 the EF_ARM_ABI_FLOAT_{SOFT,HARD} meaning from
   // EABI version 5 on; pre-v5 objects used them as EF_ARM_{SOFT,VFP}_FLOAT.
   const bool IsEABI5OrLater = EABIVersion >= llvm::ELF::EF_ARM_EABI_VER5;
 
-  if (flag & llvm::ELF::EF_ARM_SOFT_FLOAT)
+  if (Flag & llvm::ELF::EF_ARM_SOFT_FLOAT)
     AppendFlag(IsEABI5OrLater ? "FloatABISoft" : "SoftFloat");
 
-  if (flag & llvm::ELF::EF_ARM_VFP_FLOAT)
+  if (Flag & llvm::ELF::EF_ARM_VFP_FLOAT)
     AppendFlag(IsEABI5OrLater ? "FloatABIHard" : "VFPFloat");
 
-  if (flag & llvm::ELF::EF_ARM_BE8)
+  if (Flag & llvm::ELF::EF_ARM_BE8)
     AppendFlag("BE8");
 
   return FlagStr;
@@ -136,7 +136,7 @@ uint64_t ARMInfo::getELFFlags() const {
 }
 
 bool ARMInfo::checkFlags(uint64_t Flags, const InputFile *I,
-                         bool hasExecutableSections) {
+                         bool HasExecutableSections) {
   // Binary inputs do not carry ARM EABI information.
   if (I->isBinaryFile()) {
     if (!OutputFlags)
@@ -154,7 +154,7 @@ bool ARMInfo::checkFlags(uint64_t Flags, const InputFile *I,
   // Once output flags have been established, data-only relocatable objects do
   // not participate in ARM EABI compatibility checking. Dynamic objects still
   // participate, matching ld.bfd behavior.
-  if (!hasExecutableSections && !I->isDynamicLibrary())
+  if (!HasExecutableSections && !I->isDynamicLibrary())
     return true;
 
   if (!areEABIVersionsCompatible(Flags, *OutputFlags)) {

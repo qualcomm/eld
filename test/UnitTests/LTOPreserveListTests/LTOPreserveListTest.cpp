@@ -19,14 +19,13 @@ using namespace eld;
 // LTOPreserveListTest
 //===----------------------------------------------------------------------===//
 // Constructor can do set-up work for all test here.
-LTOPreserveListTest::LTOPreserveListTest()
-    : m_pResolver(NULL), m_pConfig(NULL) {
+LTOPreserveListTest::LTOPreserveListTest() {
   // create testee. modify it if need
 
-  m_pDiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
-  m_pResolver = make<StaticResolver>();
-  m_pConfig = make<LinkerConfig>(m_pDiagEngine, "hexagon-unknown-elf");
-  LinkerScript script(*m_pConfig);
+  DiagEngine = make<DiagnosticEngine>(/*useColor=*/false);
+  Resolver = make<StaticResolver>();
+  Config = make<LinkerConfig>(DiagEngine, "hexagon-unknown-elf");
+  LinkerScript Script(*Config);
 }
 
 // Destructor can do clean-up work that doesn't throw exceptions here.
@@ -42,157 +41,156 @@ void LTOPreserveListTest::TearDown() {}
 // Testcases
 //
 TEST_F(LTOPreserveListTest, SimplePreserve) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
 
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  old_sym->setDesc(ResolveInfo::Define);
-  old_sym->setInBitCode(true);
+  OldSym->setDesc(ResolveInfo::Define);
+  OldSym->setInBitCode(true);
 
-  new_sym->setDesc(ResolveInfo::Undefined);
-  new_sym->setInBitCode(false);
+  NewSym->setDesc(ResolveInfo::Undefined);
+  NewSym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
-  bool override = true;
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == NewSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(old_sym->shouldPreserve());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(OldSym->shouldPreserve());
 }
 
 TEST_F(LTOPreserveListTest, PreserveCommon) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
 
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  old_sym->setDesc(ResolveInfo::Common);
-  old_sym->setInBitCode(true);
+  OldSym->setDesc(ResolveInfo::Common);
+  OldSym->setInBitCode(true);
 
-  new_sym->setDesc(ResolveInfo::Common);
-  new_sym->setInBitCode(false);
+  NewSym->setDesc(ResolveInfo::Common);
+  NewSym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Common == new_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Common == old_sym->getDesc());
-  bool override = true;
+  ASSERT_TRUE(eld::ResolveInfo::Common == NewSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Common == OldSym->getDesc());
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(old_sym->shouldPreserve());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(OldSym->shouldPreserve());
 }
 
 TEST_F(LTOPreserveListTest, PreserveWeak) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
 
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  old_sym->setDesc(ResolveInfo::Define);
-  old_sym->setBinding(ResolveInfo::Weak);
-  old_sym->setInBitCode(true);
+  OldSym->setDesc(ResolveInfo::Define);
+  OldSym->setBinding(ResolveInfo::Weak);
+  OldSym->setInBitCode(true);
 
-  new_sym->setDesc(ResolveInfo::Undefined);
-  new_sym->setInBitCode(false);
+  NewSym->setDesc(ResolveInfo::Undefined);
+  NewSym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Weak == old_sym->getBinding());
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
-  bool override = true;
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Weak == OldSym->getBinding());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == NewSym->getDesc());
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(old_sym->shouldPreserve());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(OldSym->shouldPreserve());
 }
 
 TEST_F(LTOPreserveListTest, PreserveWithPartition) {
-  ResolveInfo *old_sym = make<ResolveInfo>("abc");
-  ResolveInfo *new_sym = make<ResolveInfo>("abc");
+  ResolveInfo *OldSym = make<ResolveInfo>("abc");
+  ResolveInfo *NewSym = make<ResolveInfo>("abc");
 
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  old_sym->setDesc(ResolveInfo::Define);
-  old_sym->setBinding(ResolveInfo::Global);
-  old_sym->setInBitCode(true);
+  OldSym->setDesc(ResolveInfo::Define);
+  OldSym->setBinding(ResolveInfo::Global);
+  OldSym->setInBitCode(true);
 
-  new_sym->setDesc(ResolveInfo::Undefined);
-  new_sym->setInBitCode(false);
+  NewSym->setDesc(ResolveInfo::Undefined);
+  NewSym->setInBitCode(false);
 
-  ASSERT_TRUE(eld::ResolveInfo::Define == old_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Undefined == new_sym->getDesc());
-  bool override = true;
+  ASSERT_TRUE(eld::ResolveInfo::Define == OldSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Undefined == NewSym->getDesc());
+  bool Override = true;
   bool result =
-      m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
+      Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
   ASSERT_TRUE(result);
-  ASSERT_FALSE(override);
-  ASSERT_TRUE(old_sym->shouldPreserve());
+  ASSERT_FALSE(Override);
+  ASSERT_TRUE(OldSym->shouldPreserve());
 
   // After LTO, the make<symbols> should override the symbols from bitcode.
-  ResolveInfo *new_sym_after_lto_undef = make<ResolveInfo>("abc");
-  Input *In3 = make<Input>("lto1.o", m_pDiagEngine);
+  ResolveInfo *NewSymAfterLtoUndef = make<ResolveInfo>("abc");
+  Input *In3 = make<Input>("lto1.o", DiagEngine);
   In3->setResolvedPath("lto1.o");
-  new_sym_after_lto_undef->setResolvedOrigin(make<InputFile>(In3, m_pDiagEngine));
-  new_sym_after_lto_undef->setDesc(ResolveInfo::Undefined);
-  new_sym_after_lto_undef->setInBitCode(false);
+  NewSymAfterLtoUndef->setResolvedOrigin(make<InputFile>(In3, DiagEngine));
+  NewSymAfterLtoUndef->setDesc(ResolveInfo::Undefined);
+  NewSymAfterLtoUndef->setInBitCode(false);
 
-  ResolveInfo *new_sym_after_lto_def = make<ResolveInfo>("abc");
-  Input *In4 = make<Input>("lto2.o", m_pDiagEngine);
+  ResolveInfo *NewSymAfterLtoDef = make<ResolveInfo>("abc");
+  Input *In4 = make<Input>("lto2.o", DiagEngine);
   In4->setResolvedPath("lto2.o");
-  new_sym_after_lto_def->setResolvedOrigin(make<InputFile>(In4, m_pDiagEngine));
-  new_sym_after_lto_def->setDesc(ResolveInfo::Define);
-  new_sym_after_lto_def->setInBitCode(false);
+  NewSymAfterLtoDef->setResolvedOrigin(make<InputFile>(In4, DiagEngine));
+  NewSymAfterLtoDef->setDesc(ResolveInfo::Define);
+  NewSymAfterLtoDef->setInBitCode(false);
 
-  m_pResolver->resolve(*old_sym, *new_sym_after_lto_undef, override, 0x0, m_pConfig,
-                       true);
-  ASSERT_TRUE(old_sym->isBitCode());
+  Resolver->resolve(*OldSym, *NewSymAfterLtoUndef, Override, 0x0, Config, true);
+  ASSERT_TRUE(OldSym->isBitCode());
 }
 
 TEST_F(LTOPreserveListTest, PreserveCommonRef) {
   // Symbol D in a.c as a Defined symbol.
-  ResolveInfo *old_sym = make<ResolveInfo>("D");
+  ResolveInfo *OldSym = make<ResolveInfo>("D");
   // Symbol D in b.c as a common symbol.
-  ResolveInfo *new_sym = make<ResolveInfo>("D");
+  ResolveInfo *NewSym = make<ResolveInfo>("D");
 
-  Input *In1 = make<Input>("a.c", m_pDiagEngine);
+  Input *In1 = make<Input>("a.c", DiagEngine);
   In1->setResolvedPath("a.c");
-  old_sym->setResolvedOrigin(make<InputFile>(In1, m_pDiagEngine));
-  Input *In2 = make<Input>("b.c", m_pDiagEngine);
+  OldSym->setResolvedOrigin(make<InputFile>(In1, DiagEngine));
+  Input *In2 = make<Input>("b.c", DiagEngine);
   In2->setResolvedPath("b.c");
-  new_sym->setResolvedOrigin(make<InputFile>(In2, m_pDiagEngine));
+  NewSym->setResolvedOrigin(make<InputFile>(In2, DiagEngine));
 
-  old_sym->setDesc(ResolveInfo::Define);
-  old_sym->setInBitCode(true);
+  OldSym->setDesc(ResolveInfo::Define);
+  OldSym->setInBitCode(true);
 
-  new_sym->setDesc(ResolveInfo::Common);
-  new_sym->setInBitCode(false);
+  NewSym->setDesc(ResolveInfo::Common);
+  NewSym->setInBitCode(false);
 
-  ASSERT_FALSE(eld::ResolveInfo::Common == old_sym->getDesc());
-  ASSERT_TRUE(eld::ResolveInfo::Common == new_sym->getDesc());
-  bool override = true;
-  m_pResolver->resolve(*old_sym, *new_sym, override, 0x0, m_pConfig, false);
-  ASSERT_TRUE(old_sym->shouldPreserve());
+  ASSERT_FALSE(eld::ResolveInfo::Common == OldSym->getDesc());
+  ASSERT_TRUE(eld::ResolveInfo::Common == NewSym->getDesc());
+  bool Override = true;
+  Resolver->resolve(*OldSym, *NewSym, Override, 0x0, Config, false);
+  ASSERT_TRUE(OldSym->shouldPreserve());
 }

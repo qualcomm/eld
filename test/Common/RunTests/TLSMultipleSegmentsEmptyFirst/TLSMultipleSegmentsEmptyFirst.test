@@ -1,0 +1,36 @@
+REQUIRES: arm, run_test, linux
+#---TLSMultipleSegmentsEmptyFirst.test----- TLS, RunTest ------------------#
+#BEGIN_COMMENT
+# TLS accesses must read back correctly at runtime when the linker script
+# creates multiple PT_TLS segments and the first one is empty. The dynamic
+# loader ignores an empty PT_TLS segment, so the linker must also ignore it
+# and compute TP-relative offsets from the non-empty segment only. The empty
+# segment and the non-empty segment have different p_vaddr % p_align, so
+# using the empty segment produces the wrong offset and reads tls_var as 0.
+# Both initial-exec and local-exec accesses are checked. --no-relax keeps
+# the IE GOT load and the LE TP-relative sequence under test.
+#END_COMMENT
+#START_TEST
+RUN: %run_cc %clangopts -o %t1.1.o %p/Inputs/tls.c -c \
+RUN:   -ftls-model=initial-exec -fPIC
+RUN: %readelf -r %t1.1.o | %filecheck %s --check-prefix=IE
+RUN: %run_cc %clangopts -o %t1.1.out %t1.1.o -Wl,--no-relax -Wl,-dy \
+RUN:   -T %p/Inputs/script.t -Wl,-z,max-page-size=0x1000
+RUN: %readelf -l -W %t1.1.out | %filecheck %s --check-prefix=LAYOUT
+RUN: %run %t1.1.out | %filecheck %s
+
+RUN: %run_cc %clangopts -o %t2.1.o %p/Inputs/tls.c -c \
+RUN:   -ftls-model=local-exec
+RUN: %run_cc %clangopts -o %t2.1.out %t2.1.o -Wl,--no-relax -Wl,-dy \
+RUN:   -T %p/Inputs/script.t -Wl,-z,max-page-size=0x1000
+RUN: %readelf -l -W %t2.1.out | %filecheck %s --check-prefix=LAYOUT
+RUN: %run %t2.1.out | %filecheck %s
+#END_TEST
+
+# The first PT_TLS is empty (FileSiz and MemSiz 0). The second holds .tdata
+# and .tbss: VirtAddr ends in 0x10 and Align is 0x40.
+LAYOUT: TLS {{0x[0-9a-f]+}} {{0x[0-9a-f]+}} {{0x[0-9a-f]+}} {{0x0+}} {{0x0+}} {{.*}}
+LAYOUT-NEXT: TLS {{0x[0-9a-f]+}} {{0x[0-9a-f]*}}10 {{0x[0-9a-f]+}} {{0x[0-9a-f]+}} {{0x[0-9a-f]+}} {{.*}} 0x40{{$}}
+
+CHECK: tls_var = 42, tls_zero = 0
+IE: R_ARM_TLS_IE32

@@ -28,7 +28,8 @@ SysVHashFragment<ELFT>::SysVHashFragment(ELFSection *O,
 
 template <class ELFT> SysVHashFragment<ELFT>::~SysVHashFragment() {}
 
-template <class ELFT> const std::string SysVHashFragment<ELFT>::name() const {
+template <class ELFT>
+const std::string SysVHashFragment<ELFT>::getName() const {
   return "Fragment for SysVHash";
 }
 

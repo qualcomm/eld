@@ -73,20 +73,20 @@ size_t ScriptLexer::getColumnNumber() const {
 }
 
 std::string ScriptLexer::getCurrentLocation(
-    std::optional<llvm::StringRef> columnTok) const {
+    std::optional<llvm::StringRef> ColumnTok) const {
   llvm::MemoryBufferRef mb = getCurrentMB();
   std::string filename(mb.getBufferIdentifier());
   size_t lineNumber = PrevTokLine;
   size_t columnNumber = 0;
   llvm::StringRef line;
-  if (getLineAndColumnInfo(columnTok, line, lineNumber, columnNumber))
+  if (getLineAndColumnInfo(ColumnTok, line, lineNumber, columnNumber))
     return (filename + ":" + Twine(lineNumber) + ":" + Twine(columnNumber + 1))
         .str();
   return (filename + ":" + Twine(lineNumber)).str();
 }
 
 ScriptLexer::ScriptLexer(eld::LinkerConfig &Config, ScriptFile &ScriptFile)
-    : ThisConfig(Config), ThisScriptFile(ScriptFile) {
+    : LinkConfig(Config), ThisScriptFile(ScriptFile) {
   ActiveFilenames.insert(ThisScriptFile.getPath());
   InputFile *IF = ThisScriptFile.getContext();
   llvm::MemoryBufferRef MemBufRef = IF->getInput()->getMemoryBufferRef();
@@ -95,20 +95,20 @@ ScriptLexer::ScriptLexer(eld::LinkerConfig &Config, ScriptFile &ScriptFile)
 }
 
 bool ScriptLexer::diagnose() const {
-  DiagnosticPrinter *DP = ThisConfig.getPrinter();
+  DiagnosticPrinter *DP = LinkConfig.getPrinter();
   if (DP->getNumFatalErrors() == 0 && DP->getNumErrors() == NonFatalErrors) {
     return true;
   }
-  return ThisConfig.getDiagEngine()->diagnose();
+  return LinkConfig.getDiagEngine()->diagnose();
 }
 
 std::string ScriptLexer::formatDiagnosticMessage(
-    const Twine &Msg, std::optional<llvm::StringRef> columnTok) const {
-  std::string message = (getCurrentLocation(columnTok) + ": " + Msg).str();
+    const Twine &Msg, std::optional<llvm::StringRef> ColumnTok) const {
+  std::string message = (getCurrentLocation(ColumnTok) + ": " + Msg).str();
   llvm::StringRef line;
   size_t lineNumber = PrevTokLine;
   size_t columnNumber = 0;
-  if (getLineAndColumnInfo(columnTok, line, lineNumber, columnNumber))
+  if (getLineAndColumnInfo(ColumnTok, line, lineNumber, columnNumber))
     message +=
         "\n>>> " + line.str() + "\n>>> " + std::string(columnNumber, ' ') + "^";
   return message;
@@ -116,24 +116,24 @@ std::string ScriptLexer::formatDiagnosticMessage(
 
 // We don't want to record cascading errors. Keep only the first one.
 void ScriptLexer::setError(const Twine &Msg,
-                           std::optional<llvm::StringRef> columnTok) {
+                           std::optional<llvm::StringRef> ColumnTok) {
   if (!diagnose())
     return;
 
-  ThisConfig.raise(Diag::error_linker_script)
-      << formatDiagnosticMessage(Msg, columnTok);
+  LinkConfig.raise(Diag::error_linker_script)
+      << formatDiagnosticMessage(Msg, ColumnTok);
 }
 
-void ScriptLexer::setNote(const Twine &msg,
-                          std::optional<llvm::StringRef> columnTok) const {
-  ThisConfig.raise(Diag::note_linker_script)
-      << formatDiagnosticMessage(msg, columnTok);
+void ScriptLexer::setNote(const Twine &Msg,
+                          std::optional<llvm::StringRef> ColumnTok) const {
+  LinkConfig.raise(Diag::note_linker_script)
+      << formatDiagnosticMessage(Msg, ColumnTok);
 }
 
 void ScriptLexer::setWarn(const Twine &Msg,
-                          std::optional<llvm::StringRef> columnTok) {
-  ThisConfig.raise(Diag::warn_linker_script)
-      << formatDiagnosticMessage(Msg, columnTok);
+                          std::optional<llvm::StringRef> ColumnTok) {
+  LinkConfig.raise(Diag::warn_linker_script)
+      << formatDiagnosticMessage(Msg, ColumnTok);
 }
 
 void ScriptLexer::lex() {
@@ -261,8 +261,8 @@ StringRef ScriptLexer::next() {
   return std::exchange(CurTok, StringRef(CurBuf.S.data(), 0));
 }
 
-llvm::StringRef ScriptLexer::next(enum LexState PLexState) {
-  llvm::SaveAndRestore SaveLexState(LexState, PLexState);
+llvm::StringRef ScriptLexer::next(enum LexState RequestedState) {
+  llvm::SaveAndRestore SaveLexState(LexState, RequestedState);
   return next();
 }
 
@@ -277,8 +277,8 @@ StringRef ScriptLexer::peek() {
   return CurTok;
 }
 
-llvm::StringRef ScriptLexer::peek(enum LexState PLexState) {
-  llvm::SaveAndRestore SaveLexState(LexState, PLexState);
+llvm::StringRef ScriptLexer::peek(enum LexState RequestedState) {
+  llvm::SaveAndRestore SaveLexState(LexState, RequestedState);
   return peek();
 }
 
@@ -345,49 +345,49 @@ StringRef ScriptLexer::unquote(StringRef S) {
 }
 
 llvm::StringRef
-ScriptLexer::noteAndSkipNonASCIIUnicodeChars(llvm::StringRef s) const {
+ScriptLexer::noteAndSkipNonASCIIUnicodeChars(llvm::StringRef S) const {
   bool DiagReported = false;
-  while (!s.empty() && isNonASCIIUnicode(s[0])) {
-    if (!DiagReported && isFirstByteOfMultiByteUnicode(s[0])) {
-      setNote("treating non-ascii unicode character as whitespace", s);
+  while (!S.empty() && isNonASCIIUnicode(S[0])) {
+    if (!DiagReported && isFirstByteOfMultiByteUnicode(S[0])) {
+      setNote("treating non-ascii unicode character as whitespace", S);
       DiagReported = true;
     }
-    s = s.drop_front();
+    S = S.drop_front();
   }
-  return s;
+  return S;
 }
 
 llvm::StringRef
-ScriptLexer::noteAndSkipInvalidASCIIChar(llvm::StringRef s) const {
-  if (s.empty() || llvm::isPrint(s[0]) || isNonASCIIUnicode(s[0]))
-    return s;
-  setNote("Ignoring invalid ASCII character '" + convertToHex(s[0]) + "'", s);
-  s = s.drop_front();
-  return s;
+ScriptLexer::noteAndSkipInvalidASCIIChar(llvm::StringRef S) const {
+  if (S.empty() || llvm::isPrint(S[0]) || isNonASCIIUnicode(S[0]))
+    return S;
+  setNote("Ignoring invalid ASCII character '" + convertToHex(S[0]) + "'", S);
+  S = S.drop_front();
+  return S;
 }
 
-std::string ScriptLexer::convertToHex(char c) const {
+std::string ScriptLexer::convertToHex(char C) const {
   std::ostringstream stream;
   stream << "\\0x" << std::hex << std::setw(2) << std::setfill('0')
-         << static_cast<unsigned int>(c);
+         << static_cast<unsigned int>(C);
   return stream.str();
 }
 
-size_t ScriptLexer::computeColumnWidth(llvm::StringRef linePrefix) const {
+size_t ScriptLexer::computeColumnWidth(llvm::StringRef LinePrefix) const {
   size_t nonASCIIColumnOffset = 0;
-  std::for_each(linePrefix.begin(), linePrefix.end(),
-                [&nonASCIIColumnOffset, this](char c) {
-                  if (isNonASCIIUnicode(c) && !isFirstByteOfMultiByteUnicode(c))
+  std::for_each(LinePrefix.begin(), LinePrefix.end(),
+                [&nonASCIIColumnOffset, this](char C) {
+                  if (isNonASCIIUnicode(C) && !isFirstByteOfMultiByteUnicode(C))
                     ++nonASCIIColumnOffset;
                 });
-  return linePrefix.size() - nonASCIIColumnOffset;
+  return LinePrefix.size() - nonASCIIColumnOffset;
 }
 
-bool ScriptLexer::getLineAndColumnInfo(std::optional<llvm::StringRef> columnTok,
-                                       llvm::StringRef &line,
-                                       size_t &lineNumber,
-                                       size_t &columnNumber) const {
-  llvm::StringRef tok = columnTok.value_or(PrevTok);
+bool ScriptLexer::getLineAndColumnInfo(std::optional<llvm::StringRef> ColumnTok,
+                                       llvm::StringRef &Line,
+                                       size_t &LineNumber,
+                                       size_t &ColumnNumber) const {
+  llvm::StringRef tok = ColumnTok.value_or(PrevTok);
   if (tok.empty())
     return false;
 
@@ -396,7 +396,7 @@ bool ScriptLexer::getLineAndColumnInfo(std::optional<llvm::StringRef> columnTok,
     return false;
 
   size_t tokOffset = tok.data() - buffer.data();
-  lineNumber = computeLineNumber(tok);
+  LineNumber = computeLineNumber(tok);
 
   size_t lineStart = buffer.rfind('\n', tokOffset);
   if (lineStart == llvm::StringRef::npos)
@@ -407,13 +407,13 @@ bool ScriptLexer::getLineAndColumnInfo(std::optional<llvm::StringRef> columnTok,
   size_t lineEnd = buffer.find_first_of("\r\n", tokOffset);
   if (lineEnd == llvm::StringRef::npos)
     lineEnd = buffer.size();
-  line = buffer.slice(lineStart, lineEnd);
-  llvm::StringRef linePrefix(line.data(), tok.data() - line.data());
-  columnNumber = computeColumnWidth(linePrefix);
+  Line = buffer.slice(lineStart, lineEnd);
+  llvm::StringRef linePrefix(Line.data(), tok.data() - Line.data());
+  ColumnNumber = computeColumnWidth(linePrefix);
   return true;
 }
 
-size_t ScriptLexer::computeLineNumber(llvm::StringRef tok) const {
-  return llvm::StringRef(CurBuf.Begin, tok.data() - CurBuf.Begin).count('\n') +
+size_t ScriptLexer::computeLineNumber(llvm::StringRef Tok) const {
+  return llvm::StringRef(CurBuf.Begin, Tok.data() - CurBuf.Begin).count('\n') +
          1;
 }

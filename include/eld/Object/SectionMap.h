@@ -53,13 +53,13 @@ public:
                                         bool IsPartialLink);
 
   mapping findOnlyIn(OutputSectionEntryDescList::iterator Output,
-                     std::string PInputFile, const ELFSection &CurInputSection,
+                     std::string InputFile, const ELFSection &CurInputSection,
                      bool IsArchive, std::string Name,
                      uint64_t InputSectionHash, uint64_t InputFileHash,
                      uint64_t NameHash);
 
   mapping findIn(OutputSectionEntryDescList::iterator Output,
-                 std::string PInputFile, const ELFSection &CurInputSection,
+                 std::string InputFile, const ELFSection &CurInputSection,
                  bool IsArchive, std::string Name, uint64_t InputSectionHash,
                  uint64_t InputFileHash, uint64_t NameHash);
 
@@ -70,11 +70,11 @@ public:
   OutputSectionEntryDescList::iterator findIter(std::string EntrySection);
 
   std::pair<mapping, bool>
-  insert(std::string CurInputSection, std::string EntrySection,
-         InputSectDesc::Policy PPolicy = InputSectDesc::NoKeep,
+  insert(std::string InputSectionName, std::string OutputSectionName,
+         InputSectDesc::Policy Policy = InputSectDesc::NoKeep,
          WildcardPattern::SortPolicy SortPolicy = WildcardPattern::SORT_NONE);
-  std::pair<mapping, bool> insert(const InputSectDesc &PInputDesc,
-                                  OutputSectDesc &POutputSectionEntryDesc);
+  std::pair<mapping, bool> insert(const InputSectDesc &InputDesc,
+                                  OutputSectDesc &OutputSectionEntryDesc);
 
   bool empty() const { return OutputEntries.empty(); }
   size_t size() const { return OutputEntries.size(); }
@@ -97,9 +97,9 @@ public:
   }
 
   OutputSectionEntryDescList::iterator
-  insert(OutputSectionEntryDescList::iterator PPosition, ELFSection *PSection);
+  insert(OutputSectionEntryDescList::iterator Position, ELFSection *Section);
   OutputSectionEntryDescList::iterator
-  insert(OutputSectionEntryDescList::iterator PPosition,
+  insert(OutputSectionEntryDescList::iterator Position,
          OutputSectionEntry *Output);
 
   ELFSection *createOutputSectionEntry(std::string Section,
@@ -122,17 +122,21 @@ public:
                                   uint32_t Flag, uint32_t EntSize = 0,
                                   uint64_t Size = 0);
 
-  std::vector<ELFSection *> &getEntrySections() { return EntrySections; }
+  const std::vector<ELFSection *> &getEntrySections() const {
+    return EntrySections;
+  }
 
-  void addEntrySection(ELFSection *Sec) { EntrySections.push_back(Sec); }
+  void addEntrySection(ELFSection &Section) {
+    EntrySections.push_back(&Section);
+  }
 
-  bool matched(const RuleContainer &PInput, InputFile *I,
-               std::string const &PInputFile, llvm::StringRef CurInputSection,
+  bool matched(const RuleContainer &Input, InputFile *I,
+               std::string const &InputFile, llvm::StringRef CurInputSection,
                bool IsArchive, std::string const &Name,
                uint64_t CurInputSectionHash, uint64_t FileNameHash,
                uint64_t NameHash, bool IsCommonSection) const;
 
-  bool matched(const WildcardPattern &PPattern, llvm::StringRef PName,
+  bool matched(const WildcardPattern &Pattern, llvm::StringRef Name,
                uint64_t Hash) const;
 
   OutputSectionEntryDescList
@@ -140,7 +144,7 @@ public:
 
   LinkerScript &getLinkerScript() const { return Script; }
 
-  bool matched(const WildcardPattern &PPattern, llvm::StringRef PName) const;
+  bool matched(const WildcardPattern &Pattern, llvm::StringRef Name) const;
 
   /// Returns a pointer to an OutputSectionEntry object with name 'name',
   /// if any; Otherwise returns nullptr.
@@ -153,8 +157,8 @@ public:
                                 bool DoNotUseRmName) const;
 
 private:
-  bool matchedSections(const WildcardPattern &PPattern,
-                       std::string const &PName, std::string const &Filename,
+  bool matchedSections(const WildcardPattern &Pattern, std::string const &Name,
+                       std::string const &Filename,
                        llvm::StringRef CurInputSection, bool IsArchive,
                        uint64_t CurInputSectionHash, uint64_t FileNameHash,
                        uint64_t NameHash, bool IsCommonSection,

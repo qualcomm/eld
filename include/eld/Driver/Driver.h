@@ -63,7 +63,7 @@ private:
   getDriverFlavorFromLinkCommand(llvm::ArrayRef<const char *> Args);
 
   std::pair<DriverFlavor, std::string>
-  parseDriverFlavorFromProgramName(const char *argv0);
+  parseDriverFlavorFromProgramName(const char *Argv0);
 
 protected:
   eld::DiagnosticEngine *DiagEngine = nullptr;
