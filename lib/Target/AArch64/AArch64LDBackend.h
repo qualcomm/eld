@@ -201,6 +201,12 @@ private:
   template <class ELFT>
   bool readGNUProperty(InputFile &Input, ELFSection *S, uint32_t &Features);
 
+  // Reads the features from .ARM.attributes.
+  void readBuildAttributes(InputFile &Input, ELFSection *S, uint32_t &Features);
+
+  // Saves the features of one input file.
+  void saveFeatures(InputFile &Input, uint32_t Features);
+
   bool processInputFile(InputFile *In);
 
   // Create GNU property section.
