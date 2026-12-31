@@ -44,8 +44,18 @@ jobs:
         working-directory: llvm-project/llvm/tools/eld
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
         run: |
-          DIFF_RANGE="${BASE_SHA:-HEAD^}...HEAD"
+          # For fork PRs, base.sha is usually not an ancestor of the fetched
+          # PR-head history (the fork branched off an older point and the
+          # base repo's branch moved on independently), so the object may be
+          # missing locally; fetch it explicitly if needed.
+          if [[ -n "$BASE_SHA" ]] && ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --depth=1 "https://github.com/${BASE_REPO}.git" "$BASE_SHA"
+          fi
+          # Two-dot diff compares the two trees directly and needs no merge-base,
+          # unlike three-dot, which would fail without connected history.
+          DIFF_RANGE="${BASE_SHA:-HEAD^}..HEAD"
           python3 .github/workflows/scripts/check_eld_conventions.py "$DIFF_RANGE" \
             --list-files > .cpp-linter-files.txt
           echo "diff_range=${DIFF_RANGE}" >> "$GITHUB_OUTPUT"
