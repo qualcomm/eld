@@ -281,8 +281,8 @@ void RISCVTableJumpFragment::finalizeContents() {
     SavedBoth += KV.second.Saved;
 
   // Using the call table requires padding the jump table to 32 entries.
-  // If that padding loses more bytes than the calls save, keep only cm.jt.
-  if (CallEntryCount != 0 && SavedBoth < SavedCMJTOnly) {
+  // If that padding produces no additional size saving, keep only cm.jt.
+  if (CallEntryCount != 0 && SavedBoth <= SavedCMJTOnly) {
     CMJALTCandidates.clear();
     QCCMJALTTCandidates.clear();
   }
