@@ -24,8 +24,8 @@
 # RUN:   | %filecheck --check-prefix=DISASM %s
 #
 ## 32 entries * 4 bytes = 0x80; 32 entries * 8 bytes = 0x100.
-# SEC4: .riscv.jvt PROGBITS {{[0-9a-f]+}} {{[0-9a-f]+}} 000080
-# SEC8: .riscv.jvt PROGBITS {{[0-9a-f]+}} {{[0-9a-f]+}} 000100
+# SEC4: .riscv.jvt PROGBITS {{[0-9a-f]+}} {{[0-9a-f]+}} 000080 {{[0-9a-f]+}} AX
+# SEC8: .riscv.jvt PROGBITS {{[0-9a-f]+}} {{[0-9a-f]+}} 000100 {{[0-9a-f]+}} AX
 #
 ## Verify some instructions were converted.
 # DISASM: cm.jt
