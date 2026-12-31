@@ -588,6 +588,26 @@ jobs:
             const approvalEligible = checksPassed && reportingErrors.length === 0;
             core.setOutput('approval_eligible', String(approvalEligible));
 
+            // Resolve the cpp-change-advisory gate alongside the individual check
+            // statuses: the advisory sets it to pending once a run is requested, so
+            // this is the only place that knows whether the requested run passed.
+            try {
+              await github.rest.repos.createCommitStatus({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                sha: process.env.PR_SHA,
+                state: checksPassed ? 'success' : 'failure',
+                context: 'check-all-workflows-gate',
+                target_url: process.env.RUN_URL,
+                description: checksPassed
+                  ? `Requested checks passed for \`${process.env.PR_SHA}\`.`
+                  : `Requested checks failed for \`${process.env.PR_SHA}\`.`,
+              });
+            } catch (error) {
+              core.error(`Could not report check-all-workflows-gate: ${error.message}`);
+              reportingErrors.push('check-all-workflows-gate');
+            }
+
             // Report selected test results; the next step handles any eligible approval.
             const statusWarning = reportingErrors.length
               ? `\n\nCould not publish commit statuses for: ${reportingErrors.join(', ')}. Automated approval was skipped.`

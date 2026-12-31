@@ -1,0 +1,213 @@
+name: C/C++ change advisory
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpp-change-advisory-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      has_cpp_changes: ${{ steps.changed-lines.outputs.has_files }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Fetch base ref commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+        run: |
+          set -euo pipefail
+          # For fork PRs, base.sha is usually not an ancestor of the fetched
+          # PR-head history (the fork branched off an older point and the
+          # base repo's branch moved on independently), so the object may be
+          # missing locally; fetch it explicitly if needed. A shallow fetch is
+          # enough here: only a two-dot diff (tree comparison) is used below,
+          # which needs no connected ancestry. See cpp-linter-pr.yml.
+          if [ -n "$BASE_SHA" ] && ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --depth=1 "https://github.com/${BASE_REPO}.git" "$BASE_SHA"
+          fi
+
+      - name: Collect changed C++ lines
+        id: changed-lines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # Two-dot diff compares trees directly and needs no merge-base,
+          # unlike three-dot, which can fail without connected history.
+          DIFF_RANGE="${BASE_SHA:-HEAD^}..HEAD"
+          python3 .github/workflows/scripts/check_eld_conventions.py "$DIFF_RANGE" \
+            --list-files > .cpp-change-advisory-files.txt
+          if [ -s .cpp-change-advisory-files.txt ]; then
+            echo 'has_files=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'has_files=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  advisory:
+    needs: detect
+    if: |
+      always() &&
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request != null) ||
+      (github.event_name == 'pull_request' && needs.detect.outputs.has_cpp_changes == 'true')
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Resolve PR number and head SHA
+        id: pr
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const prNumber = context.eventName === 'pull_request'
+              ? context.payload.pull_request.number
+              : context.issue.number;
+            const pull = (await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber,
+            })).data;
+            core.setOutput('pr_number', String(prNumber));
+            core.setOutput('pr_sha', pull.head.sha);
+
+      - name: Post or update the advisory comment
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.pr_number }}
+          PR_SHA: ${{ steps.pr.outputs.pr_sha }}
+          HAS_CPP_CHANGES: ${{ needs.detect.outputs.has_cpp_changes }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const prNumber = Number(process.env.PR_NUMBER);
+            const prSha = process.env.PR_SHA;
+            const marker = '<!-- cpp-change-advisory -->';
+
+            // Keep this in sync with the `supported` set in pr-comment-router.yml.
+            // Duplicated here because GitHub Actions scripts can't share code
+            // across workflow files.
+            const runAllToken = 'check-all-workflows';
+            const checkTokens = [
+              'check-llvm-test-suite', 'check-relocation-testing', 'check-linux-kernel',
+              'check-busybox', 'check-picolibc', 'check-reviter', 'check-zephyr',
+              'check-tsan', 'check-asan-ubsan', 'check-windows', 'check-macos',
+              'check-msan', runAllToken,
+            ];
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: prNumber,
+              per_page: 100,
+            });
+            const advisoryComment = comments.find(comment => comment.body?.includes(marker));
+
+            // A decision is "recorded" once the checkbox is checked, or a later
+            // comment explains why the full suite isn't needed, or requests a
+            // subset of checks by name.
+            let checked = false;
+            if (advisoryComment) {
+              checked = /- \[[xX]\]/.test(advisoryComment.body);
+            }
+            const laterComments = advisoryComment
+              ? comments.filter(comment => comment.id !== advisoryComment.id && comment.created_at > advisoryComment.created_at)
+              : [];
+            const explanationComment = laterComments.find(comment => {
+              const body = (comment.body || '').trim();
+              if (!body) return false;
+              const tokens = [...new Set(body.split(/\s+/).filter(Boolean))];
+              const requestsSubset = tokens.some(token => checkTokens.includes(token));
+              return requestsSubset || body.length > 0;
+            });
+
+            const decided = checked || Boolean(explanationComment);
+
+            const bodyLines = [
+              marker,
+              '### C/C++ change advisory',
+              '',
+              'This PR changes C/C++ source files. Running `check-all-workflows` ' +
+                '(the full nightly-style suite: TSAN, ASAN/UBSAN, Windows, macOS, ' +
+                'MSan, LLVM test suite, and more) is recommended before merging.',
+              '',
+              `- [${checked ? 'x' : ' '}] Run \`check-all-workflows\` on this PR ` +
+                '(check this box, then post a comment with the exact text ' +
+                '`check-all-workflows` to actually start it)',
+              '',
+              'If you leave this unchecked, reply to this comment explaining why ' +
+                'the full suite isn\'t needed, or request a narrower subset by ' +
+                'posting a comment with specific check commands (for example ' +
+                '`check-tsan check-windows`). See `pr-comment-router.yml` for the ' +
+                'full list of supported check commands.',
+            ];
+            if (decided) {
+              bodyLines.push(
+                '',
+                checked
+                  ? '**Status:** `check-all-workflows` requested. Waiting for it to complete.'
+                  : '**Status:** A decision was recorded in a later comment. No full-suite run is required.',
+              );
+            } else {
+              bodyLines.push('', '**Status:** Awaiting a decision.');
+            }
+            const body = bodyLines.join('\n');
+
+            if (advisoryComment) {
+              if (advisoryComment.body !== body) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: advisoryComment.id,
+                  body,
+                });
+              }
+            } else if (process.env.HAS_CPP_CHANGES === 'true') {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: prNumber,
+                body,
+              });
+            } else {
+              // No C/C++ changes on this event and no existing advisory comment:
+              // nothing to post, nothing to gate.
+              return;
+            }
+
+            // Gate status: success once a decision not to run the full suite is
+            // recorded, or once checked (pr-comment-router.yml's report_checks
+            // job takes over the gate from there once check-all-workflows is
+            // actually requested and completes). Pending/failure while awaiting
+            // a decision blocks merge if this context is a required check.
+            const state = !decided ? 'failure' : (checked ? 'pending' : 'success');
+            const description = !decided
+              ? 'Decision needed: run check-all-workflows or explain why not.'
+              : (checked
+                ? 'check-all-workflows requested; waiting for it to complete.'
+                : 'Decision recorded; full suite not required.');
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: prSha,
+              state,
+              context: 'check-all-workflows-gate',
+              target_url: process.env.RUN_URL,
+              description,
+            });
