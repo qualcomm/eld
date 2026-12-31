@@ -129,13 +129,24 @@ jobs:
           # Chris Beams' seven rules: https://cbea.ms/git-commit/
           max_subject=72
           max_body_line=72
-          large_change_lines=30
+
+          # Minimum body size scales with the commit's diff size (insertions
+          # + deletions), so a one-line fix doesn't need the same explanation
+          # as a 500-line change. Tiers, smallest first: [max_lines, min_body_lines].
+          size_tiers="10:0 30:1 100:2 200:3 300:4 500:5 999999999:6"
 
           while IFS= read -r sha; do
             [ -z "$sha" ] && continue
 
             subject=$(git log -1 --format=%s "$sha")
+            # %b includes trailers (Change-Id, Signed-off-by, ...), which are
+            # metadata, not an explanation, so exclude them before judging body
+            # content, or every trailer-stamped commit would look explained.
             body=$(git log -1 --format=%b "$sha")
+            total_lines=$(printf '%s\n' "$body" | grep -cv '^[[:space:]]*$' || true)
+            trailer_lines=$(printf '%s\n' "$body" | git interpret-trailers --parse 2>/dev/null | grep -cv '^[[:space:]]*$' || true)
+            body_lines=$((total_lines - trailer_lines))
+            [ "$body_lines" -lt 0 ] && body_lines=0
             subject_len=${#subject}
             short_sha=${sha:0:9}
 
@@ -143,6 +154,16 @@ jobs:
             insertions=$(echo "$stat" | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+' || echo 0)
             deletions=$(echo "$stat" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+' || echo 0)
             changed_lines=$((insertions + deletions))
+
+            min_body_lines=0
+            for tier in $size_tiers; do
+              tier_max=${tier%%:*}
+              tier_min=${tier##*:}
+              if [ "$changed_lines" -le "$tier_max" ]; then
+                min_body_lines=$tier_min
+                break
+              fi
+            done
 
             if [ "$subject_len" -eq 0 ]; then
               echo "- Commit \`$short_sha\` has an empty subject line." >> "$warnings_file"
@@ -158,15 +179,14 @@ jobs:
             if [[ "$first_char" =~ [a-z] ]]; then
               echo "- Commit \`$short_sha\` subject should start with a capital letter: \"$subject\"" >> "$warnings_file"
             fi
-            if [ -n "$body" ]; then
-              while IFS= read -r line; do
-                if [ "${#line}" -gt "$max_body_line" ]; then
-                  echo "- Commit \`$short_sha\` has a body line over $max_body_line chars." >> "$warnings_file"
-                  break
-                fi
-              done <<< "$body"
-            elif [ "$changed_lines" -gt "$large_change_lines" ]; then
-              echo "- Commit \`$short_sha\` changes $changed_lines lines but has no body explaining why: \"$subject\"" >> "$warnings_file"
+            while IFS= read -r line; do
+              if [ "${#line}" -gt "$max_body_line" ]; then
+                echo "- Commit \`$short_sha\` has a body line over $max_body_line chars." >> "$warnings_file"
+                break
+              fi
+            done <<< "$body"
+            if [ "$body_lines" -lt "$min_body_lines" ]; then
+              echo "- Commit \`$short_sha\` changes $changed_lines lines but its body has only $body_lines line(s) explaining why (min $min_body_lines for this size): \"$subject\"" >> "$warnings_file"
             fi
           done < <(git log --format=%H "${BASE_SHA}..${HEAD_SHA}")
 
