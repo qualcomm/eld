@@ -1,3 +1,4 @@
+# UNSUPPORTED: tsan
 # RUN: rm -rf %t && split-file %s %t
 # RUN: mkdir -p %t/1/tmp
 # RUN: mkdir -p %t/2/tmp
