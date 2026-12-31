@@ -12,6 +12,8 @@ permissions:
 env:
   LLVM_VERSION: '23'
   CPP_LINTER_BUILD_DIR: ${{ github.workspace }}/llvm-build-conventions
+  CCACHE_DIR: ${{ github.workspace }}/ccache-cpp-linter
+  CCACHE_COMPILERCHECK: content
 
 jobs:
   cpp-linter:
@@ -68,7 +70,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y wget gpg lsb-release ninja-build
+          sudo apt-get install -y wget gpg lsb-release ninja-build ccache
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
             | gpg --dearmor \
             | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg >/dev/null
@@ -78,6 +80,27 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y "clang-${LLVM_VERSION}" "clang-tidy-${LLVM_VERSION}"
           echo "/usr/lib/llvm-${LLVM_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare ccache directory
+        if: steps.changed-lines.outputs.has_files == 'true'
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --version | head -1
+
+      - name: Restore ccache
+        if: steps.changed-lines.outputs.has_files == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: cpp-linter-ccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            cpp-linter-ccache-${{ runner.os }}-
+
+      - name: Configure ccache
+        if: steps.changed-lines.outputs.has_files == 'true'
+        run: |
+          ccache --zero-stats
+          ccache --show-config
 
       - name: Configure ELD and generate lint headers
         if: steps.changed-lines.outputs.has_files == 'true'
@@ -90,8 +113,32 @@ jobs:
             -DLLVM_ENABLE_PROJECTS=clang -DCLANG_ENABLE_CIR=OFF \
             -DLLVM_TARGETS_TO_BUILD='ARM;AArch64;RISCV;Hexagon;X86' \
             -DELD_TARGETS_TO_BUILD='ARM;AArch64;RISCV;Hexagon;X86;Template' \
-            -DELD_ENABLE_SYMBOL_VERSIONING=ON
+            -DELD_ENABLE_SYMBOL_VERSIONING=ON \
+            -DLLVM_CCACHE_BUILD:BOOL=ON \
+            -DLLVM_CCACHE_DIR:STRING="$CCACHE_DIR"
           cmake --build "$CPP_LINTER_BUILD_DIR" --target eld-lint-headers intrinsics_gen
+
+      - name: Show ccache statistics
+        if: always() && steps.changed-lines.outputs.has_files == 'true'
+        run: ccache --show-stats --dir="$CCACHE_DIR"
+
+      - name: Prune ccache before save
+        if: always() && steps.changed-lines.outputs.has_files == 'true'
+        run: ccache --evict-older-than 7200s --dir="$CCACHE_DIR"
+
+      - name: Save ccache
+        id: save_ccache
+        if: always() && steps.changed-lines.outputs.has_files == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: cpp-linter-ccache-${{ runner.os }}-${{ github.run_id }}
+
+      - name: Delete old ccache entries
+        if: always() && steps.changed-lines.outputs.has_files == 'true' && steps.save_ccache.outcome == 'success'
+        uses: ./llvm-project/llvm/tools/eld/.github/workflows/DeleteOldCaches
+        with:
+          cache-key-prefixes: cpp-linter-ccache-${{ runner.os }}-
 
       - name: Check ELD C++ conventions with clang-tidy
         if: steps.changed-lines.outputs.has_files == 'true'
