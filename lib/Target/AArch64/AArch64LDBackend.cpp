@@ -40,6 +40,7 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/ELFTypes.h"
+#include "llvm/Support/AArch64AttributeParser.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ErrorOr.h"
 #include "llvm/Support/FileSystem.h"
@@ -123,6 +124,8 @@ bool AArch64LDBackend::processInputFiles(
     std::vector<InputFile *> &Inputs) {
   if (!GNUPropertyFragment)
     return getConfig().getDiagEngine()->diagnose();
+  // Only keep the features which all input files have.
+  uint32_t Common = ~0u;
   for (auto &I : Inputs) {
     ELFObjectFile *ObjFile = llvm::dyn_cast<ELFObjectFile>(I);
     if (!ObjFile)
@@ -130,7 +133,13 @@ bool AArch64LDBackend::processInputFiles(
     if (!ObjFile->getSize())
       continue;
     processInputFile(I);
+    uint32_t Features = 0;
+    auto Iter = GNUPropertyFeaturesByInput.find(I);
+    if (Iter != GNUPropertyFeaturesByInput.end())
+      Features = Iter->second;
+    Common &= Features;
   }
+  GNUPropertyFragment->resetFlag(~Common);
   return getConfig().getDiagEngine()->diagnose();
 }
 
@@ -158,22 +167,6 @@ bool AArch64LDBackend::processInputFile(InputFile *In) {
     getConfig().raise(Diag::no_feature_found_in_file)
         << "PAC features recorded" << In->getInput()->decoratedPath();
     HasWarning = true;
-  }
-  static bool HasBTIFlag = true;
-  static bool HasPACFlag = true;
-  // reset BTI feature if BTI flag is not seen
-  if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI)) ||
-      (!HasBTIFlag)) {
-    HasBTIFlag = false;
-    GNUPropertyFragment->resetFlag(
-        llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_BTI);
-  }
-  // reset PAC feature if PAC flag is not seen
-  if ((!(features & llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC)) ||
-      (!HasPACFlag)) {
-    HasPACFlag = false;
-    GNUPropertyFragment->resetFlag(
-        llvm::ELF::GNU_PROPERTY_AARCH64_FEATURE_1_PAC);
   }
   return !HasWarning;
 }
@@ -809,12 +802,44 @@ bool AArch64LDBackend::readSection(InputFile &Input, ELFSection *S) {
     uint32_t Features = 0;
     if (!readGNUProperty<llvm::object::ELF64LE>(Input, S, Features))
       return false;
-    GNUPropertyFeaturesByInput[&Input] = Features;
-    if (!GNUPropertyFragment->updateInfo(Features))
-      return false;
+    saveFeatures(Input, Features);
+    return true;
+  }
+  if (S->getType() == llvm::ELF::SHT_AARCH64_ATTRIBUTES) {
+    createGNUPropertySection(true);
+    uint32_t Features = 0;
+    readBuildAttributes(Input, S, Features);
+    saveFeatures(Input, Features);
+    // Do not copy this section. The features go into the GNU note,
+    // and multiple copies pasted together cannot be read.
+    S->setKind(LinkerSectionKind::Ignore);
     return true;
   }
   return GNULDBackend::readSection(Input, S);
+}
+
+// A file can have a GNU note, .ARM.attributes or both.
+// If it has both we keep only the common features.
+void AArch64LDBackend::saveFeatures(InputFile &Input, uint32_t Features) {
+  auto Iter = GNUPropertyFeaturesByInput.find(&Input);
+  if (Iter != GNUPropertyFeaturesByInput.end())
+    Features &= Iter->second;
+  GNUPropertyFeaturesByInput[&Input] = Features;
+  GNUPropertyFragment->updateInfo(Features);
+}
+
+void AArch64LDBackend::readBuildAttributes(InputFile &Input, ELFSection *S,
+                                           uint32_t &Features) {
+  llvm::StringRef Contents = Input.getSlice(S->getOffset(), S->getSize());
+  llvm::AArch64AttributeParser Parser;
+  if (llvm::Error E = Parser.parse(llvm::arrayRefFromStringRef(Contents),
+                                   llvm::endianness::little)) {
+    getConfig().raise(Diag::warn_attribute_parse_fail)
+        << Input.getInput()->decoratedPath() << S->getName()
+        << llvm::toString(std::move(E));
+    return;
+  }
+  Features = llvm::extractBuildAttributesSubsections(Parser).AndFeatures;
 }
 
 bool AArch64LDBackend::DoesOverrideMerge(ELFSection *Section) const {
