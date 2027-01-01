@@ -382,7 +382,7 @@ jobs:
 
       - name: Upload ELD release to GitHub
         if: env.ELD_BRANCH == 'main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.release_day.outputs.is_release_day == 'true'))
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5
         with:
           tag_name: nightly
           name: Nightly ELD Release
