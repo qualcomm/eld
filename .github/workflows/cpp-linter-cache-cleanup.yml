@@ -1,0 +1,79 @@
+name: Cpp Linter Cache Cleanup
+
+on:
+  workflow_run:
+    workflows: [Cpp Linter PR Check]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Delete old ccache entries
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 #v9.0.0
+        with:
+          script: |
+            const prefix = 'cpp-linter-ccache-Linux-';
+            const run = context.payload.workflow_run;
+            const listCaches = github.rest.actions.getActionsCacheList;
+            const refs = new Set();
+            if (run.event === 'pull_request' && run.head_repository?.id !== context.payload.repository.id) {
+              const headOwner = run.head_repository?.owner?.login;
+              if (headOwner && run.head_branch) {
+                const pulls = await github.paginate(github.rest.pulls.list, {
+                  ...context.repo,
+                  state: 'all',
+                  head: `${headOwner}:${run.head_branch}`,
+                  per_page: 100,
+                });
+                for (const pull of pulls) {
+                  if (pull.head.repo?.id === run.head_repository.id && pull.head.ref === run.head_branch) {
+                    refs.add(`refs/pull/${pull.number}/merge`);
+                  }
+                }
+              }
+            } else {
+              const runKey = `${prefix}${run.id}`;
+              const runCaches = await github.paginate(listCaches, {
+                ...context.repo,
+                key: runKey,
+                per_page: 100,
+              });
+              for (const cache of runCaches) {
+                if (cache.key === runKey) {
+                  refs.add(cache.ref);
+                }
+              }
+            }
+            if (refs.size === 0) {
+              core.info('No cache refs found for the completed linter run.');
+            }
+
+            for (const ref of refs) {
+              const caches = await github.paginate(listCaches, {
+                ...context.repo,
+                key: prefix,
+                ref,
+                sort: 'created_at',
+                direction: 'desc',
+                per_page: 100,
+              });
+              for (const cache of caches.slice(1, 101)) {
+                try {
+                  await github.rest.actions.deleteActionsCacheById({
+                    ...context.repo,
+                    cache_id: cache.id,
+                  });
+                  core.info(`Deleted ccache ${cache.id} for ${ref}.`);
+                } catch (error) {
+                  if (error.status !== 404) {
+                    throw error;
+                  }
+                }
+              }
+            }
