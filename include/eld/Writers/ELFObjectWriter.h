@@ -50,6 +50,7 @@ public:
 
   eld::Expected<void> writeSection(llvm::FileOutputBuffer &Output,
                                    ELFSection *Section);
+  uint64_t compressDebugSections(llvm::FileOutputBuffer &Output);
 
 private:
   // writeELFHeader - emit ElfXX_Ehdr
@@ -92,6 +93,8 @@ private:
   uint64_t getSectInfo(const ELFSection &Section) const;
 
   template <typename ELFT> uint64_t getLastStartOffset() const;
+  template <typename ELFT>
+  uint64_t compressDebugSectionsImpl(llvm::FileOutputBuffer &Output);
 
   eld::Expected<void> emitSection(ELFSection *Section,
                                   MemoryRegion &Region) const;

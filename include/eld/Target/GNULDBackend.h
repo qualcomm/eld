@@ -948,7 +948,8 @@ public:
   virtual void setDefaultConfigs();
 
   // ----------------------- BuildID Support --------------------
-  eld::Expected<void> finalizeAndEmitBuildID(llvm::FileOutputBuffer &Output);
+  eld::Expected<void> finalizeAndEmitBuildID(llvm::FileOutputBuffer &Output,
+                                             uint64_t FinalSize);
 
   void setNeedEhdr() { NeedEhdr = true; }
 

@@ -38,15 +38,28 @@
 #include "eld/Target/GNULDBackend.h"
 #include "eld/Target/Relocator.h"
 #include "eld/Target/TargetInfo.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/ELFTypes.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Compression.h"
 #include "llvm/Support/ErrorHandling.h"
+
+#include <algorithm>
 
 using namespace llvm;
 using namespace llvm::ELF;
 using namespace eld;
+
+namespace {
+struct CompressedDebugSection {
+  ELFSection *Section;
+  llvm::SmallVector<uint8_t, 0> Contents;
+  uint64_t OldOffset;
+  uint64_t OldSize;
+};
+} // namespace
 
 //===----------------------------------------------------------------------===//
 // ELFObjectWriter
@@ -279,6 +292,258 @@ ELFObjectWriter::writeObject(llvm::FileOutputBuffer &CurOutput) {
   }
 
   return std::error_code();
+}
+
+uint64_t
+ELFObjectWriter::compressDebugSections(llvm::FileOutputBuffer &Output) {
+  // Compression runs after the normal writer has emitted all sections. This
+  // gives the compressor the final section contents and allows it to rewrite
+  // the file layout only when a section becomes smaller.
+  if (getConfig().getOptions().getCompressDebugSections() ==
+          llvm::DebugCompressionType::None ||
+      getConfig().isBinaryOutput())
+    return Output.getBufferSize();
+  if (getConfig().getTargetOptions().is32Bits())
+    return compressDebugSectionsImpl<llvm::object::ELF32LE>(Output);
+  return compressDebugSectionsImpl<llvm::object::ELF64LE>(Output);
+}
+
+template <typename ELFT>
+uint64_t
+ELFObjectWriter::compressDebugSectionsImpl(llvm::FileOutputBuffer &Output) {
+  using ElfChdr = typename ELFT::Chdr;
+  const llvm::DebugCompressionType Type =
+      getConfig().getOptions().getCompressDebugSections();
+  // ELF stores the compression algorithm in Chdr::ch_type. The payload that
+  // follows the header is produced by LLVM's matching compression backend.
+  const uint32_t ChType = Type == llvm::DebugCompressionType::Zlib
+                              ? llvm::ELF::ELFCOMPRESS_ZLIB
+                              : llvm::ELF::ELFCOMPRESS_ZSTD;
+
+  // Loadable sections keep their assigned file offsets. Debug sections must
+  // follow them so that shrinking debug data cannot move an allocatable
+  // section or invalidate program-header offsets.
+  uint64_t LastAllocEnd = 0;
+  for (ELFSection *Section : getModule().getSectionTable())
+    if (Section->isAlloc() && !Section->isNoBits())
+      LastAllocEnd =
+          std::max(LastAllocEnd, Section->getOffset() + Section->getSize());
+
+  llvm::SmallVector<CompressedDebugSection, 0> Sections;
+  for (ELFSection *Section : getModule().getSectionTable()) {
+    // ELF debug compression applies to non-allocatable .debug_* sections.
+    // Empty sections and NOBITS sections have no bytes to compress.
+    if (Section->isAlloc() || Section->isNoBits() || !Section->getSize() ||
+        !llvm::StringRef(Section->getName()).starts_with(".debug_"))
+      continue;
+    if (Section->getOffset() < LastAllocEnd) {
+      getConfig().raise(Diag::debug_compression_after_alloc)
+          << Section->getName();
+      return Output.getBufferSize();
+    }
+
+    llvm::SmallVector<uint8_t, 0> Payload;
+    // Read the already emitted bytes directly from the output buffer. This
+    // avoids reconstructing a section from fragments after layout is final.
+    llvm::ArrayRef<uint8_t> Input(
+        Output.getBufferStart() + Section->getOffset(), Section->getSize());
+    llvm::compression::compress(llvm::compression::Params(Type), Input,
+                                Payload);
+
+    // A compressed ELF section starts with Chdr. It identifies the format and
+    // records the original size and alignment required by a decompressor.
+    // Keep the original contents if that header and the payload are not
+    // smaller than the uncompressed section.
+    if (sizeof(ElfChdr) + Payload.size() >= Section->getSize())
+      continue;
+
+    CompressedDebugSection Entry{
+        Section, {}, Section->getOffset(), Section->getSize()};
+    // The replacement bytes are laid out as [Chdr][compressed payload]. The
+    // section size is changed later when these bytes replace the original
+    // contents in the rebuilt output buffer.
+    Entry.Contents.assign(sizeof(ElfChdr) + Payload.size(), 0);
+    auto *Header = reinterpret_cast<ElfChdr *>(Entry.Contents.data());
+    Header->ch_type = ChType;
+    Header->ch_size = Section->getSize();
+    Header->ch_addralign = Section->getAddrAlign();
+    std::copy(Payload.begin(), Payload.end(),
+              Entry.Contents.begin() + sizeof(ElfChdr));
+    Sections.push_back(std::move(Entry));
+  }
+  if (Sections.empty())
+    return Output.getBufferSize();
+
+  // The module's section table is not required to be in file-offset order.
+  // Sort the replacements before rebuilding the output so every reduction is
+  // applied before the following section is placed.
+  std::sort(
+      Sections.begin(), Sections.end(),
+      [](const CompressedDebugSection &LHS, const CompressedDebugSection &RHS) {
+        return LHS.OldOffset < RHS.OldOffset;
+      });
+
+  llvm::SmallVector<ELFSection *, 0> FileSections;
+  for (ELFSection *Section : getModule().getSectionTable())
+    if (!Section->isNoBits() && Section->getSize())
+      FileSections.push_back(Section);
+  // Rebuild every file-backed section in offset order. NOBITS sections do not
+  // occupy file bytes and therefore keep their existing file offsets.
+  std::sort(FileSections.begin(), FileSections.end(),
+            [](const ELFSection *LHS, const ELFSection *RHS) {
+              return LHS->getOffset() < RHS->getOffset();
+            });
+
+  struct SectionLayout {
+    ELFSection *Section;
+    uint64_t Offset;
+    uint64_t Size;
+    uint64_t Flags;
+    uint64_t Align;
+  };
+  llvm::SmallVector<SectionLayout, 0> OriginalLayouts;
+  // Keep the original layout until the compacted image is known to fit in the
+  // output buffer. A failed range or size check must leave the section table
+  // unchanged so the caller can continue with the original output.
+  for (ELFSection *Section : FileSections)
+    if (Section->getOffset() >= Sections.front().OldOffset)
+      OriginalLayouts.push_back({Section, Section->getOffset(),
+                                 Section->getSize(), Section->getFlags(),
+                                 Section->getAddrAlign()});
+
+  auto RestoreLayouts = [&]() {
+    for (const SectionLayout &Layout : OriginalLayouts) {
+      Layout.Section->setOffset(Layout.Offset);
+      Layout.Section->setSize(Layout.Size);
+      Layout.Section->setFlags(Layout.Flags);
+      Layout.Section->setAddrAlign(Layout.Align);
+    }
+  };
+  auto CopyBytes = [](llvm::MutableArrayRef<uint8_t> Destination,
+                      uint64_t Offset, llvm::ArrayRef<uint8_t> Source) {
+    // Check the destination range before copying. The source ranges come from
+    // section offsets in the existing image or from a prepared replacement.
+    if (Offset > Destination.size() ||
+        Source.size() > Destination.size() - Offset)
+      return false;
+    std::copy(Source.begin(), Source.end(),
+              Destination.begin() + static_cast<size_t>(Offset));
+    return true;
+  };
+
+  llvm::SmallVector<uint8_t, 0> OldBuffer(Output.getBufferStart(),
+                                          Output.getBufferEnd());
+  llvm::SmallVector<uint8_t, 0> NewBuffer(Output.getBufferSize(), 0);
+
+  // The bytes before the first replacement never move. Copy them unchanged
+  // so file headers, padding, and linker-script fill bytes are preserved.
+  const uint64_t FirstCompressedOffset = Sections.front().OldOffset;
+  if (FirstCompressedOffset > OldBuffer.size())
+    return Output.getBufferSize();
+  if (!CopyBytes(NewBuffer, 0,
+                 llvm::ArrayRef<uint8_t>(OldBuffer).take_front(
+                     static_cast<size_t>(FirstCompressedOffset))))
+    return Output.getBufferSize();
+
+  // Rebuild the remaining file in offset order. Gaps retain their existing
+  // bytes where possible, and each moved section is aligned to sh_addralign.
+  uint64_t OldCursor = FirstCompressedOffset;
+  uint64_t NewCursor = FirstCompressedOffset;
+  size_t CompressedIndex = 0;
+  for (ELFSection *Section : FileSections) {
+    const uint64_t OldOffset = Section->getOffset();
+    if (OldOffset < FirstCompressedOffset)
+      continue;
+    const uint64_t OldSize = Section->getSize();
+    // A section cannot overlap an earlier file-backed section. It also must
+    // describe bytes that are present in the old output buffer.
+    if (OldOffset < OldCursor || OldOffset > OldBuffer.size() ||
+        OldSize > OldBuffer.size() - OldOffset) {
+      RestoreLayouts();
+      return Output.getBufferSize();
+    }
+
+    CompressedDebugSection *Entry =
+        CompressedIndex < Sections.size() &&
+                Sections[CompressedIndex].Section == Section
+            ? &Sections[CompressedIndex]
+            : nullptr;
+    const uint64_t OldGap = OldOffset - OldCursor;
+    // Start with the old gap, then align the next section at its required
+    // sh_addralign. Compressed data has byte alignment because Chdr stores
+    // the original alignment needed by a decompressor.
+    if (NewCursor > NewBuffer.size() || OldGap > NewBuffer.size() - NewCursor) {
+      RestoreLayouts();
+      return Output.getBufferSize();
+    }
+    const uint64_t UnalignedOffset = NewCursor + OldGap;
+    const uint64_t Alignment =
+        Entry ? 1 : std::max<uint64_t>(1, Section->getAddrAlign());
+    const uint64_t NewOffset = llvm::alignTo(UnalignedOffset, Alignment);
+    const uint64_t NewSize = Entry ? Entry->Contents.size() : OldSize;
+    if (NewOffset > NewBuffer.size() ||
+        NewSize > NewBuffer.size() - NewOffset) {
+      RestoreLayouts();
+      return Output.getBufferSize();
+    }
+
+    const uint64_t NewGap = NewOffset - NewCursor;
+    // Reuse the original gap bytes for padding and linker-script fills. New
+    // padding that is needed only for alignment remains zero initialized.
+    const uint64_t CopiedGap = std::min(OldGap, NewGap);
+    if (!CopyBytes(NewBuffer, NewCursor,
+                   llvm::ArrayRef<uint8_t>(OldBuffer).slice(
+                       static_cast<size_t>(OldCursor),
+                       static_cast<size_t>(CopiedGap)))) {
+      RestoreLayouts();
+      return Output.getBufferSize();
+    }
+
+    if (Entry) {
+      // Copy the compression header and payload as one replacement. ELF
+      // readers use SHF_COMPRESSED to interpret the first bytes as Chdr.
+      if (!CopyBytes(NewBuffer, NewOffset, Entry->Contents)) {
+        RestoreLayouts();
+        return Output.getBufferSize();
+      }
+      Section->setSize(Entry->Contents.size());
+      Section->setFlags(Section->getFlags() | llvm::ELF::SHF_COMPRESSED);
+      // The compressed byte stream has no alignment requirement. The
+      // original required alignment is preserved in Chdr::ch_addralign.
+      Section->setAddrAlign(1);
+      ++CompressedIndex;
+    } else if (!CopyBytes(NewBuffer, NewOffset,
+                          llvm::ArrayRef<uint8_t>(OldBuffer).slice(
+                              static_cast<size_t>(OldOffset),
+                              static_cast<size_t>(OldSize)))) {
+      RestoreLayouts();
+      return Output.getBufferSize();
+    }
+    // Subsequent sections are placed after this replacement. This is what
+    // removes only the bytes saved by compression while retaining required
+    // alignment before every file-backed section.
+    Section->setOffset(NewOffset);
+    OldCursor = OldOffset + OldSize;
+    NewCursor = NewOffset + NewSize;
+  }
+
+  const uint64_t FinalSize = getOutputSize<ELFT>();
+  // The original output buffer cannot grow after it has been created. If new
+  // alignment padding would make the compacted layout larger, keep the
+  // original image instead of writing beyond the mapped buffer.
+  if (FinalSize > NewBuffer.size()) {
+    RestoreLayouts();
+    return Output.getBufferSize();
+  }
+  // Emit the compacted image, then regenerate the ELF and section headers so
+  // they describe the new file size, section offsets, flags, and alignments.
+  std::copy_n(NewBuffer.begin(), static_cast<size_t>(FinalSize),
+              Output.getBufferStart());
+  writeELFHeader<ELFT>(Output);
+  if (getConfig().isSharedLibraryOrPIE() || getConfig().isNonPIEExecutable())
+    emitProgramHeader<ELFT>(Output);
+  emitSectionHeader<ELFT>(Output);
+  return FinalSize;
 }
 
 // getOutputSize - count the final output size

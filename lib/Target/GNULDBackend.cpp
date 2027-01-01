@@ -5437,11 +5437,13 @@ void GNULDBackend::setDefaultConfigs() {
 }
 
 eld::Expected<void>
-GNULDBackend::finalizeAndEmitBuildID(llvm::FileOutputBuffer &Buffer) {
+GNULDBackend::finalizeAndEmitBuildID(llvm::FileOutputBuffer &Buffer,
+                                     uint64_t FinalSize) {
   if (!BuildIDNote)
     return eld::Expected<void>();
-  auto E = BuildIDNote->finalizeBuildID(Buffer.getBufferStart(),
-                                        Buffer.getBufferSize());
+  const uint64_t HashSize =
+      std::min<uint64_t>(FinalSize, Buffer.getBufferSize());
+  auto E = BuildIDNote->finalizeBuildID(Buffer.getBufferStart(), HashSize);
   ELDEXP_RETURN_DIAGENTRY_IF_ERROR(E);
   auto region = getFileOutputRegion(
       Buffer, BuildIDSection->getOutputELFSection()->getOffset(),

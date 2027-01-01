@@ -650,6 +650,30 @@ bool GnuLdDriver::processOptions(llvm::opt::InputArgList &Args) {
     Config.getOptions().setEmitRelocs(emitRelocs);
   }
 
+  // --compress-debug-sections={none,zlib,zstd}
+  if (llvm::opt::Arg *arg = Args.getLastArg(T::compress_debug_sections)) {
+    llvm::StringRef value = arg->getValue();
+    llvm::DebugCompressionType type = llvm::DebugCompressionType::None;
+    if (value == "zlib")
+      type = llvm::DebugCompressionType::Zlib;
+    else if (value == "zstd")
+      type = llvm::DebugCompressionType::Zstd;
+    else if (value != "none") {
+      Config.raise(Diag::invalid_value_for_option)
+          << "--compress-debug-sections" << value;
+      return false;
+    }
+    if (type != llvm::DebugCompressionType::None &&
+        llvm::compression::getReasonIfUnsupported(
+            llvm::compression::formatFor(type))) {
+      Config.raise(Diag::zlib_not_available);
+      return false;
+    }
+    Config.getOptions().setCompressDebugSections(type);
+    Config.addCommandLine(Table->getOptionName(T::compress_debug_sections),
+                          value);
+  }
+
   // --no-merge-strings
   Config.getOptions().setMergeStrings(!Args.hasArg(T::no_merge_strings));
   Config.addCommandLine(Table->getOptionName(T::no_merge_strings),
