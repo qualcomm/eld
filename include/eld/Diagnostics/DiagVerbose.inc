@@ -15,9 +15,6 @@ DIAG(mapping_input_section_to_output_section, DiagnosticEngine::Verbose,
      "Mapping input section %0 to output section %1")
 DIAG(loading_all_members, DiagnosticEngine::Verbose, "Initializing Archive %0")
 DIAG(loading_member, DiagnosticEngine::Verbose, "Loading Member %0")
-DIAG(release_memory_bitcode, DiagnosticEngine::Verbose,
-     "Release LTO Module for file %0")
-DIAG(release_file, DiagnosticEngine::Verbose, "Release memory for file %0")
 DIAG(use_embedded_bitcode, DiagnosticEngine::Verbose,
      "Using embedded bitcode section from file %0")
 DIAG(verbose_ehframe, DiagnosticEngine::Verbose,
@@ -80,18 +77,8 @@ DIAG(executing_assert_after_layout, DiagnosticEngine::Verbose,
 DIAG(reproduce_in_env, DiagnosticEngine::Verbose,
      "Setting reproduce option based on environment variable "
      "ELD_REPRODUCE_CREATE_TAR")
-DIAG(disabling_cache_by_option, DiagnosticEngine::Verbose,
-     "Disabling cache file generation due to --include-cache option")
-DIAG(reproduce_using_cache_output_file, DiagnosticEngine::Verbose,
-     "Using cache output file %0 for --reproduce")
-DIAG(using_cache_input_file, DiagnosticEngine::Verbose,
-     "Using cache input file %0")
-DIAG(using_cache_output_file, DiagnosticEngine::Verbose,
-     "Using cache output file %0")
 // --- Linker.cpp
 DIAG(initializing_linker, DiagnosticEngine::Verbose, "Initializing Linker")
-DIAG(initializing_diagnostic_printer, DiagnosticEngine::Verbose,
-     "initializing Diagnostic Printer")
 DIAG(reading_input_files, DiagnosticEngine::Verbose, "Reading input files")
 DIAG(verbose_loading_non_universal_plugins, DiagnosticEngine::Verbose,
      "Loading non universal plugins")
@@ -146,7 +133,6 @@ DIAG(adding_output_section_for_plugin, DiagnosticEngine::Verbose,
 DIAG(adding_symbol_to_fragment, DiagnosticEngine::Verbose,
      "Adding symbol %0 to fragment")
 DIAG(added_symbol, DiagnosticEngine::Verbose, "Adding symbol %0 %1")
-DIAG(initialized_timer, DiagnosticEngine::Verbose, "Initialized timer %0")
 DIAG(reading_compressed_section, DiagnosticEngine::Verbose,
      "Reading compressed section %0 from file %1")
 DIAG(entry_symbol, DiagnosticEngine::Verbose, "Entry symbol %0")
@@ -182,8 +168,6 @@ DIAG(verbose_using_just_symbols, DiagnosticEngine::Verbose,
      "Using just symbols for input %0")
 DIAG(verbose_linker_script_output_file, DiagnosticEngine::Verbose,
      "Using output file name '%0' specified in the linker script '%1'")
-DIAG(verbose_rule_matching_cache_func_hash, DiagnosticEngine::Verbose,
-     "Rule-matching cache-functionality hash: %0")
 DIAG(verbose_loaded_plugin_config, DiagnosticEngine::Verbose,
      "Initialized plugin config for %0")
 DIAG(verbose_infer_target, DiagnosticEngine::Verbose,

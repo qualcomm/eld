@@ -27,12 +27,8 @@ DIAG(verbose_trying_script_include_file, DiagnosticEngine::Verbose,
      "Trying to open script include file `%0' for `%1': %2")
 DIAG(err_mixed_shared_static_objects, DiagnosticEngine::Error,
      "cannot link shared objects with -static option. Found Shared object %0")
-DIAG(err_unrecognized_member, DiagnosticEngine::Error,
-     "`%0': Could not read archive member")
 DIAG(err_no_ar_symtab, DiagnosticEngine::Error,
      "`%0': Could not read symbol table. Run ranlib to generate one.")
-DIAG(err_no_extended_strtab, DiagnosticEngine::Unreachable,
-     "`%0': No extended string table found.")
 DIAG(err_cannot_read_symbol, DiagnosticEngine::Fatal,
      "can not read symbol[%0] in file %1")
 DIAG(err_cannot_read_section, DiagnosticEngine::Fatal,
@@ -99,12 +95,7 @@ DIAG(mismatched_lib, DiagnosticEngine::Fatal,
      "Mismatched --start-lib/--end-lib")
 DIAG(unsupported_version_node, DiagnosticEngine::Warning,
      "Only anonymous version nodes are supported. Ignoring version script `%0'")
-DIAG(unsupported_dependent_node, DiagnosticEngine::Warning,
-     "Dependent nodes are not supported. Ignoring dependency for node '%0' "
-     "in version script '%1'")
 DIAG(unable_to_write_output_file, DiagnosticEngine::Error,
-     "Unable to write output file %0 because of error %1")
-DIAG(unable_to_write_temporary_file, DiagnosticEngine::Fatal,
      "Unable to write output file %0 because of error %1")
 DIAG(warn_strip_symbols, DiagnosticEngine::Warning,
      "Strip symbols is disabled, as it is incompatible with %0")
@@ -116,8 +107,6 @@ DIAG(unable_to_add_version_file, DiagnosticEngine::Fatal,
      "Unable to add version file %0 to tarball  %1")
 DIAG(unable_to_find_mapping_file, DiagnosticEngine::Fatal,
      "Could not read mapping file %0")
-DIAG(unable_to_compress_tar, DiagnosticEngine::Fatal,
-     "Could not compress data for file %0")
 DIAG(unable_to_write_compressed_tar, DiagnosticEngine::Fatal,
      "Error in writing file %0")
 DIAG(unable_to_find_library, DiagnosticEngine::Fatal,
@@ -135,8 +124,6 @@ DIAG(fatal_unable_to_open_file, DiagnosticEngine::Fatal,
      "Unable to open file %0: %1")
 DIAG(unable_to_write_json_file, DiagnosticEngine::Error,
      "Unable to write JSON file %0 due to error %1")
-DIAG(unsupported_linker_flavor, DiagnosticEngine::Error,
-     "Unsupported linker flavor %0")
 DIAG(unable_to_compress, DiagnosticEngine::Fatal, "Unable to compress %0")
 DIAG(thread_count_with_no_threads, DiagnosticEngine::Error,
      "Cannot disable threads and specify thread count")
@@ -151,21 +138,14 @@ DIAG(invalid_option_mapstyle, DiagnosticEngine::Error,
      "txt/gnu/yaml/llvm/all")
 DIAG(invalid_option_error_style, DiagnosticEngine::Error,
      "error-style can only take options llvm/gnu")
-DIAG(enable_disable_newdtags, DiagnosticEngine::Error,
-     "Cannot enable and disable DTAGS at the same time")
 DIAG(cannot_find_target, DiagnosticEngine::Error, "Unable to find target: %0")
 DIAG(unique_output_sections_unsupported, DiagnosticEngine::Note,
      "--unique-output-sections is supported only with -r/partial link")
 DIAG(fatal_mapped_file_not_found, DiagnosticEngine::Fatal,
      "Expected mapped file '%0' (mapping of '%1') not found")
-DIAG(unable_to_find_mergestr_fragment, DiagnosticEngine::Error,
-     "Unable to find merge string fragment at offset %0 in section %1 from "
-     "file %2")
 DIAG(error_invalid_option_symdef_style, DiagnosticEngine::Error,
      "Invalid options specified for --symdef-style=%0 valid values are "
      "default/provide")
-DIAG(error_unknown_symdef_style, DiagnosticEngine::Error,
-     "Unknown symdef style detected")
 DIAG(note_eld_flags_without_output_name, DiagnosticEngine::Note, "ELDFlags: '%0'")
 DIAG(note_eld_flags, DiagnosticEngine::Note, "ELDFlags(%0): '%1'")
 DIAG(warn_gc_sections_relocatable, DiagnosticEngine::Warning,
