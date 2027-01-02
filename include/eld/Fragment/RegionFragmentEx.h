@@ -11,6 +11,7 @@
 #include "eld/Fragment/RelaxPlan.h"
 #include "eld/Readers/Relocation.h"
 #include "llvm/ADT/StringRef.h"
+#include <cstdint>
 #include <vector>
 
 namespace eld {
@@ -52,6 +53,10 @@ public:
 
   virtual void addSymbol(ResolveInfo *R) override;
 
+  // Returns whether a non-mapping output symbol refers to a byte in
+  // [Begin, End). Mapping symbols describe code/data state, not entry points.
+  bool hasNonMappingSymbolInRange(uint64_t Begin, uint64_t End) const;
+
   // Records a pending deletion; nothing is written to the buffer until
   // commitRelaxEdits(). NopBytes is ALIGN-only, for reporting if undone.
   void recordDelete(Relocation *Reloc, uint32_t DeleteOffset,
@@ -80,6 +85,11 @@ public:
   RelaxEdit *getPendingEdit(const Relocation *Reloc) {
     return Plan.find(Reloc);
   }
+
+  // Returns pending edits in increasing original-buffer offset order. Target
+  // backends can use this immediately before commit to perform any
+  // target-specific fixups that depend on the complete deletion set.
+  llvm::ArrayRef<RelaxEdit> pendingRelaxEdits() { return Plan.edits(); }
 
   // True if [DeleteOffset, DeleteOffset + DeleteBytes) overlaps an
   // already-recorded pending deletion (e.g. two relocations reserving the
