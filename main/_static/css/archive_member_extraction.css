@@ -1,0 +1,11 @@
+.rst-content table.archive-member-definitions {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.rst-content table.archive-member-definitions th,
+.rst-content table.archive-member-definitions td {
+  white-space: normal;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
