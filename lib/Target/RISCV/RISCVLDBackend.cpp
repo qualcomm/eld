@@ -113,7 +113,8 @@ void RISCVLDBackend::initTargetSections(ObjectBuilder &Builder) {
   if (getConfig().getOptions().getRISCVRelaxTbljal()) {
     TableJumpSection = getModule().createInternalSection(
         Module::InternalInputType::TableJump, LinkerSectionKind::Internal,
-        ".riscv.jvt", llvm::ELF::SHT_PROGBITS, llvm::ELF::SHF_ALLOC,
+        ".riscv.jvt", llvm::ELF::SHT_PROGBITS,
+        llvm::ELF::SHF_ALLOC | llvm::ELF::SHF_EXECINSTR,
         /*Align=*/64);
     TableJumpFragment =
         make<RISCVTableJumpFragment>(*this, getConfig(), TableJumpSection);
