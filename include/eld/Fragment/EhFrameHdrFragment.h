@@ -28,6 +28,7 @@ public:
   struct FdeData {
     uint32_t PcRel;
     uint32_t FdeVARel;
+    bool HasEmptyRange;
   };
 
   EhFrameHdrFragment(EhFrameHdrSection *Section, bool CreateTable,
@@ -60,6 +61,9 @@ private:
 
   uint64_t getFdePc(uint8_t *, const EhFrameFragment &, FDEPiece *, uint8_t Enc,
                     DiagnosticEngine *DiagEngine);
+
+  bool hasEmptyRange(uint8_t *, const EhFrameFragment &, FDEPiece *,
+                     uint8_t Enc, DiagnosticEngine *DiagEngine);
 
   bool shouldCreateTable() const { return CreateTable; }
 

@@ -20,6 +20,7 @@
 #include "llvm/BinaryFormat/Dwarf.h"
 #include "llvm/Support/Endian.h"
 #include <algorithm>
+#include <tuple>
 
 using namespace eld;
 
@@ -161,7 +162,8 @@ EhFrameHdrFragment::getFdeData(uint8_t *Data, DiagnosticEngine *DiagEngine) {
                      ->getInput()
                      ->decoratedPath();
         }
-        Ret.push_back({uint32_t(PC - VA), uint32_t(FdeVA - VA)});
+        Ret.push_back({uint32_t(PC - VA), uint32_t(FdeVA - VA),
+                       hasEmptyRange(Data, *EhF, FDE, Enc, DiagEngine)});
       }
     }
   }
@@ -169,8 +171,11 @@ EhFrameHdrFragment::getFdeData(uint8_t *Data, DiagnosticEngine *DiagEngine) {
   // Sort the FDE list by their PC and uniqueify. Usually there is only
   // one FDE for a PC (i.e. function), but if ICF merges two functions
   // into one, there can be more than one FDEs pointing to the address.
+  // An empty function shares its address with the function that follows it.
+  // Its FDE covers no PC, so sort it last and keep the other one.
   auto Less = [](const FdeData &A, const FdeData &B) {
-    return A.PcRel < B.PcRel;
+    return std::tie(A.PcRel, A.HasEmptyRange) <
+           std::tie(B.PcRel, B.HasEmptyRange);
   };
 
   std::stable_sort(Ret.begin(), Ret.end(), Less);
@@ -227,4 +232,17 @@ uint64_t EhFrameHdrFragment::getFdePc(uint8_t *Buf, const EhFrameFragment &EhF,
     return (int32_t)Addr + S->getAddr() + FdeOff + 8;
   }
   return 0;
+}
+
+// Returns true if the PC range of the FDE is zero. The range follows the
+// starting address and has the same size.
+bool EhFrameHdrFragment::hasEmptyRange(uint8_t *Buf, const EhFrameFragment &EhF,
+                                       FDEPiece *F, uint8_t Enc,
+                                       DiagnosticEngine *DiagEngine) {
+  size_t Size = F->getFDE().getAugPSize(Enc, Is64Bit, DiagEngine);
+  if (!Size || F->getSize() < 8 + 2 * Size)
+    return false;
+  ELFSection *S = EhF.getOwningSection()->getOutputELFSection();
+  size_t Off = S->getOffset() + F->getFDE().getOutputOffset() + 8 + Size;
+  return readFdeAddr(Buf + Off, Enc & 0xf, DiagEngine) == 0;
 }
