@@ -12,6 +12,8 @@ permissions:
 env:
   LLVM_VERSION: '23'
   CPP_LINTER_BUILD_DIR: ${{ github.workspace }}/llvm-build-conventions
+  CCACHE_DIR: ${{ github.workspace }}/ccache-cpp-linter
+  CCACHE_COMPILERCHECK: content
 
 jobs:
   cpp-linter:
@@ -44,8 +46,18 @@ jobs:
         working-directory: llvm-project/llvm/tools/eld
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
         run: |
-          DIFF_RANGE="${BASE_SHA:-HEAD^}...HEAD"
+          # For fork PRs, base.sha is usually not an ancestor of the fetched
+          # PR-head history (the fork branched off an older point and the
+          # base repo's branch moved on independently), so the object may be
+          # missing locally; fetch it explicitly if needed.
+          if [[ -n "$BASE_SHA" ]] && ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch --depth=1 "https://github.com/${BASE_REPO}.git" "$BASE_SHA"
+          fi
+          # Two-dot diff compares the two trees directly and needs no merge-base,
+          # unlike three-dot, which would fail without connected history.
+          DIFF_RANGE="${BASE_SHA:-HEAD^}..HEAD"
           python3 .github/workflows/scripts/check_eld_conventions.py "$DIFF_RANGE" \
             --list-files > .cpp-linter-files.txt
           echo "diff_range=${DIFF_RANGE}" >> "$GITHUB_OUTPUT"
@@ -58,7 +70,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y wget gpg lsb-release ninja-build
+          sudo apt-get install -y wget gpg lsb-release ninja-build ccache
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
             | gpg --dearmor \
             | sudo tee /usr/share/keyrings/llvm-archive-keyring.gpg >/dev/null
@@ -68,6 +80,27 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y "clang-${LLVM_VERSION}" "clang-tidy-${LLVM_VERSION}"
           echo "/usr/lib/llvm-${LLVM_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare ccache directory
+        if: steps.changed-lines.outputs.has_files == 'true'
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache --version | head -1
+
+      - name: Restore ccache
+        if: steps.changed-lines.outputs.has_files == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: cpp-linter-ccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            cpp-linter-ccache-${{ runner.os }}-
+
+      - name: Configure ccache
+        if: steps.changed-lines.outputs.has_files == 'true'
+        run: |
+          ccache --zero-stats
+          ccache --show-config
 
       - name: Configure ELD and generate lint headers
         if: steps.changed-lines.outputs.has_files == 'true'
@@ -80,8 +113,29 @@ jobs:
             -DLLVM_ENABLE_PROJECTS=clang -DCLANG_ENABLE_CIR=OFF \
             -DLLVM_TARGETS_TO_BUILD='ARM;AArch64;RISCV;Hexagon;X86' \
             -DELD_TARGETS_TO_BUILD='ARM;AArch64;RISCV;Hexagon;X86;Template' \
-            -DELD_ENABLE_SYMBOL_VERSIONING=ON
+            -DELD_ENABLE_SYMBOL_VERSIONING=ON \
+            -DLLVM_CCACHE_BUILD:BOOL=ON \
+            -DLLVM_CCACHE_DIR:STRING="$CCACHE_DIR"
           cmake --build "$CPP_LINTER_BUILD_DIR" --target eld-lint-headers intrinsics_gen
+
+      - name: Show ccache statistics
+        if: always() && steps.changed-lines.outputs.has_files == 'true'
+        run: ccache --show-stats --dir="$CCACHE_DIR"
+
+      - name: Prune ccache before save
+        if: >-
+          always() && steps.changed-lines.outputs.has_files == 'true' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        run: ccache --evict-older-than 7200s --dir="$CCACHE_DIR"
+
+      - name: Save ccache
+        if: >-
+          always() && steps.changed-lines.outputs.has_files == 'true' &&
+          (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #v6.1.0
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: cpp-linter-ccache-${{ runner.os }}-${{ github.run_id }}
 
       - name: Check ELD C++ conventions with clang-tidy
         if: steps.changed-lines.outputs.has_files == 'true'

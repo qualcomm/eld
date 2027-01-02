@@ -16,9 +16,6 @@ DIAG(fail_to_create_tarball, DiagnosticEngine::Error,
      "Error creating tarball %0 due to %1")
 DIAG(zlib_not_available, DiagnosticEngine::Error,
      "Compression support not available")
-DIAG(ignore_cache_file_option, DiagnosticEngine::Warning,
-     "Ignoring --cache-file option: Link is partial or linker script contains "
-     "no rules")
 DIAG(unable_to_write_symdef, DiagnosticEngine::Error,
      "Unable to write symdef file %0 due to %1")
 DIAG(unsupported_section_kind, DiagnosticEngine::Warning,

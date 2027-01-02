@@ -50,6 +50,9 @@ DIAG(offset_not_assigned_with_rule, DiagnosticEngine::Error,
 DIAG(incompatible_sections, DiagnosticEngine::Error,
      "Incompatible sections %0 from input file %1 being merged into output "
      "section %2")
+DIAG(error_multiple_eh_frame_output_sections, DiagnosticEngine::Error,
+     "Multiple output sections containing .eh_frame are not supported: '%0' "
+     "(%2) and '%1' (%3)")
 DIAG(note_incompatible_sections, DiagnosticEngine::Note,
      "Incompatible sections %0 from input file %1 being merged into output "
      "section %2")
@@ -64,7 +67,5 @@ DIAG(error_offset_not_assigned_for_output_section, DiagnosticEngine::Error,
 DIAG(warn_empty_segment, DiagnosticEngine::Warning, "Empty segment: '%0'")
 DIAG(note_section_address_not_converging, DiagnosticEngine::Note,
      "Section '%0' address did not converge after %1 layout passes")
-DIAG(note_symbol_value_not_converging, DiagnosticEngine::Note,
-     "Symbol '%0' value did not converge after %1 layout passes")
 DIAG(note_assignment_value_not_converging, DiagnosticEngine::Note,
      "%0: assignment '%1' did not converge after %2 layout passes")

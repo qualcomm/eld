@@ -51,6 +51,25 @@ jobs:
       issues: read
       pull-requests: read
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Fetch base ref history
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+        run: |
+          set -euo pipefail
+          # For fork PRs, base.sha's ancestry is usually not connected to the
+          # fetched PR-head history (the fork branched off an older point and
+          # the base repo's branch moved on independently). Fetch it without a
+          # depth limit so git log/diff ranges against base.sha work correctly.
+          if [ -n "$BASE_SHA" ] && ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            git fetch "https://github.com/${BASE_REPO}.git" "$BASE_SHA"
+          fi
+
       - name: Collect PR text and linked issues
         id: metadata
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -65,6 +84,8 @@ jobs:
             const labels = pull.data.labels.map(label => label.name);
             core.setOutput('has_labels', labels.length > 0 ? 'true' : 'false');
             core.setOutput('skip_pr_check', labels.includes('skip-pr-check') ? 'true' : 'false');
+            core.setOutput('skip_commit_msg_check', labels.includes('skip-commit-msg-checks') ? 'true' : 'false');
+            core.setOutput('skip_spell_check', labels.includes('skip-spell-checks') ? 'true' : 'false');
 
             const linked = await github.graphql(`
               query($owner: String!, $repo: String!, $number: Int!) {
@@ -91,6 +112,132 @@ jobs:
             core.setOutput('has_linked_issue', references.length > 0 ? 'true' : 'false');
             core.setOutput('closed_issues', closed.join(', '));
 
+      - name: Check commit message format
+        id: commit-check
+        if: >
+          steps.metadata.outputs.skip_pr_check != 'true' &&
+          steps.metadata.outputs.skip_commit_msg_check != 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          warnings_file=$(mktemp)
+          : > "$warnings_file"
+
+          # Chris Beams' seven rules: https://cbea.ms/git-commit/
+          max_subject=72
+          max_body_line=72
+
+          # Minimum body size scales with the commit's diff size (insertions
+          # + deletions), so a one-line fix doesn't need the same explanation
+          # as a 500-line change. Tiers, smallest first: [max_lines, min_body_lines].
+          size_tiers="10:0 30:1 100:2 200:3 300:4 500:5 999999999:6"
+
+          while IFS= read -r sha; do
+            [ -z "$sha" ] && continue
+
+            subject=$(git log -1 --format=%s "$sha")
+            # %b includes trailers (Change-Id, Signed-off-by, ...), which are
+            # metadata, not an explanation, so exclude them before judging body
+            # content, or every trailer-stamped commit would look explained.
+            body=$(git log -1 --format=%b "$sha")
+            total_lines=$(printf '%s\n' "$body" | grep -cv '^[[:space:]]*$' || true)
+            trailer_lines=$(printf '%s\n' "$body" | git interpret-trailers --parse 2>/dev/null | grep -cv '^[[:space:]]*$' || true)
+            body_lines=$((total_lines - trailer_lines))
+            [ "$body_lines" -lt 0 ] && body_lines=0
+            subject_len=${#subject}
+            short_sha=${sha:0:9}
+
+            stat=$(git diff --shortstat "${sha}^" "$sha" || true)
+            insertions=$(echo "$stat" | grep -oE '[0-9]+ insertion' | grep -oE '[0-9]+' || echo 0)
+            deletions=$(echo "$stat" | grep -oE '[0-9]+ deletion' | grep -oE '[0-9]+' || echo 0)
+            changed_lines=$((insertions + deletions))
+
+            min_body_lines=0
+            for tier in $size_tiers; do
+              tier_max=${tier%%:*}
+              tier_min=${tier##*:}
+              if [ "$changed_lines" -le "$tier_max" ]; then
+                min_body_lines=$tier_min
+                break
+              fi
+            done
+
+            if [ "$subject_len" -eq 0 ]; then
+              echo "- Commit \`$short_sha\` has an empty subject line." >> "$warnings_file"
+              continue
+            fi
+            if [ "$subject_len" -gt "$max_subject" ]; then
+              echo "- Commit \`$short_sha\` subject is $subject_len chars (max $max_subject): \"$subject\"" >> "$warnings_file"
+            fi
+            if [[ "$subject" == *. ]]; then
+              echo "- Commit \`$short_sha\` subject ends with a period: \"$subject\"" >> "$warnings_file"
+            fi
+            first_char=${subject:0:1}
+            if [[ "$first_char" =~ [a-z] ]]; then
+              echo "- Commit \`$short_sha\` subject should start with a capital letter: \"$subject\"" >> "$warnings_file"
+            fi
+            while IFS= read -r line; do
+              if [ "${#line}" -gt "$max_body_line" ]; then
+                echo "- Commit \`$short_sha\` has a body line over $max_body_line chars." >> "$warnings_file"
+                break
+              fi
+            done <<< "$body"
+            if [ "$body_lines" -lt "$min_body_lines" ]; then
+              echo "- Commit \`$short_sha\` changes $changed_lines lines but its body has only $body_lines line(s) explaining why (min $min_body_lines for this size): \"$subject\"" >> "$warnings_file"
+            fi
+          done < <(git log --format=%H "${BASE_SHA}..${HEAD_SHA}")
+
+          {
+            echo 'warnings<<COMMIT_EOF'
+            cat "$warnings_file"
+            echo 'COMMIT_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check for spelling mistakes
+        id: codespell-text
+        if: >
+          steps.metadata.outputs.skip_pr_check != 'true' &&
+          steps.metadata.outputs.skip_spell_check != 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet codespell
+
+          added_lines_file=$(mktemp)
+          # Only the added/changed lines of the diff, not whole file content.
+          # Two-dot diff compares trees directly and needs no merge-base,
+          # unlike three-dot, which can fail without connected history.
+          git diff --unified=0 "${BASE_SHA}..${HEAD_SHA}" \
+            | { grep -E '^\+' || true; } | grep -vE '^\+\+\+' | sed 's/^\+//' > "$added_lines_file" || true
+
+          text_file=$(mktemp)
+          {
+            echo "$PR_TITLE"
+            echo "$PR_BODY"
+            git log --format=%B "${BASE_SHA}..${HEAD_SHA}"
+            cat "$added_lines_file"
+          } > "$text_file"
+
+          codespell_out=$(mktemp)
+          warnings_file=$(mktemp)
+          : > "$warnings_file"
+          if ! codespell --ignore-words=.github/workflows/spell-check-ignore-words.txt "$text_file" > "$codespell_out" 2>&1; then
+            sed "s|^$text_file:|- Line |" "$codespell_out" >> "$warnings_file" || true
+          fi
+
+          {
+            echo 'warnings<<SPELL_EOF'
+            cat "$warnings_file"
+            echo 'SPELL_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Report PR policy warnings
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
@@ -98,6 +245,8 @@ jobs:
           HAS_LABELS: ${{ steps.metadata.outputs.has_labels }}
           HAS_LINKED_ISSUE: ${{ steps.metadata.outputs.has_linked_issue }}
           CLOSED_ISSUES: ${{ steps.metadata.outputs.closed_issues }}
+          COMMIT_WARNINGS: ${{ steps.commit-check.outputs.warnings }}
+          SPELL_WARNINGS: ${{ steps.codespell-text.outputs.warnings }}
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -111,6 +260,12 @@ jobs:
             }
             if (process.env.SKIP_PR_CHECK !== 'true' && process.env.CLOSED_ISSUES) {
               warnings.push(`### Closed linked issue\n\nThis PR references an issue that is already closed: ${process.env.CLOSED_ISSUES}.`);
+            }
+            if (process.env.COMMIT_WARNINGS && process.env.COMMIT_WARNINGS.trim()) {
+              warnings.push(`### Commit message format\n\nFollow [Chris Beams' commit message guidelines](https://cbea.ms/git-commit/):\n\n${process.env.COMMIT_WARNINGS.trim()}`);
+            }
+            if (process.env.SPELL_WARNINGS && process.env.SPELL_WARNINGS.trim()) {
+              warnings.push(`### Possible spelling mistakes\n\n\`\`\`\n${process.env.SPELL_WARNINGS.trim()}\n\`\`\``);
             }
 
             const summary = warnings.length

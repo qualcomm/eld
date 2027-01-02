@@ -10,7 +10,7 @@ public:
 
   void VisitInput(eld::plugin::InputFile IF) override {
     std::string path = IF.decoratedPath();
-    if (path.find("bad.o") != std::string::npos) {
+    if (path.find(".bad.o") != std::string::npos) {
       getLinker()->reportDiag(
           eld::plugin::Diagnostic::error_file_does_not_exist(), path);
       return;

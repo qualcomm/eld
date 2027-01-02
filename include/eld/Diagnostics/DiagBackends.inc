@@ -11,8 +11,6 @@
 //
 //===----------------------------------------------------------------------===//
 
-DIAG(default_threads_disabled, DiagnosticEngine::Note,
-     "Disabling threads by default, Use --threads to enable it")
 DIAG(non_contiguous_TLS, DiagnosticEngine::Error,
      "TLS sections %0 and %1 are not contiguous")
 DIAG(small_data_not_found, DiagnosticEngine::Fatal, "Small data area not found")
@@ -83,10 +81,6 @@ DIAG(branch_to_arm_code_not_allowed, DiagnosticEngine::Fatal,
 DIAG(not_supported, DiagnosticEngine::Error, "%0 is not supported for %1")
 DIAG(chaining_sections, DiagnosticEngine::Verbose, "Chaining sections %0 to %1")
 DIAG(stripping_symbol, DiagnosticEngine::Note, "Stripping symbol %0")
-DIAG(riscv_shared_libraries_unsupported, DiagnosticEngine::Warning,
-     "Shared libraries are not supported for RISCV target")
-DIAG(riscv_pie_unsupported, DiagnosticEngine::Error,
-     "PIE executables are not supported for RISCV target")
 DIAG(pcrel_reloc_overflow, DiagnosticEngine::Note,
      "Symbol Address = 0x%0, Addend = 0x%1, Place = 0x%2, Relocation Value = 0x%3")
 DIAG(expected_group_section, DiagnosticEngine::InternalError,

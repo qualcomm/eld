@@ -65,8 +65,6 @@ DIAG(undef_sym_visibility, DiagnosticEngine::Error,
      "making %4")
 DIAG(prohibited_cross_ref, DiagnosticEngine::Error,
      "%1:(%2:%3): prohibited cross reference from %4 to `%0'(%6) in %5")
-DIAG(prohibited_cross_ref_warn, DiagnosticEngine::Warning,
-     "%1:(%2:%3): prohibited cross reference from %4 to `%0'(%6) in %5")
 DIAG(addend_not_supported, DiagnosticEngine::Error,
      "Unable to fetch addend for merging strings for section %0")
 DIAG(reading_relocs, DiagnosticEngine::Verbose,
