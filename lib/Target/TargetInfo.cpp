@@ -71,6 +71,7 @@ const NameMap map[] = {
     {".ldata*", ".ldata", InputSectDesc::NoKeep},
     {".lbss*", ".lbss", InputSectDesc::NoKeep},
     {".gcc_except_table*", ".gcc_except_table", InputSectDesc::Keep},
+    {".gnu.build.attributes*", ".gnu.build.attributes", InputSectDesc::NoKeep},
     {".gnu.linkonce.d.rel.ro.local*", ".data.rel.ro.local",
      InputSectDesc::NoKeep},
     {".gnu.linkonce.d.rel.ro*", ".data.rel.ro", InputSectDesc::NoKeep},
