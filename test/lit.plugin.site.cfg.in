@@ -1,0 +1,14 @@
+# Configuration entry point for a plugin's tests in one ELD target suite.
+#
+# This file is generated under <arch>-<option>-config/Plugins/<plugin>.  The
+# concrete ELD site configuration is loaded first, so no process-global lit
+# parameters are needed to select the target configuration.
+
+lit_config.load_config(config, r"@ELD_TARGET_LIT_SITE_CFG@")
+config.eld_plugin_test_exec_root = r"@ELD_PLUGIN_TEST_EXEC_ROOT@"
+
+if r"@ELD_PLUGIN_LIT_CFG@":
+    lit_config.load_config(config, r"@ELD_PLUGIN_LIT_CFG@")
+else:
+    config.test_source_root = r"@ELD_PLUGIN_TEST_SOURCE_DIR@"
+    config.test_exec_root = r"@ELD_PLUGIN_TEST_EXEC_ROOT@"
