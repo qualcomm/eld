@@ -1,7 +1,8 @@
 if(NOT CYGWIN AND LLVM_ENABLE_PIC)
   set(bsl ${BUILD_SHARED_LIBS})
   set(BUILD_SHARED_LIBS ON)
-  add_llvm_library(LTOSymbolRegistration LTOSymbolRegistration.cpp LINK_LIBS LW)
+  add_llvm_library(LTOSymbolRegistration LTOSymbolRegistration.cpp LINK_LIBS LW
+                   LINK_COMPONENTS Support)
   set(BUILD_SHARED_LIBS ${bsl})
 endif()
 
