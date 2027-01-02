@@ -1242,7 +1242,9 @@ Relocator::Result tls_tprel(Relocation &Reloc, AArch64Relocator &Parent) {
       return reportUnsignedOverflow(Reloc, Parent, X, 24);
     Reloc.getTarget() = helper_reencode_add_imm(Reloc.getTarget(), X >> 12);
   } else {
-    if (!llvm::isUInt<12>(X))
+    // The _NC form takes the low 12 bits and has no overflow check.
+    if (Reloc.getType() == llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_LO12 &&
+        !llvm::isUInt<12>(X))
       return reportUnsignedOverflow(Reloc, Parent, X, 12);
     Reloc.getTarget() = helper_reencode_add_imm(Reloc.getTarget(), X);
   }
