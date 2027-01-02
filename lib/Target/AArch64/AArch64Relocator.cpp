@@ -1180,6 +1180,14 @@ Relocator::Result movw_abs_g(Relocation &Reloc, AArch64Relocator &Parent) {
   return Relocator::OK;
 }
 
+// TPREL(S+A): the offset from the thread pointer, which points to the TCB in
+// front of the TLS block.
+static Relocator::DWord getTPOffset(Relocation &Reloc,
+                                    AArch64Relocator &Parent) {
+  return Parent.getSymValue(&Reloc) + Reloc.getAddend() +
+         AArch64LDBackend::getStaticTCBSize();
+}
+
 // R_AARCH64_TLSIE_ADR_GOTTPREL_PAGE21 : PAGE(G(GTPREL(S+A))) - PAGE(P)
 Relocator::Result tls_gottprel_page(Relocation &Reloc,
                                     AArch64Relocator &Parent) {
@@ -1187,8 +1195,7 @@ Relocator::Result tls_gottprel_page(Relocation &Reloc,
   Relocator::DWord A = Reloc.getAddend();
 
   if (!(Reloc.getSymInfo()->reserved() & Relocator::ReserveGOT)) {
-    Relocator::DWord X =
-        Parent.getSymValue(&Reloc) + AArch64LDBackend::getStaticTCBSize();
+    Relocator::DWord X = getTPOffset(Reloc, Parent);
     // Convert to movz
     uint32_t Movz = 0xD2A00000 | (Reloc.getTarget() & 0x0000001F);
     Reloc.getTarget() = helper_reencode_movzk_imm(Movz, X >> 16);
@@ -1212,8 +1219,7 @@ Relocator::Result tls_gottprel_lo(Relocation &Reloc, AArch64Relocator &Parent) {
   Relocator::DWord A = Reloc.getAddend();
 
   if (!(Reloc.getSymInfo()->reserved() & Relocator::ReserveGOT)) {
-    Relocator::DWord X =
-        Parent.getSymValue(&Reloc) + AArch64LDBackend::getStaticTCBSize();
+    Relocator::DWord X = getTPOffset(Reloc, Parent);
     // Convert to movk
     uint32_t Movk = 0xF2800000 | (Reloc.getTarget() & 0x0000001F);
     Reloc.getTarget() = helper_reencode_movzk_imm(Movk, X);
@@ -1234,8 +1240,7 @@ Relocator::Result tls_gottprel_lo(Relocation &Reloc, AArch64Relocator &Parent) {
 // R_AARCH64_TLSLE_ADD_TPREL_LO12
 // R_AARCH64_TLSLE_ADD_TPREL_LO12_NC : TPREL(S+A)
 Relocator::Result tls_tprel(Relocation &Reloc, AArch64Relocator &Parent) {
-  Relocator::DWord X =
-      Parent.getSymValue(&Reloc) + AArch64LDBackend::getStaticTCBSize();
+  Relocator::DWord X = getTPOffset(Reloc, Parent);
 
   if (Reloc.getType() == llvm::ELF::R_AARCH64_TLSLE_ADD_TPREL_HI12) {
     if (!llvm::isUInt<24>(X))
@@ -1267,8 +1272,7 @@ Relocator::Result tls_tlsdesc_page(Relocation &Reloc,
   Relocator::DWord A = Reloc.getAddend();
 
   if (Parent.isTLSDescStatic(Reloc)) {
-    Relocator::DWord X =
-        Parent.getSymValue(&Reloc) + AArch64LDBackend::getStaticTCBSize();
+    Relocator::DWord X = getTPOffset(Reloc, Parent);
     // Convert to movz
     uint32_t Movz = 0xD2A00000 | (Reloc.getTarget() & 0x0000001F);
     Reloc.getTarget() = helper_reencode_movzk_imm(Movz, X >> 16);
@@ -1292,8 +1296,7 @@ Relocator::Result tls_tlsdesc_lo(Relocation &Reloc, AArch64Relocator &Parent) {
   Relocator::DWord A = Reloc.getAddend();
 
   if (Parent.isTLSDescStatic(Reloc)) {
-    Relocator::DWord X =
-        Parent.getSymValue(&Reloc) + AArch64LDBackend::getStaticTCBSize();
+    Relocator::DWord X = getTPOffset(Reloc, Parent);
     // Convert to movk with x0 as destination
     uint32_t Movk = 0xF2800000;
     Reloc.getTarget() = helper_reencode_movzk_imm(Movk, X);
