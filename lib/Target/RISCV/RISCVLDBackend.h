@@ -197,6 +197,8 @@ public:
 
   void setDefaultConfigs() override;
 
+  uint64_t getTombstoneValue(const Relocation *R) const override;
+
   Relocation *getGroupReloc(const Relocation &R) const {
     auto Reloc = GroupRelocs.find(&R);
     if (Reloc == GroupRelocs.end())

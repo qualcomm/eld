@@ -2748,6 +2748,19 @@ void RISCVLDBackend::setDefaultConfigs() {
   }
 }
 
+uint64_t RISCVLDBackend::getTombstoneValue(const Relocation *R) const {
+  const Relocation *Set = R->getType() == llvm::ELF::R_RISCV_SUB_ULEB128
+                              ? getGroupReloc(*R)
+                              : nullptr;
+  if (!Set)
+    return GNULDBackend::getTombstoneValue(R);
+  // SET_ULEB128 decides for the pair. If it is live, the discarded symbol
+  // counts as 0 and the subtraction is done as usual.
+  if (isTargetDiscarded(*Set))
+    return Set->getTarget();
+  return Set->getTarget() - R->getAddend();
+}
+
 eld::Expected<void>
 RISCVLDBackend::postProcessing(llvm::FileOutputBuffer &Output) {
   eld::Expected<void> ExpBasePostProcess = GNULDBackend::postProcessing(Output);

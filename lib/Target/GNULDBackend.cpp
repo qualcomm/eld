@@ -4334,6 +4334,15 @@ GNULDBackend::lookupTombstoneOverride(const Relocation *R) const {
   return std::nullopt;
 }
 
+bool GNULDBackend::isTargetDiscarded(const Relocation &R) const {
+  const LDSymbol *OutSym = R.getSymInfo()->getOutputSymbol();
+  if (OutSym->shouldIgnore() ||
+      (OutSym->getFragRef() && OutSym->getFragRef()->isDiscard()))
+    return true;
+  const ELFSection *TargetSection = R.targetSection();
+  return TargetSection && TargetSection->isIgnore();
+}
+
 uint64_t GNULDBackend::getTombstoneValue(const Relocation *R) const {
   if (auto Value = lookupTombstoneOverride(R))
     return *Value;
