@@ -18,12 +18,8 @@ DIAG(fatal_cannot_make_module, DiagnosticEngine::Fatal,
      "cannot make module out of bitcode file %0 for file, error : %1 ")
 DIAG(error_invalid_embedded_bitcode, DiagnosticEngine::Error,
      "Invalid embedded bitcode in section '%1' from input file '%0'")
-DIAG(fatal_no_codegen, DiagnosticEngine::Fatal,
-     "cannot create code generator object %0")
 DIAG(fatal_no_codegen_compile, DiagnosticEngine::Fatal,
      "cannot compile code generator object %0")
-DIAG(user_syntax_error, DiagnosticEngine::Fatal,
-     "Syntax error found at line %1 while parsing file `%0'")
 DIAG(idx_sect_not_found, DiagnosticEngine::Fatal,
      "Section index `%0` out of bounds in file `%1`")
 DIAG(file_has_error, DiagnosticEngine::Fatal,
@@ -46,8 +42,6 @@ DIAG(eh_frame_read_error, DiagnosticEngine::Error,
      "EhFrame Read Error : %0 from file %1")
 DIAG(eh_frame_read_warn, DiagnosticEngine::Warning,
      "EhFrame Read Error : %0 from file %1")
-DIAG(reading_inline_information, DiagnosticEngine::Verbose,
-     "Mapping Inline information %0 -> %1")
 DIAG(unexpected_section_size, DiagnosticEngine::Error,
      "Unexpected section size %0 in section %1 from input file %2")
 DIAG(invalid_timing_value, DiagnosticEngine::Error,
@@ -68,12 +62,6 @@ DIAG(invalid_elf_class, DiagnosticEngine::Error,
      "Invalid ELF file %0 for target %1")
 DIAG(fatal_big_endian_target, DiagnosticEngine::Fatal,
      "big-endian targets are not supported: %0")
-DIAG(fatal_unsupported_target, DiagnosticEngine::Fatal,
-     "Unsupported target configuration: %0")
-DIAG(fatal_missing_target_triple, DiagnosticEngine::Fatal,
-     "Missing target triple!")
-DIAG(error_unsupported_section_in_executable, DiagnosticEngine::Error,
-     "Unsupported section %0 in executable input file %1")
 DIAG(error_executable_requires_just_symbols, DiagnosticEngine::Error,
      "executable input file `%0' can only be used with --just-symbols")
 DIAG(error_tar_archive_input, DiagnosticEngine::Error,
@@ -82,8 +70,6 @@ DIAG(verbose_symbol_has_aliases, DiagnosticEngine::Verbose,
      "Global symbol %0 from input file %1 has aliases: %2")
 DIAG(error_create_archive_member_input, DiagnosticEngine::Error,
      "Failed to read archive member '%0' of the archive '%1'")
-DIAG(error_cannot_resolve_path, DiagnosticEngine::Error,
-     "Can't resolve path '%0'")
 DIAG(warn_unsupported_archive_member, DiagnosticEngine::Warning,
      "Archive member '%1'('%0') is not an object")
 DIAG(error_read_archive, DiagnosticEngine::Error, "failed to read archive %0")
@@ -112,8 +98,6 @@ DIAG(error_emulation_failed_for_target, DiagnosticEngine::Error,
      "Emulation failed for target : %0")
 DIAG(error_backend_init_failed, DiagnosticEngine::Error,
      "Backend init failed for target : %0")
-DIAG(error_no_backend_found, DiagnosticEngine::Error,
-     "No Backend found for target : %0")
 DIAG(error_failed_to_find_driver, DiagnosticEngine::Error,
      "No driver found for target : %0")
 DIAG(fatal_unsupported_bit_code_file, DiagnosticEngine::Fatal,
