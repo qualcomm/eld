@@ -66,6 +66,9 @@ if(ELD_USE_EXTERNAL_LLVM)
   # Include LLVM CMake modules
   include(AddLLVM)
   include(TableGen)
+  # An installed LLVM does not set this. Use the llvm-tblgen it comes with.
+  find_program(LLVM_TABLEGEN_EXE llvm-tblgen PATHS ${LLVM_TOOLS_BINARY_DIR}
+                                                   NO_DEFAULT_PATH)
   if(NOT COMMAND llvm_tablegen)
     macro(llvm_tablegen output)
       tablegen(LLVM ${output} ${ARGN})
@@ -171,8 +174,15 @@ if(ELD_TARGETS_TO_BUILD STREQUAL "all")
 endif()
 
 if(NOT ELD_TARGETS_TO_BUILD)
+  # LLVM may be built with targets that ELD does not have.
+  set(ELD_DEFAULT_TARGETS ${LLVM_TARGETS_TO_BUILD})
+  foreach(t ${LLVM_TARGETS_TO_BUILD})
+    if(NOT t IN_LIST ELD_ALL_TARGETS)
+      list(REMOVE_ITEM ELD_DEFAULT_TARGETS ${t})
+    endif()
+  endforeach()
   set(ELD_TARGETS_TO_BUILD
-      ${LLVM_TARGETS_TO_BUILD}
+      ${ELD_DEFAULT_TARGETS}
       CACHE STRING "ELD Target(Targets) to build")
 endif()
 
