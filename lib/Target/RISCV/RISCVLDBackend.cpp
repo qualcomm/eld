@@ -2765,11 +2765,14 @@ RISCVLDBackend::postProcessing(llvm::FileOutputBuffer &Output) {
         Off;
     uint8_t *target_addr = Output.getBufferStart() + out_offset;
     if (!overwriteLEB128(target_addr, RelocToProcess->getTarget())) {
-      /// FIXME: this is not the right error message:
-      /// lld: error: overflow.o:(.alloc+0x8): ULEB128 value 128 exceeds
-      /// available space; references 'w2'
+      // The field keeps its length, and each byte of it holds 7 bits. It is
+      // shorter than 64 bits here, a longer one fits any value.
+      unsigned Bits = 7;
+      for (const uint8_t *Byte = target_addr; *Byte & 0x80; ++Byte)
+        Bits += 7;
       RelocToProcess->issueSignedOverflow(*getRelocator(), getConfig(),
-                                          RelocToProcess->getTarget(), -1, -1);
+                                          RelocToProcess->getTarget(), 0,
+                                          llvm::maxUIntN(Bits));
     }
   }
   return {};
